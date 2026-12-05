@@ -1,5 +1,7 @@
 # Home Twin
 
+**[▶ Live demo](https://twin.sync.md)**: open the editor and a demo home in 3D right in your browser, no Home Assistant or account needed.
+
 A live 3D twin of your home for Home Assistant: draw the floor plan, place lights, devices and sensors, and see the home in 3D with live states.
 
 > **Status: beta.** Home Twin 0.3.x works for single-floor homes: the floor-plan editor, the Home Assistant panel and the dashboard card. Expect rough edges, and please report them in [Issues](https://github.com/Alex-2t/home-twin/issues) with your Home Assistant version, browser and a screenshot. What each version brought is in [Releases](https://github.com/Alex-2t/home-twin/releases).
