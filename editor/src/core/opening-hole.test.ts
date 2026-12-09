@@ -111,3 +111,78 @@ test('an opening cuts only its own wall: nothing is removed on the room side pas
   assert.ok(checked > 150, `checked ${checked} openings`);
   assert.deepEqual(bites, []);
 });
+
+test('four rooms open to each other with no walls, doorways up to the ceiling: no post is left where their corners meet', () => {
+  const square = (x: number, y: number): Point[] => [
+    [x, y],
+    [x + 4, y],
+    [x + 4, y + 4],
+    [x, y + 4],
+  ];
+  const open = (a: Point, b: Point) => ({kind: 'door', leaf: false, a, b, bottom: 0, top: WALL.height});
+  const plan = quietly(() =>
+    migrate({
+      rooms: [
+        {id: 'a', polygon: square(0, 0)},
+        {id: 'b', polygon: square(4.1, 0)},
+        {id: 'c', polygon: square(0, 4.1)},
+        {id: 'd', polygon: square(4.1, 4.1)},
+      ],
+      openings: [
+        open([4, 0], [4, 4]),
+        open([0, 4], [4, 4]),
+        open([4.1, 4], [8.1, 4]),
+        open([4, 4.1], [4, 8.1]),
+      ],
+    } as unknown as PlanInput),
+  );
+  assert.equal(plan.openings.length, 4);
+  const middle: Point = [4.05, 4.05];
+  for (const band of planWalls(plan).g.interior) {
+    for (const piece of band.mp) {
+      const ring = piece[0];
+      const centre: Point = [
+        ring.reduce((sum, point) => sum + point[0], 0) / ring.length,
+        ring.reduce((sum, point) => sum + point[1], 0) / ring.length,
+      ];
+      assert.ok(
+        Math.hypot(centre[0] - middle[0], centre[1] - middle[1]) > 0.3,
+        `a post at ${centre} in ${band.bottom}–${band.top} m`,
+      );
+    }
+  }
+});
+
+test('a pier between two doors stays: it is joined to the wall over them', () => {
+  const plan = quietly(() =>
+    migrate({
+      rooms: [
+        {
+          id: 'a',
+          polygon: [
+            [0, 0],
+            [4, 0],
+            [4, 4],
+            [0, 4],
+          ],
+        },
+        {
+          id: 'b',
+          polygon: [
+            [4.1, 0],
+            [8.1, 0],
+            [8.1, 4],
+            [4.1, 4],
+          ],
+        },
+      ],
+      openings: [
+        {kind: 'door', leaf: false, a: [4, 1], b: [4, 1.8]},
+        {kind: 'door', leaf: false, a: [4, 2.1], b: [4, 2.9]},
+      ],
+    } as unknown as PlanInput),
+  );
+  const low = planWalls(plan).g.interior[0];
+  const pier = low.mp.find(piece => piece[0].every(point => point[1] > 1.7 && point[1] < 2.2));
+  assert.ok(pier, 'the pier between the doors is still there under their heads');
+});

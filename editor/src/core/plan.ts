@@ -5,6 +5,7 @@ import {
   area,
   centroid,
   attachOpening,
+  labelPoint,
   openingCoords,
   pointIn,
   segDist,
@@ -1001,12 +1002,13 @@ function copyFinish<Key extends FinishField>(from: Room, to: Room, key: Key): vo
   if (from[key] != null) to[key] = structuredClone(from[key]);
 }
 // Split a room: two rooms flush along the split (with the default partition between them). The larger part stays this room
-// (name, HA area); the smaller one is new. Openings and lights go to the part they are in.
+// (name, HA area), or the part holding `stay`; the other one is new. Openings and lights go to the part they are in.
 export function splitRoom(
   plan: Pick<Plan, 'rooms' | 'openings' | 'lights' | 'wall'>,
   room: Room,
   p1: Point,
   p2: Point,
+  stay?: Point,
 ): [Room, Room] | null {
   const parts = splitPolygon(room.polygon, room.wt, p1, p2, room.wf, room.rail, room.wp);
   if (!parts) return null;
@@ -1015,7 +1017,8 @@ export function splitRoom(
   const aB = Math.abs(area(B.pts));
   if (aA < 0.01 - 1e-8 || aB < 0.01 - 1e-8) return null;
   const before = cloneRooms(plan);
-  const [big, small] = aA >= aB ? [A, B] : [B, A];
+  const firstStays = stay ? pointIn(stay, A.pts) : aA >= aB;
+  const [big, small] = firstStays ? [A, B] : [B, A];
   const hasWt = !!room.wt;
   room.polygon = big.pts;
   if (hasWt) room.wt = big.ws;
@@ -1081,7 +1084,11 @@ interface MergeSource {
 }
 // Merge two rooms across a shared wall (info is the wallInfo of an interior wall): one room without that wall; the name and area come from the larger one.
 // A door in the removed wall disappears; lights and furniture stay in place.
-export function mergeRooms(plan: Pick<Plan, 'rooms' | 'openings' | 'lights'>, info: WallInfo): Room | null {
+export function mergeRooms(
+  plan: Pick<Plan, 'rooms' | 'openings' | 'lights'>,
+  info: WallInfo,
+  stays?: Room,
+): Room | null {
   const others = [...new Set(info.B.map(([r]) => r))];
   if (!info.interior || others.length !== 1) return null;
   const A = info.room;
@@ -1154,7 +1161,10 @@ export function mergeRooms(plan: Pick<Plan, 'rooms' | 'openings' | 'lights'>, in
   };
   const wp = pts.map((p, i) => wallPiecesOf(p, pts[(i + 1) % pts.length]));
   const fp = [...(A.fp || []), ...(B.fp || [])];
-  const [keep, gone] = Math.abs(area(A.polygon)) >= Math.abs(area(B.polygon)) ? [A, B] : [B, A];
+  // the room that stays (its id, name and area): the one asked for, else the larger
+  const firstStays =
+    stays === A || stays === B ? stays === A : Math.abs(area(A.polygon)) >= Math.abs(area(B.polygon));
+  const [keep, gone] = firstStays ? [A, B] : [B, A];
   const before = cloneRooms(plan);
   // a door in the removed wall disappears
   plan.openings = plan.openings.filter(o => {
@@ -1313,6 +1323,95 @@ export function absorbRoom(
   }
   if (!best || shared < per * 0.9) return null;
   return mergeRooms(plan, wallAt(plan, room, best.i, best.t));
+}
+
+/** The wall of room r that it shares with only room other (a stretch of one of r's sides, as wallAt gives it); none: null. */
+export function sharedWall(plan: Pick<Plan, 'rooms' | 'wall'>, r: Room, other: Room): WallStretch | null {
+  for (let i = 0; i < r.polygon.length; i++)
+    for (const at of [0.5, 0.25, 0.75]) {
+      const W = wallAt(plan, r, i, at);
+      const neighbours = new Set(W.B.map(([room]) => room));
+      if (W.interior && neighbours.size === 1 && neighbours.has(other)) return W;
+    }
+  return null;
+}
+/** Whether room `other` is across a wall of the second part of a divided room (its zone's part). */
+export function zonePartBeside(plan: Pick<Plan, 'rooms' | 'wall'>, room: Room, other: Room): boolean {
+  const zp = zoneParts(room);
+  if (!zp) return false;
+  const P = room.polygon;
+  // the part's sides that lie on the room's own sides, looked at in a few places each
+  for (let k = 0; k < zp.zone.length; k++) {
+    const a = zp.zone[k];
+    const b = zp.zone[(k + 1) % zp.zone.length];
+    for (const f of [0.25, 0.5, 0.75]) {
+      const q: Point = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      for (let i = 0; i < P.length; i++) {
+        const [d, t] = segDist(q, P[i], P[(i + 1) % P.length]);
+        if (d < 1e-4 && wallAt(plan, room, i, t).neighbor === other) return true;
+      }
+    }
+  }
+  return false;
+}
+// The second part of a divided room (its zone's part) joined into the room beside it (the owner, 2026-11-30: the plan drew
+// a hall's nook into the bathroom, the bathroom divided there and that part said to be the hall): the room is split along
+// its division, a wall standing there, and the part joins `other`, the wall between them going with the door in it. That
+// door led from the part into `other`, so a door of the usual width goes through the new wall, as near as it fits to where
+// the old one was: the room keeps its way into `other`, and the user slides the door along the wall. The room keeps its id,
+// name and area, and `other` its own. Worked out on a copy: null, the plan as it was, when the two do not make one room.
+export function joinZonePart(
+  plan: Pick<Plan, 'rooms' | 'openings' | 'lights' | 'wall'>,
+  room: Room,
+  other: Room,
+): Room | null {
+  const zp = zoneParts(room);
+  if (!zp) return null;
+  const draft = {
+    rooms: structuredClone(plan.rooms),
+    openings: structuredClone(plan.openings),
+    lights: structuredClone(plan.lights),
+    wall: plan.wall,
+  };
+  const main = roomById(draft, room.id);
+  const beside = roomById(draft, other.id);
+  if (!main || !beside) return null;
+  const split = splitRoom(draft, main, zp.ch[0], zp.ch[1], labelPoint(zp.main));
+  if (!split) return null;
+  const part = split[1];
+  delete main.zone;
+  const wall = sharedWall(draft, part, beside);
+  if (!wall) return null;
+  const doorsBefore = draft.openings
+    .filter(o => o.kind === 'door')
+    .map(o => ({id: o.id, at: openingCoords(draft.rooms, o)}));
+  const joined = mergeRooms(draft, wall, beside);
+  if (!joined) return null;
+  const gone = doorsBefore.find(door => door.at && !draft.openings.some(o => o.id === door.id));
+  if (gone?.at)
+    doorThrough(draft, main, joined, [(gone.at.a[0] + gone.at.b[0]) / 2, (gone.at.a[1] + gone.at.b[1]) / 2]);
+  plan.rooms = draft.rooms;
+  plan.openings = draft.openings;
+  plan.lights = draft.lights;
+  return joined;
+}
+// A door of the usual width through the wall between rooms a and b nearest to point m (on a's side), as near to m as it fits.
+function doorThrough(
+  plan: Pick<Plan, 'rooms' | 'openings' | 'wall'>,
+  a: Room,
+  b: Room,
+  m: Point,
+): Opening | null {
+  const P = a.polygon;
+  let best: {i: number; s: number; seg: [number, number]; d: number} | null = null;
+  for (let i = 0; i < P.length; i++) {
+    const [d, t] = segDist(m, P[i], P[(i + 1) % P.length]);
+    const W = wallAt(plan, a, i, t);
+    if (W.neighbor !== b || (best && best.d <= d)) continue;
+    const L = Math.hypot(W.b[0] - W.a[0], W.b[1] - W.a[1]);
+    best = {i, s: t * L, seg: W.seg, d};
+  }
+  return best && addOpening(plan, a, best.i, best.s, 'door', {lo: best.seg[0], hi: best.seg[1]});
 }
 
 // ---------- windows and doors ----------
@@ -1479,8 +1578,10 @@ const zoneDir = (z: {a: Point; b: Point}): Vector => {
   return [(z.b[0] - z.a[0]) / L, (z.b[1] - z.a[1]) / L];
 };
 export function zoneParts(room: Room): ZoneParts | null {
-  const z = room.zone;
-  if (!z) return null;
+  return room.zone ? zonePartsOf(room, room.zone) : null;
+}
+// The two parts the boundary z would make of the room; null when it does not cross it.
+function zonePartsOf(room: Room, z: RoomZone): ZoneParts | null {
   const d = zoneDir(z);
   const m: Point = [(z.a[0] + z.b[0]) / 2, (z.a[1] + z.b[1]) / 2];
   if (!pointIn(m, room.polygon)) return null;
@@ -1497,17 +1598,43 @@ export function zoneParts(room: Room): ZoneParts | null {
   const zA = left(A) === z.left;
   return {ch, d, n: [-d[1], d[0]], zone: zA ? A : B, main: zA ? B : A};
 }
+// The divisions that no longer cross their rooms (a wall moved past the border), taken off with their links: hidden, a part's
+// area would stay on the plan where no one sees it, offered to another room, and back when the wall comes back (2026-12-01).
+// The ids of the rooms whose division went. Called when a drag of walls or corners ends, not while it runs.
+export function dropLostZones(plan: Pick<Plan, 'rooms'>): string[] {
+  const dropped: string[] = [];
+  for (const room of plan.rooms) {
+    if (room.zone && !zoneParts(room)) {
+      delete room.zone;
+      dropped.push(room.id);
+    }
+  }
+  return dropped;
+}
 // Set the boundary along segment ch (across the room): the left side is a new area, not linked yet.
 export function setZone(room: Room, ch: Segment): ZoneParts | null {
   room.zone = {a: ch[0], b: ch[1], area: null, left: true};
   return zoneParts(room);
 }
-// Move the boundary by t along the normal; both parts must stay at least 30 cm wide, otherwise the boundary stays put. Returns whether it moved.
+// Move the boundary by t along the normal; both parts must stay at least 30 cm wide, otherwise the boundary stays put. Dragged
+// back over the zone's own part to under 30 cm of it, the division is gone, as it came (zoneFromEdge): the room is one area
+// again, and dragged out once more in the same drag it comes back from z0 (the owner, 2026-12-01: a strip cut off by mistake
+// could not be taken back). Returns whether the room changed.
 export function moveZone(room: Room, z0: RoomZone, t: number): boolean {
   const d = zoneDir(z0);
   const n: Vector = [-d[1], d[0]];
   const m: Point = [(z0.a[0] + z0.b[0]) / 2 + n[0] * t, (z0.a[1] + z0.b[1]) / 2 + n[1] * t];
-  return tryZone(room, m, d, z => ({...z0, ...z}));
+  if (tryZone(room, m, d, z => ({...z0, ...z}))) return true;
+  const parts = zonePartsOf(room, z0);
+  if (!parts) return false;
+  // the zone's part lies on the left of the boundary (n's side) when z0.left: a move along n narrows it
+  const narrowing = z0.left ? t : -t;
+  const widths = parts.zone.map(q => q[0] * n[0] + q[1] * n[1]);
+  const width = Math.max(...widths) - Math.min(...widths);
+  if (narrowing <= 0 || width - narrowing >= 0.3) return false;
+  const had = !!room.zone;
+  delete room.zone;
+  return had;
 }
 // Boundary along the chord through m in direction d; both parts at least 30 cm wide, otherwise the room stays as it was. make(z) gives the new room.zone.
 function tryZone(room: Room, m: Point, d: Vector, make: (z: {a: Point; b: Point}) => RoomZone): boolean {

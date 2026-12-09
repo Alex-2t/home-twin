@@ -1,7 +1,10 @@
 // Skirting boards and door and window trim in the 3D view (D-080). A room read flat without them: one even colour from floor
 // to ceiling, nothing to tell where a wall ends and a door begins. Each room gets its own on its own face of the walls, so a
 // wall between two rooms has trim on both sides. No trim where there is no wall: an edge whose wall is taken away (wt 0) or a
-// railing (rail).
+// railing (rail). Two openings side by side on one wall (a balcony door and its window, a double door) share one post
+// between them, as the frame of a balcony block does: each with its own casing there, either casing stood inside the other's
+// opening (the owner's plan check, 2026-11-29). No casing round an opening from the floor up to the ceiling with no door: a
+// stretch with no wall (the AI build's "no wall here", 2026-12-07), which a casing drew as a white frame round nothing.
 import {WALL, area, offset} from './geometry.ts';
 import type {OpeningKind, Point, Room, TrimBox, Vector} from './types.ts';
 
@@ -10,6 +13,8 @@ export interface TrimOpening {
   a?: Point;
   b?: Point;
   kind: OpeningKind;
+  /** false: no door in it (the editor's "No door"). */
+  leaf?: boolean;
   bottom?: number;
   top?: number;
 }
@@ -19,6 +24,19 @@ interface OpeningSpan {
   index: number;
   s0: number;
   s1: number;
+}
+// An opening's frame heights: the opening's foot, its casing's foot, and its head.
+interface FrameHeights {
+  bottom: number;
+  casingBottom: number;
+  top: number;
+}
+// The post two openings side by side share: from `from` to `to` along the wall's face, from `bottom` to `top`.
+interface SharedPost {
+  from: number;
+  to: number;
+  bottom: number;
+  top: number;
 }
 
 /** The sizes of the trim, metres. */
@@ -35,8 +53,12 @@ export const TRIM = {
 const ON_EDGE_METRES = 0.35;
 // A window this low reaches the floor (a balcony door, a French window): the skirting stops at it.
 const FLOOR_WINDOW_METRES = 0.1;
+// An opening's head this near the ceiling reaches it (heights are kept to the centimetre).
+const CEILING_NEAR_METRES = 0.01;
 // Shorter than this, a piece of skirting is left out.
 const SHORTEST_METRES = 0.05;
+// Two openings closer than this on one wall share one post: their own casings would meet or cross.
+const SHARED_POST_GAP = 2 * TRIM.casingWidth;
 
 const minus = (a: Point, b: Point): Vector => [a[0] - b[0], a[1] - b[1]];
 const plus = (a: Point, b: Vector): Point => [a[0] + b[0], a[1] + b[1]];
@@ -65,7 +87,11 @@ function box(
  * `opening`: the index of the opening a casing frames, so it hides with its facade).
  * rooms: the plan's rooms; openings: with their ends a, b, kind, bottom and top (openingCoords).
  */
-export function trimBoxes(rooms: Room[], openings: ReadonlyArray<TrimOpening | null>): TrimBox[] {
+export function trimBoxes(
+  rooms: Room[],
+  openings: ReadonlyArray<TrimOpening | null>,
+  ceiling: number = WALL.height,
+): TrimBox[] {
   const boxes: TrimBox[] = [];
   for (const room of rooms) {
     if (room.solid || room.polygon.length < 3) continue;
@@ -76,7 +102,9 @@ export function trimBoxes(rooms: Room[], openings: ReadonlyArray<TrimOpening | n
     for (let i = 0; i < room.polygon.length; i++) {
       if (room.wt?.[i] === 0 || (room.rail?.[i] ?? 0) > 0) continue;
       const next = (i + 1) % room.polygon.length;
-      boxes.push(...edgeTrim(room.polygon[i], room.polygon[next], face[i], face[next], turning, openings));
+      boxes.push(
+        ...edgeTrim(room.polygon[i], room.polygon[next], face[i], face[next], turning, openings, ceiling),
+      );
     }
   }
   return boxes;
@@ -90,6 +118,7 @@ function edgeTrim(
   faceEnd: Point,
   turning: number,
   openings: ReadonlyArray<TrimOpening | null>,
+  ceiling: number,
 ): TrimBox[] {
   const length = Math.hypot(...minus(faceEnd, faceStart));
   if (length < SHORTEST_METRES) return [];
@@ -109,11 +138,35 @@ function edgeTrim(
     if (s1 < 0 || s0 > length) continue;
     spans.push({opening, index, s0: Math.max(0, s0), s1: Math.min(length, s1)});
   }
+  spans.sort((a, b) => a.s0 - b.s0);
+  const width = TRIM.casingWidth;
+  const depth = TRIM.casingDepth;
+  const frames = spans.map(({opening}) => frameHeights(opening));
+  // posts[k]: the post between the opening k and the next, when they stand side by side; it covers what wall is left between
+  // them and is a casing wide at least, from the lower casing's foot to the higher head.
+  const posts: Array<SharedPost | null> = spans.map((span, k) => {
+    const next = spans[k + 1];
+    if (!next || next.s0 - span.s1 >= SHARED_POST_GAP) return null;
+    const middle = (span.s1 + next.s0) / 2;
+    return {
+      from: Math.min(span.s1, middle - width / 2),
+      to: Math.max(next.s0, middle + width / 2),
+      bottom: Math.min(frames[k].casingBottom, frames[k + 1].casingBottom),
+      top: Math.max(frames[k].top, frames[k + 1].top) + width,
+    };
+  });
+  // Where an opening's trim begins and ends along the wall: its casing's outer edge, or the post it shares.
+  const trimStart = (k: number): number => posts[k - 1]?.from ?? spans[k].s0 - width;
+  const trimEnd = (k: number): number => posts[k]?.to ?? spans[k].s1 + width;
   const boxes: TrimBox[] = [];
   // The skirting: the whole wall but its doors and the windows down to the floor, each with its casing's width.
   const gaps = spans
-    .filter(({opening}) => opening.kind !== 'window' || (opening.bottom ?? 0) < FLOOR_WINDOW_METRES)
-    .map(({s0, s1}): [number, number] => [s0 - TRIM.casingWidth, s1 + TRIM.casingWidth])
+    .map((span, k): [number, number] | null =>
+      span.opening.kind !== 'window' || (span.opening.bottom ?? 0) < FLOOR_WINDOW_METRES
+        ? [trimStart(k), trimEnd(k)]
+        : null,
+    )
+    .filter((gap): gap is [number, number] => gap !== null)
     .sort((a, b) => a[0] - b[0]);
   let from = 0;
   const ends: Array<[number, number]> = [...gaps, [length, length]];
@@ -122,21 +175,38 @@ function edgeTrim(
       boxes.push(box(at(from), at(gapStart), inward, TRIM.skirtingDepth, 0, TRIM.skirtingHeight));
     from = Math.max(from, gapEnd);
   }
-  // The casing round each opening: its sides and its head; a window also gets a sill.
-  for (const {opening, index, s0, s1} of spans) {
-    const bottom = opening.kind === 'window' ? Math.max(0, opening.bottom ?? 0) : 0;
-    const top = opening.top ?? WALL.height - 0.5;
-    const width = TRIM.casingWidth;
-    const depth = TRIM.casingDepth;
-    if (top - bottom < 0.2) continue;
-    const casingBottom = bottom > FLOOR_WINDOW_METRES ? bottom - width : 0;
-    boxes.push(box(at(s0 - width), at(s0), inward, depth, casingBottom, top + width, index));
-    boxes.push(box(at(s1), at(s1 + width), inward, depth, casingBottom, top + width, index));
+  // The casing round each opening: its sides (or the post it shares) and its head; a window also gets a sill, which stops at
+  // a shared post.
+  for (const [k, {opening, index, s0, s1}] of spans.entries()) {
+    const {bottom, casingBottom, top} = frames[k];
+    if (top - bottom < 0.2 || noWallStretch(opening, ceiling)) continue;
+    const before = posts[k - 1] ?? null;
+    const after = posts[k];
+    if (!before) boxes.push(box(at(s0 - width), at(s0), inward, depth, casingBottom, top + width, index));
+    if (after) boxes.push(box(at(after.from), at(after.to), inward, depth, after.bottom, after.top, index));
+    else boxes.push(box(at(s1), at(s1 + width), inward, depth, casingBottom, top + width, index));
     boxes.push(box(at(s0), at(s1), inward, depth, top, top + width, index));
-    if (opening.kind === 'window' && bottom > FLOOR_WINDOW_METRES)
+    if (opening.kind === 'window' && bottom > FLOOR_WINDOW_METRES) {
+      const sillStart = before ? before.to : s0 - width;
+      const sillEnd = after ? after.from : s1 + width;
       boxes.push(
-        box(at(s0 - width), at(s1 + width), inward, TRIM.sillDepth, bottom - TRIM.sillHeight, bottom, index),
+        box(at(sillStart), at(sillEnd), inward, TRIM.sillDepth, bottom - TRIM.sillHeight, bottom, index),
       );
+    }
   }
   return boxes;
+}
+
+/** Whether an opening is a stretch with no wall: a doorway with no door, from the floor up to the ceiling. */
+function noWallStretch(opening: TrimOpening, ceiling: number): boolean {
+  const doorless = opening.kind === 'door' && opening.leaf === false;
+  return doorless && (opening.bottom ?? 0) <= 0 && (opening.top ?? 0) >= ceiling - CEILING_NEAR_METRES;
+}
+
+/** An opening's frame heights: a window stands on its sill (its casing a little lower), a door on the floor. */
+function frameHeights(opening: TrimOpening): FrameHeights {
+  const bottom = opening.kind === 'window' ? Math.max(0, opening.bottom ?? 0) : 0;
+  const top = opening.top ?? WALL.height - 0.5;
+  const casingBottom = bottom > FLOOR_WINDOW_METRES ? bottom - TRIM.casingWidth : 0;
+  return {bottom, casingBottom, top};
 }

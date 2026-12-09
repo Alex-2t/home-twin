@@ -1,12 +1,12 @@
 // The plan drawing: dotted background, plan photo (underlay), rooms, walls in section with openings, windows, doors, furniture, lights.
 // Colors come from the theme (CSS variables) so the plan matches the light and dark look. Handles of the selection are drawn by the mode.
 import {t, num} from '../i18n/i18n.ts';
-import {area, labelPoint, openingCoords, openingOut, pointIn} from '../core/geometry.ts';
+import {WALL, area, labelPoint, openingCoords, openingOut, pointIn} from '../core/geometry.ts';
 import {outline, footRects, isRound} from '../core/layout.ts';
 import {isRun, runGeo} from '../core/runs.ts';
 import {zOf, nameOf} from '../core/catalog.ts';
 import {byId} from '../core/catalog.ts';
-import {swingOf, zoneParts} from '../core/plan.ts';
+import {swingOf, wallInfo, zoneParts} from '../core/plan.ts';
 import {formFor, lineForm, isFurnStrip} from '../core/fixtures.ts';
 import type {RunSide} from '../core/runs.ts';
 import type {FurnitureItem, Outline, Plan, PlanLight, Point, Segment, Vector} from '../core/types.ts';
@@ -253,11 +253,34 @@ export function drawPlan(ed: Editor): void {
         ctx.stroke();
       }
     };
+    // an opening without a door (a doorway): the wall's two faces dashed across it, as a plan draws the lintel above it. A bare
+    // gap read as no wall at all: the owner could not tell the way into the bathroom from a wall that is not there.
+    const doorway = (): void => {
+      const room = plan.rooms.find(each => each.id === o0.at.room);
+      if (!room) return;
+      const thickness = wallInfo(plan, room, o0.at.edge).t;
+      // the wall's faces: WALL.inner into the opening's room, the rest of its thickness out of it; one line when they are
+      // too close on screen to tell apart
+      const faces =
+        thickness * v.sc < 6 ? [thickness / 2 - WALL.inner] : [-WALL.inner, thickness - WALL.inner];
+      ctx.strokeStyle = pal.door;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 3]);
+      for (const k of faces) {
+        ctx.beginPath();
+        ctx.moveTo(...v.S([o.a[0] + n[0] * k, o.a[1] + n[1] * k]));
+        ctx.lineTo(...v.S([o.b[0] + n[0] * k, o.b[1] + n[1] * k]));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    };
     if (o.kind === 'door') {
       const L = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
-      // an opening without a door — just a hole in the wall; in old plans wide “doors” (over 1.15 m) are openings too
+      // an opening without a door — a hole in the wall, marked as a doorway; in old plans wide “doors” (over 1.15 m) are
+      // openings too
       const noLeaf = o.leaf === false || (o.swing == null && L > 1.15);
       if (o.glass) (noLeaf ? panes : glass)();
+      else if (noLeaf) doorway();
       if (noLeaf) continue;
       const sw = swingOf(o);
       const a = sw.hinge ? o.b : o.a;

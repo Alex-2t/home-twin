@@ -36,6 +36,9 @@ import {
   setZone,
   moveZone,
   zoneFromEdge,
+  dropLostZones,
+  zonePartBeside,
+  joinZonePart,
   addOpening,
   setOpeningWidth,
   openingGap,
@@ -65,6 +68,8 @@ import type {
   PlanCore,
   PlanLight,
   Point,
+  Room,
+  RoomZone,
   Segment,
   WallSnap,
 } from './types.ts';
@@ -1105,7 +1110,18 @@ test('two areas in a room: the boundary divides it, moves, and is recomputed whe
   assert.ok(moveZone(r, z0, 1));
   const z1 = zoneParts(r)!;
   assert.ok(Math.abs(A(z1.zone) - was) > 3.9, 'the boundary moved by 1 m');
-  assert.equal(moveZone(r, z0, 10), false, 'not beyond the room');
+  assert.equal(moveZone(r, z0, -10), false, 'not beyond the room over the main part');
+  assert.deepEqual(zoneParts(r)!.ch, z1.ch, 'the boundary stays where it was');
+  // dragged back over the zone's own part to under 30 cm of it: no division; out again in the same drag: back, link kept
+  r.zone = {...z0, area: 'kitchen'};
+  const linked = {...r.zone};
+  assert.ok(moveZone(r, linked, 1.8));
+  assert.equal(r.zone, undefined, 'the zone part would be 20 cm: the division is gone');
+  assert.ok(moveZone(r, linked, 1));
+  // read afresh: the assertion above narrowed r.zone to undefined
+  const back = (r as {zone?: RoomZone}).zone;
+  assert.equal(back?.area, 'kitchen', 'dragged out again: the division and its link come back');
+  r.zone = {...z0};
   // the room was narrowed: the boundary still divides it
   r.polygon = [
     [0, 0],
@@ -1123,6 +1139,25 @@ test('two areas in a room: the boundary divides it, moves, and is recomputed whe
   ];
   r.zone = {...z0};
   assert.equal(zoneParts(r), null);
+  // when the drag ends, a division that no longer crosses its room goes, with its part's link
+  const other = add2(
+    p,
+    [
+      [10, 0],
+      [12, 0],
+      [12, 4],
+      [10, 4],
+    ],
+    'Hall',
+  );
+  setZone(other, [
+    [11, 0],
+    [11, 4],
+  ]);
+  r.zone = {...z0, area: 'kitchen'};
+  assert.deepEqual(dropLostZones(p), [r.id]);
+  assert.equal(r.zone, undefined);
+  assert.ok(other.zone, 'a division that still crosses its room stays');
 });
 test('dragging a region edge: the strip cut off along the edge is the second part', () => {
   const p: PlanCore = {rooms: [], openings: [], furniture: [], lights: []};
@@ -1144,6 +1179,70 @@ test('dragging a region edge: the strip cut off along the edge is the second par
   assert.equal(zoneFromEdge(r, top, 0.1), true);
   assert.equal(r.zone, undefined, 'under 30 cm: no division');
   assert.equal(zoneFromEdge(r, top, 3.9), false, 'the second part would be narrower than 30 cm: not allowed');
+});
+
+/** A hall along the bottom (4 × 1.4 m), a kitchen and a bathroom above it, the bathroom's door into the hall; all linked. */
+function hallWithBathroom(): {p: PlanCore; hall: Room; kitchen: Room; bath: Room; bottom: number} {
+  const p: PlanCore = {rooms: [], openings: [], furniture: [], lights: []};
+  const box = (x0: number, y0: number, x1: number, y1: number): Point[] => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  const hall = add2(p, box(0, 0, 4, 1.4), 'Hall');
+  const kitchen = add2(p, box(0, 1.4, 2, 5), 'Kitchen');
+  const bath = add2(p, box(2, 1.4, 4, 5), 'Bathroom');
+  hall.area = 'hall';
+  kitchen.area = 'kitchen';
+  bath.area = 'bath';
+  const bottom = bath.polygon.findIndex((v, k) => v[1] === 1.4 && bath.polygon[(k + 1) % 4][1] === 1.4);
+  addOpening(p, bath, bottom, 1, 'door');
+  return {p, hall, kitchen, bath, bottom};
+}
+
+test("a bathroom's part said to be the hall joins the hall: a wall where the division was, the door through it", () => {
+  const {p, hall, bath, bottom} = hallWithBathroom();
+  // the plan drew the hall's nook into the bathroom: its lower 1.6 m divided off
+  assert.ok(zoneFromEdge(bath, bottom, 1.6));
+  assert.ok(zonePartBeside(p, bath, hall));
+  const joined = joinZonePart(p, bath, hall);
+  assert.ok(joined);
+  assert.equal(joined.id, hall.id, 'the hall keeps its id');
+  assert.equal(p.rooms.length, 3);
+  const bathNow = p.rooms.find(r => r.id === bath.id)!;
+  const hallNow = p.rooms.find(r => r.id === hall.id)!;
+  assert.deepEqual(
+    [bathNow.name, bathNow.area, hallNow.name, hallNow.area],
+    ['Bathroom', 'bath', 'Hall', 'hall'],
+  );
+  assert.equal(bathNow.zone, undefined);
+  assert.ok(
+    bathNow.polygon.every(q => q[1] > 2.9),
+    'the bathroom starts at the division',
+  );
+  assert.ok(Math.abs(area(hallNow.polygon)) > 4 * 1.4 + 2 * 1.5, 'the hall took the nook');
+  assert.equal(validate(p.rooms).length, 0);
+  const onOldWall = p.openings.filter(o => {
+    const c = openingCoords(p.rooms, o);
+    return c && Math.abs((c.a[1] + c.b[1]) / 2 - 1.4) < 0.05;
+  });
+  assert.deepEqual(onOldWall, [], 'the door between the nook and the hall went with its wall');
+  const door = p.openings.find(o => o.at.room === bath.id && o.kind === 'door');
+  assert.ok(door, 'the bathroom has a door into the hall again');
+  const ends = openingCoords(p.rooms, door)!;
+  assert.ok(Math.abs((ends.a[0] + ends.b[0]) / 2 - 3) < 0.05, 'where the old door was');
+  assert.ok(Math.abs(door.at.s1 - door.at.s0 - 0.8) < 1e-6, 'of the usual width');
+});
+
+test('a part with no wall to that room does not join it, and the plan stays as it was', () => {
+  const {p, hall, bath} = hallWithBathroom();
+  const top = bath.polygon.findIndex((v, k) => v[1] === 5 && bath.polygon[(k + 1) % 4][1] === 5);
+  assert.ok(zoneFromEdge(bath, top, 1.2));
+  const before = JSON.stringify(p);
+  assert.equal(zonePartBeside(p, bath, hall), false);
+  assert.equal(joinZonePart(p, bath, hall), null);
+  assert.equal(JSON.stringify(p), before);
 });
 
 test('splitting can carve out a 10 × 10 cm column', () => {

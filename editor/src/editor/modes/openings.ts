@@ -42,8 +42,8 @@ export interface OpeningsTool {
   /** The opening under the pointer (null: none); true: it changed. */
   hover(id: string | null): boolean;
   select(o: Opening): void;
-  /** A press on an opening: it is selected and its drag starts. */
-  down(h: OpeningHit, p: Point): void;
+  /** A press on an opening: it is selected (unless `select` is false) and its drag starts. */
+  down(h: OpeningHit, p: Point, select?: boolean): void;
   /** Drags the opening (free: no 5 cm step); false: no drag of an opening is on. */
   move(p: Point, free: boolean): boolean;
   /** Ends the drag; false: there was none. */
@@ -185,8 +185,8 @@ export function openingsTool(ed: Editor): OpeningsTool {
     more = false;
     ed.view.select(null);
   };
-  T.down = (h, p) => {
-    T.select(h.o);
+  T.down = (h, p, select = true) => {
+    if (select) T.select(h.o);
     const o = h.o;
     drag = {
       o,
@@ -198,7 +198,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
       moved: false,
     };
     ed.drag = drag;
-    ed.mode.refresh?.();
+    if (select) ed.mode.refresh?.();
     ed.draw();
   };
   T.move = (p, free) => {

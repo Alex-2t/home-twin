@@ -699,13 +699,45 @@ function buildRaw(
   };
   return {
     footprint,
-    interior: bands(interior),
+    interior: withoutLonePosts(bands(interior)),
     sides: sides.map(s => ({...s, bands: bands(s.shape)})),
     rails,
     glassRails,
     openingSide,
     height,
   };
+}
+// A post left standing alone from the floor to the ceiling between rooms, where stretches with no wall meet (an opening keeps
+// WALL.inner off each corner of its edge, so where two or more doorways up to the ceiling meet, a post of 10 to 20 cm stood in
+// the middle of an open space: the owner's AI build, 2026-12-07). Only an opening up to the ceiling cuts the top band, and
+// every band below is cut by it too, so such a post is a lone piece of the top band, and what is left of it below lies inside
+// it. A pier between two doors is joined to the wall over them in the top band, and stays.
+const LONE_POST_LONGEST_METRES = 0.4;
+const LONE_POST_LARGEST_M2 = 0.12;
+// The ring of a piece of wall: its outline's points.
+const ringOf = (piece: MultiPolygon[number]): Point[] => piece[0].map((point): Point => [point[0], point[1]]);
+// Whether a piece of wall is small enough to be such a post.
+function isPostSized(piece: MultiPolygon[number]): boolean {
+  const ring = ringOf(piece);
+  const xs = ring.map(point => point[0]);
+  const ys = ring.map(point => point[1]);
+  const longest = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  return longest <= LONE_POST_LONGEST_METRES && Math.abs(area(ring)) <= LONE_POST_LARGEST_M2;
+}
+// The bands of the walls between rooms without the posts left standing alone from the floor to the ceiling.
+function withoutLonePosts(bands: WallBand[]): WallBand[] {
+  const top = bands[bands.length - 1];
+  const posts = top ? top.mp.filter(isPostSized).map(ringOf) : [];
+  if (!posts.length) return bands;
+  const inAPost = (piece: MultiPolygon[number]): boolean => {
+    const ring = ringOf(piece);
+    const middle: Point = [
+      ring.reduce((sum, point) => sum + point[0], 0) / ring.length,
+      ring.reduce((sum, point) => sum + point[1], 0) / ring.length,
+    ];
+    return posts.some(post => pointIn(middle, post));
+  };
+  return bands.map(band => ({...band, mp: band.mp.filter(piece => !inAPost(piece))}));
 }
 // Where a face points: the nearest of the four cardinal directions (x is east, y is north).
 const sideOf = ([x, y]: Vector): FacadeSideId =>

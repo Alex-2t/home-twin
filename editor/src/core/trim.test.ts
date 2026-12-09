@@ -47,3 +47,63 @@ test('no trim where the wall is taken away or is a railing', () => {
   assert.equal(boxes.length, 2);
   assert.equal(trimBoxes([{...room, solid: true}], []).length, 0);
 });
+
+test('a balcony door beside its window, and two doors side by side, share one post; no casing stands in the other opening', () => {
+  // On the bottom wall: the window from 0.8 to 2 m, the balcony door right after it, to 2.9 m.
+  const window = {
+    kind: 'window' as const,
+    a: [0.8, 0] as [number, number],
+    b: [2, 0] as [number, number],
+    bottom: 0.85,
+    top: 2.3,
+  };
+  const balconyDoor = {
+    kind: 'door' as const,
+    a: [2, 0] as [number, number],
+    b: [2.9, 0] as [number, number],
+    bottom: 0,
+    top: 2.05,
+  };
+  const half = TRIM.casingWidth / 2;
+  const onBottomWall = (box: TrimBox): boolean => ys(box).every(y => y < 0.2);
+  // what of the box stands inside the opening from s0 to s1, along the wall
+  const into = (box: TrimBox, s0: number, s1: number): number =>
+    Math.max(0, Math.min(Math.max(...xs(box)), s1) - Math.max(Math.min(...xs(box)), s0));
+  const standing = (boxes: TrimBox[]): TrimBox[] =>
+    boxes.filter(box => box.opening !== null && onBottomWall(box) && box.top - box.bottom > 1);
+
+  const block = trimBoxes([room], [window, balconyDoor]);
+  const posts = standing(block).filter(box => Math.min(...xs(box)) < 2 && Math.max(...xs(box)) > 2);
+  assert.equal(posts.length, 1, 'one post at the joint');
+  assert.equal(posts[0].bottom, 0, 'from the floor, as the door');
+  assert.equal(posts[0].top, window.top + TRIM.casingWidth, 'up to the higher head');
+  for (const box of standing(block)) {
+    assert.ok(into(box, 0.8, 2) <= half + 1e-9, 'nothing stands in the window');
+    assert.ok(into(box, 2, 2.9) <= half + 1e-9, 'nothing stands in the door');
+  }
+  const sill = block.find(box => box.opening === 0 && box.top === window.bottom);
+  assert.ok(sill && Math.max(...xs(sill)) <= Math.min(...xs(posts[0])) + 1e-9, 'the sill stops at the post');
+
+  const doubleDoor = trimBoxes(
+    [room],
+    [
+      {kind: 'door', a: [1, 0], b: [1.9, 0], bottom: 0, top: 2.05},
+      {kind: 'door', a: [1.9, 0], b: [2.8, 0], bottom: 0, top: 2.05},
+    ],
+  );
+  assert.equal(standing(doubleDoor).length, 3, 'a casing at each end and one post between');
+  const skirting = doubleDoor.filter(box => box.opening === null && onBottomWall(box));
+  assert.ok(
+    skirting.every(box => Math.max(...xs(box)) <= 1 || Math.min(...xs(box)) >= 2.8),
+    'no skirting between the doors',
+  );
+});
+
+test('no casing round a stretch with no wall, a doorway up to the ceiling; the skirting still stops at it, a doorway under it keeps its casing', () => {
+  const noWall: TrimOpening = {kind: 'door', leaf: false, a: [1, 0], b: [3, 0], bottom: 0, top: 2.6};
+  const boxes = trimBoxes([room], [noWall], 2.6);
+  assert.equal(boxes.filter(box => box.opening === 0).length, 0);
+  assert.equal(boxes.filter(box => box.opening === null && ys(box).every(y => y < 0.1)).length, 2);
+  const doorway: TrimOpening = {...noWall, top: 2.1};
+  assert.equal(trimBoxes([room], [doorway], 2.6).filter(box => box.opening === 0).length, 3);
+});
