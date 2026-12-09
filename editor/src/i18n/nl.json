@@ -1974,5 +1974,9 @@
  "Woven fabric": "Geweven stof",
  "Plain top": "Glad werkblad",
  "With sink": "Met spoelbak",
- "With cooktop": "Met kookplaat"
+ "With cooktop": "Met kookplaat",
+ "Keep the current one": "De huidige houden",
+ "Take this version": "Deze versie nemen",
+ "New version of your home available": "Nieuwe versie van je woning beschikbaar",
+ "We've released a new version of our AI build that fixes many issues found in earlier builds. Your home was automatically rebuilt with it. Review the new version and take it if you prefer it.": "We hebben een nieuwe versie van onze AI-bouw uitgebracht die veel problemen van eerdere bouwsels oplost. Je woning is er automatisch mee opnieuw gebouwd. Bekijk de nieuwe versie en neem hem als je hem liever hebt."
 }

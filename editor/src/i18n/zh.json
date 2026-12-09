@@ -1974,5 +1974,9 @@
  "Woven fabric": "机织面料",
  "Plain top": "纯台面",
  "With sink": "带水槽",
- "With cooktop": "带灶台"
+ "With cooktop": "带灶台",
+ "Keep the current one": "保留当前版本",
+ "Take this version": "使用这个版本",
+ "New version of your home available": "你的家有新版本可用",
+ "We've released a new version of our AI build that fixes many issues found in earlier builds. Your home was automatically rebuilt with it. Review the new version and take it if you prefer it.": "我们发布了新版 AI 构建，修复了以往构建中的许多问题。你的家已自动用它重新构建。查看新版本，如果更喜欢就用它。"
 }

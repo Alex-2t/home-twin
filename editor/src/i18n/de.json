@@ -1974,5 +1974,9 @@
  "Woven fabric": "Webstoff",
  "Plain top": "Glatte Arbeitsplatte",
  "With sink": "Mit Spüle",
- "With cooktop": "Mit Kochfeld"
+ "With cooktop": "Mit Kochfeld",
+ "Keep the current one": "Die aktuelle behalten",
+ "Take this version": "Diese Version übernehmen",
+ "New version of your home available": "Neue Version deines Zuhauses verfügbar",
+ "We've released a new version of our AI build that fixes many issues found in earlier builds. Your home was automatically rebuilt with it. Review the new version and take it if you prefer it.": "Wir haben eine neue Version unseres KI-Baus veröffentlicht, die viele Fehler früherer Bauten behebt. Dein Zuhause wurde damit automatisch neu gebaut. Sieh dir die neue Version an und übernimm sie, wenn sie dir besser gefällt."
 }

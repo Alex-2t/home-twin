@@ -33,7 +33,7 @@
 import {t, N, getLang} from '../i18n/i18n.ts';
 import {el, esc, find} from './ui.ts';
 import {holdFocus} from './keyboard.ts';
-import {changedWhen, setHistoryBuilds} from './versions-panel.ts';
+import {changedWhen, drawPlan as drawPlanPicture, setHistoryBuilds} from './versions-panel.ts';
 import type {HistoryBuild} from './versions-panel.ts';
 import {fetchAccountPlans} from './account-plan.ts';
 import {factsLine, homeFacts} from './gallery.ts';
@@ -242,10 +242,15 @@ interface BuildStatus {
   /** What the home is built from (D-117); a service from before photos says nothing: a video. */
   input?: 'video' | 'photos' | 'both';
   /**
-   * When the user's photos and videos were deleted (ISO), two days after the build stopped, as the terms say; null while
-   * they are kept. A build that stops on its files after that stopped because they are gone, not because they are broken.
+   * When the user's photos and videos were deleted (ISO), 30 days after the build's last activity, as the privacy page says;
+   * null while they are kept. A build that stops on its files after that stopped because they are gone, not broken.
    */
   mediaDeleted?: string | null;
+  /**
+   * A new version of the home offered in the review (the service's offer.ts): not answered yet, taken, or the owner kept
+   * theirs; a service from before says nothing.
+   */
+  offer?: 'open' | 'taken' | 'kept' | null;
 }
 
 /** How many floors the plan draws, and their labels as written on it (empty when none is). */
@@ -3597,6 +3602,80 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         post('/hand-moves', {things: [...handMoved.values()]}).catch(() => {});
       },
     });
+    // A new version of the home offered by the service: asked first, over the review (showOffer).
+    if (!afterReview && status?.offer === 'open') showOffer();
+  }
+
+  // ---------- a new version of the home offered in the review ----------
+
+  // The service offers a new version of the home (its offer.ts): the owner sees it drawn and takes it, or keeps the home they
+  // have. Taken, it is put in as the home at once (in Home Assistant the home before is kept as a version), and the service
+  // gives it to the build with the owner's answer at the end; the review goes on over it as over any home.
+  let offerBox: HTMLElement | null = null;
+  async function showOffer(): Promise<void> {
+    if (offerBox) return;
+    let offered: Plan;
+    try {
+      const res = await fetch(`${base()}/offer?format=${PLAN_VERSION}`, {cache: 'no-store'});
+      if (!res.ok) return;
+      offered = readPlan(await res.text());
+    } catch {
+      return;
+    }
+    const picture = `${base()}/offer-picture`;
+    const box = el(`<div class="fix-choice offer-choice glass" role="dialog" aria-modal="true">
+      <header><b>${esc(t('New version of your home available'))}</b><small>${esc(
+        t(
+          "We've released a new version of our AI build that fixes many issues found in earlier builds. Your home was automatically rebuilt with it. Review the new version and take it if you prefer it.",
+        ),
+      )}</small></header>
+      <figure class="offer-picture"><img alt="" src="${esc(picture)}"></figure>
+      <canvas class="offer-plan"></canvas>
+      <footer><button class="soft" data-act="keep">${esc(t('Keep the current one'))}</button><button class="primary" data-act="take">${esc(t('Take this version'))}</button></footer>
+    </div>`);
+    offerBox = box;
+    // no picture given: the plan drawn is all there is to look at
+    find<HTMLImageElement>(box, '.offer-picture img').addEventListener('error', () =>
+      find(box, '.offer-picture').remove(),
+    );
+    let held: HeldFocus | null = null;
+    const close = (): void => {
+      held?.release();
+      box.remove();
+      offerBox = null;
+    };
+    const keep = (): void => {
+      close();
+      post('/offer', {take: false}).catch(() => {});
+    };
+    box.addEventListener('click', event => {
+      const act = (event.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
+      if (act === 'keep') keep();
+      if (act === 'take') {
+        close();
+        void takeOffer(offered);
+      }
+    });
+    document.body.append(box);
+    requestAnimationFrame(() =>
+      drawPlanPicture(find<HTMLCanvasElement>(box, '.offer-plan'), offered, {names: true}),
+    );
+    held = holdFocus(box, {first: find<HTMLButtonElement>(box, '[data-act=take]'), onEscape: keep});
+  }
+
+  // The offered home put in as the home: told to the service first, so the review opened again shows it too; not told (the
+  // network), the offer is asked again.
+  async function takeOffer(offered: Plan): Promise<void> {
+    try {
+      await post('/offer', {take: true});
+    } catch {
+      void showOffer();
+      return;
+    }
+    if (inHa && flows) await flows.takePlan(offered, 'aiHome');
+    else ed.setPlan(offered, {fit: false});
+    if (buildId) markSource(ed, buildId, status?.rounds?.at(-1)?.round ?? 0);
+    status = {...shown(), offer: 'taken'};
   }
 
   function closeReview(): void {

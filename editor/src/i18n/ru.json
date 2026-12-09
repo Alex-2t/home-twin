@@ -1974,5 +1974,9 @@
  "Woven fabric": "Тканое полотно",
  "Plain top": "Гладкая столешница",
  "With sink": "С мойкой",
- "With cooktop": "С варочной панелью"
+ "With cooktop": "С варочной панелью",
+ "Keep the current one": "Оставить текущую",
+ "Take this version": "Взять эту версию",
+ "New version of your home available": "Доступна новая версия вашего дома",
+ "We've released a new version of our AI build that fixes many issues found in earlier builds. Your home was automatically rebuilt with it. Review the new version and take it if you prefer it.": "Мы выпустили новую версию AI-сборки, которая исправляет многие проблемы прежних сборок. Ваш дом автоматически пересобран с ней. Посмотрите новую версию и возьмите её, если она вам больше нравится."
 }

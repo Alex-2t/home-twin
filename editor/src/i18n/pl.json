@@ -1974,5 +1974,9 @@
  "Woven fabric": "Tkanina",
  "Plain top": "Gładki blat",
  "With sink": "Ze zlewem",
- "With cooktop": "Z płytą grzewczą"
+ "With cooktop": "Z płytą grzewczą",
+ "Keep the current one": "Zostawić obecną",
+ "Take this version": "Wziąć tę wersję",
+ "New version of your home available": "Dostępna nowa wersja Twojego domu",
+ "We've released a new version of our AI build that fixes many issues found in earlier builds. Your home was automatically rebuilt with it. Review the new version and take it if you prefer it.": "Wydaliśmy nową wersję naszej budowy z AI, która naprawia wiele problemów wcześniejszych budów. Twój dom został nią automatycznie zbudowany od nowa. Obejrzyj nową wersję i weź ją, jeśli wolisz."
 }

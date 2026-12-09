@@ -1625,10 +1625,11 @@ export function openReview(
   }
 
   // Keys: V and P choose the tool, Esc closes the bubble; the editor's shortcuts are off while the review is open. What is
-  // typed into the review's fields and the sign-in (ai-account-ui.ts) is theirs.
+  // typed into the review's fields and the sign-in (ai-account-ui.ts) is theirs, and the keys of a choice over the review
+  // (a new version of the home offered, ai-build.ts showOffer; the developer's fix, ai-fix.ts): Escape closes it.
   function keys(e: KeyboardEvent): void {
     // typing in a field is not a shortcut: a letter or Backspace in the line sent to the developer stays in it
-    if (targetOf(e).closest?.('.aib-review textarea, .aib-review input, .aib-sign')) return;
+    if (targetOf(e).closest?.('.aib-review textarea, .aib-review input, .aib-sign, .fix-choice')) return;
     const key = e.key.toLowerCase();
     if (key === 'v') setTool('look');
     else if (key === 'p' && !rooms) setTool('pin');

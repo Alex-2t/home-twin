@@ -1974,5 +1974,9 @@
  "Woven fabric": "Tejido",
  "Plain top": "Encimera lisa",
  "With sink": "Con fregadero",
- "With cooktop": "Con placa"
+ "With cooktop": "Con placa",
+ "Keep the current one": "Conservar la actual",
+ "Take this version": "Usar esta versión",
+ "New version of your home available": "Nueva versión de tu casa disponible",
+ "We've released a new version of our AI build that fixes many issues found in earlier builds. Your home was automatically rebuilt with it. Review the new version and take it if you prefer it.": "Lanzamos una nueva versión de nuestra construcción con IA que corrige muchos problemas de construcciones anteriores. Tu casa se reconstruyó automáticamente con ella. Revisa la nueva versión y quédatela si la prefieres."
 }

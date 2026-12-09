@@ -1974,5 +1974,9 @@
  "Woven fabric": "Tissu tissé",
  "Plain top": "Plan uni",
  "With sink": "Avec évier",
- "With cooktop": "Avec plaque de cuisson"
+ "With cooktop": "Avec plaque de cuisson",
+ "Keep the current one": "Garder la version actuelle",
+ "Take this version": "Prendre cette version",
+ "New version of your home available": "Nouvelle version de votre logement disponible",
+ "We've released a new version of our AI build that fixes many issues found in earlier builds. Your home was automatically rebuilt with it. Review the new version and take it if you prefer it.": "Nous avons publié une nouvelle version de notre construction par IA qui corrige de nombreux problèmes des constructions précédentes. Votre logement a été reconstruit automatiquement avec elle. Examinez la nouvelle version et adoptez-la si vous la préférez."
 }
