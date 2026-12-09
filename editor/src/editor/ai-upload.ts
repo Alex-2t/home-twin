@@ -51,7 +51,15 @@ export interface UploadTransport {
 export interface UploadRequest {
   /** The service's address ('' on the page it serves). */
   api: string;
-  plan: File;
+  /**
+   * What the upload is for: a build (none given), the free reading of a plan (the plan alone), or more for a build whose
+   * plan was read free (`build`: its id; videos or photos, no plan).
+   */
+  use?: 'free-plan' | 'more';
+  /** With use 'more': the build the videos or photos are added to. */
+  build?: string;
+  /** The plan photo; none with use 'more'. */
+  plan: File | null;
   videos: File[];
   /** Photos of the rooms (D-117), instead of the videos or beside them. */
   photos: File[];
@@ -163,9 +171,10 @@ export async function uploadBuild(
   transport: UploadTransport,
   onShare: (share: number) => void,
 ): Promise<string> {
-  const files = [request.plan, ...request.videos, ...request.photos];
+  const plans = request.plan ? [request.plan] : [];
+  const files = [...plans, ...request.videos, ...request.photos];
   const kinds: AnnouncedFile['kind'][] = [
-    'plan',
+    ...plans.map((): AnnouncedFile['kind'] => 'plan'),
     ...request.videos.map((): AnnouncedFile['kind'] => 'video'),
     ...request.photos.map((): AnnouncedFile['kind'] => 'photo'),
   ];
@@ -197,6 +206,8 @@ export async function uploadBuild(
       .json('POST', uploads, {
         files: announced,
         lang: request.lang,
+        ...(request.use ? {use: request.use} : {}),
+        ...(request.build ? {build: request.build} : {}),
         ...(request.areas?.length ? {areas: request.areas} : {}),
         ...(request.lights?.length ? {lights: request.lights} : {}),
       })

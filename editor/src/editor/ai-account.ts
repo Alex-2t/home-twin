@@ -92,7 +92,17 @@ export interface Account {
   email: string;
   providers: Provider[];
   balance: BalanceShare;
+  /**
+   * The account's free reading of a plan (the free first step: walls, rooms, doors and windows, into the editor): it may
+   * start one, it had its one, or today's are all taken. A service from before says nothing: 'used', none offered.
+   */
+  freePlan: FreePlanState;
 }
+
+/** Whether an account may have its plan read free (Account.freePlan). */
+export type FreePlanState = 'available' | 'used' | 'day-full';
+
+const FREE_PLAN_STATES: readonly FreePlanState[] = ['available', 'used', 'day-full'];
 
 /** A refusal of the service by its code ('SIGNED_OUT', 'CODE_WRONG'…), with the HTTP status it came with. */
 export class AccountError extends Error {
@@ -197,7 +207,9 @@ export function balanceFrom(value: unknown): BalanceShare {
 export function accountFrom(data: unknown): Account {
   if (!isFields(data) || typeof data.email !== 'string') throw new AccountError('BAD_ANSWER', 0);
   const providers = Array.isArray(data.providers) ? data.providers.filter(isProvider) : [];
-  return {email: data.email, providers, balance: balanceFrom(data.balance)};
+  const state = isFields(data.freePlan) ? data.freePlan.state : null;
+  const freePlan = FREE_PLAN_STATES.find(known => known === state) ?? 'used';
+  return {email: data.email, providers, balance: balanceFrom(data.balance), freePlan};
 }
 
 // ---------- talking to the service ----------

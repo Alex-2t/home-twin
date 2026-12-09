@@ -161,7 +161,18 @@ test('the account is checked: shares stay between 0 and 1, a missing balance is 
       expiresAt: null,
       expired: false,
     },
+    // a service from before the free reading of a plan says nothing of it: none is offered
+    freePlan: 'used',
   });
+  assert.equal(
+    accountFrom({email: 'a@example.com', freePlan: {state: 'available', build: null}}).freePlan,
+    'available',
+  );
+  assert.equal(
+    accountFrom({email: 'a@example.com', freePlan: {state: 'day-full', build: null}}).freePlan,
+    'day-full',
+  );
+  assert.equal(accountFrom({email: 'a@example.com', freePlan: {state: 'odd'}}).freePlan, 'used');
   assert.deepEqual(accountFrom({email: 'a@example.com'}).balance, {
     used: 1,
     left: 0,

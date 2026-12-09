@@ -118,6 +118,11 @@ export interface PlanReview {
   again: boolean;
   note: string | null;
   unsureWindows?: string[];
+  /**
+   * A free reading of the plan: how many more times it may be read again with pins. Said right, the plan goes into the
+   * editor (nothing goes on by itself); with none left, the rest is fixed by hand.
+   */
+  free?: {roundsLeft: number};
 }
 
 /** The rooms check's words on the review: a note under the lead (the rooms linked by the build's guesses). */
@@ -1198,8 +1203,14 @@ export function openReview(
   function renderSend(): void {
     const count = changeCount(notes);
     const button = find<HTMLButtonElement>(box, '[data-act=send]');
-    button.disabled = sending;
-    const allRight = plan || rooms ? t('All correct, go on') : t('All right, finish');
+    // A free reading with no reading left takes no pins: the plan is fixed by hand, then said right.
+    const noRoundsLeft = !!plan?.free && plan.free.roundsLeft <= 0 && count > 0;
+    button.disabled = sending || noRoundsLeft;
+    const allRight = plan?.free
+      ? t('All correct')
+      : plan || rooms
+        ? t('All correct, go on')
+        : t('All right, finish');
     button.innerHTML = sending
       ? `<i class="spin"></i>${esc(t('Sending…'))}`
       : esc(count ? t('Send {0, plural, one {# change} other {# changes}}', count) : allRight);
@@ -1208,6 +1219,14 @@ export function openReview(
     if (rooms) {
       // Only something that did not match brings this screen: the build waits for the owner's word (architect/service).
       after.textContent = t('The build waits for your answer.');
+      return;
+    }
+    if (plan?.free) {
+      after.textContent = noRoundsLeft
+        ? t('No free readings left: fix the rest by hand, take the pins off, then press All correct.')
+        : count
+          ? t('We read the plan again with your pins and show it again.')
+          : t('Your plan goes into the editor. Free, nothing is charged.');
       return;
     }
     if (plan) {

@@ -251,6 +251,12 @@ interface BuildStatus {
    * theirs; a service from before says nothing.
    */
   offer?: 'open' | 'taken' | 'kept' | null;
+  /**
+   * A free reading of the plan (the free first step): being read and checked, or ready (the plan is the build's home, and a
+   * video added with a package takes it on to the furniture); how many more times the owner may have it read again with
+   * pins. None for any other build, or from a service from before.
+   */
+  free?: {state: 'reading' | 'ready'; roundsLeft: number} | null;
 }
 
 /** How many floors the plan draws, and their labels as written on it (empty when none is). */
@@ -919,6 +925,17 @@ interface BuildCardText {
 }
 
 function buildCardText(status: BuildStatus): BuildCardText {
+  // A free reading: the plan ready to take, or waiting for the owner's check, which it does for as long as they need.
+  if (status.free?.state === 'ready') {
+    return {
+      state: 'ready',
+      title: t('Your plan is ready'),
+      note: t('Add a video, and the AI puts in your furniture where it stands.'),
+    };
+  }
+  if (status.free && status.waiting === 'plan' && !status.error) {
+    return {state: 'ready', title: t('Check the plan'), note: t('Your plan waits for you.')};
+  }
   if (status.finished) {
     return {
       state: 'done',
@@ -1446,7 +1463,11 @@ export interface AiBuildOptions {
 }
 
 /** What the upload page asks for before the files (D-133): nothing yet known, to sign in, a package; null: the files. */
-type UploadGate = 'wait' | 'sign-in' | 'package' | null;
+/**
+ * What the upload page asks for before the files: to wait for the account, to sign in, a package; 'free': nothing on the
+ * account, but its free reading of a plan is there, so the plan's box alone shows, the package beside it.
+ */
+type UploadGate = 'wait' | 'sign-in' | 'package' | 'free' | null;
 
 /** The tab of a sign-in from Home Assistant closes itself after this, once its line is read. */
 const LINKED_TAB_CLOSE_MS = 1500;
@@ -1526,6 +1547,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   let chosen: ChosenFiles = noFiles();
   // The upload of the files chosen, once started: pressed again after a stop, the build button goes on with it.
   let uploading: {files: ChosenFiles; job: UploadJob} | null = null;
+  // The build whose plan was read free that the upload page adds a video or photos to; null: the page starts a new build.
+  let addingTo: string | null = null;
   // The pins on a home already taken (options.after): the round they were sent after, and what the last round brought.
   const afterReview = after && !!id;
   let afterFrom = 0;
@@ -1880,7 +1903,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const balance = account?.balance;
     let slotHtml = '';
     if (offer && balance && !balance.empty) slotHtml = balanceMeter(balance);
-    else if (offer && balance?.empty) {
+    else if (offer && balance?.empty && uploadGate() === 'free') {
+      // Beside the free reading: the package for the whole build, a step down from the free button.
+      slotHtml = `<small class="aib-free-or">${esc(t('Or build it all, furniture too:'))}</small><button class="soft" data-act="buy">${buyButtonInner(offer, {topUp: false})}</button>`;
+    } else if (offer && balance?.empty) {
       slotHtml = `<button class="primary" data-act="buy">${buyButtonInner(offer, {topUp: balance.bought})}</button>`;
     }
     slot.innerHTML = slotHtml;
@@ -1898,8 +1924,29 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (!accountKnown) return 'wait';
     if (!offer || accountTrouble) return null;
     if (!account) return 'sign-in';
-    if (account.balance.empty) return 'package';
+    if (account.balance.empty) return !addingTo && account.freePlan === 'available' ? 'free' : 'package';
     return null;
+  }
+
+  // The page's words for a free reading of the plan: its button and its time; else a build's.
+  function renderFreeWords(free: boolean): void {
+    const upload = root.querySelector<HTMLElement>('.aib-upload');
+    if (!upload) return;
+    upload.classList.toggle('aib-free', free);
+    const start = root.querySelector<HTMLButtonElement>('[data-act=start]');
+    if (start && !start.dataset.sending) {
+      const label = free
+        ? t('Read my plan for free')
+        : addingTo
+          ? t('Build my furniture')
+          : t('Build my home');
+      start.innerHTML = `${icon('sparkles', 16)}${esc(label)}`;
+    }
+    const time = root.querySelector<HTMLElement>('.aib-time>span');
+    if (time)
+      time.textContent = free
+        ? t('About 3 minutes. Then you check it.')
+        : t('About 15 minutes. You can close the page meanwhile.');
   }
 
   function renderGate(): void {
@@ -1907,8 +1954,15 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const files = root.querySelector<HTMLElement>('.aib-files');
     if (!gate || !files) return;
     const want = uploadGate();
-    files.hidden = want !== null;
+    files.hidden = want !== null && want !== 'free';
     gate.hidden = want === null || want === 'wait';
+    renderFreeWords(want === 'free');
+    // The free reading: what it gives and what a package adds, above the plan's box.
+    if (want === 'free') {
+      gate.innerHTML = `<div class="aib-card aib-free-card">
+        <span class="aib-card-ic">${icon('plan', 20)}</span>
+        <span class="aib-card-text"><b>${esc(t('Your plan read by AI, free'))}</b><small>${esc(t('Walls, rooms, doors and windows, ready in the editor. Your furniture from a video comes with a package.'))}</small></span></div>`;
+    }
     // what the build gives, under it all once the page knows what it asks for; the package's card says it in its own points
     const why = root.querySelector<HTMLElement>('.aib-why');
     if (why) {
@@ -1920,13 +1974,23 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     // the package's card is drawn on every change (its line: a payment on its way, one that did not go through)
     if (want === 'package' && account) {
       const balance = account.balance;
-      const line = accountLine || (balance.bought ? t('Top up to build your home') : emptyStartText(balance));
+      // Today's free readings are all taken: said, so the owner knows it is there tomorrow.
+      const dayFull = !balance.bought && account.freePlan === 'day-full' && !addingTo;
+      const line =
+        accountLine ||
+        (dayFull
+          ? t(
+              'Today’s free plan readings are all taken: come back tomorrow, or buy a package to build it all.',
+            )
+          : balance.bought
+            ? t('Top up to build your home')
+            : emptyStartText(balance));
       const lineClass = accountLine && !accountLineIsHint ? ' class="aib-wallet-err"' : '';
       // The first package: what it is paid for (the owner, 2026-11-17: say it is no subscription, and what the build does);
       // a top-up keeps the short card.
       const first = !balance.bought && offer?.payments === 'dodo';
       const title = first ? t('One payment, no subscription') : emptyBalanceText(balance);
-      const small = first && !accountLine ? '' : `<small${lineClass}>${esc(line)}</small>`;
+      const small = first && !accountLine && !dayFull ? '' : `<small${lineClass}>${esc(line)}</small>`;
       gate.innerHTML = `<div class="aib-card asking${first ? ' aib-offer' : ''}">
         <span class="aib-card-ic">${icon('wallet', 20)}</span>
         <span class="aib-card-text"><b>${esc(title)}</b>${small}</span>
@@ -1975,9 +2039,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   function syncStart(): void {
     const start = root.querySelector<HTMLButtonElement>('[data-act=start]');
     if (!start || start.dataset.sending) return;
-    const haveFiles = !!chosen.plan && haveRooms(chosen);
+    const free = uploadGate() === 'free';
+    const haveFiles = free
+      ? !!chosen.plan
+      : addingTo
+        ? haveRooms(chosen)
+        : !!chosen.plan && haveRooms(chosen);
     const accountReadyNow = accountKnown && !accountTrouble;
-    const nothingLeft = !!offer && !!account?.balance.empty;
+    const nothingLeft = !!offer && !!account?.balance.empty && !free;
     start.disabled = !haveFiles || !accountReadyNow || nothingLeft;
   }
 
@@ -2297,11 +2366,15 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
 
   // ---------- the upload ----------
 
-  function showUpload(): void {
+  // The upload page: a new build's plan and video or photos; with `adding`, the video or photos for that build, whose plan
+  // was read free (its plan is there: only the media box shows).
+  function showUpload(adding: string | null = null): void {
     closeSignIn();
+    addingTo = adding;
     screen = 'upload';
     cover(true);
-    setAddress('upload');
+    // Adding to a build keeps its address: opened again, it is the build's page with "Add a video" on it.
+    setAddress(adding ? {build: adding} : 'upload');
     chosen = noFiles();
     chosenSeconds = null;
     uploadEstimate = null;
@@ -2325,9 +2398,9 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
           <button class="ib" data-act="exit" title="${esc(t('Back'))}">${icon('left', 18)}</button>
           <span class="logo">${icon('sparkles', 15)}</span><b>${esc(t('AI build'))}</b>
         </header>
-        <main class="aib-upload">
-          <h1>${esc(t('Your home in 3D, built by AI'))}</h1>
-          <p class="aib-lead">${esc(t('Film one walk through your home. We build the rest: rooms, windows, doors and your furniture where it stands.'))}</p>
+        <main class="aib-upload${adding ? ' aib-adding' : ''}">
+          <h1>${esc(adding ? t('Add your video') : t('Your home in 3D, built by AI'))}</h1>
+          <p class="aib-lead">${esc(adding ? t('Your plan is ready. Film one walk through your home: we put in your furniture where it stands.') : t('Film one walk through your home. We build the rest: rooms, windows, doors and your furniture where it stands.'))}</p>
           <div class="aib-gate" hidden></div>
           <div class="aib-files" hidden>
           <div class="aib-drops">
@@ -2583,7 +2656,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       await accountReady;
       startAfterSignIn();
     });
-    find(root, '[data-act=exit]').onclick = exit;
+    // Adding to a build: back to its page; else out of the AI build.
+    find(root, '[data-act=exit]').onclick = adding
+      ? () => {
+          addingTo = null;
+          showProgress();
+          poll();
+        }
+      : exit;
     // Signed out, the button opens the sign-in; else it is on only with a plan, a video or photos and something left (syncStart).
     start.onclick = () => {
       if (offer && !account) askSignIn('build', null, true);
@@ -2618,13 +2698,17 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       syncStart();
     };
     let buildStarted: string;
+    // The free reading of the plan sends the plan alone; more for a build, its video or photos alone.
+    const free = uploadGate() === 'free';
+    const adding = addingTo;
     try {
-      // There is a plan: the button is on only with one (syncStart).
+      // There is a plan, or a video or photos to add: the button is on only then (syncStart).
       const request = {
         api,
-        plan: files.plan as File,
-        videos: files.videos,
-        photos: files.photos,
+        ...(free ? {use: 'free-plan' as const} : adding ? {use: 'more' as const, build: adding} : {}),
+        plan: adding ? null : files.plan,
+        videos: free ? [] : files.videos,
+        photos: free ? [] : files.photos,
         lang: getLang(),
         // in Home Assistant the build is told the owner's areas, and links its rooms to them (D-136)
         ...(inHa ? {areas: haAreas(ed), lights: haLights(ed)} : {}),
@@ -2645,6 +2729,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         sayEmptyStart();
         return;
       }
+      // The free reading was taken meanwhile (another tab), or today's ran out: the page shows the package instead.
+      if (failure.code === 'FREE_PLAN_USED' || failure.code === 'FREE_PLANS_DAY_FULL') {
+        sending.hidden = true;
+        stopped();
+        await refreshAccount();
+        renderGo();
+        return;
+      }
       sending.classList.add('err');
       line.textContent = t(
         'Could not upload: {0}',
@@ -2654,9 +2746,11 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       return;
     }
     uploading = null;
+    addingTo = null;
     // A new home: the plan open now is kept aside ("Restore previous plan"), the editor starts clean. In Home Assistant the plan
-    // is the home's, on its dashboard too: it stays until the new home is taken (loadIntoEditor).
-    if (!inHa) {
+    // is the home's, on its dashboard too: it stays until the new home is taken (loadIntoEditor). A video added to a build
+    // whose plan was read free goes on from that plan: nothing is cleared.
+    if (!inHa && !adding) {
       await flows?.keepPrev?.();
       await ed.underlay.clear();
       ed.setPlan(emptyPlan(), {fit: false});
@@ -2906,6 +3000,28 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (s.queued) return queuedCard(s.queued);
     const paused = pausedCard(s.paused, {offer, line: accountLine});
     if (paused.key) return paused;
+    // A free reading whose plan the owner said is right: it is theirs to take into the editor, and a video added with a
+    // package takes it on to the furniture.
+    if (s.free?.state === 'ready') {
+      const thumb = s.has.shot
+        ? `<img src="${base()}/shot?v=${Date.now()}" alt="">`
+        : `<span class="aib-card-ic">${icon('plan', 22)}</span>`;
+      // A purchase that did not go through is said on this card: its buttons stay, to try again.
+      const line = accountLine
+        ? `<small class="aib-wallet-err">${esc(accountLine)}</small>`
+        : `<small>${esc(t('Walls, rooms, doors and windows. Add a video, and the AI puts in your furniture where it stands.'))}</small>`;
+      return {
+        // drawn again once a package comes (its button was off while it was bought), or a purchase did not go through
+        key: `free-ready:${!!account?.balance.empty}:${accountLine ?? ''}`,
+        html: `<div class="aib-card asking aib-free-ready">
+          <span class="aib-card-thumb shot">${thumb}</span>
+          <span class="aib-card-text"><b>${esc(t('Your plan is ready'))}</b>${line}</span>
+          <span class="aib-card-acts">
+            <button class="primary" data-act="open-free">${esc(t('Open in the editor'))}</button>
+            <button class="soft" data-act="add-video">${icon('video', 15)}${esc(t('Add a video'))}</button>
+          </span></div>`,
+      };
+    }
     if (accountLine) {
       // A top-up asked for from the account's menu did not go through.
       return {
@@ -2913,6 +3029,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         html: `<div class="aib-card bad">
           <span class="aib-card-ic">${icon('wallet', 20)}</span>
           <span class="aib-card-text"><b>${esc(accountLine)}</b></span></div>`,
+      };
+    }
+    // A free reading checked: its plan is being put in the editor's form.
+    if (s.free && !s.waiting && s.alive && !planRereading && stageState(s, STAGES[0]) === 'done') {
+      return {
+        key: 'free-making',
+        html: `<div class="aib-card"><span class="aib-card-ic"><i class="spin"></i></span>
+          <span class="aib-card-text"><b>${esc(t('Getting your plan ready…'))}</b><small>${esc(t('About a minute.'))}</small></span></div>`,
       };
     }
     // The plan check is open in the editor; should the page be shown meanwhile, it opens it again.
@@ -3019,6 +3143,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         again: planSentBack > 0,
         note: planCheckNote(guesses, zonesLost, missing, unsureWindows.length),
         unsureWindows,
+        ...(shown().free ? {free: {roundsLeft: shown().free?.roundsLeft ?? 0}} : {}),
       },
       haAreas: inHa,
     });
@@ -3258,7 +3383,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (mode === 'floors') box.classList.remove('aib-waiting');
     if (mode === 'reading') {
       // The photo is there from the upload; the plan is read once the video is cut into rooms (it learns the rooms from it).
-      const next = !stepRunning('plan') && !status.live?.plan;
+      // A free reading has no video: the plan is read at once.
+      const next = !stepRunning('plan') && !status.live?.plan && !status.free;
       box.classList.toggle('aib-waiting', next);
       setLine(
         find(box, '.aib-reading-line span'),
@@ -3428,8 +3554,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (s.paused === 'balance') return t('Waiting for a top-up');
     if (s.paused === 'payments') return t('Waiting for payments');
     if (s.paused === 'service') return t('Paused on our side');
+    if (s.free?.state === 'ready') return t('Your plan is ready');
     if (s.waiting === 'rooms') return t('Check the room names');
     if (s.waiting === 'plan') return t('Check the plan');
+    if (s.free) return t('Reading your plan');
     if (s.waiting || s.finished) return t('Your home is ready');
     if (s.revising) return t('Changing your home…');
     return t('Building your home');
@@ -3444,11 +3572,24 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     find(root, '.aib-screen').classList.toggle('aib-floors', !!s?.severalFloors && !locked);
     // Stopped: "the build goes on" would not be true.
     find(root, '.aib-screen').classList.toggle('aib-stopped', !!s?.error && !locked);
+    // A free reading of the plan: its one stage, not the video's and the furniture's.
+    find(root, '.aib-screen').classList.toggle('aib-free', !!s?.free && !locked);
+    find(root, '.aib-screen').classList.toggle('aib-free-ready', s?.free?.state === 'ready' && !locked);
     find(root, '.aib-title').textContent = progressTitle(s);
-    find(root, '.aib-eta').textContent = s && !locked ? etaText(s.eta) : '';
+    // A free reading's time and share are its plan stage's, not a whole build's.
+    const planStage = STAGES[0];
+    const freeLeft = s?.free
+      ? s.steps
+          .filter(step => planStage.steps.includes(step.name))
+          .reduce((sum, step) => sum + (step.left || 0), 0)
+      : null;
+    const eta = s?.free ? (s.waiting || s.free.state === 'ready' ? null : freeLeft) : s?.eta;
+    find(root, '.aib-eta').textContent = s && !locked ? etaText(eta ?? null) : '';
     const overall = find(root, '.aib-overall');
     overall.hidden = !s || !!s.error || !!s.severalFloors || !!locked;
-    barOf(overall).style.width = percent(s?.share || 0);
+    barOf(overall).style.width = percent(
+      s?.free ? (s.free.state === 'ready' ? 1 : stageShare(s, planStage)) : s?.share || 0,
+    );
     if (!s) return;
     // The stages' names and the rooms' heading, in a build from photos.
     for (const stage of STAGES) {
@@ -3475,7 +3616,16 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (act === 'plan-open') return startPlanCheck();
     if (act === 'rooms-open') return startRoomsCheck();
     if (act === 'review') startReview();
-    else if (act === 'open') afterReview ? close() : openHome();
+    else if (act === 'open-free') openFreePlan();
+    else if (act === 'add-video') {
+      // With nothing on the account the package first: bought, the checkout comes back to this build's page.
+      if (offer && account?.balance.empty) {
+        await buy(targetOf(e).closest('[data-act]') as HTMLButtonElement);
+        // Bought here and now (a test top-up): on to the video at once. The checkout leaves the page and comes back to it.
+        if (buildId && screen === 'progress' && account && !account.balance.empty) showUpload(buildId);
+      } else if (offer && !account) askSignIn('see');
+      else if (buildId) showUpload(buildId);
+    } else if (act === 'open') afterReview ? close() : openHome();
     else if (act === 'new-build') newBuild();
     else if (act === 'top-up') {
       // The top-up button: act came from it. Bought at the checkout, it comes back to this build, which goes on by itself
@@ -3716,6 +3866,35 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       return;
     }
     finish();
+  }
+
+  // A free reading's plan into the editor: the outline, the rooms, the doors and the windows are done; the furniture and the
+  // rest are the owner's, in the setup's own steps (in Home Assistant) or by hand. The build stays on the account: a video
+  // added to it later builds the furniture on this plan.
+  async function openFreePlan(): Promise<void> {
+    try {
+      await loadIntoEditor();
+    } catch (e) {
+      status = {...shown(), error: messageOf(e)};
+      renderProgress();
+      return;
+    }
+    close();
+    follow(null);
+    setAddress(null);
+    quietSetup();
+    for (const step of ['rect', 'split', 'open'] as const) recordStep(ed.plan, step, 'confirmed');
+    ed.amend();
+    ed.setMain('plan');
+    ed.view.home();
+    if (inHa) {
+      ed.path.resume();
+      return;
+    }
+    ed.banner(
+      t('Your plan is in the editor. Add furniture from the catalog, or a video for the AI to put in yours.'),
+      [[t('Got it'), () => ed.banner(), true]],
+    );
   }
 
   // ---------- the end ----------
