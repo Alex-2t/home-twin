@@ -12,8 +12,13 @@ import {
   changeCount,
   MAX_PIN_PHOTOS,
   reportOf,
+  earlierPins,
+  isVideoQuestion,
+  pinShownWords,
+  questionPins,
+  readVideoQuestions,
 } from './ai-pins.ts';
-import type {Pin, PinPlan, PinRound, ReportView} from './ai-pins.ts';
+import type {EarlierRound, Pin, PinPlan, PinRound, ReportView} from './ai-pins.ts';
 import type {HomeView} from '../core/types.ts';
 
 const plan: PinPlan = {
@@ -369,5 +374,68 @@ test('a pin that came back is a conversation: the answer goes with the words the
   assert.equal(
     pinsToSend([{...back, said: undefined, retry: undefined, text: 'a rug here'}])[0].thread,
     undefined,
+  );
+});
+
+test("the panel lists the review's earlier pins that were made, and every pin of the plan check's earlier readings", () => {
+  const review: PinRound[] = [
+    {
+      round: 1,
+      pins: [
+        {n: 1, x: 1, y: 1, text: 'the sofa faces the window', made: 'yes'},
+        {n: 2, x: 2, y: 1, text: 'no lamp here', made: 'no'},
+      ],
+    },
+    {round: 2, pins: [{n: 1, x: 3, y: 1, text: 'a rug under the table', made: 'partly'}]},
+  ];
+  assert.deepEqual(
+    earlierPins(review, false).map(pin => [pin.round, pin.text]),
+    [[1, 'the sofa faces the window']],
+    'one not made is pinned again this round, not listed',
+  );
+  const readings: EarlierRound[] = [
+    {round: 1, pins: [{n: 1, x: 2, y: 1, roomName: 'Hall', text: 'no wall here'}]},
+    {round: 2, pins: [{n: 1, x: 4, y: 0, text: 'the door opens the other way'}]},
+  ];
+  assert.deepEqual(
+    earlierPins(readings, true).map(pin => [pin.round, pin.text]),
+    [
+      [1, 'no wall here'],
+      [2, 'the door opens the other way'],
+    ],
+  );
+  assert.deepEqual(earlierPins([], true), []);
+});
+
+test("the build's questions become pins: its question the app's turn, asking nothing until the owner answers; shown in the list", () => {
+  const questions = readVideoQuestions([
+    {
+      x: 1,
+      y: 2,
+      room: 'room_1',
+      text: 'The video shows a solid wall here. Take the window out?',
+      photos: ['video-check-room_1-q1-1.jpg'],
+    },
+    {x: 1, y: 2, room: 'room_1', text: '  ', photos: []},
+    {x: 'a', y: 2, room: 'room_1', text: 'x', photos: []},
+  ]);
+  assert.equal(questions.length, 1);
+  assert.deepEqual(readVideoQuestions(null), []);
+  const [pin] = questionPins(questions);
+  assert.deepEqual(pin.thread, [
+    {who: 'app', text: 'The video shows a solid wall here. Take the window out?'},
+  ]);
+  assert.equal(pin.text, '');
+  assert.deepEqual(pin.photos, ['video-check-room_1-q1-1.jpg']);
+  assert.equal(isVideoQuestion(pin), true);
+  assert.equal(pinShownWords(pin), 'The video shows a solid wall here. Take the window out?');
+  // Not answered, it asks nothing and is not sent; answered, it goes with the question before the answer.
+  assert.equal(changeCount({pins: [pin], text: ''}), 0);
+  assert.deepEqual(pinsToSend([pin]), []);
+  const answered = {...pin, text: 'Yes, take it out'};
+  assert.equal(isVideoQuestion(answered), false);
+  assert.deepEqual(
+    pinsToSend([answered]).map(sent => [sent.text, sent.thread]),
+    [['Yes, take it out', [{who: 'app', text: 'The video shows a solid wall here. Take the window out?'}]]],
   );
 });

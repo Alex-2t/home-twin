@@ -2,7 +2,15 @@
 // is left out with a word.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {MOST_PHOTOS, MOST_PHOTO_BYTES, isPlanFile, mediaKind, showable, sortMedia} from './media-files.ts';
+import {
+  MOST_PHOTOS,
+  MOST_PHOTO_BYTES,
+  PLAN_ACCEPT,
+  isPlanFile,
+  mediaKind,
+  showable,
+  sortMedia,
+} from './media-files.ts';
 
 const file = (name: string, type = '', size = 1000) => ({name, type, size});
 
@@ -20,6 +28,16 @@ test('the plan may be a photo, a scan or a PDF; only common pictures are shown a
   assert.ok(isPlanFile(file('Plan.PDF')));
   assert.ok(isPlanFile(file('plan.heic')));
   assert.ok(!isPlanFile(file('tour.mp4', 'video/mp4')));
+  // A drawing program's picture, often with no type from the browser: the service converts it.
+  assert.ok(isPlanFile(file('plan.psd')));
+  assert.ok(isPlanFile(file('Plan.JP2')));
+  assert.ok(isPlanFile(file('plan.tga')));
+  assert.ok(isPlanFile(file('plan.bmp')));
+  assert.ok(isPlanFile(file('plan.svg', 'image/svg+xml')));
+  assert.ok(!isPlanFile(file('plan.docx')));
+  assert.ok(PLAN_ACCEPT.includes('.psd') && PLAN_ACCEPT.includes('application/pdf'));
+  // Such a picture is never taken for a photo of a room.
+  assert.equal(mediaKind(file('plan.psd')), null);
   assert.ok(showable(file('plan.png', 'image/png')));
   assert.ok(!showable(file('plan.heic', 'image/heic')));
   assert.ok(!showable(file('plan.pdf', 'application/pdf')));

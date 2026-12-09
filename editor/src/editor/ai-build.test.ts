@@ -6,10 +6,14 @@ import {
   buildWinsOverPlan,
   buildIdentity,
   buildStartedAt,
+  buildMovedOn,
   buildTouchedAt,
+  framesAfterLinks,
   lineKey,
   offeredBuilds,
 } from './ai-build.ts';
+import {emptyPlan} from '../core/plan.ts';
+import type {Plan, Room} from '../core/types.ts';
 
 test('a build is dated by its id; one named otherwise has no date', () => {
   const at = Date.UTC(2026, 10, 14, 9, 30);
@@ -120,4 +124,46 @@ test('a build waiting for the review wins over its own home taken as the plan, n
     true,
     'touched last',
   );
+});
+
+test("the rooms check: a room's frame goes with its Home Assistant area when the owner links the rooms anew", () => {
+  const room = (id: string, area?: string) => ({id, polygon: [], ...(area ? {area} : {})}) as unknown as Room;
+  const linked = {
+    rooms: [room('left', 'kitchen'), room('middle', 'bedroom'), room('hall', 'hall'), room('store')],
+  };
+  // As shown: each room its own frame.
+  const same = framesAfterLinks(linked, linked);
+  assert.deepEqual(
+    [...same.entries()],
+    [
+      ['left', 'left'],
+      ['middle', 'middle'],
+      ['hall', 'hall'],
+      ['store', 'store'],
+    ],
+  );
+  // The kitchen moved to the middle room, the bedroom to the left one: the two frames swap.
+  const swapped = framesAfterLinks(linked, {
+    rooms: [room('left', 'bedroom'), room('middle', 'kitchen'), room('hall', 'hall'), room('store')],
+  });
+  assert.deepEqual(
+    [swapped.get('left'), swapped.get('middle'), swapped.get('hall')],
+    ['middle', 'left', 'hall'],
+  );
+  // The kitchen alone moved to the middle room (its bedroom then has no area): the middle room's own frame goes to the room
+  // that gave its away, as the build moves the stretches.
+  const moved = framesAfterLinks(linked, {
+    rooms: [room('left'), room('middle', 'kitchen'), room('hall', 'hall'), room('store')],
+  });
+  assert.deepEqual([moved.get('left'), moved.get('middle')], ['middle', 'left']);
+  // A room joined into another is gone, and so is its frame.
+  const joined = framesAfterLinks(linked, {rooms: [room('left', 'kitchen'), room('middle', 'bedroom')]});
+  assert.deepEqual([...joined.keys()], ['left', 'middle']);
+});
+
+test('an answer refused because the build went on is told from one that did not get through', () => {
+  assert.equal(buildMovedOn(new Error('the build is not waiting for an answer')), true);
+  assert.equal(buildMovedOn(new Error('the build waits at “rooms”, not “plan”')), true);
+  assert.equal(buildMovedOn(new Error('Failed to fetch')), false);
+  assert.equal(buildMovedOn(new Error('a correction of the plan needs words or pins')), false);
 });

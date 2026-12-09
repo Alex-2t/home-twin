@@ -14,8 +14,15 @@
 //   GET  <api>/api/builds/<id>/plan | home        the plan as read; the home
 //   GET  <api>/api/builds/<id>/photo | shot | frame/<room>   the plan photo; the home in 3D; a frame of a room
 //   POST <api>/api/builds/<id>/pin-photo?kind=view|photo   a pin's picture (its bytes) → {file}
-//   GET  <api>/api/builds/<id>/owner/<file>       a pin's picture
-//   POST <api>/api/builds/<id>/answer             {at: 'final', action: 'confirm' | 'correct', text?, pins?}
+//   GET  <api>/api/builds/<id>/owner/<file>       a pin's picture (the owner's, or one the build put on its question)
+//   GET  <api>/api/builds/<id>/plan-frame | plan-guesses | plan-zones-lost | plan-missing | plan-windows-unsure
+//                                                 the plan check's: where the plan lies on the photo, the areas guessed,
+//                                                 the zones lost, the rooms missing, the windows the video did not confirm
+//   GET  <api>/api/builds/<id>/video-questions    the build's questions for the owner, put on the home as pins
+//   POST <api>/api/builds/<id>/looking            {at}: the owner is at work on the answer on the way
+//   POST <api>/api/builds/<id>/answer             {at: 'final', action: 'confirm' | 'correct', text?, pins?}; at the plan
+//                                                 check, {at: 'plan', action, text?, pins?, plan}; at the rooms check
+//                                                 after the video, {at: 'rooms', action: 'confirm', plan}
 //   POST <api>/api/builds/<id>/resume             start a stopped build again
 //   POST <api>/api/builds/<id>/feedback           {round, n}: a pin that came back goes to the developer
 //   GET  <api>/api/estimate | <api>/api/builds/<id>/estimate   what a build or a round of pins will about take (ai-estimate.ts)
@@ -40,8 +47,29 @@ import {emptyPlan, migrate} from '../core/plan.ts';
 import {kindName, localRoomName, numberAlike} from '../core/overview.ts';
 import {byId} from '../core/catalog.ts';
 import {openReview} from './ai-review.ts';
+import {
+  planCheckNote,
+  planWithGuesses,
+  readPlanFrame,
+  readPlanGuesses,
+  readUnsureWindows,
+  readZonesLost,
+  underlayPlace,
+} from './ai-plan-check.ts';
+import type {PlanFrame, PlanGuess} from './ai-plan-check.ts';
+import {isNameArea, roomNameChoices, takeNameLinksOff, withNameLinks} from './ai-name-links.ts';
+import {fitPhoto} from './underlay.ts';
 import type {HandMovedThing, UnplacedThing} from './ai-review.ts';
-import {changeCount, pinsToSend, pinsToRetry, refreshRetries, withoutFixed} from './ai-pins.ts';
+import {
+  changeCount,
+  pinsToSend,
+  pinsToRetry,
+  isVideoQuestion,
+  questionPins,
+  readVideoQuestions,
+  refreshRetries,
+  withoutFixed,
+} from './ai-pins.ts';
 import {editorPrints, markSource, seeFix} from './ai-fix.ts';
 import {furnitureEdits, takeFinishesRound, takeFurnitureRound} from '../core/ai-fix.ts';
 import type {FurnitureRoundTaken} from '../core/ai-fix.ts';
@@ -51,7 +79,7 @@ import {recordStep} from './wizard-state.ts';
 import {parseSearchAi} from './route.ts';
 import {PLACEABLE, autoPlace, deviceKind} from '../core/devices.ts';
 import {recommend} from '../core/sensors.ts';
-import type {Pin, PinNotes, PinRetry, PinRound, ReportView} from './ai-pins.ts';
+import type {EarlierRound, Pin, PinNotes, PinRetry, PinRound, ReportView, VideoQuestion} from './ai-pins.ts';
 import {
   accountOffer,
   balanceMeter,
@@ -77,7 +105,15 @@ import {accountBar, openSignIn, pausedCard} from './ai-account-ui.ts';
 import type {AccountBar, SignInReason, SignInSheet} from './ai-account-ui.ts';
 import {buildEstimate, estimateLine, roundEstimate, roundSize} from './ai-estimate.ts';
 import {totalSeconds, videoConcern, videoConcernText, videosFacts} from './video-note.ts';
-import {FEW_PHOTOS, MOST_PHOTOS, MOST_VIDEOS, isPlanFile, showable, sortMedia} from './media-files.ts';
+import {
+  FEW_PHOTOS,
+  MOST_PHOTOS,
+  MOST_VIDEOS,
+  PLAN_ACCEPT,
+  isPlanFile,
+  showable,
+  sortMedia,
+} from './media-files.ts';
 import type {VideoConcern} from './video-note.ts';
 import {UploadFailed, browserTransport, uploadBuild} from './ai-upload.ts';
 import {isPdfFile, openPagePicker, pagePlanFile, splitPlanPdf} from './plan-pages.ts';
@@ -195,6 +231,8 @@ interface BuildStatus {
   live?: BuildLive;
   lastRound?: PinRound | null;
   rounds?: PinRound[];
+  /** The plan check's readings the owner asked to change, oldest first: the next reading lists their pins as asked earlier. */
+  planRounds?: EarlierRound[];
   /** The pins sent to the developer and where each stands (D-129); a service from before says nothing. */
   reports?: ReportView[];
   /** The things it could not place clear, each with one phrase in the owner's language. */
@@ -241,6 +279,11 @@ interface PlanRead {
 interface SavedNotes {
   pins?: unknown;
   text?: string;
+}
+
+/** The plan check's notes as this browser keeps them (savePlanNotes): with the plan as read they were put on (its file). */
+interface SavedPlanNotes extends SavedNotes {
+  reading?: string;
 }
 
 /** The files chosen for a build: the plan photo, the videos and the photos of the rooms (D-117). */
@@ -315,6 +358,11 @@ export interface AiBuildScreen {
 
 // What went wrong, in the words of the Error that fetch, JSON or the service threw.
 // a home of a newer format than this editor reads (the service was updated before this Home Twin): the user is told to update
+/** Whether an answer was refused because the build no longer waits there (it went on): the build server's words for it. */
+export function buildMovedOn(error: unknown): boolean {
+  return /not waiting|waits at/.test(messageOf(error));
+}
+
 const messageOf = (error: unknown): string =>
   error instanceof NewerPlanError ? newerPlanText() : (error as Error).message;
 
@@ -346,6 +394,14 @@ const barOf = (meter: HTMLElement): HTMLElement => meter.firstChild as HTMLEleme
 const targetOf = (e: Event): Element => e.target as Element;
 
 const POLL_MS = 2000;
+/** How often, at most, the page tells a build waiting on the way that its owner is at work on the answer, ms. */
+const LOOKING_SAY_MS = 30 * 1000;
+/**
+ * How long an answer on the way (the plan, the room names) hides the question it answered, ms: the build takes it within a
+ * second; asked there again later (the plan read again), it is a new question, which a page in the background may never
+ * see the build leave in between.
+ */
+const ANSWER_TAKEN_MS = 10 * 1000;
 const START_POLL_MS = 3000;
 // The balance is asked again every this many polls of a build's status (it changes as the build spends), and at once
 // when the build starts or stops waiting.
@@ -761,6 +817,8 @@ export function buildTouchedAt(id: string | undefined, opened: Record<string, nu
 function stageState(status: BuildStatus | null | undefined, stage: Stage): StageState {
   if (!status?.steps?.length) return 'todo';
   if (status.waiting === 'final' && stage.key === 'final') return 'ask';
+  if (status.waiting === 'rooms' && stage.key === 'rooms') return 'ask';
+  if (status.waiting === 'plan' && stage.key === 'plan') return 'ask';
   if (status.revising && (stage.key === 'assembly' || stage.key === 'final'))
     return stage.key === 'assembly' ? 'running' : 'todo';
   const states = stage.steps.map(name => status.steps.find(x => x.name === name)?.state || 'todo');
@@ -808,6 +866,44 @@ function planSvg(plan: Plan): string {
   return `<svg viewBox="-.3 -.3 ${(w + 0.6).toFixed(2)} ${(h + 0.6).toFixed(2)}" aria-hidden="true">${rings.map(r => `<path d="${d(r)}"/>`).join('')}</svg>`;
 }
 
+/**
+ * Which room's stretches of the video each room holds once the owner has linked the rooms in "Link rooms": the stretches go
+ * with the Home Assistant area (the build moves them so when it takes the answer), so the frame shown in a room is the one
+ * it will be furnished from. A room that took an area's stretches and gave none of its own (its area changed) gives its own
+ * to a room that gave its stretches away and took none, in order, as the build does; a room that gave its own away and took
+ * none holds none. Each room of `now` maps to the room whose frame it shows.
+ */
+export function framesAfterLinks(shown: Pick<Plan, 'rooms'>, now: Pick<Plan, 'rooms'>): Map<string, string> {
+  const areaOf = (plan: Pick<Plan, 'rooms'>, roomId: string): string | null =>
+    plan.rooms.find(room => room.id === roomId)?.area ?? null;
+  // From the room that held an area when the check opened to the room that holds it now.
+  const moves = new Map<string, string>();
+  for (const room of shown.rooms) {
+    if (!room.area) continue;
+    const holder = now.rooms.find(each => each.area === room.area || each.zone?.area === room.area);
+    if (holder && holder.id !== room.id) moves.set(room.id, holder.id);
+  }
+  const taken = new Set(moves.values());
+  const takers = [...taken].filter(
+    roomId => !moves.has(roomId) && areaOf(shown, roomId) !== areaOf(now, roomId),
+  );
+  const givers = [...moves.keys()].filter(
+    roomId => !taken.has(roomId) && now.rooms.some(room => room.id === roomId),
+  );
+  for (const [k, taker] of takers.entries()) {
+    const giver = givers[k];
+    if (giver) moves.set(taker, giver);
+  }
+  const source = new Map<string, string>();
+  for (const room of now.rooms) {
+    if (!moves.has(room.id)) source.set(room.id, room.id);
+  }
+  for (const [from, to] of moves) {
+    if (!source.has(to) || source.get(to) === to) source.set(to, from);
+  }
+  return source;
+}
+
 // ---------- the start screen's card ----------
 
 /** What the start screen says of a build: its state, a title and a short note. */
@@ -839,8 +935,19 @@ function buildCardText(status: BuildStatus): BuildCardText {
       note: t('We build one floor for now'),
     };
   }
+  // At the rooms the build waits for the owner, asleep once nobody answered for a while: still asking, not stopped.
+  if (status.waiting === 'rooms' && !status.error) {
+    return {
+      state: 'ready',
+      title: t('Check the room names'),
+      note: t('The build waits for your answer.'),
+    };
+  }
   if (status.error || !status.alive) {
     return {state: 'stopped', title: t('The build stopped'), note: t('Open it to try again.')};
+  }
+  if (status.waiting === 'plan') {
+    return {state: 'ready', title: t('Check the plan'), note: t('The build waits a few minutes for you.')};
   }
   const title = status.revising ? t('Changing your home…') : t('Your home is being built');
   const note = [t(currentStage(status).label), etaText(status.eta)].filter(Boolean).join(' · ');
@@ -1367,16 +1474,49 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   flows?.hideStart();
   let buildId = id;
   let status: BuildStatus | null = null;
-  let screen: 'upload' | 'progress' | 'review' | null = null;
+  let screen: 'upload' | 'progress' | 'plan' | 'rooms' | 'review' | null = null;
   let review: ReturnType<typeof openReview> | null = null;
   let timer: ReturnType<typeof setTimeout> | number = 0;
   let closed = false;
-  // The checkpoint answered just now: until the build moves on, it does not count as waiting.
+  // The checkpoint answered just now: until the build moves on, it does not count as waiting; on the way only for
+  // ANSWER_TAKEN_MS after answeredAt.
   let answered: string | null = null;
+  let answeredAt = 0;
   // The finished home opens by itself once; after "back" the owner opens it from its card.
   let shownFinal = false;
   // The plan as read: its outline and what it holds, once the plan call is done.
   let planRead: PlanRead | null = null;
+  // At the rooms check (after the video): the plan with the rooms linked as the build matched them.
+  let namesPlan: Plan | null = null;
+  // The plan as read, for its owner to check (the build waits at 'plan'): the plan as its file came (opened once per
+  // reading), where it lies on the photo, the areas the build guessed; the check open (the review's screen on the plan);
+  // whose photo is under the plan; how many times this page had the plan read again, and whether it is being read again now.
+  let checkPlan: {
+    plan: Plan;
+    text: string;
+    frame: PlanFrame;
+    guesses: PlanGuess[];
+    zonesLost: string[];
+    /** The rooms the plan lacks, read again already (the build's plan-missing): a pin for each. */
+    missing: string[];
+    /** The windows the video did not confirm (the build's plan-windows-unsure): marked, a tap takes one off. */
+    unsureWindows: string[];
+  } | null = null;
+  let planCheck: {close(): void} | null = null;
+  // The rooms check after the video, open on the review's screen (the editor's "Link rooms" step), and the build it opened for
+  // by itself: once per wait at the room names, as the plan check.
+  let roomsCheck: {close(): void} | null = null;
+  let roomsCheckFor = '';
+  let planCheckFor = '';
+  // The reading whose plan the editor has (put in once per reading).
+  let planLoadedFor = '';
+  // The owner's pins and words on that reading so far: the check opened again after its Back keeps them.
+  let planNotes: PinNotes = {pins: [], text: ''};
+  let photoUnder: string | null = null;
+  let planSentBack = 0;
+  let planRereading = false;
+  // When this page last told the build the owner is at work on an answer on the way (it waits on while they are).
+  let lookingSaid = 0;
   // The files chosen on the upload page.
   let chosen: ChosenFiles = noFiles();
   // The upload of the files chosen, once started: pressed again after a stop, the build button goes on with it.
@@ -1876,9 +2016,55 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       localStorage.removeItem(notesKey());
     } catch {}
   }
+  // The plan check's pins and words, kept for the plan as read they were put on: a reload goes back to them (the owner,
+  // 2026-11-29: reload and stay where I was). A plan read again starts with none; the answer sent takes them away.
+  const planNotesKey = (): string => `${NOTES}${buildId}:plan`;
+  function loadPlanNotes(reading: string): PinNotes {
+    try {
+      const saved = JSON.parse(localStorage.getItem(planNotesKey()) || 'null') as SavedPlanNotes | null;
+      if (saved && saved.reading === reading && Array.isArray(saved.pins)) {
+        return {pins: saved.pins as Pin[], text: saved.text || ''};
+      }
+    } catch {}
+    return {pins: [], text: ''};
+  }
+  function savePlanNotes(reading: string, notes: PinNotes): void {
+    const saved: SavedPlanNotes = {reading, pins: notes.pins, text: notes.text};
+    try {
+      localStorage.setItem(planNotesKey(), JSON.stringify(saved));
+    } catch {}
+  }
+  function clearPlanNotes(): void {
+    try {
+      localStorage.removeItem(planNotesKey());
+    } catch {}
+  }
   // The pins of the service's last round that did not work out come back once, as pins to look at again; those already back
   // follow what the service says of the round now.
   const retriedKey = (): string => `${NOTES}${buildId}:retried`;
+  const questionsKey = (): string => `${NOTES}${buildId}:questions`;
+
+  // The build's questions (its check against the video found a wall, a window or a door otherwise), put on the home as pins
+  // once a build: the owner answers on a pin, or deletes it. None on a home already taken, or from a build before them.
+  async function addVideoQuestions(notes: PinNotes): Promise<void> {
+    try {
+      if (localStorage.getItem(questionsKey())) return;
+    } catch {
+      return;
+    }
+    let questions: VideoQuestion[] = [];
+    try {
+      const res = await fetch(`${base()}/video-questions`, {cache: 'no-store'});
+      if (res.ok) questions = readVideoQuestions(await res.json().catch(() => null));
+    } catch {
+      return;
+    }
+    notes.pins.push(...questionPins(questions));
+    saveNotes(notes);
+    try {
+      localStorage.setItem(questionsKey(), String(questions.length));
+    } catch {}
+  }
   function notesWithRetries(): PinNotes {
     const notes = loadNotes();
     const round = status?.lastRound?.round;
@@ -1937,6 +2123,12 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     return data.file;
   }
 
+  // A pin's pictures, the same at every step that takes pins (the plan check, the review): their bubble is one to one.
+  const pinPictures = {
+    upload: uploadPicture,
+    pictureUrl: (file: string) => `${base()}/owner/${encodeURIComponent(file)}`,
+  };
+
   async function post(path: string, body?: unknown): Promise<unknown> {
     const res = await fetch(base() + path, {
       method: 'POST',
@@ -1952,12 +2144,55 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (closed || !buildId || locked) return;
     try {
       const s = (await getJson('')) as BuildStatus;
-      if (answered && s.waiting !== answered) answered = null;
-      status = answered && s.waiting === answered ? {...s, waiting: null} : s;
+      const onTheWay = answered === 'plan' || answered === 'rooms';
+      const asked =
+        !!answered && s.waiting === answered && !(onTheWay && Date.now() - answeredAt > ANSWER_TAKEN_MS);
+      if (!asked) answered = null;
+      status = asked ? {...s, waiting: null} : s;
       // Its finished home, or its stop on several floors, was shown in this browser: not offered here again (offeredBuilds).
       if (status.finished || status.severalFloors) markSeen(buildId);
       noteSpending(status);
       if (status.has?.plan && !planRead) await loadPlanRead();
+      if (status.waiting === 'rooms' && !namesPlan) await loadNamesPlan();
+      if (status.waiting !== 'rooms') {
+        namesPlan = null;
+        roomsCheckFor = '';
+        // Gone on without the owner's answer: the page shows the build again.
+        if (screen === 'rooms') {
+          closeRoomsCheck();
+          showProgress();
+        }
+      }
+      // The rooms after the video: the editor's "Link rooms" step opens by itself, once per wait.
+      if (status.waiting === 'rooms' && namesPlan && screen === 'progress' && roomsCheckFor !== buildId) {
+        await startRoomsCheck();
+      }
+      if (status.waiting === 'plan' && !checkPlan) await loadCheckPlan();
+      // Read again until the plan is shown again, or the build goes past it (it may go on with no new plan to show).
+      const pastPlan = status.steps?.some(step => step.name === 'split' && step.state !== 'todo');
+      const wasRereading = planRereading;
+      if (status.waiting === 'plan' || pastPlan || status.error || status.finished) planRereading = false;
+      // Gone on with a plan not shown again (the corrections are used up): the small plan is the new one.
+      if (wasRereading && !planRereading && status.waiting !== 'plan') await loadPlanRead();
+      if (status.waiting !== 'plan') {
+        checkPlan = null;
+        // Asked again (the build started again after it stopped there): the check opens by itself, as the first time.
+        planCheckFor = '';
+        // Gone on without the owner's answer (they left it for minutes): the page shows the build again.
+        if (screen === 'plan') {
+          closePlanCheck();
+          showProgress();
+        }
+      }
+      // The plan is read: it opens in the editor, once per reading.
+      if (
+        status.waiting === 'plan' &&
+        checkPlan &&
+        screen === 'progress' &&
+        planCheckFor !== checkPlan.text
+      ) {
+        await startPlanCheck();
+      }
       if (status.waiting !== 'final') shownFinal = false;
       review?.setReports(status.reports || []);
       // Pins on a home already taken: once their round is done, its furniture goes into the home, and the review opens again
@@ -2006,6 +2241,55 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     } catch {}
   }
 
+  // The plan as read and where it lies on the photo, for the owner to check (the build writes both before it asks); the
+  // small plan of "The plan is read" is this one too.
+  async function loadCheckPlan(): Promise<void> {
+    try {
+      const [planRes, frameRes, guessesRes, zonesLostRes, missingRes, unsureRes] = await Promise.all([
+        fetch(`${base()}/plan?format=${PLAN_VERSION}`, {cache: 'no-store'}),
+        fetch(`${base()}/plan-frame`, {cache: 'no-store'}),
+        fetch(`${base()}/plan-guesses`, {cache: 'no-store'}),
+        fetch(`${base()}/plan-zones-lost`, {cache: 'no-store'}),
+        fetch(`${base()}/plan-missing`, {cache: 'no-store'}),
+        fetch(`${base()}/plan-windows-unsure`, {cache: 'no-store'}),
+      ]);
+      if (!planRes.ok || !frameRes.ok) return;
+      const frame = readPlanFrame(await frameRes.json());
+      if (!frame) return;
+      const text = await planRes.text();
+      const plan = readPlan(text);
+      // The areas the build guessed (in Home Assistant): none from a build without them.
+      const guesses = guessesRes.ok ? readPlanGuesses(await guessesRes.json().catch(() => null)) : [];
+      // The rooms read again whose zone (drawn with the rooms tool before the pins) did not stay: none, most times.
+      const zonesLost = zonesLostRes.ok ? readZonesLost(await zonesLostRes.json().catch(() => null)) : [];
+      // A bathroom the plan still lacks after the build read it again for one: none, most times.
+      const missing = missingRes.ok ? readZonesLost(await missingRes.json().catch(() => null)) : [];
+      // The windows the video did not confirm: none from a build before them, or when the video showed every window.
+      const unsureWindows = unsureRes.ok ? readUnsureWindows(await unsureRes.json().catch(() => null)) : [];
+      checkPlan = {plan, text, frame, guesses, zonesLost, missing, unsureWindows};
+      planRead = {
+        svg: planSvg(plan),
+        rooms: plan.rooms.filter(room => !room.solid).length,
+        openings: plan.openings.length,
+      };
+    } catch {}
+  }
+
+  // The owner is at work on an answer on the way: the build is told, at most every LOOKING_SAY_MS, so it waits on.
+  function sayLooking(at: 'plan' | 'rooms'): void {
+    if (Date.now() - lookingSaid < LOOKING_SAY_MS) return;
+    lookingSaid = Date.now();
+    post('/looking', {at}).catch(() => {});
+  }
+
+  // The plan with its rooms' names as the build matched them, for the owner to check (the build writes it before it asks).
+  async function loadNamesPlan(): Promise<void> {
+    try {
+      const res = await fetch(`${base()}/plan?format=${PLAN_VERSION}`, {cache: 'no-store'});
+      if (res.ok) namesPlan = readPlan(await res.text());
+    } catch {}
+  }
+
   // ---------- the upload ----------
 
   function showUpload(): void {
@@ -2042,7 +2326,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
           <div class="aib-gate" hidden></div>
           <div class="aib-files" hidden>
           <div class="aib-drops">
-            ${drop('plan', 'image', t('Floor plan'), t('A photo, a scan or a PDF'), 'image/*,.heic,.heif,application/pdf,.pdf', false)}
+            ${drop('plan', 'image', t('Floor plan'), t('A photo, a scan or a PDF. A sketch will do: write the room names on it.'), PLAN_ACCEPT, false)}
             ${drop('media', 'video', t('Video or photos of your home'), t('One walk through every room, or photos of each room'), 'video/*,image/*,.heic,.heif,.mov', true)}
           </div>
           <ul class="aib-tips" data-for="video" aria-label="${esc(t('How to film'))}">
@@ -2373,6 +2657,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       ed.setPlan(emptyPlan(), {fit: false});
     }
     quietSetup();
+    forgetPlanCheck();
     buildId = buildStarted;
     follow(buildId);
     setAddress({build: buildId});
@@ -2383,6 +2668,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // ---------- the progress ----------
 
   function showProgress(): void {
+    closePlanCheck();
+    closeRoomsCheck();
     closeReview();
     closeSignIn();
     screen = 'progress';
@@ -2623,6 +2910,31 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
           <span class="aib-card-text"><b>${esc(accountLine)}</b></span></div>`,
       };
     }
+    // The plan check is open in the editor; should the page be shown meanwhile, it opens it again.
+    if (s.waiting === 'plan' && checkPlan) {
+      return {
+        key: 'plan-check',
+        html: `<div class="aib-card asking"><span class="aib-card-ic">${icon('eye', 20)}</span>
+          <span class="aib-card-text"><b>${esc(t('Check the plan'))}</b></span>
+          <button class="primary" data-act="plan-open">${esc(t('Show'))}</button></div>`,
+      };
+    }
+    if (planRereading) {
+      return {
+        key: 'plan-again',
+        html: `<div class="aib-card"><span class="aib-card-ic"><i class="spin"></i></span>
+          <span class="aib-card-text"><b>${esc(t('Reading your plan again…'))}</b><small>${esc(t('With your pins. A few minutes, then we show it to you again.'))}</small></span></div>`,
+      };
+    }
+    // The rooms check is open in the editor; should the page be shown meanwhile, it opens it again.
+    if (s.waiting === 'rooms' && namesPlan) {
+      return {
+        key: 'rooms-check',
+        html: `<div class="aib-card asking"><span class="aib-card-ic">${icon('house', 20)}</span>
+          <span class="aib-card-text"><b>${esc(t('Check the rooms'))}</b></span>
+          <button class="primary" data-act="rooms-open">${esc(t('Show'))}</button></div>`,
+      };
+    }
     if (s.waiting === 'final') {
       const thumb = s.has.shot
         ? `<img src="${base()}/shot?v=${Date.now()}" alt="">`
@@ -2652,6 +2964,238 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       };
     }
     return {key: '', html: ''};
+  }
+
+  // The plan as read opens for the owner to check on the review's own screen (ai-review.ts, its plan kind): the plan full
+  // screen over their drawing, the rooms the build left unlinked linked to the areas it guessed, a pin in hand to put where
+  // it is wrong, and a panel to answer. In Home Assistant the plan open there is kept as a version first, once per build, as
+  // for the finished home. While the check is open, the owner's taps and keys tell the build they are at work on it.
+  async function startPlanCheck(): Promise<void> {
+    if (!checkPlan || !buildId) return;
+    const {text, frame, guesses, zonesLost, missing, unsureWindows} = checkPlan;
+    planCheckFor = text;
+    if (planLoadedFor !== text) {
+      const plan = planWithGuesses(checkPlan.plan, guesses);
+      try {
+        if (inHa && takenFor !== buildId && flows) {
+          takenFor = buildId;
+          await flows.takePlan(plan, 'aiHome');
+        } else ed.setPlan(plan, {fit: false});
+        if (photoUnder !== buildId) {
+          await putPlanPhoto(frame);
+          photoUnder = buildId;
+        }
+      } catch (e) {
+        status = {...shown(), error: messageOf(e)};
+        renderProgress();
+        return;
+      }
+      planLoadedFor = text;
+      planNotes = loadPlanNotes(text);
+    }
+    closeSignIn();
+    closePlanCheck();
+    screen = 'plan';
+    root.innerHTML = '';
+    cover(false);
+    const review = openReview(ed, {
+      host: root,
+      photo: shown().has?.photo ? `${base()}/photo` : null,
+      notes: planNotes,
+      onChange: notes => {
+        planNotes = notes;
+        savePlanNotes(text, notes);
+      },
+      onBack: showProgress,
+      onSend: sendPlanCheck,
+      ...pinPictures,
+      pastRounds: shown().planRounds ?? [],
+      plan: {
+        again: planSentBack > 0,
+        note: planCheckNote(guesses, zonesLost, missing, unsureWindows.length),
+        unsureWindows,
+      },
+      haAreas: inHa,
+    });
+    const looking = (): void => sayLooking('plan');
+    addEventListener('pointerdown', looking, true);
+    addEventListener('keydown', looking, true);
+    planCheck = {
+      close: () => {
+        removeEventListener('pointerdown', looking, true);
+        removeEventListener('keydown', looking, true);
+        review.close();
+      },
+    };
+  }
+
+  // The plan photo under the plan, where the build read it: the editor keeps it smaller, placed by the build's frame.
+  async function putPlanPhoto(frame: PlanFrame): Promise<void> {
+    const res = await fetch(`${base()}/photo`, {cache: 'no-store'});
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const src = await fitPhoto(
+      await new Promise<string>(done => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result as string);
+        reader.readAsDataURL(blob);
+      }),
+    );
+    await ed.underlay.set(src, {
+      place: img => {
+        const {a, b} = underlayPlace(frame, img.naturalWidth || img.width);
+        ed.underlay.a = a;
+        ed.underlay.b = b;
+      },
+    });
+    ed.underlay.opacity = 0.6;
+    ed.underlay.visible = true;
+    ed.underlay.save();
+  }
+
+  // The owner's answer at the plan check, the plan as it is in the editor going with it: right; or pins and words, to read
+  // it again from that plan. Throws when it did not get through (the review says so and keeps the pins); a build that had
+  // gone on without it takes the page back to the build.
+  async function sendPlanCheck(notes: PinNotes): Promise<void> {
+    const count = changeCount(notes);
+    const words = notes.text.trim();
+    const plan = JSON.parse(JSON.stringify(ed.plan));
+    const body = count
+      ? {at: 'plan', action: 'correct', ...(words ? {text: words} : {}), pins: pinsToSend(notes.pins), plan}
+      : {at: 'plan', action: 'confirm', plan};
+    try {
+      await post('/answer', body);
+      answered = 'plan';
+      answeredAt = Date.now();
+      if (count) {
+        planSentBack += 1;
+        planRereading = true;
+      }
+    } catch (e) {
+      if (!buildMovedOn(e)) throw e;
+    }
+    closePlanCheck();
+    checkPlan = null;
+    planNotes = {pins: [], text: ''};
+    clearPlanNotes();
+    status = {...shown(), waiting: null};
+    showProgress();
+  }
+
+  function closePlanCheck(): void {
+    planCheck?.close();
+    planCheck = null;
+  }
+
+  // A new build's plan check starts afresh: no corrections sent, nothing read again, no answer that did not get through.
+  function forgetPlanCheck(): void {
+    planSentBack = 0;
+    planRereading = false;
+    planCheckFor = '';
+    planLoadedFor = '';
+    planNotes = {pins: [], text: ''};
+  }
+
+  // Whether the rooms check links the rooms to room names in place of Home Assistant's areas, as the build chose (the service
+  // links rooms to names when it has no areas): a plan with a room linked to a name; a plan linked to areas, not (opened
+  // outside Home Assistant, it is only confirmed there: the web editor's areas are the demo's, which the build never took);
+  // a plan linked to neither, by where the page is: outside Home Assistant, or in one with no areas. The editor's own "Link
+  // rooms" step either way (the owner, 2026-11-30 and 2026-12-03: not a card of names).
+  function linksToNames(plan: Plan): boolean {
+    if (plan.rooms.some(room => isNameArea(room.area))) return true;
+    if (plan.rooms.some(room => room.area)) return false;
+    return !inHa || ed.ha.areas().length === 0;
+  }
+
+  // The rooms after the video: the plan opens on the review's screen with the editor's own "Link rooms" step on (ai-review.ts,
+  // its rooms kind), the rooms linked as the build thinks, to Home Assistant's areas or, outside it, to room names
+  // (ai-name-links.ts); the owner goes on with them as they are or as they linked them (the owner, 2026-11-30: we link them
+  // as we think, and the owner is always asked whether they agree). While it is open, the owner's taps and keys tell the
+  // build they are at work on it.
+  async function startRoomsCheck(): Promise<void> {
+    if (!namesPlan || !buildId) return;
+    roomsCheckFor = buildId;
+    const toNames = linksToNames(namesPlan);
+    // Outside Home Assistant the rooms are linked to their names (by the page for a plan the service did not link them on).
+    const shownPlan = toNames ? withNameLinks(namesPlan) : namesPlan;
+    const plan: Plan = structuredClone(shownPlan);
+    // As the check opened: the editor changes its own plan as the owner links the rooms.
+    const linkedFirst: Plan = structuredClone(shownPlan);
+    try {
+      if (inHa && takenFor !== buildId && flows) {
+        takenFor = buildId;
+        await flows.takePlan(plan, 'aiHome');
+      } else ed.setPlan(plan, {fit: false});
+    } catch (e) {
+      status = {...shown(), error: messageOf(e)};
+      renderProgress();
+      return;
+    }
+    closeSignIn();
+    closePlanCheck();
+    closeRoomsCheck();
+    screen = 'rooms';
+    root.innerHTML = '';
+    cover(false);
+    const review = openReview(ed, {
+      host: root,
+      photo: shown().has?.photo ? `${base()}/photo` : null,
+      notes: {pins: [], text: ''},
+      onChange: () => {},
+      onBack: showProgress,
+      onSend: sendRoomsCheck,
+      ...pinPictures,
+      pastRounds: [],
+      rooms: {note: null, frames: now => roomFrames(linkedFirst, now)},
+      // Home Assistant's areas, or the names; a plan linked to areas opened outside Home Assistant: neither, only confirmed.
+      haAreas: inHa && !toNames,
+      linkNames: toNames ? roomNameChoices(shownPlan) : null,
+    });
+    const looking = (): void => sayLooking('rooms');
+    addEventListener('pointerdown', looking, true);
+    addEventListener('keydown', looking, true);
+    roomsCheck = {
+      close: () => {
+        removeEventListener('pointerdown', looking, true);
+        removeEventListener('keydown', looking, true);
+        review.close();
+        // The names linked as areas belong to the check alone (the answer took the plan with them already).
+        if (toNames && takeNameLinksOff(ed.plan)) ed.commit();
+      },
+    };
+  }
+
+  // The frame of each room on the rooms check, as the owner has linked them: the room's stretches of the video go with its
+  // area (framesAfterLinks), so the frame is of what the room will be furnished from. Rooms the video has no frame for: none.
+  function roomFrames(shownPlan: Plan, now: Plan): Map<string, string> {
+    const framed = new Set((shown().rooms || []).filter(room => room.frame).map(room => room.id));
+    const urls = new Map<string, string>();
+    for (const [roomId, source] of framesAfterLinks(shownPlan, now)) {
+      if (framed.has(source)) urls.set(roomId, `${base()}/frame/${encodeURIComponent(source)}`);
+    }
+    return urls;
+  }
+
+  // The owner's answer at the rooms check: the plan as linked in the editor goes with it, the build takes its links. Throws
+  // when it did not get through (the review says so); a build that had gone on without it takes the page back to the build.
+  async function sendRoomsCheck(): Promise<void> {
+    const plan = JSON.parse(JSON.stringify(ed.plan));
+    try {
+      await post('/answer', {at: 'rooms', action: 'confirm', plan});
+      answered = 'rooms';
+      answeredAt = Date.now();
+    } catch (e) {
+      if (!buildMovedOn(e)) throw e;
+    }
+    closeRoomsCheck();
+    status = {...shown(), waiting: null};
+    namesPlan = null;
+    showProgress();
+  }
+
+  function closeRoomsCheck(): void {
+    roomsCheck?.close();
+    roomsCheck = null;
   }
 
   // The build is not shown to this browser: the way in — signing in, or with the account that started it.
@@ -2685,7 +3229,9 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const read = !!planRead;
     // The plan of several floors as uploaded: the owner sees what to crop.
     const floors = !!status.severalFloors && !!status.has?.photo;
-    box.hidden = !reading && !read && !floors;
+    // At the plan check the card above shows the plan over the photo: not twice.
+    box.hidden =
+      (!reading && !read && !floors) || (status.waiting === 'plan' && !!checkPlan) || planRereading;
     const mode = read ? 'read' : reading ? 'reading' : floors ? 'floors' : '';
     if (box.dataset.mode !== mode) {
       box.dataset.mode = mode;
@@ -2877,6 +3423,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (s.paused === 'balance') return t('Waiting for a top-up');
     if (s.paused === 'payments') return t('Waiting for payments');
     if (s.paused === 'service') return t('Paused on our side');
+    if (s.waiting === 'rooms') return t('Check the room names');
+    if (s.waiting === 'plan') return t('Check the plan');
     if (s.waiting || s.finished) return t('Your home is ready');
     if (s.revising) return t('Changing your home…');
     return t('Building your home');
@@ -2917,7 +3465,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   }
 
   async function onCta(e: MouseEvent): Promise<void> {
-    const act = targetOf(e).closest<HTMLElement>('[data-act]')?.dataset.act;
+    const button = targetOf(e).closest<HTMLElement | SVGElement>('[data-act]');
+    const act = button?.dataset.act;
+    if (act === 'plan-open') return startPlanCheck();
+    if (act === 'rooms-open') return startRoomsCheck();
     if (act === 'review') startReview();
     else if (act === 'open') afterReview ? close() : openHome();
     else if (act === 'new-build') newBuild();
@@ -2947,6 +3498,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     buildId = null;
     status = null;
     planRead = null;
+    forgetPlanCheck();
     showUpload();
   }
 
@@ -3008,6 +3560,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     root.innerHTML = '';
     headBar = null;
     const reviewNotes = notesWithRetries();
+    if (!afterReview) await addVideoQuestions(reviewNotes);
     reviewSize = null;
     reviewEstimate = null;
     noteRound(reviewNotes);
@@ -3021,8 +3574,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       },
       onBack: afterReview ? close : showProgress,
       onSend: answer,
-      upload: uploadPicture,
-      pictureUrl: file => `${base()}/owner/${encodeURIComponent(file)}`,
+      ...pinPictures,
       lastRound: status?.lastRound || null,
       pastRounds: status?.rounds || [],
       unplaced: status?.unplaced || [],
@@ -3035,6 +3587,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
           ...(comment ? {comment} : {}),
         }),
       reports: status?.reports || [],
+      // The build's questions on the home (addVideoQuestions): a line says what they are.
+      note: reviewNotes.pins.some(isVideoQuestion)
+        ? t('Pins mark where the video looks different: answer on a pin, or delete it if all is right.')
+        : null,
       // Moved by hand: kept by the service too, all of this review's at once (one that did not get through goes with the next).
       onHandMove: thing => {
         handMoved.set(thing.id, thing);
@@ -3089,6 +3645,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     closed = true;
     clearTimeout(timer);
     clearTimeout(packageTimer);
+    closePlanCheck();
+    closeRoomsCheck();
     closeReview();
     closeSignIn();
     root.remove();

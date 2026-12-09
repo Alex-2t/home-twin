@@ -79,6 +79,31 @@ export interface PinRound {
 }
 
 /**
+ * A round of pins before this one, as the review's panel lists it (ai-review.ts): a round of the review, each pin with what
+ * came of it, or a reading of the plan check, its pins as asked (its plan step tells no result of each).
+ */
+export interface EarlierRound {
+  round: number;
+  pins?: EarlierPin[];
+}
+
+/** A pin of an earlier round: where it was and what it said; what came of it, when the step says. */
+export type EarlierPin = Omit<RoundPin, 'made'> & {made?: PinMade};
+
+/** A pin of an earlier round the panel lists, with its round. */
+export type ListedPin = EarlierPin & {round: number};
+
+/**
+ * The pins of the earlier rounds the panel lists, oldest first: the review's that were made (one not made is pinned again
+ * this round), or every pin asked at the plan check's earlier readings (`asked`).
+ */
+export function earlierPins(rounds: EarlierRound[], asked: boolean): ListedPin[] {
+  return rounds.flatMap(round =>
+    (round.pins || []).filter(pin => asked || pin.made === 'yes').map(pin => ({...pin, round: round.round})),
+  );
+}
+
+/**
  * What comes back with a pin not made (retryOf): the round and the pin's number there (none in pins kept before rounds
  * numbered them), made in part or not, the reasons' codes, what the service told the owner, how it understood the pin, and
  * whether the owner sent it to the developer.
@@ -353,6 +378,63 @@ export function pinsToSend(pins: Pin[]): SentPin[] {
       ...(pinThread(pin).length ? {thread: pinThread(pin)} : {}),
       ...(pin.accept && pin.retry?.offer?.level === pin.accept ? {accept: pin.accept} : {}),
     }));
+}
+
+/**
+ * A question of the build for the owner (the service's video-questions: the structure its check against the video found
+ * otherwise, a wall, a window or a door): where on the plan, the room, the question in the owner's language, the pictures.
+ */
+export interface VideoQuestion {
+  x: number;
+  y: number;
+  room: string;
+  text: string;
+  photos: string[];
+}
+
+/** The build's questions as it sent them, the well-formed ones; none when it sent none (a build before them). */
+export function readVideoQuestions(raw: unknown): VideoQuestion[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (question): question is VideoQuestion =>
+      !!question &&
+      typeof question.x === 'number' &&
+      typeof question.y === 'number' &&
+      typeof question.room === 'string' &&
+      typeof question.text === 'string' &&
+      question.text.trim() !== '' &&
+      Array.isArray(question.photos),
+  );
+}
+
+/**
+ * The build's questions as pins on the home: the question the app's turn of the pin's conversation, the owner's answer its
+ * words. A question not answered asks nothing (pinAsks): it is not sent, and a pin deleted is a question answered "no".
+ */
+export function questionPins(questions: VideoQuestion[]): Pin[] {
+  return questions.map(question => ({
+    x: question.x,
+    y: question.y,
+    room: question.room,
+    roomName: null,
+    item: null,
+    itemName: null,
+    text: '',
+    view: null,
+    photos: question.photos.filter(photo => typeof photo === 'string').slice(0, MAX_PIN_PHOTOS),
+    thread: [{who: 'app', text: question.text.trim()}],
+  }));
+}
+
+/** Whether a pin is a question of the build not answered yet: the app's turn last, no words of the owner, no round's. */
+export function isVideoQuestion(pin: Pick<Pin, 'text' | 'said' | 'thread' | 'retry'>): boolean {
+  return !pin.retry && !pinWords(pin) && pin.thread?.at(-1)?.who === 'app';
+}
+
+/** A pin's words for the list: the owner's, else the app's question it carries (a question of the build), else none. */
+export function pinShownWords(pin: Pick<Pin, 'text' | 'said' | 'thread'>): string {
+  const last = pin.thread?.at(-1);
+  return pinWords(pin) || (last?.who === 'app' ? last.text : '');
 }
 
 /**

@@ -17,6 +17,7 @@ import type {
   DayNightMode,
   GlassRail,
   HaDevice,
+  HaArea,
   HaLayer,
   MultiPolygon,
   OnboardingStatus,
@@ -293,6 +294,14 @@ export interface RoomsMode extends EditorMode {
   wizardPhase(): RoomsWizardPhase | null;
   /** Jumps to a guided step (furniture and lights go to their modes); null: ends the rooms mode's steps. */
   wizardAt(at: RoomsWizardPhase | 'furniture' | 'lights' | null): void;
+  /**
+   * The "Link rooms" step alone (the AI build's plan check, ai-review.ts): on, its panel, chips and circles with nothing else of
+   * the plan edited; off, no step, the project's guided progress as it was. The rooms mode must be on. `names`: room names
+   * offered in place of Home Assistant's areas (a build outside it), linked as areas are (Editor.linkNames).
+   */
+  linkStep(on: boolean, names?: HaArea[] | null): void;
+  /** Whether that step alone is on: no tool but selecting and moving the plan works then (app.ts setTool). */
+  linkingOnly(): boolean;
   closeHint(): boolean;
   ctxKey(): string;
   status(): string;
@@ -532,8 +541,13 @@ export interface Editor {
 
   // ---------- Home Assistant ----------
   ha: HaLayer;
-  /** An HA area's name; an id HA does not have (or no id) comes back as it is. */
+  /** An HA area's name (or one of linkNames'); an id HA does not have (or no id) comes back as it is. */
   areaName<AreaId extends string | null | undefined>(areaId: AreaId): string | AreaId;
+  /**
+   * The room names the "Link rooms" step offers in place of Home Assistant's areas, while the AI build's rooms check of a
+   * build outside Home Assistant is open (rooms.ts linkStep); null for the areas.
+   */
+  linkNames: HaArea[] | null;
   /** The area is a room or a room's part on the plan. */
   areaOnPlan(areaId: string): boolean;
   /** The lamp waits for its room: its area is not on the plan yet (wizard-state.ts). */

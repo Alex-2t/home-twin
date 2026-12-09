@@ -12,6 +12,37 @@ export const MOST_PLAN_BYTES = 50 * 1024 * 1024;
 const VIDEO_EXTENSION = /\.(mp4|mov|m4v|3gp|3g2|webm|mkv|avi|mts|m2ts)$/i;
 const PHOTO_EXTENSION = /\.(jpe?g|png|webp|heic|heif|avif|gif|tiff?|bmp)$/i;
 const PDF_EXTENSION = /\.pdf$/i;
+// Pictures a plan may also come as, which the service converts (home-twin-ai-build tools/photos.ts readableImage): a
+// drawing program's or a scanner's (Photoshop, JPEG 2000, JPEG XL, Targa, PCX, QOI, Netpbm, DDS, OpenEXR) and a vector SVG.
+const PLAN_PICTURE_EXTENSIONS = [
+  'psd',
+  'jp2',
+  'j2k',
+  'jpf',
+  'jpx',
+  'jxl',
+  'tga',
+  'pcx',
+  'qoi',
+  'ppm',
+  'pgm',
+  'pbm',
+  'pnm',
+  'pam',
+  'dds',
+  'exr',
+  'svg',
+];
+const PLAN_PICTURE_EXTENSION = new RegExp(`\\.(${PLAN_PICTURE_EXTENSIONS.join('|')})$`, 'i');
+/** What the plan's file box offers in the file dialog: every picture, an iPhone's HEIC, a PDF, and the pictures above. */
+export const PLAN_ACCEPT = [
+  'image/*',
+  '.heic',
+  '.heif',
+  'application/pdf',
+  '.pdf',
+  ...PLAN_PICTURE_EXTENSIONS.map(extension => `.${extension}`),
+].join(',');
 // The pictures every browser shows; an HEIC or a TIFF only some do.
 const SHOWN_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 const SHOWN_EXTENSION = /\.(jpe?g|png|webp|gif|avif)$/i;
@@ -32,9 +63,12 @@ export function mediaKind(file: NamedFile): 'video' | 'photo' | null {
   return null;
 }
 
-/** Whether a file can be the plan: a photo or a scan of it, or a PDF. */
+/** Whether a file can be the plan: a photo or a scan of it, a PDF, or a picture a drawing program saved. */
 export const isPlanFile = (file: NamedFile): boolean =>
-  mediaKind(file) === 'photo' || file.type === 'application/pdf' || PDF_EXTENSION.test(file.name);
+  mediaKind(file) === 'photo' ||
+  file.type === 'application/pdf' ||
+  PDF_EXTENSION.test(file.name) ||
+  PLAN_PICTURE_EXTENSION.test(file.name);
 
 /** Whether the browser can show the picture as it is (an HEIC or a PDF gets an icon instead). */
 export const showable = (file: NamedFile): boolean =>

@@ -1,20 +1,37 @@
 // The AI build's review (D-073, D-074): the finished home alone, full screen, in 3D or on the plan, with a panel to answer.
+// The same screen checks the plan as read, right after the build reads it (kind 'plan'): in 3D too, its plan over the
+// owner's drawing, with no furniture to move, and its answer reads the plan again with the pins, or goes on with it.
 // It opens with the pin in hand and a hint: the owner turns the home, puts numbered pins where something is wrong and says
 // what, adds a word for the whole home, and answers: all right, or send the changes. Dragging moves the view with either
 // tool; a click with the pin tool puts a pin. Nothing moves the view but the owner. The editor underneath only draws
-// (ed.setBare): its own clicks and keys stay out.
+// (ed.setBare): its own clicks and keys stay out, but for the rooms tool's (below).
 // Each pin keeps what the owner was looking at when they put it (the view, the spot ringed) and takes photos or screenshots
 // they add, dropped or pasted onto its bubble or its row (D-076): the service's model sees what they mean. Pins that did
 // not work out last time come back with why.
+// The pins are one and the same at every step that takes them (the owner, 2026-11-29: the plan check and the review alike):
+// each step gives the pictures their way to the service, so the bubble has the same buttons everywhere.
+// The plan check links the rooms to the Home Assistant areas with the editor's own "Link rooms" step (its rooms tool, the
+// owner, 2026-11-29: the matching the editor has, a hall split in two by a zone): the step's panel over the room, its chips
+// and circles; no wall, corner, door or window moves there (the owner, 2026-12-01: the wall editor is off while zones are
+// changed). What is linked and divided goes with the answer's plan.
+// The rooms check after the video (kind 'rooms') is that step alone (the owner, 2026-11-30: the rooms are linked as the build
+// thinks, and the owner is always asked whether they agree, in the step they would link them in by hand): it opens on the
+// plan with the step on, no pins, and its button goes on with the rooms as linked and divided. Each room there shows a frame
+// of the video it will be furnished from, under its name (the owner, 2026-12-01: a kitchen and a bedroom linked the wrong
+// way round were confirmed, the names alone not seen): the frame goes with the area when a room is linked anew.
 import {t} from '../i18n/i18n.ts';
 import {zOf} from '../core/catalog.ts';
 import {isRun} from '../core/runs.ts';
 import {$, el, esc, find, tip} from './ui.ts';
 import {icon} from './icons.ts';
 import {reportStatusWords} from './ai-reports.ts';
+import {labelAt} from './draw.ts';
+import {zoneParts} from '../core/plan.ts';
 import {
+  earlierPins,
   newPin,
   pinLabel,
+  pinShownWords,
   pinWords,
   changeCount,
   MAX_PIN_PHOTOS,
@@ -22,8 +39,10 @@ import {
   retryText,
   understoodText,
 } from './ai-pins.ts';
-import type {Pin, PinHit, PinNotes, PinRound, ReportView, RoundPin} from './ai-pins.ts';
-import type {CanvasPoint, Editor, Pane} from './editor-types.ts';
+import type {EarlierRound, ListedPin, Pin, PinHit, PinNotes, PinRound, ReportView} from './ai-pins.ts';
+import {unsureWindowSpots} from './ai-plan-check.ts';
+import type {CanvasPoint, Editor, ModeId, Pane} from './editor-types.ts';
+import type {HaArea, Outline, Plan} from '../core/types.ts';
 
 /** A thing the service could not place clear (it stands where the editor draws it red): which, where, and what to call it. */
 export interface UnplacedThing {
@@ -52,10 +71,16 @@ export interface ReviewOptions {
   onChange: (notes: PinNotes) => void;
   onBack: () => void;
   onSend: (notes: PinNotes) => Promise<void>;
-  upload?: ((blob: Blob, kind: 'view' | 'photo') => Promise<string>) | null;
-  pictureUrl?: ((name: string) => string) | null;
+  /** A pin's picture to the service → its name there; every step has it (the pins' arrows and photos, see above). */
+  upload: (blob: Blob, kind: 'view' | 'photo') => Promise<string>;
+  /** Where a pin's picture shows, by its name at the service. */
+  pictureUrl: (name: string) => string;
   lastRound?: PinRound | null;
-  pastRounds?: PinRound[];
+  /**
+   * The rounds of pins before this one, each step's own (the owner, 2026-11-29: the same panel at every step): the review's,
+   * each pin with what came of it, or the plan check's readings asked to change. Every step gives its own, none: [].
+   */
+  pastRounds: EarlierRound[];
   unplaced?: UnplacedThing[];
   onReport?: ((pin: Pin, comment: string) => Promise<unknown>) | null;
   /** The pins sent to the developer and where each stands (D-129): shown on the pin instead of the button. */
@@ -63,6 +88,43 @@ export interface ReviewOptions {
   account?: ((slot: HTMLElement) => void) | null;
   /** A thing the owner moved by hand with the move tool, where it stands now: kept by the service too (ai-build.ts). */
   onHandMove?: ((thing: HandMovedThing) => void) | null;
+  /**
+   * What is checked: the finished home ('home', none given), or the plan as read (`plan`: its words for the panel). The
+   * plan's check has no move tool, and its button reads the plan again or goes on with it.
+   */
+  plan?: PlanReview | null;
+  /** The rooms check after the video (`rooms`: its words for the panel): the "Link rooms" step on the plan, no pins. */
+  rooms?: RoomsReview | null;
+  /** The home's check: a note under the lead (the build's questions put on the home as pins). */
+  note?: string | null;
+  /**
+   * Whether the build has Home Assistant's areas to link its rooms to (opened in Home Assistant). The web editor has the demo's
+   * areas, which the build never took: links to them were dropped, the owner's answer with them (the owner, 2026-12-03).
+   */
+  haAreas?: boolean;
+  /**
+   * The room names the rooms check links rooms to in place of Home Assistant's areas, for a build outside it (the owner,
+   * 2026-12-03: the editor's own "Link rooms" step, not a card of names): linked as areas are, the video's stretches going
+   * with each name (editor/ai-name-links.ts).
+   */
+  linkNames?: HaArea[] | null;
+}
+
+/**
+ * The plan check's words on the review: read again with the owner's pins, a note under the lead (the areas guessed); and the
+ * windows the video did not confirm, a "?" on each, a tap taking it off the plan (the owner, 2026-12-03).
+ */
+export interface PlanReview {
+  again: boolean;
+  note: string | null;
+  unsureWindows?: string[];
+}
+
+/** The rooms check's words on the review: a note under the lead (the rooms linked by the build's guesses). */
+export interface RoomsReview {
+  note: string | null;
+  /** Each room of the plan as linked now → the address of the frame of the video it will be furnished from; none, no frame. */
+  frames?: (plan: Plan) => Map<string, string>;
 }
 
 /** A thing moved by hand in the review: which, and where it stands now (the service keeps it, its hand-moves.ts). */
@@ -76,11 +138,11 @@ export interface HandMovedThing {
   d: number;
 }
 
-/** The review's tools: look around, put pins, or move the furniture by hand (on the plan). */
-type ReviewTool = 'look' | 'pin' | 'move';
-
-/** A pin of an earlier round that was made, with its round. */
-type PastPin = RoundPin & {round: number};
+/**
+ * The review's tools: look around, put pins, move the furniture by hand (the home, on the plan), or link the rooms to the Home
+ * Assistant areas (the plan check, on the plan).
+ */
+type ReviewTool = 'look' | 'pin' | 'move' | 'rooms';
 
 /** A spot on the sketch, in its canvas pixels; an arrow from one to another. */
 type SketchPoint = [number, number];
@@ -93,6 +155,17 @@ type Listener = [target: EventTarget, type: string, handler: (e: never) => void]
 const PANEL_WIDTH = 340;
 const NARROW = 720;
 const CLICK_PX = 5;
+// A room's frame on the rooms check: this tall on the plan, in metres, at most these pixels (a lounge zoomed in), its top
+// this far under the room's name. It stays inside its room, this far off its walls (the owner, 2026-12-07: frames over a
+// bathroom's walls hid them), however small that makes it, down to the smallest; a frame whose picture has not come yet is
+// taken as wide as a video's. Under the pointer it grows to the size to look at.
+const FRAME_METRES = 1.2;
+const FRAME_SMALLEST_PX = 22;
+const FRAME_MOST_PX = 88;
+const FRAME_UNDER_NAME_PX = 18;
+const FRAME_OFF_WALLS_PX = 6;
+const FRAME_USUAL_RATIO = 16 / 9;
+const FRAME_HOVER_PX = 150;
 /**
  * A pin's photo in its thumbnail. One the service no longer has shows as a quiet placeholder that says so, not as a broken
  * image.
@@ -121,6 +194,7 @@ const PHOTO_PIXELS = 1600;
 const RING = '#d6249f';
 // What the pen in a pin's bubble does, and what sending a pin to the developer gives: on hover, in a few words.
 const SKETCH_TIP = (): string => t('Screenshot with arrows: show what goes where');
+const UNSURE_WINDOW_TIP = (): string => t('No window here? Tap to remove');
 const REPORT_TIP = (): string =>
   t('The developer sees your pin and what we answered, and teaches the app to do it');
 const isPicture = (file: File): boolean =>
@@ -148,35 +222,58 @@ export function openReview(
     onChange,
     onBack,
     onSend,
-    upload = null,
-    pictureUrl = null,
+    upload,
+    pictureUrl,
     lastRound = null,
-    pastRounds = [],
+    pastRounds,
     unplaced = [],
     onReport = null,
     reports: reportsAtStart = [],
     account = null,
     onHandMove = null,
+    plan = null,
+    rooms = null,
+    note = null,
+    haAreas = false,
+    linkNames = null,
   }: ReviewOptions,
 ): {close(): void; setReports(reports: ReportView[]): void} {
   let reports = reportsAtStart;
-  // The pins of earlier rounds that were made: listed faded in the panel, not on the home; one shows on the home while its row is
-  // pointed at or opened (one that was not done after all can be pinned again).
-  const pastPins: PastPin[] = pastRounds.flatMap(round =>
-    (round.pins || []).filter(pin => pin.made === 'yes').map(pin => ({...pin, round: round.round})),
-  );
+  // The pins of earlier rounds that were made (the plan check: asked; its plan step says nothing of each): listed faded in the
+  // panel, not on the home; one shows on the home while its row is pointed at or opened (one that was not done after all can
+  // be pinned again).
+  const pastPins: ListedPin[] = earlierPins(pastRounds, !!plan);
+  const pastIcon = plan ? 'history' : 'check';
   let pastOpen: number | null = null;
   let pastHovered: number | null = null;
   // The thing that did not fit whose row is open (tapped) or pointed at: a marker shows where it stands.
   let unplacedOpen: number | null = null;
   let unplacedHovered: number | null = null;
-  let view: Pane = '3d';
+  // The plan check too opens in 3D (the owner, 2026-11-27): the plan is a switch away. The rooms check opens on the plan, where
+  // the rooms are linked.
+  let view: Pane = rooms ? 'plan' : '3d';
   let tool: ReviewTool = 'pin';
   // The furniture mode's drag, used by the move tool; true while a thing is held.
   const furniture = ed.modes.furniture;
   let movingThing = false;
   // The thing taken with the move tool as it stood when it was taken: told on when it was let go somewhere else.
   let takenAs: HandMovedThing | null = null;
+  // The rooms tool: the rooms mode's own "Link rooms" step alone (linkStep), on while the tool is, the editor's clicks let
+  // through to it; the mode the editor was in, put back after. The plan and rooms checks' only, with Home Assistant areas;
+  // the rooms check's with the room names offered in their place too.
+  const names = rooms && linkNames?.length ? linkNames : null;
+  const canLink = (!!plan || !!rooms) && ((haAreas && ed.ha.areas().length > 0) || !!names);
+  let modeBefore: ModeId | null = null;
+  function startLinking(): void {
+    modeBefore = ed.mode.id;
+    if (ed.mode.id !== 'rooms') ed.setMode('rooms');
+    ed.modes.rooms.linkStep(true, names);
+  }
+  function endLinking(): void {
+    ed.modes.rooms.linkStep(false);
+    if (modeBefore && modeBefore !== ed.mode.id) ed.setMode(modeBefore);
+    modeBefore = null;
+  }
   const handThing = (id: string | null | undefined): HandMovedThing | null => {
     const thing = ed.plan.furniture.find(item => item.id === id);
     // a built-in run moves by its ends and its wall (runs.ts), not by a spot: it stays the editor's edit only
@@ -194,41 +291,52 @@ export function openReview(
   let closed = false;
   let raf = 0;
 
-  const box = el(`<div class="aib-review">
+  // The panel's first words: what to do on the home, or on the plan as read (read again with the pins).
+  function planLead(): string {
+    if (rooms && names) return t('We named each room by what the video shows in it. Is it right?');
+    if (rooms) return t('We linked each room to your Home Assistant area as we think. Is it right?');
+    if (!plan) return t('Look around in 3D. Pin what is wrong and say what.');
+    if (plan.again) return t('We read it again with your pins. Is it right now?');
+    return t('This is how we read your plan. Pin what is wrong and say what.');
+  }
+
+  const box = el(`<div class="aib-review${rooms ? ' aib-rooms-check' : ''}">
     <div class="aib-top">
       <div class="aib-bar glass">
         <button class="ib" data-act="back" title="${esc(t('Back to the build'))}">${icon('left', 17)}</button>
         <span class="logo">${icon('sparkles', 14)}</span>
-        <span class="aib-bar-text"><b>${esc(t('Check your home'))}</b></span>
+        <span class="aib-bar-text"><b>${esc(rooms ? t('Check the rooms') : plan ? t('Check the plan') : t('Check your home'))}</b></span>
       </div>
       <div class="aib-tools glass">
         <button class="ib" data-tool="look" title="${esc(t('Look around (V)'))}">${icon('pointer', 17)}</button>
-        <button class="ib" data-tool="pin" title="${esc(t('Pin: click where something is wrong (P)'))}">${icon('mapPin', 17)}</button>
-        <button class="ib" data-tool="move" title="${esc(t('Move furniture: drag it on the plan (M). Right-click for what is under it'))}">${icon('move', 17)}</button>
+        <button class="ib" data-tool="pin" title="${esc(t('Pin: click where something is wrong (P)'))}"${rooms ? ' hidden' : ''}>${icon('mapPin', 17)}</button>
+        ${plan || rooms ? '' : `<button class="ib" data-tool="move" title="${esc(t('Move furniture: drag it on the plan (M). Right-click for what is under it'))}">${icon('move', 17)}</button>`}
+        ${canLink ? `<button class="ib" data-tool="rooms" title="${esc(names ? t('Name the rooms (R)') : t('Link rooms to Home Assistant areas (R)'))}">${icon('house', 17)}</button>` : ''}
         <span class="sep"></span>
         <div class="seg aib-views"><button data-view="3d">3D</button><button data-view="plan">${esc(t('Plan'))}</button></div>
         <button class="ib" data-act="fit" title="${esc(t('Whole home'))}">${icon('fit', 17)}</button>
       </div>
       <div class="aib-hint glass" role="status">
-        <span class="aib-hint-ic">${icon('mapPin', 16)}</span>
-        <span>${esc(t('Turn the home any way you like. Click where something is wrong and write what to change.'))}</span>
+        <span class="aib-hint-ic">${icon(rooms ? 'house' : 'mapPin', 16)}</span>
+        <span>${esc(rooms ? t('Check the photo in each room. Tap a room to change its area.') : plan ? t('Click where the plan is wrong and write what to change.') : t('Turn the home any way you like. Click where something is wrong and write what to change.'))}</span>
         <button class="ib" data-act="hint-close" title="${esc(t('Close'))}">${icon('x', 14)}</button>
       </div>
     </div>
     <aside class="aib-panel glass">
       <header>
-        <b>${esc(t('Your home is ready'))}</b>
+        <b>${esc(rooms ? t('Rooms and areas') : plan ? t('The plan is read') : t('Your home is ready'))}</b>
         <button class="ib" data-act="collapse" title="${esc(t('Collapse'))}">${icon('down', 16)}</button>
       </header>
       <div class="aib-panel-body">
-        <p class="aib-lead">${esc(t('Look around in 3D. Pin what is wrong and say what.'))}</p>
+        <p class="aib-lead">${esc(planLead())}</p>
+        ${(plan?.note ?? rooms?.note ?? note) ? `<p class="aib-lead aib-lead-note">${esc(plan?.note ?? rooms?.note ?? note ?? '')}</p>` : ''}
         <p class="aib-last" hidden></p>
         <ul class="aib-cannot" hidden></ul>
         ${photo ? `<button class="aib-photo" data-act="photo"><img src="${photo}" alt=""><span>${icon('image', 14)}${esc(t('Your plan, side by side'))}</span></button>` : ''}
         <ol class="aib-notes"></ol>
         <details class="aib-past" hidden><summary></summary><ol class="aib-notes"></ol></details>
         <p class="aib-empty">${icon('mapPin', 15)}<span>${esc(t('Click where something is wrong to put a pin.'))}</span></p>
-        <textarea class="aib-general" rows="2" placeholder="${esc(t('Anything else? For example: the floors are light oak'))}"></textarea>
+        <textarea class="aib-general" rows="2" placeholder="${esc(plan ? t('Anything else? For example: the hall is L-shaped') : t('Anything else? For example: the floors are light oak'))}"></textarea>
       </div>
       <footer>
         <div class="aib-review-account"></div>
@@ -237,6 +345,7 @@ export function openReview(
       </footer>
     </aside>
     ${photo ? `<div class="aib-photo-big glass" hidden><img src="${photo}" alt=""><button class="ib" data-act="photo" title="${esc(t('Close'))}">${icon('x', 16)}</button></div>` : ''}
+    ${rooms?.frames ? `<div class="aib-frame-big glass" hidden><img alt=""><button class="ib" data-act="frame-close" title="${esc(t('Close'))}">${icon('x', 16)}</button></div>` : ''}
     <div class="aib-pop glass" hidden>
       <header><span class="aib-num"></span><span class="aib-pop-target"></span></header>
       <div class="aib-thread" hidden></div>
@@ -253,17 +362,17 @@ export function openReview(
           : ''
       }
       <textarea rows="3" placeholder="${esc(t('What is wrong here?'))}"></textarea>
-      ${upload ? '<div class="aib-thumbs"></div><input type="file" accept="image/*" multiple hidden>' : ''}
+      <div class="aib-thumbs"></div><input type="file" accept="image/*" multiple hidden>
       <small class="aib-photo-err" hidden></small>
       <footer>
         <button class="ib" data-act="pin-delete" aria-label="${esc(t('Delete'))}">${icon('trash', 15)}</button>
-        ${upload ? `<button class="ib" data-act="pin-sketch" aria-label="${esc(SKETCH_TIP())}">${icon('pen', 15)}</button>` : ''}
+        <button class="ib" data-act="pin-sketch" aria-label="${esc(SKETCH_TIP())}">${icon('pen', 15)}</button>
         <button class="soft aib-cancel" data-act="pin-cancel">${esc(t('Cancel'))}</button>
         <button class="primary" data-act="pin-done">${esc(t('Done'))}</button>
       </footer>
     </div>
     <div class="aib-pop aib-past-pop glass" hidden>
-      <header><span class="aib-num">${icon('check', 13)}</span><span class="aib-pop-target"></span></header>
+      <header><span class="aib-num">${icon(pastIcon, 13)}</span><span class="aib-pop-target"></span></header>
       <p class="aib-past-when"></p>
       <p class="aib-past-text"></p>
       <div class="aib-thumbs"></div>
@@ -278,8 +387,7 @@ export function openReview(
   const pop = find(box, '.aib-pop:not(.aib-past-pop)');
   // The bubble's buttons say what they are at once on hover (a title waits a second or more, and the owner saw nothing).
   tip(find(pop, '[data-act=pin-delete]'), t('Delete'));
-  const sketchButton = pop.querySelector<HTMLElement>('[data-act=pin-sketch]');
-  if (sketchButton) tip(sketchButton, SKETCH_TIP());
+  tip(find(pop, '[data-act=pin-sketch]'), SKETCH_TIP());
   const reportButton = pop.querySelector<HTMLElement>('[data-act=pin-report]');
   if (reportButton) tip(reportButton, REPORT_TIP());
   const pastPop = find(box, '.aib-past-pop');
@@ -288,6 +396,12 @@ export function openReview(
   general.value = notes.text;
   const hint = find(box, '.aib-hint');
   const pinLayer = el(`<div class="aib-pins"></div>`);
+  // The rooms check's frames, one in each room under its name; one tapped opens big.
+  const frameLayer = el(`<div class="aib-room-frames"></div>`);
+  // The plan check's windows the video did not confirm, a "?" on each still on the plan: a tap takes the window off.
+  const unsureWindows = plan?.unsureWindows ?? [];
+  const windowLayer = el(`<div class="aib-unsure-windows"></div>`);
+  const frameBig = box.querySelector<HTMLElement>('.aib-frame-big');
   const panes: Record<Pane, HTMLElement> = {plan: $('pane-plan'), '3d': $('pane-3d')};
 
   // ---------- the view ----------
@@ -317,7 +431,8 @@ export function openReview(
     box.style.setProperty('--aib-top', `${Math.round(topClear() + 8)}px`);
   }
 
-  // The hint and the pin tool's pulse: until the first pin, or until the owner closes it.
+  // The hint and the pin tool's pulse: until the first pin (on the rooms check: the first press on the plan), or until the
+  // owner closes it.
   function hideHint(): void {
     hint.hidden = true;
     find(box, '[data-tool=pin]').classList.remove('aib-pulse');
@@ -338,13 +453,16 @@ export function openReview(
 
   function setView(next: Pane): void {
     view = next;
-    // The furniture moves on the plan only: the 3D puts the move tool down.
-    if (view === '3d' && tool === 'move') setTool('look');
+    // The furniture moves and the rooms are linked on the plan only: the 3D puts those tools down.
+    if (view === '3d' && (tool === 'move' || tool === 'rooms')) setTool('look');
     // Daylight while the owner checks: colours and finishes are what they compare with their video.
     if (view === '3d') ed.view.setNight(false);
     const ins = insets();
     ed.setBare(view, {right: ins.right, bottom: ins.bottom});
     panes[view].append(pinLayer);
+    if (unsureWindows.length > 0) panes[view].append(windowLayer);
+    if (rooms?.frames) panes.plan.append(frameLayer);
+    frameLayer.hidden = view !== 'plan';
     for (const b of box.querySelectorAll<HTMLElement>('[data-view]'))
       b.classList.toggle('on', b.dataset.view === view);
     // A frame later: the editor fits a view that changed its place (the small window → the whole screen) when its size changes,
@@ -365,16 +483,25 @@ export function openReview(
       ed.furnAlso = null;
       ed.draw();
     }
+    if (tool === 'rooms' && next !== 'rooms') endLinking();
+    const linking = next === 'rooms' && tool !== 'rooms';
     tool = next;
     for (const b of box.querySelectorAll<HTMLElement>('[data-tool]'))
       b.classList.toggle('on', b.dataset.tool === tool);
     document.body.classList.toggle('aib-pinning', tool === 'pin');
     document.body.classList.toggle('aib-moving', tool === 'move');
+    // styles.css: the editor's panel over the room shows, as the link step puts it there
+    document.body.classList.toggle('aib-linking', tool === 'rooms');
     ed.movingFurniture = tool === 'move';
     ed.draw();
     if (tool === 'move') {
       setActive(null);
       if (view !== 'plan') setView('plan');
+    }
+    if (linking) {
+      setActive(null);
+      if (view !== 'plan') setView('plan');
+      startLinking();
     }
   }
 
@@ -492,8 +619,7 @@ export function openReview(
   }
 
   function renderThumbs(): void {
-    const row = pop.querySelector<HTMLElement>('.aib-thumbs');
-    if (!row) return;
+    const row = find(pop, '.aib-thumbs');
     const pin = active != null ? notes.pins[active] : null;
     const busy = pin ? uploading.get(pin) || 0 : 0;
     if (!pin) return row.replaceChildren();
@@ -513,7 +639,7 @@ export function openReview(
       ...pin.photos.map((name, k) => {
         const thumb = el(`<span class="aib-thumb"><a target="_blank" rel="noopener"><img alt=""></a>
           <button class="ib" data-act="photo-remove" data-k="${k}" title="${esc(t('Remove the photo'))}">${icon('x', 11)}</button></span>`);
-        showPinPhoto(thumb, find<HTMLAnchorElement>(thumb, 'a'), pictureUrl?.(name) || '');
+        showPinPhoto(thumb, find<HTMLAnchorElement>(thumb, 'a'), pictureUrl(name));
         return thumb;
       }),
       ...Array.from({length: busy}, () => el(`<span class="aib-thumb busy"><i class="spin"></i></span>`)),
@@ -539,7 +665,7 @@ export function openReview(
   }
 
   async function addPhotos(pin: Pin | undefined, files: Iterable<File>): Promise<void> {
-    if (!upload || !pin) return;
+    if (!pin) return;
     const pictures = [...files].filter(isPicture);
     if (!pictures.length) return photoError(t('Only pictures can be added.'));
     photoError('');
@@ -600,7 +726,7 @@ export function openReview(
   // added to the pin's photos.
   function openSketch(pin: Pin): void {
     const shot = viewCanvas(null);
-    if (!shot || !upload) return;
+    if (!shot) return;
     const overlay = el(`<div class="aib-sketch">
       <div class="aib-sketch-bar glass">
         <span>${icon('pen', 15)}${esc(t('Drag to draw an arrow'))}</span>
@@ -706,7 +832,6 @@ export function openReview(
   async function keepView(pin: Pin): Promise<void> {
     // the whole canvas, as the picture below is: the review's panel moves the view's own target off its middle
     if (view === '3d') pin.camera = ed.view.getFrameView();
-    if (!upload) return;
     try {
       const canvas = viewCanvas(pin);
       if (!canvas) return;
@@ -753,7 +878,7 @@ export function openReview(
     place();
   }
 
-  // ---------- the pins of earlier rounds that were made ----------
+  // ---------- the pins of earlier rounds: made (the review), asked (the plan check) ----------
 
   function openPast(k: number): void {
     setActive(null);
@@ -762,14 +887,16 @@ export function openReview(
     pastPop.hidden = pin == null;
     if (pin) {
       find(pastPop, '.aib-pop-target').textContent = pinLabel(pin, t('Outside'));
-      find(pastPop, '.aib-past-when').textContent = t('Done in round {0}', pin.round);
+      find(pastPop, '.aib-past-when').textContent = plan
+        ? t('Asked on reading {0}', pin.round)
+        : t('Done in round {0}', pin.round);
       find(pastPop, '.aib-past-text').textContent = pin.text;
       find(pastPop, '.aib-thumbs').replaceChildren(
         ...(pin.photos || []).map(name => {
           const thumb = el<HTMLAnchorElement>(
             `<a class="aib-thumb" target="_blank" rel="noopener"><img alt=""></a>`,
           );
-          showPinPhoto(thumb, thumb, pictureUrl?.(name) || '');
+          showPinPhoto(thumb, thumb, pictureUrl(name));
           return thumb;
         }),
       );
@@ -810,14 +937,13 @@ export function openReview(
     const details = find(box, '.aib-past');
     details.hidden = !pastPins.length;
     if (!pastPins.length) return;
-    find(details, 'summary').textContent = t(
-      '{0, plural, one {# change done earlier} other {# changes done earlier}}',
-      pastPins.length,
-    );
+    find(details, 'summary').textContent = plan
+      ? t('{0, plural, one {# change asked earlier} other {# changes asked earlier}}', pastPins.length)
+      : t('{0, plural, one {# change done earlier} other {# changes done earlier}}', pastPins.length);
     find(details, '.aib-notes').replaceChildren(
       ...pastPins.map((pin, k) => {
         const row = el(`<li class="aib-note past" data-p="${k}">
-          <span class="aib-num">${icon('check', 12)}</span>
+          <span class="aib-num">${icon(pastIcon, 12)}</span>
           <span class="aib-note-body"><small></small><span></span></span></li>`);
         row.classList.toggle('on', k === pastOpen);
         find(row, 'small').textContent = pinLabel(pin, t('Outside'));
@@ -844,8 +970,93 @@ export function openReview(
     return {x: thing.x, y: thing.y, z: item ? zOf(item) + item.h : 0};
   }
 
+  // Each frame: the rooms' frames follow the plan (pan, zoom) and the links, a frame going with its area.
+  function placeFrames(): void {
+    if (!rooms?.frames || view !== 'plan') return;
+    const urls = rooms.frames(ed.plan);
+    const scaled = Math.min(FRAME_MOST_PX, ed.v.sc * FRAME_METRES);
+    const shownRooms = new Set<string>();
+    for (const room of ed.plan.rooms) {
+      const url = urls.get(room.id);
+      if (room.solid || !url) continue;
+      shownRooms.add(room.id);
+      let frame = [...frameLayer.children].find(child => (child as HTMLElement).dataset.room === room.id) as
+        HTMLElement | undefined;
+      if (!frame) {
+        frame = el(`<button class="aib-room-frame" data-room="${esc(room.id)}"><img alt=""></button>`);
+        frameLayer.append(frame);
+        // Its width known once the picture comes: placed again to fit.
+        find<HTMLImageElement>(frame, 'img').addEventListener('load', () => placeFrames());
+      }
+      const image = find<HTMLImageElement>(frame, 'img');
+      if (image.getAttribute('src') !== url) image.src = url;
+      const parts = zoneParts(room);
+      const outline = parts ? parts.main : room.polygon;
+      const [x, y] = ed.v.S(labelAt(ed.plan, outline));
+      const top = y + FRAME_UNDER_NAME_PX;
+      const ratio =
+        image.naturalWidth > 0 && image.naturalHeight > 0
+          ? image.naturalWidth / image.naturalHeight
+          : FRAME_USUAL_RATIO;
+      const height = Math.round(
+        Math.max(FRAME_SMALLEST_PX, frameHeightInRoom(outline, x, top, ratio, scaled)),
+      );
+      frame.style.height = `${height}px`;
+      frame.style.setProperty('--grow', (Math.max(FRAME_HOVER_PX, height) / height).toFixed(3));
+      frame.style.translate = `${x.toFixed(1)}px ${top.toFixed(1)}px`;
+    }
+    for (const child of [...frameLayer.children] as HTMLElement[]) {
+      if (!shownRooms.has(child.dataset.room ?? '')) child.remove();
+    }
+  }
+
+  // How tall a frame centred at x with its top at `top` (screen pixels) may be to stay inside the room's outline on screen:
+  // its box's floor, and its sides as far as the nearer one, each FRAME_OFF_WALLS_PX off the wall; at most `most`.
+  function frameHeightInRoom(outline: Outline, x: number, top: number, ratio: number, most: number): number {
+    const corners = outline.map(corner => ed.v.S(corner));
+    const left = Math.min(...corners.map(corner => corner[0]));
+    const right = Math.max(...corners.map(corner => corner[0]));
+    const bottom = Math.max(...corners.map(corner => corner[1]));
+    const roomForHeight = bottom - FRAME_OFF_WALLS_PX - top;
+    const roomForWidth = 2 * (Math.min(x - left, right - x) - FRAME_OFF_WALLS_PX);
+    return Math.min(most, roomForHeight, roomForWidth / ratio);
+  }
+
+  // Each frame: a "?" on each window the video did not confirm that is still on the plan, at its middle half way up.
+  function placeUnsureWindows(): void {
+    if (unsureWindows.length === 0) return;
+    const spots = unsureWindowSpots(ed.plan, unsureWindows);
+    const shownWindows = new Set<string>();
+    for (const spot of spots) {
+      shownWindows.add(spot.id);
+      let marker = [...windowLayer.children].find(
+        child => (child as HTMLElement).dataset.window === spot.id,
+      ) as HTMLElement | undefined;
+      if (!marker) {
+        marker = el(
+          `<button class="aib-unsure-window" data-window="${esc(spot.id)}" aria-label="${esc(UNSURE_WINDOW_TIP())}">?</button>`,
+        );
+        tip(marker, UNSURE_WINDOW_TIP());
+        windowLayer.append(marker);
+      }
+      const [x, y] = view === 'plan' ? ed.v.S([spot.x, spot.y]) : ed.view.project([spot.x, spot.y], spot.z);
+      marker.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+    }
+    for (const child of [...windowLayer.children] as HTMLElement[]) {
+      if (!shownWindows.has(child.dataset.window ?? '')) child.remove();
+    }
+  }
+
+  function showFrameBig(url: string | null): void {
+    if (!frameBig) return;
+    frameBig.hidden = !url;
+    if (url) find<HTMLImageElement>(frameBig, 'img').src = url;
+  }
+
   // Each frame: pins follow the view (pan, zoom, orbit); the bubble follows its pin.
   function place(): void {
+    placeFrames();
+    placeUnsureWindows();
     const pane = panes[view];
     const paneBox = pane.getBoundingClientRect();
     let activeAt: CanvasPoint | null = null;
@@ -883,10 +1094,11 @@ export function openReview(
     }
   }
 
-  // The hint points at the pin tool, wherever the tools have moved (a phone: under them, styles.css).
+  // The hint points at the pin tool, wherever the tools have moved (a phone: under them, styles.css); on the rooms check, where
+  // no pin is put, at the rooms tool.
   function placeHint(): void {
     if (hint.hidden || narrow()) return;
-    const button = find(box, '[data-tool=pin]').getBoundingClientRect();
+    const button = find(box, rooms ? '[data-tool=rooms]' : '[data-tool=pin]').getBoundingClientRect();
     hint.style.left = `${(button.left + button.width / 2).toFixed(0)}px`;
   }
 
@@ -925,7 +1137,7 @@ export function openReview(
           tip(rowReport, REPORT_TIP());
         }
         const words = find(row, '.aib-note-body>span');
-        words.textContent = pinWords(pin) || t('What is wrong here?');
+        words.textContent = pinShownWords(pin) || t('What is wrong here?');
         words.classList.toggle('muted', !pinWords(pin));
         return row;
       }),
@@ -987,13 +1199,23 @@ export function openReview(
     const count = changeCount(notes);
     const button = find<HTMLButtonElement>(box, '[data-act=send]');
     button.disabled = sending;
+    const allRight = plan || rooms ? t('All correct, go on') : t('All right, finish');
     button.innerHTML = sending
       ? `<i class="spin"></i>${esc(t('Sending…'))}`
-      : count
-        ? esc(t('Send {0, plural, one {# change} other {# changes}}', count))
-        : esc(t('All right, finish'));
+      : esc(count ? t('Send {0, plural, one {# change} other {# changes}}', count) : allRight);
     const after = find(box, '.aib-after');
     if (after.classList.contains('err')) return;
+    if (rooms) {
+      // Only something that did not match brings this screen: the build waits for the owner's word (architect/service).
+      after.textContent = t('The build waits for your answer.');
+      return;
+    }
+    if (plan) {
+      after.textContent = count
+        ? t('We read the plan again with your pins and show it again.')
+        : t('Without an answer the build goes on in a few minutes.');
+      return;
+    }
     after.textContent = count
       ? t('We change your home and show it again.')
       : t('It opens in the editor: everything stays changeable.');
@@ -1150,6 +1372,7 @@ export function openReview(
     if (act === 'hint-close') return hideHint();
     if (act === 'fit') return fit();
     if (act === 'photo') return togglePhoto();
+    if (act === 'frame-close') return showFrameBig(null);
     if (act === 'collapse') return toggleCollapsed();
     if (act === 'send') return send();
     if (act === 'pin-done') return setActive(null);
@@ -1261,7 +1484,7 @@ export function openReview(
   function dragOver(e: DragEvent): void {
     if (!carriesFiles(e)) return;
     e.preventDefault();
-    const i = upload ? dropPin(e) : null;
+    const i = dropPin(e);
     e.dataTransfer!.dropEffect = i == null ? 'none' : 'copy';
     light(i == null ? null : targetOf(e).closest?.('.aib-note') || pop);
   }
@@ -1272,11 +1495,25 @@ export function openReview(
     if (!carriesFiles(e)) return;
     e.preventDefault();
     light(null);
-    const i = upload ? dropPin(e) : null;
+    const i = dropPin(e);
     if (i == null || !notes.pins[i]) return;
     if (i !== active) setActive(i);
     addPhotos(notes.pins[i], e.dataTransfer!.files);
   }
+  frameLayer.addEventListener('click', e => {
+    const frame = targetOf(e).closest<HTMLElement>('.aib-room-frame');
+    const url = frame?.querySelector('img')?.getAttribute('src') ?? null;
+    if (url) showFrameBig(url);
+  });
+  frameBig?.querySelector('img')?.addEventListener('click', () => showFrameBig(null));
+  // A "?" tapped: that window off the plan, an edit like any (undo brings it back, its "?" with it).
+  windowLayer.addEventListener('click', e => {
+    const windowId = targetOf(e).closest<HTMLElement>('.aib-unsure-window')?.dataset.window;
+    if (!windowId) return;
+    ed.plan.openings = ed.plan.openings.filter(opening => opening.id !== windowId);
+    ed.commit();
+    place();
+  });
   pinLayer.addEventListener('click', e => {
     const b = targetOf(e).closest<HTMLElement>('.aib-pin');
     if (b?.dataset.u != null) toggleUnplaced(Number(b.dataset.u));
@@ -1286,7 +1523,9 @@ export function openReview(
 
   // The plan: the editor's own clicks never reach it — a drag pans, a click puts a pin (the wheel still zooms, as in the editor).
   let press: {id: number; x: number; y: number; ox: number; oy: number; moved: boolean} | null = null;
-  const onPin = (e: Event): boolean => !!targetOf(e).closest?.('.aib-pin');
+  // A press on a pin or on a room's frame is theirs, not the view's.
+  const onMarker = (e: Event): boolean =>
+    !!targetOf(e).closest?.('.aib-pin, .aib-room-frame, .aib-unsure-window');
   // Where a pointer is on the plan, in metres.
   function planPoint(e: PointerEvent): [number, number] {
     const canvas = ed.v.cv.getBoundingClientRect();
@@ -1294,7 +1533,13 @@ export function openReview(
     return [x, y];
   }
   function planDown(e: PointerEvent): void {
-    if (view !== 'plan' || onPin(e)) return;
+    if (view !== 'plan' || onMarker(e)) return;
+    // the rooms tool: the editor's own press, its link step alone (linkStep) takes it or moves the plan; on the rooms check
+    // the hint has done its work by then
+    if (tool === 'rooms') {
+      if (rooms) hideHint();
+      return;
+    }
     e.stopPropagation();
     e.preventDefault();
     // With the move tool a press on a thing takes it; elsewhere the plan moves, as with the other tools.
@@ -1312,7 +1557,7 @@ export function openReview(
     } catch {} // a pointer the browser no longer tracks
   }
   function planMove(e: PointerEvent): void {
-    if (view !== 'plan' || onPin(e)) return;
+    if (view !== 'plan' || onMarker(e) || tool === 'rooms') return;
     e.stopPropagation();
     // The thing taken follows the pointer; with nothing pressed, the thing under it shows its name and the move cursor.
     if (tool === 'move' && (movingThing || !press)) {
@@ -1339,7 +1584,7 @@ export function openReview(
       takenAs = null;
       return;
     }
-    if (view !== 'plan' || !press || e.pointerId !== press.id) return;
+    if (view !== 'plan' || tool === 'rooms' || !press || e.pointerId !== press.id) return;
     e.stopPropagation();
     const click = !press.moved;
     press = null;
@@ -1366,7 +1611,7 @@ export function openReview(
   // The 3D: dragging orbits as always; a click (no drag) with the pin tool puts a pin on what is under it.
   let press3d: {id: number; x: number; y: number} | null = null;
   function down3d(e: PointerEvent): void {
-    if (view !== '3d' || onPin(e)) return;
+    if (view !== '3d' || onMarker(e)) return;
     press3d = {id: e.pointerId, x: e.clientX, y: e.clientY};
   }
   function up3d(e: PointerEvent): void {
@@ -1386,10 +1631,20 @@ export function openReview(
     if (targetOf(e).closest?.('.aib-review textarea, .aib-review input, .aib-sign')) return;
     const key = e.key.toLowerCase();
     if (key === 'v') setTool('look');
-    else if (key === 'p') setTool('pin');
-    else if (key === 'm') setTool('move');
+    else if (key === 'p' && !rooms) setTool('pin');
+    else if (key === 'm' && !plan) setTool('move');
+    else if (key === 'r' && canLink) setTool('rooms');
+    else if (key === 'escape' && frameBig && !frameBig.hidden) showFrameBig(null);
     else if (key === 'escape') setActive(null);
     else if ((key === 'delete' || key === 'backspace') && active != null) removePin(active);
+    else if (key === 'z' && (e.metaKey || e.ctrlKey) && (plan || rooms)) {
+      // The plan and rooms checks' edits (a "?" window taken off, rooms linked or joined) taken back and given again, as
+      // in the editor, whose own keys this screen holds back; the home's check keeps its hand moves with the build.
+      e.preventDefault();
+      if (e.shiftKey) ed.redo();
+      else ed.undo();
+      place();
+    }
     e.stopPropagation();
   }
 
@@ -1425,19 +1680,23 @@ export function openReview(
       furniture.cancelDrag();
       furniture.deselect();
     }
-    document.body.classList.remove('aib-pinning', 'aib-moving');
+    if (tool === 'rooms') endLinking();
+    document.body.classList.remove('aib-pinning', 'aib-moving', 'aib-linking');
     ed.movingFurniture = false;
     pinLayer.remove();
+    frameLayer.remove();
+    windowLayer.remove();
     box.remove();
     ed.setBare(null);
     ed.view.setNight(!!ed.night?.());
   }
 
   account?.(find(box, '.aib-review-account'));
-  setTool(tool);
+  // The rooms check opens with the "Link rooms" step on.
+  setTool(rooms && canLink ? 'rooms' : tool);
   // after a round the owner already knows how to pin: the first-time hint came back over the home each round
   if (notes.pins.length || pastRounds.length) hideHint();
-  else find(box, '[data-tool=pin]').classList.add('aib-pulse');
+  else if (!rooms) find(box, '[data-tool=pin]').classList.add('aib-pulse');
   setView(view);
   renderPins();
   renderNotes();

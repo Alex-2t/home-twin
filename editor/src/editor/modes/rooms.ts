@@ -66,6 +66,10 @@ import {
   mergeRooms,
   wallAt,
   absorbRoom,
+  sharedWall,
+  zonePartBeside,
+  joinZonePart,
+  dropLostZones,
   zoneParts,
   moveZone,
   zoneFromEdge,
@@ -87,6 +91,7 @@ import type {
   EdgeRef,
   FinishPattern,
   FloorPiece,
+  HaArea,
   MultiPolygon,
   OpeningKind,
   Outline,
@@ -276,13 +281,14 @@ interface EdgeDrag {
   moved?: boolean;
 }
 
-/** A whole room being dragged, with its floor pieces as they were. */
+/** A whole room being dragged, with its floor pieces and its division into two areas as they were. */
 interface RoomBodyDrag {
   kind: 'room';
   room: Room;
   start: Point;
   orig: Map<string, Outline>;
   floorPieces: FloorPiece[] | undefined;
+  zone: RoomZone | undefined;
   moved?: boolean;
 }
 
@@ -535,16 +541,20 @@ export function roomsMode(ed: Editor): RoomsMode {
       SPLIT_O(),
     );
   }
+  // The areas the step links rooms to: Home Assistant's, or the room names offered in their place (a build outside it).
+  const linkAreas = (): HaArea[] => ed.linkNames ?? ed.ha.areas();
   function areasStep(): void {
     const rs = cells();
     const n = rs.filter(cellArea).length;
     const k = rs.filter(c => !cellArea(c) && cellSkip(c)).length;
     const left = rs.length - n - k;
     const used = new Set(plan().rooms.flatMap(r => [r.area, zoneParts(r) && r.zone!.area])); // zoneParts: it has a zone
-    const rest = ed.ha
-      .areas()
-      .filter(a => !used.has(a.area_id))
-      .map(a => a.name);
+    // the names left are only offered, not asked for: none listed as missing
+    const rest = ed.linkNames
+      ? []
+      : linkAreas()
+          .filter(a => !used.has(a.area_id))
+          .map(a => a.name);
     const cur = curCell();
     const cellsKey = readingCells(rs)
       .map(c => [cellId(c), cellArea(c) || '', cellSkip(c) ? 1 : 0, cellName(c)].join(':'))
@@ -556,8 +566,11 @@ export function roomsMode(ed: Editor): RoomsMode {
     const tail = k
       ? t('Linked {0} of {1} · skipped {2}.', n, rs.length, k)
       : t('Linked {0} of {1}.', n, rs.length);
+    const lead = ed.linkNames
+      ? t('Choose what each room is: the video’s frames of it go with the name.')
+      : t('Choose a room from Home Assistant so we can find its lights and sensors.');
     ed.step(
-      `${t('Choose a room from Home Assistant so we can find its lights and sensors.')}<small>${tail}${rest.length ? ' ' + t('Not on the plan: {0}.', esc(rest.join(', '))) : ''}</small>`,
+      `${lead}<small>${tail}${rest.length ? ' ' + t('Not on the plan: {0}.', esc(rest.join(', '))) : ''}</small>`,
       [
         [
           left || k ? t('Finish later') : t('Done'),
@@ -566,7 +579,7 @@ export function roomsMode(ed: Editor): RoomsMode {
         ],
       ],
       null,
-      {id: 'names', short: left ? t('Link rooms to Home Assistant.') + ' ' + tail : tail},
+      {id: 'names', short: left && !ed.linkNames ? t('Link rooms to Home Assistant.') + ' ' + tail : tail},
     );
   }
   // A cell's key, its name as the row and the plan show it (a linked one: its area's; a zone's part not linked: “Part of room”).
@@ -603,6 +616,7 @@ export function roomsMode(ed: Editor): RoomsMode {
   const persist = (): void => ed.wizard?.set(plan().id, wiz && {open: !!wiz.open, names: !!wiz.names});
   // for the test panel: which step the wizard is on and jumping to a step ('rect' | 'split' | 'open' | 'names' | 'furniture' | 'lights' | null — no wizard)
   m.wizardPhase = () => wiz?.at || null;
+  m.linkingOnly = () => linksOnly;
   m.wizardAt = at => {
     if (!at) {
       wiz = null;
@@ -621,6 +635,62 @@ export function roomsMode(ed: Editor): RoomsMode {
     wiz = {back: null, at: null, open: at === 'open' || at === 'names', names: at === 'names'};
     wizard();
   };
+  // The “Link rooms” step alone, for the AI build's rooms check (ai-review.ts, its rooms tool): the same panel over the room,
+  // chips and circles as on the guided path. Rooms are linked and divided into zones there, and a zone's part may be joined
+  // to the room beside it; no wall, corner, door or window moves (the owner, 2026-12-01: "when I change zones the wall
+  // editor must be off", after a corner he took for a zone's pulled the corridor out of shape), no size is typed and nothing
+  // is added or taken away. The project's own guided progress is put back after: the check is no step of its path.
+  let linksOnly = false;
+  let progressBefore: WizardProgress | null = null;
+  m.linkStep = (on, names = null) => {
+    if (on === linksOnly) return;
+    if (on) {
+      progressBefore = ed.wizard?.get(plan().id) ?? null;
+      linksOnly = true;
+      ed.linkNames = names;
+      // no wall tool there (the owner, 2026-12-01: the wall editor is off while zones are changed): S split rooms
+      ed.setTool('select');
+      m.wizardAt('names');
+      return;
+    }
+    linksOnly = false;
+    ed.linkNames = null;
+    m.wizardAt(null);
+    ed.wizard?.set(plan().id, progressBefore);
+    progressBefore = null;
+  };
+  /**
+   * What a press or the pointer finds, on the link step alone: a room (no shaft), a zone's circle or border; else nothing
+   * (hit gives no wall, corner, door or window there).
+   */
+  function linkHit(h: RoomHit | null): RoomHit | null {
+    if (!linksOnly || !h) return h;
+    const linkable = h.kind === 'room' ? !h.room.solid : h.kind === 'zonehandle' || h.kind === 'zoneline';
+    return linkable ? h : null;
+  }
+  /** The cursor over a wall that is dragged across itself: ↔ or ↕, or slanted as the wall runs. */
+  function edgeCursor(h: EdgeHit): string {
+    const a = h.room.polygon[h.i];
+    const b = h.room.polygon[(h.i + 1) % h.room.polygon.length];
+    return axisCursor([a[1] - b[1], b[0] - a[0]]);
+  }
+  /** A wall being dragged from the press at p: its side of the room, with the neighbours' sides on it (linkedEdges). */
+  function edgeDrag(h: EdgeHit, p: Point): EdgeDrag {
+    const pp = h.room.polygon;
+    const a = pp[h.i];
+    const b = pp[(h.i + 1) % pp.length];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return {
+      kind: 'edge',
+      room: h.room,
+      i: h.i,
+      t: h.t,
+      n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l],
+      start: p,
+      orig: snapshot(plan()),
+      edges: [[h.room, h.i], ...linkedEdges(plan(), h.room, h.i)],
+    };
+  }
   function wizard(): void {
     if (restore && ed.mode === m) {
       restore = false;
@@ -760,11 +830,24 @@ export function roomsMode(ed: Editor): RoomsMode {
   }
   function hit(p: Point): RoomHit | null {
     {
+      // a zone's circle is caught a little way off it (about 14 px): a press beside it took the wall and moved it, with the
+      // shaft on that wall's line (the owner, 2026-12-01: "I wanted the zone, not the wall")
       const tol = v().tol();
-      const zh = zoneHandles().find(h => dist2(p, h.p) < (tol * 1.1) ** 2);
+      const zh = zoneHandles().find(h => dist2(p, h.p) < (tol * 1.8) ** 2);
       if (zh) return zh;
     }
     const tol = v().tol();
+    // the link step edits no wall, corner, door or window (the owner, 2026-12-01: "when I change zones the wall editor must
+    // be off"): a corner in the middle of a side was taken for a zone's and pulled the room out of shape. A zone's border
+    // moves, a room is asked about, and a press anywhere else moves the plan.
+    if (linksOnly) {
+      for (const r of plan().rooms) {
+        const zp = zoneParts(r);
+        if (zp && segDist(p, zp.ch[0], zp.ch[1])[0] < tol * 0.8) return {kind: 'zoneline', room: r, zp};
+      }
+      for (const r of plan().rooms) if (pointIn(p, r.polygon)) return {kind: 'room', room: r};
+      return null;
+    }
     const order = [...plan().rooms].sort((a, b) => +(b.id === sel().room) - +(a.id === sel().room));
     const W = selWall();
     if (each() && W && !W.open && dist2(p, faceMid(W)) < (tol * 1.3) ** 2) return {kind: 'thick', W};
@@ -1096,7 +1179,7 @@ export function roomsMode(ed: Editor): RoomsMode {
     // the “shaft?” question is open — a click elsewhere only closes it
     if (closeHint()) return true;
     // a click on a dimension of the selected room — type the side length
-    if (tool === 'select') {
+    if (tool === 'select' && !linksOnly) {
       const d = dimHits.find(h => Math.abs(h.X - e.offsetX) < 18 && Math.abs(h.Y - e.offsetY) < 10);
       if (d) {
         const r = roomById(plan(), d.room);
@@ -1169,7 +1252,8 @@ export function roomsMode(ed: Editor): RoomsMode {
       ed.draw();
       return true;
     }
-    const h = hit(p);
+    // on the link step alone only a room or a zone's circle or border is pressed; elsewhere the plan moves (linkHit)
+    const h = linkHit(hit(p));
     {
       const a = aimOn() && (!h || h.kind === 'room') ? openAim(p, h) : null;
       if (a) {
@@ -1188,7 +1272,7 @@ export function roomsMode(ed: Editor): RoomsMode {
     }
     if (!h) return false;
     if (h.kind === 'opening') {
-      ops.down(h, p);
+      ops.down(h, p, true);
       return true;
     }
     if (h.kind === 'zoneline') {
@@ -1218,24 +1302,8 @@ export function roomsMode(ed: Editor): RoomsMode {
     }
     if (h.kind !== 'edge') sel().wall = null;
     if (tool === 'split') {
-      const orig = snapshot(plan());
       if (h.kind === 'vertex') drag = {kind: 'vertex', room: h.room, i: h.i};
-      else if (h.kind === 'edge') {
-        const pp = h.room.polygon;
-        const a = pp[h.i];
-        const b = pp[(h.i + 1) % pp.length];
-        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        drag = {
-          kind: 'edge',
-          room: h.room,
-          i: h.i,
-          t: h.t,
-          n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l],
-          start: p,
-          orig,
-          edges: [[h.room, h.i], ...linkedEdges(plan(), h.room, h.i)],
-        };
-      }
+      else if (h.kind === 'edge') drag = edgeDrag(h, p);
       if (drag) {
         ed.drag = drag;
         return true;
@@ -1256,30 +1324,16 @@ export function roomsMode(ed: Editor): RoomsMode {
     sel().vertex = h.kind === 'vertex' ? h.i : null;
     ed.view.select(sel().room);
     if (changed) m.refresh();
-    const orig = snapshot(plan());
     if (h.kind === 'vertex') drag = {kind: 'vertex', room: h.room, i: h.i};
-    else if (h.kind === 'edge') {
-      const pp = h.room.polygon;
-      const a = pp[h.i];
-      const b = pp[(h.i + 1) % pp.length];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      drag = {
-        kind: 'edge',
-        room: h.room,
-        i: h.i,
-        t: h.t,
-        n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l],
-        start: p,
-        orig,
-        edges: [[h.room, h.i], ...linkedEdges(plan(), h.room, h.i)],
-      };
-    } else
+    else if (h.kind === 'edge') drag = edgeDrag(h, p);
+    else
       drag = {
         kind: 'room',
         room: h.room,
         start: p,
-        orig,
+        orig: snapshot(plan()),
         floorPieces: h.room.fp && structuredClone(h.room.fp),
+        zone: h.room.zone && structuredClone(h.room.zone),
       };
     ed.drag = drag;
     ed.draw();
@@ -1305,11 +1359,8 @@ export function roomsMode(ed: Editor): RoomsMode {
       if (h && h.kind !== 'room') {
         cut = null;
         ed.guides = [];
-        if (h.kind === 'edge') {
-          const a = h.room.polygon[h.i];
-          const b = h.room.polygon[(h.i + 1) % h.room.polygon.length];
-          v().cv.style.cursor = axisCursor([a[1] - b[1], b[0] - a[0]]);
-        } else v().cv.style.cursor = h.kind === 'opening' ? ops.cursor(h) : 'move';
+        if (h.kind === 'edge') v().cv.style.cursor = edgeCursor(h);
+        else v().cv.style.cursor = h.kind === 'opening' ? ops.cursor(h) : 'move';
         ops.hover(h.kind === 'opening' ? h.o.id : null);
         hoverWall = h.kind === 'edge' ? {room: h.room.id, i: h.i, t: h.t} : null;
         ed.draw();
@@ -1330,9 +1381,11 @@ export function roomsMode(ed: Editor): RoomsMode {
     }
     if (!drag) {
       if (tool === 'select') {
-        const h = hit(p);
+        // on the link step alone the sizes show no cursor of theirs: no size is typed there (linkHit)
+        const h = linkHit(hit(p));
         const hw = h?.kind === 'edge' ? {room: h.room.id, i: h.i, t: +h.t.toFixed(3)} : null;
-        if (dimHits.some(d => Math.abs(d.X - e.offsetX) < 18 && Math.abs(d.Y - e.offsetY) < 10)) {
+        const onSize = dimHits.some(d => Math.abs(d.X - e.offsetX) < 18 && Math.abs(d.Y - e.offsetY) < 10);
+        if (onSize && !linksOnly) {
           v().cv.style.cursor = 'text';
           return;
         }
@@ -1460,6 +1513,8 @@ export function roomsMode(ed: Editor): RoomsMode {
         drag.room.fp = structuredClone(drag.floorPieces);
         mapFloorPieces(drag.room, shift);
       }
+      // the division goes with the room: left where it was, it would fall outside and be dropped at the drag's end
+      if (drag.zone) drag.room.zone = {...drag.zone, a: shift(drag.zone.a), b: shift(drag.zone.b)};
     }
     ed.update();
   };
@@ -1479,6 +1534,8 @@ export function roomsMode(ed: Editor): RoomsMode {
       ed.drag = null;
       // a strip was cut off — next we ask about the remaining area, then about the strip
       if (d.kind === 'zonehandle' && wiz?.at === 'names') wiz.cur = {id: d.room.id, z: false};
+      // the border dragged back onto its side: the room is one area again, asked about whole
+      if (d.kind === 'zoneline' && !d.room.zone && wiz?.at === 'names') wiz.cur = {id: d.room.id, z: false};
       if (!moved && tool === 'split' && d.kind !== 'edge') {
         ed.draw();
         return;
@@ -1491,12 +1548,14 @@ export function roomsMode(ed: Editor): RoomsMode {
         return;
       } // a click on a wall selects it
       if (d.kind === 'vertex' && d.junction) tidyJunction(plan(), d.junction);
+      // a wall or a corner moved past a room's division: the division goes, with its part's link
+      if (moved && d.kind !== 'zoneline' && d.kind !== 'zonehandle') dropLostZones(plan());
       if (moved) ed.commit();
       else ed.draw();
     }
   };
   m.dblclick = (e, p) => {
-    if (tool !== 'select') return;
+    if (tool !== 'select' || linksOnly) return;
     const h = hit(p);
     if (!h) return;
     if (h.kind === 'edge') {
@@ -2457,16 +2516,6 @@ export function roomsMode(ed: Editor): RoomsMode {
   // one room). No manual input: the name comes from HA. At the bottom — “not listed” with a link to HA.
   // ask — the wizard question: the “Which room is this?” title and “Skip”; otherwise — at the selected room, with “Unlink”.
   let roomLink: string | null = null;
-  /** The wall of room r that it shares with only room other, as wallAt gives it; none: null. */
-  function sharedWall(r: Room, other: Room): WallInfo | null {
-    for (let i = 0; i < r.polygon.length; i++)
-      for (const at of [0.5, 0.25, 0.75]) {
-        const W = wallAt(plan(), r, i, at);
-        const neighbours = new Set(W.B.map(([room]) => room));
-        if (W.interior && neighbours.size === 1 && neighbours.has(other)) return W;
-      }
-    return null;
-  }
   /**
    * The room with this area that shares a wall with r, or null. Only for a room that is no kind of room by its name (“Room 3”, a
    * part drawn off another): a named bedroom beside the living room was offered “Living Room”, and a click would join them.
@@ -2474,11 +2523,20 @@ export function roomsMode(ed: Editor): RoomsMode {
   function roomWithAreaBeside(r: Room, areaId: string): Room | null {
     if (roomKind(r.name) !== 'room') return null;
     const other = plan().rooms.find(o => o !== r && o.area === areaId && !zoneParts(o));
-    return other && sharedWall(r, other) ? other : null;
+    return other && sharedWall(plan(), r, other) ? other : null;
+  }
+  /**
+   * The room with this area across a wall of r's second part (its zone's, not linked yet), or null: the plan drew a hall's
+   * nook into the bathroom, the owner divided the bathroom there, and that part is the hall's.
+   */
+  function roomWithAreaBesidePart(r: Room, areaId: string): Room | null {
+    if (!zoneParts(r) || r.zone!.area) return null;
+    const other = plan().rooms.find(o => o !== r && o.area === areaId && !zoneParts(o));
+    return other && zonePartBeside(plan(), r, other) ? other : null;
   }
   /** Joins r into the room beside it (the wall between goes), the joined room keeping that room's area. */
   function joinRooms(r: Room, other: Room): boolean {
-    const W = sharedWall(r, other);
+    const W = sharedWall(plan(), r, other);
     if (!W) return false;
     ed.versions.mark('before', 'merge');
     const joined = mergeRooms(plan(), W);
@@ -2486,6 +2544,15 @@ export function roomsMode(ed: Editor): RoomsMode {
     if (other.area) setRoomArea(plan(), joined, other.area, ed.areaName(other.area) || other.name || '');
     delete joined.noArea;
     // in “Link rooms” the step goes on to the next room; elsewhere the joined room is the one selected
+    if (!wiz) sel().room = joined.id;
+    else sel().room = null;
+    return true;
+  }
+  /** Joins r's second part (its zone's) into the room beside it with that area: a wall where the division was (joinZonePart). */
+  function joinPart(r: Room, other: Room): boolean {
+    ed.versions.mark('before', 'merge');
+    const joined = joinZonePart(plan(), r, other);
+    if (!joined) return false;
     if (!wiz) sel().room = joined.id;
     else sel().room = null;
     return true;
@@ -2508,8 +2575,9 @@ export function roomsMode(ed: Editor): RoomsMode {
       delete r.zone!.noArea;
       return;
     }
-    // unlinked, a room keeps the area's name as its own
-    setRoomArea(plan(), r, areaId, areaId ? ed.areaName(areaId) : (r.name ?? ''));
+    // unlinked, a room keeps the area's name as its own; a room name moved to another room is no longer this one's
+    const unlinkedName = ed.linkNames ? t('Room') : (r.name ?? '');
+    setRoomArea(plan(), r, areaId, areaId ? ed.areaName(areaId) : unlinkedName);
     delete r.noArea;
   }
   // a row of chips for a cell (a room or its part z). An area another cell has is taken from it (the owner: the AI mixing up two
@@ -2522,25 +2590,31 @@ export function roomsMode(ed: Editor): RoomsMode {
       // zoneParts: the room has a zone
       if (zoneParts(o) && o.zone!.area && !(o === r && z)) owner.set(o.zone!.area, ed.areaName(o.zone!.area));
     }
-    const list = [...ed.ha.areas()].sort((a, b) => +owner.has(a.area_id) - +owner.has(b.area_id));
+    const list = [...linkAreas()].sort((a, b) => +owner.has(a.area_id) - +owner.has(b.area_id));
     const row = el(`<div class="line names"></div>`);
     for (const a of list) {
       const used = owner.has(a.area_id) && a.area_id !== mine;
-      // the area is taken by a room right beside this one (a hall drawn as two parts): the chip joins them instead
+      // the area is taken by a room right beside this one (a hall drawn as two parts), or right beside this part of a room
+      // (a hall's nook drawn into the bathroom): the chip joins them instead
       const joinWith = used && !z && !zoneParts(r) ? roomWithAreaBeside(r, a.area_id) : null;
-      const title = joinWith
-        ? t('Already used by “{0}”. Click to join the two into one room.', esc(owner.get(a.area_id)))
-        : used
-          ? mine
-            ? t('Used by “{0}”. Click to swap the two.', esc(owner.get(a.area_id)))
-            : t('Used by “{0}”. Click to move it here.', esc(owner.get(a.area_id)))
-          : t('Home Assistant area');
+      const partTo = used && z ? roomWithAreaBesidePart(r, a.area_id) : null;
+      const title =
+        joinWith || partTo
+          ? t('Already used by “{0}”. Click to join the two into one room.', esc(owner.get(a.area_id)))
+          : used
+            ? mine
+              ? t('Used by “{0}”. Click to swap the two.', esc(owner.get(a.area_id)))
+              : t('Used by “{0}”. Click to move it here.', esc(owner.get(a.area_id)))
+            : ed.linkNames
+              ? ''
+              : t('Home Assistant area');
       const b = el(
-        `<button class="chip ${mine === a.area_id ? 'on' : ''} ${joinWith ? 'join' : ''} ${used && !joinWith ? 'taken' : ''}" title="${title}">${esc(a.name)}</button>`,
+        `<button class="chip ${mine === a.area_id ? 'on' : ''} ${joinWith || partTo ? 'join' : ''} ${used && !joinWith && !partTo ? 'taken' : ''}" title="${title}">${esc(a.name)}</button>`,
       );
-      if (joinWith) {
+      if (joinWith || partTo) {
         b.onclick = () => {
-          if (!joinRooms(r, joinWith)) return;
+          const joined = joinWith ? joinRooms(r, joinWith) : partTo ? joinPart(r, partTo) : false;
+          if (!joined) return;
           if (wiz) wiz.cur = null;
           if (!wiz) roomLink = null;
           ed.commit();
@@ -2575,7 +2649,7 @@ export function roomsMode(ed: Editor): RoomsMode {
     const zp = zoneParts(r);
     const poly = zp ? (z ? zp.zone : zp.main) : r.polygon;
     const head = el(
-      `<div class="line"><b>${zp ? t('Which part of the room is this?') : t('Which room is this in Home Assistant?')}</b><small>${fmtArea(area(poly))}</small></div>`,
+      `<div class="line"><b>${zp ? t('Which part of the room is this?') : ed.linkNames ? t('Which room is this?') : t('Which room is this in Home Assistant?')}</b><small>${fmtArea(area(poly))}</small></div>`,
     );
     const rows = ask
       ? [chipsRow(r, z)]
@@ -2585,10 +2659,14 @@ export function roomsMode(ed: Editor): RoomsMode {
             ? [el(`<div class="line sub"><small>${t('Second part')}</small></div>`), chipsRow(r, true)]
             : []),
         ];
-    const foot = el(
-      `<div class="line foot"><span class="hint">${ask ? t('Not listed? Add it in Home Assistant or skip — you can do it later.') : t('Not listed? Add it in Home Assistant.')}</span></div>`,
-    );
-    if (ed.ha.areasUrl)
+    // the names offered in place of the areas (a build outside Home Assistant): nothing to add in Home Assistant
+    const hint = ed.linkNames
+      ? ''
+      : ask
+        ? t('Not listed? Add it in Home Assistant or skip — you can do it later.')
+        : t('Not listed? Add it in Home Assistant.');
+    const foot = el(`<div class="line foot"><span class="hint">${hint}</span></div>`);
+    if (ed.ha.areasUrl && !ed.linkNames)
       foot.append(
         el(
           `<a class="soft btn" href="${esc(ed.ha.areasUrl)}" target="_blank" rel="noopener" title="${t('Open areas in Home Assistant')}">${t('Open HA')} ↗</a>`,
@@ -2618,14 +2696,16 @@ export function roomsMode(ed: Editor): RoomsMode {
       const un = el(`<button class="soft">${t('Unlink')}</button>`);
       const area = r.area;
       un.onclick = () => {
-        // a linked room's name is its area's; one from an older file may have none yet: it keeps the area's name
-        setRoomArea(plan(), r, null, r.name ?? ed.areaName(area));
+        // a linked room's name is its area's; one from an older file may have none yet: it keeps the area's name. A room
+        // name taken off (a build outside Home Assistant) leaves the room of no name.
+        setRoomArea(plan(), r, null, ed.linkNames ? t('Room') : (r.name ?? ed.areaName(area)));
         roomLink = null;
         ed.commit();
       };
       foot.append(un);
     }
-    // kitchen-living room: the circle on a side of the highlighted area is dragged (zoneHandles); already divided — “Remove split”
+    // kitchen-living room: the circle on a side of the highlighted area is dragged (zoneHandles); already divided — “Remove split”,
+    // in sight beside the other buttons (a strip cut off by mistake was hard to take back while it sat in the folded part)
     const tools = el(`<div class="line foot2"></div>`);
     if (zp) {
       const un = el(
@@ -2636,7 +2716,7 @@ export function roomsMode(ed: Editor): RoomsMode {
         if (wiz) wiz.cur = {id: r.id, z: false};
         ed.commit();
       };
-      tools.append(un);
+      foot.append(un);
     } else if (ask) tools.append(el(`<small>${t('Two areas here? Drag the circle on a side.')}</small>`));
     const extra = el(
       `<details class="ctx-extra"><summary>${t('Floor and room divisions')}</summary></details>`,

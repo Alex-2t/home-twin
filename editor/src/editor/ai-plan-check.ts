@@ -1,0 +1,147 @@
+// The AI build's plan check: the build stops after reading the plan, and the page opens the plan as read on the review's
+// screen (ai-review.ts, its plan kind) over the owner's own drawing, the rooms the build left unlinked linked to the Home
+// Assistant areas it guessed for them. Here: where the drawing lies under the plan (the build's plan-frame), the guessed
+// areas put on (plan-guesses), the rooms whose zone the owner drew did not stay through a reading again (plan-zones-lost),
+// and the windows the video did not confirm, marked for the owner to take off (plan-windows-unsure).
+
+import {t} from '../i18n/i18n.ts';
+import {setRoomArea} from '../core/layout.ts';
+import {openingCoords} from '../core/geometry.ts';
+import type {Plan, Point} from '../core/types.ts';
+
+// A window's marker goes half way up its glass; a window without heights (an older file) is taken as the usual one.
+const USUAL_SILL_METRES = 0.85;
+const USUAL_HEAD_METRES = 2.1;
+
+/**
+ * Where the plan as read lies on the plan photo (the build's plan-frame): the photo's pixels a metre, the photo's y of the
+ * plan's y = 0 (the plan's y runs up, the photo's down), and the size of the photo the build read.
+ */
+export interface PlanFrame {
+  pixelsPerMetre: number;
+  lowestY: number;
+  width: number;
+  height: number;
+}
+
+/** The plan-frame the build sent, or null when it is not one. */
+export function readPlanFrame(raw: unknown): PlanFrame | null {
+  const frame = (raw ?? {}) as Partial<Record<keyof PlanFrame, unknown>>;
+  const positive = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0;
+  if (!positive(frame.pixelsPerMetre) || !positive(frame.width) || !positive(frame.height)) return null;
+  if (typeof frame.lowestY !== 'number' || !Number.isFinite(frame.lowestY)) return null;
+  return {
+    pixelsPerMetre: frame.pixelsPerMetre,
+    lowestY: frame.lowestY,
+    width: frame.width,
+    height: frame.height,
+  };
+}
+
+/**
+ * Where the plan photo sits under the plan, as the editor's underlay keeps it (world = a·z + b, z = (u, −v) a pixel of the
+ * photo as the editor holds it): the build's frame, for a photo this many pixels wide (the editor keeps it smaller).
+ */
+export function underlayPlace(frame: PlanFrame, photoWidth: number): {a: Point; b: Point} {
+  const metresPerPixel = frame.width / photoWidth / frame.pixelsPerMetre;
+  return {a: [metresPerPixel, 0], b: [0, frame.lowestY / frame.pixelsPerMetre]};
+}
+
+/** An area the build guessed for a room it left unlinked (plan-guesses): the room, the area's id and its name. */
+export interface PlanGuess {
+  room: string;
+  area: string;
+  name: string;
+}
+
+/** The plan-guesses the build sent, the well-formed ones; none when it sent no list (a build before them, our site). */
+export function readPlanGuesses(raw: unknown): PlanGuess[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (guess): guess is PlanGuess =>
+      !!guess &&
+      typeof guess.room === 'string' &&
+      typeof guess.area === 'string' &&
+      typeof guess.name === 'string',
+  );
+}
+
+/**
+ * The names of the rooms whose zone the owner drew did not go back on the plan read again (the build's plan-zones-lost: a
+ * room read anew): the page asks for it again. Names only; anything else is none.
+ */
+export function readZonesLost(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((name): name is string => typeof name === 'string' && name.trim() !== '');
+}
+
+/** A window at the plan check the video did not confirm: its id and where its marker goes (its middle, half way up). */
+export interface UnsureWindowSpot {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** The windows the build sent as not confirmed by the video (plan-windows-unsure): their ids; anything else is none. */
+export function readUnsureWindows(raw: unknown): string[] {
+  return readZonesLost(raw);
+}
+
+/** Where the marker of each of these windows goes, those still on the plan: the window's middle, half way up its glass. */
+export function unsureWindowSpots(plan: Plan, ids: string[]): UnsureWindowSpot[] {
+  const spots: UnsureWindowSpot[] = [];
+  for (const opening of plan.openings) {
+    if (opening.kind !== 'window' || !ids.includes(opening.id)) continue;
+    const placed = openingCoords(plan.rooms, opening);
+    if (!placed) continue;
+    const bottom = opening.bottom ?? USUAL_SILL_METRES;
+    const top = opening.top ?? USUAL_HEAD_METRES;
+    spots.push({
+      id: opening.id,
+      x: (placed.a[0] + placed.b[0]) / 2,
+      y: (placed.a[1] + placed.b[1]) / 2,
+      z: (bottom + top) / 2,
+    });
+  }
+  return spots;
+}
+
+/**
+ * The plan check's note under its lead: a bathroom the plan still lacks (the build read it again for that, and the video or
+ * the owner's areas still show one), to pin; the windows the video did not confirm, marked, to take off where there is
+ * none; the areas guessed, to check; the zones that did not stay, to draw again; or none.
+ */
+export function planCheckNote(
+  guesses: PlanGuess[],
+  zonesLost: string[],
+  missing: string[] = [],
+  unsureWindows = 0,
+): string | null {
+  const notes: string[] = [];
+  if (missing.includes('bathroom'))
+    notes.push(t('The plan seems to have no bathroom: put a pin where it is.'));
+  if (unsureWindows > 0)
+    notes.push(t('Windows marked ? did not show on the video: tap one that is not there to remove it.'));
+  if (guesses.length > 0) notes.push(t('We linked the rooms to your areas as we think: check them.'));
+  if (zonesLost.length > 0)
+    notes.push(t('Split {0} into two areas again: the room was read anew.', zonesLost.join(', ')));
+  return notes.length > 0 ? notes.join(' ') : null;
+}
+
+/**
+ * The plan with the rooms the build left unlinked linked to the areas it guessed for them, as the rooms step links a room
+ * (it takes the area's name): an area once, never one a room has, never a shaft.
+ */
+export function planWithGuesses(plan: Plan, guesses: PlanGuess[]): Plan {
+  const linked = structuredClone(plan);
+  const taken = new Set(linked.rooms.map(room => room.area).filter(Boolean));
+  for (const guess of guesses) {
+    const room = linked.rooms.find(each => each.id === guess.room);
+    if (!room || room.solid || room.area || taken.has(guess.area)) continue;
+    setRoomArea(linked, room, guess.area, guess.name);
+    taken.add(guess.area);
+  }
+  return linked;
+}

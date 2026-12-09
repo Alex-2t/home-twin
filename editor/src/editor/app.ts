@@ -133,7 +133,7 @@ const carryOver = <Key extends 'scenes' | 'panel'>(key: Key, from: Plan, to: Pla
 
 export function createApp({haLights, ha, photos}: AppOptions): Editor {
   const areaName = <AreaId extends string | null | undefined>(id: AreaId): string | AreaId =>
-    ha.areas().find(a => a.area_id === id)?.name || id;
+    (ed.linkNames ?? ha.areas()).find(a => a.area_id === id)?.name || id;
   fillIcons();
   // the rest of the editor's members are set below, before it is returned
   const ed = {
@@ -147,6 +147,7 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     conflicts: new Map(),
     hidden: 0,
     areaName,
+    linkNames: null,
     ha,
     hover: null,
     debug: new URLSearchParams(location.search).has('debug'),
@@ -897,7 +898,12 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     if (innerWidth <= 640) {
       const cr = ed.v.cv.getBoundingClientRect();
       const bn = $('banner');
-      const bottom = bn.hidden ? $('dock').getBoundingClientRect().top : bn.getBoundingClientRect().top;
+      // in the AI build's review its own sheet is at the bottom (bareBottom), the editor's bars are hidden
+      const bottom = bare
+        ? cr.bottom - bareBottom
+        : bn.hidden
+          ? $('dock').getBoundingClientRect().top
+          : bn.getBoundingClientRect().top;
       c.style.maxHeight = Math.max(120, bottom - cr.top - 118) + 'px';
       putCtx(ed.v.w / 2, Math.max(112, bottom - cr.top - c.offsetHeight - 10), true);
       return;
@@ -921,8 +927,9 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     const w = c.offsetWidth;
     const h = c.offsetHeight;
     let sr = floatingOpen() ? side.getBoundingClientRect().right - cr.left + 8 : 6;
-    // the panel's right limit: the canvas's edge
-    let sl = ed.v.w - 6;
+    // the panel's right limit: the canvas's edge, or the AI build's review panel over the plan's right side (bareRight; the
+    // owner, 2026-12-01: the "Which room is this" panel went under it on the rooms check)
+    let sl = ed.v.w - 6 - (bare ? bareRight : 0);
     // the step card docked as the coach panel (D-111) is a column of its own on its side (the user may move it to the right):
     // the panel stays beside it, on the plan's side
     const card = dockedCardBox();
@@ -949,7 +956,7 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
             .map(r => r.bottom - cr.top + 6),
         ),
         Math.min(
-          ed.v.h - 6,
+          ed.v.h - 6 - (bare ? bareBottom : 0),
           ...['dock', ...(coach.bottom() ? ['banner'] : [])]
             .map(across)
             .filter((r): r is DOMRect => Boolean(r))
@@ -2078,6 +2085,10 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
   ed.setTool = t => {
     ed.cancelDrag?.();
     if (ROOM_TOOLS.includes(t) && ed.mode.id !== 'rooms') t = 'select';
+    // the "Link rooms" step alone (the AI build's rooms check) edits no wall: selecting and moving the plan only, so neither
+    // a key (S: a wall that splits a room) nor a button draws, splits or turns anything there (the owner, 2026-12-01)
+    if (ed.mode.id === 'rooms' && ed.modes.rooms.linkingOnly() && t !== 'select' && t !== 'hand')
+      t = 'select';
     // nothing to split yet — the apartment outline first
     if (t === 'split' && !ed.plan.rooms.length) {
       t = 'rect';

@@ -1,7 +1,7 @@
 // "Fix with AI": pins on a home already taken from the AI build, after its review. The home stays the user's, with everything
 // they did since (rooms linked, lights, devices, sensors, their own moves); the review opens over it, and a round's furniture
 // and rooms' finishes come into it thing by thing and room by room (ai-build.ts, options.after; core/ai-fix.ts
-// takeFurnitureRound, takeFinishesRound). The button is on the top bar in Plan and Furniture (styles.css), only for a home
+// takeFurnitureRound, takeFinishesRound). The button is on the top bar in Plan, Furniture and Preview (styles.css), only for a home
 // whose build is finished and this account's.
 import {t} from '../i18n/i18n.ts';
 import {el, esc} from './ui.ts';
@@ -64,6 +64,8 @@ export function offerFixWithAi(
   button.addEventListener('click', () => {
     const build = ed.plan.source?.build;
     if (!build) return;
+    // From Preview: the review opens over the editor's own view, not under the dashboard's panel.
+    if (document.body.dataset.look === 'on') ed.setLook(false);
     openAiBuild(ed, {api, id: build, inHa, after: true});
   });
   void check();
