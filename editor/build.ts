@@ -32,6 +32,58 @@ writeGenTypes(
   '/** Kenney models (CC0): the model name → its .glb file in base64. */\nexport declare const MODELS: Record<string, string>;\n',
 );
 
+// Real materials (D-143): the photo-scanned surfaces of assets/surfaces (tools/fetch-surfaces.ts made them, CC0), each map a WebP
+// data URL beside what surfaces.json says of it. The editor decodes a surface's pictures when an item first draws in it.
+const surfaceInfo = JSON.parse(fs.readFileSync('assets/surfaces/surfaces.json', 'utf8')) as Record<
+  string,
+  {tone: string; size: number; mean: number[]; relief: boolean}
+>;
+const surfacePicture = (key: string, map: string): string =>
+  'data:image/webp;base64,' + fs.readFileSync(`assets/surfaces/${key}-${map}.webp`).toString('base64');
+const surfaces = Object.fromEntries(
+  Object.entries(surfaceInfo).map(([key, info]) => [
+    key,
+    {
+      tone: info.tone,
+      size: info.size,
+      mean: info.mean,
+      relief: info.relief,
+      color: surfacePicture(key, 'color'),
+      rough: surfacePicture(key, 'rough'),
+      ...(info.relief ? {height: surfacePicture(key, 'height')} : {}),
+    },
+  ]),
+);
+fs.writeFileSync(
+  'src/gen/surfaces.gen.js',
+  'export const SURFACE_PICTURES=' + JSON.stringify(surfaces) + ';\n',
+);
+writeGenTypes(
+  'surfaces',
+  "import type {SurfaceData} from '../core/materials.ts';\n" +
+    "/** The real materials' pictures (assets/surfaces): the surface key → its maps as data URLs. */\n" +
+    'export declare const SURFACE_PICTURES: Record<string, SurfaceData>;\n',
+);
+
+// The soft kit (assets/soft, tools/soft-kit.py): pieces sewn once by Blender's cloth, each its box and its 16-bit data in base64.
+const softInfo = JSON.parse(fs.readFileSync('assets/soft/soft.json', 'utf8')) as Record<
+  string,
+  {size: number[]; box?: number[]; vertices: number; indices: number}
+>;
+const softPieces = Object.fromEntries(
+  Object.entries(softInfo).map(([name, info]) => [
+    name,
+    {...info, data: fs.readFileSync(`assets/soft/${name}.bin`).toString('base64')},
+  ]),
+);
+fs.writeFileSync('src/gen/soft.gen.js', 'export const SOFT_PIECES=' + JSON.stringify(softPieces) + ';\n');
+writeGenTypes(
+  'soft',
+  "import type {SoftPieceData} from '../core/soft.ts';\n" +
+    '/** The soft kit (assets/soft): the piece name → its box, counts and data. */\n' +
+    'export declare const SOFT_PIECES: Record<string, SoftPieceData>;\n',
+);
+
 // Demo (D-033 sensors, D-048 devices, D-049 favorites, “Statistics”, weather) — in the apartment module, shared parts in demo/kit.ts
 const demoArg = process.argv.find(a => a.startsWith('--demo='));
 const demoName = demoArg?.slice(7) || (fs.existsSync('demo/own.ts') ? 'own' : 'typical');

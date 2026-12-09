@@ -34,6 +34,14 @@ import {
   RUN_MIN,
 } from '../../core/runs.ts';
 import {roomAt} from '../../core/plan.ts';
+import {
+  SURFACES,
+  isSurface,
+  onSurfaceLoad,
+  surfaceOwnColor,
+  surfaceSwatch,
+  surfacesOfKind,
+} from '../../core/materials.ts';
 import {$, el, esc, popoverAt, section} from '../ui.ts';
 import {icon} from '../icons.ts';
 import {dimLabel, drawRun, furnitureDrawOrder, pal} from '../draw.ts';
@@ -936,6 +944,73 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   let more = false;
   const named = (c: CatalogEntry): boolean => c.id === 'custom' || c.id === 'parts';
   // Colors: the model's swatches and a custom one (the color picker); a picked color practically equal to a swatch (ΔE < 3) selects that
+  // Real materials (D-143): what the item's own colour is drawn in — its own surface, or "Auto" (the one its colour or its kind
+  // means). Each swatch is the surface in the item's colour. Soft furniture offers fabrics and leathers, the rest woods,
+  // stones, metal and leathers. A wood or a stone chosen takes its own colour, to be tinted from there with the colours.
+  const materialChoices = (c: CatalogEntry): string[] =>
+    c.colors?.includes('linen')
+      ? [...surfacesOfKind('fabric'), ...surfacesOfKind('leather')]
+      : [
+          ...surfacesOfKind('wood'),
+          ...surfacesOfKind('stone'),
+          ...surfacesOfKind('metal'),
+          ...surfacesOfKind('leather'),
+        ];
+  const materialSwatch = (key: string, tint: string, on: boolean): HTMLElement => {
+    const picture = surfaceSwatch(key, tint);
+    const look = picture ? `background-image:url(${picture});background-size:cover` : `background:${tint}`;
+    return el(
+      `<button class="sw tex ${on ? 'on' : ''}" title="${esc(t(SURFACES[key].label))}" style="${look}"></button>`,
+    );
+  };
+  function materialLine(f: FurnitureItem, c: CatalogEntry): HTMLElement {
+    const line = el(`<div class="line opts mats"><small>${t('Material')}</small></div>`);
+    const own = isSurface(f.tex) ? f.tex : null;
+    const auto = el(`<button class="chip ${own ? '' : 'on'}">${t('Auto|material')}</button>`);
+    auto.onclick = () => {
+      if (!own) return;
+      delete f.tex;
+      ed.commit();
+    };
+    line.append(auto);
+    const tint = cssHex(hexOf(f.color || c.color));
+    for (const key of materialChoices(c)) {
+      const swatch = materialSwatch(key, tint, key === own);
+      swatch.onclick = () => {
+        if (key === own) return;
+        f.tex = key;
+        if (SURFACES[key].kind === 'wood' || SURFACES[key].kind === 'stone') f.color = surfaceOwnColor(key);
+        ed.commit();
+      };
+      line.append(swatch);
+    }
+    return line;
+  }
+  // the worktop's material: one for the whole kitchen, as its colour
+  function worktopMaterialLine(f: FurnitureItem, room: ReturnType<typeof roomAt>): HTMLElement {
+    const line = el(`<div class="line opts mats"><small>${t('Worktop material')}</small></div>`);
+    const own = isSurface(f.topTex) ? f.topTex : null;
+    const setTex = (key: string | null): void => {
+      for (const g of plan().furniture)
+        if (byId(g.model)?.tops && (g === f || (room && roomAt(plan(), [g.x, g.y]) === room))) {
+          if (key) {
+            g.topTex = key;
+            g.top = surfaceOwnColor(key);
+          } else delete g.topTex;
+        }
+      ed.commit();
+    };
+    const auto = el(`<button class="chip ${own ? '' : 'on'}">${t('Auto|material')}</button>`);
+    auto.onclick = () => own && setTex(null);
+    line.append(auto);
+    const tint = isHex(f.top) ? f.top : cssHex(TOPS[isWorktop(f.top) ? f.top : 'stone'][1]);
+    for (const key of [...surfacesOfKind('stone'), ...surfacesOfKind('wood')]) {
+      const swatch = materialSwatch(key, own ? tint : surfaceOwnColor(key), key === own);
+      swatch.onclick = () => key !== own && setTex(key);
+      line.append(swatch);
+    }
+    return line;
+  }
   // A pattern of the item's two colors (a rug's tiles, stripes, patches…) as chips, its own look first as "Plain"; a pattern the
   // model does not have reads as Plain. A pattern of its own (patSpec, set by the AI build) shows as a chosen "Custom" chip at
   // the end; picking another chip drops it (⌘Z brings it back).
@@ -1003,7 +1078,15 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     out.push(pk);
     return out;
   }
+  // a material's swatches come as its pictures are decoded: the open panel shows them then
+  let swatchesWaited = false;
+  onSurfaceLoad(() => {
+    if (!swatchesWaited || !find(sel().furn)) return;
+    swatchesWaited = false;
+    requestAnimationFrame(ctxPanel);
+  });
   function ctxPanel(): void {
+    swatchesWaited = true;
     const f = find(sel().furn);
     if (!f) {
       ed.showCtx(null);
@@ -1137,6 +1220,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       }
       lines.push(vl);
     }
+    if (c.kind === 'gen' || c.run) lines.push(materialLine(f, c));
     // the worktop: one for the whole kitchen — every unit with a worktop in this room gets it; a swatch or a custom colour, a
     // picked colour practically one of the swatches (ΔE < 3) is that swatch
     if (c.tops) {
@@ -1173,6 +1257,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         );
       tl.appendChild(pk);
       lines.push(tl);
+      lines.push(worktopMaterialLine(f, room));
     }
     if (c.kind === 'gen') {
       const mb = el(

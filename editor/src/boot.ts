@@ -16,6 +16,11 @@ import {devPanel} from './editor/devpanel.ts';
 import {t, translateDom} from './i18n/i18n.ts';
 import {loadKenney, thumbnails} from './core/furniture3d.ts';
 import {MODELS} from './gen/models.gen.js';
+import {SURFACE_PICTURES} from './gen/surfaces.gen.js';
+import {registerSurfaces, setRealMaterials} from './core/materials.ts';
+import {registerSoftPieces} from './core/soft.ts';
+import {SOFT_PIECES} from './gen/soft.gen.js';
+import {readQuality} from './core/quality.ts';
 import {isNewerPlan} from './core/plan-format.ts';
 import {hasOwnerWork} from './core/plan.ts';
 import {showEditorUpdateNotice} from './frontend-build.ts';
@@ -80,6 +85,9 @@ export async function boot({
   onApp?.(ed);
   const flows = createFlows(ed, {examples, example, router, gallery});
   ed.flows = flows;
+  registerSurfaces(SURFACE_PICTURES);
+  registerSoftPieces(SOFT_PIECES);
+  setRealMaterials(readQuality() === 'realistic');
   await loadKenney(MODELS);
   ed.thumbs = thumbnails();
   // plan: from HA (if available), otherwise the one saved in the browser; every browser save is sent there too

@@ -1,0 +1,418 @@
+{
+ "walnut": {
+  "source": "polyhaven",
+  "id": "walnut_veneer",
+  "page": "https://polyhaven.com/a/walnut_veneer",
+  "tone": "natural",
+  "size": 1.8,
+  "mean": [
+   0.254,
+   0.1417,
+   0.0811
+  ],
+  "relief": true
+ },
+ "oak": {
+  "source": "polyhaven",
+  "id": "oak_veneer_01",
+  "page": "https://polyhaven.com/a/oak_veneer_01",
+  "tone": "natural",
+  "size": 1.83,
+  "mean": [
+   0.3575,
+   0.2093,
+   0.0971
+  ],
+  "relief": true
+ },
+ "whiteOak": {
+  "source": "polyhaven",
+  "id": "white_oak_veneer",
+  "page": "https://polyhaven.com/a/white_oak_veneer",
+  "tone": "natural",
+  "size": 0.5,
+  "mean": [
+   0.2777,
+   0.1909,
+   0.1231
+  ],
+  "relief": true
+ },
+ "greyOak": {
+  "source": "polyhaven",
+  "id": "washed_grey_oak_veneer",
+  "page": "https://polyhaven.com/a/washed_grey_oak_veneer",
+  "tone": "natural",
+  "size": 1,
+  "mean": [
+   0.6148,
+   0.4694,
+   0.3605
+  ],
+  "relief": true
+ },
+ "sapele": {
+  "source": "polyhaven",
+  "id": "sapele_veneer",
+  "page": "https://polyhaven.com/a/sapele_veneer",
+  "tone": "natural",
+  "size": 0.5,
+  "mean": [
+   0.5628,
+   0.2172,
+   0.0993
+  ],
+  "relief": true
+ },
+ "maple": {
+  "source": "polyhaven",
+  "id": "white_maple_veneer",
+  "page": "https://polyhaven.com/a/white_maple_veneer",
+  "tone": "natural",
+  "size": 1,
+  "mean": [
+   0.766,
+   0.6561,
+   0.4811
+  ],
+  "relief": true
+ },
+ "lacquerWood": {
+  "source": "polyhaven",
+  "id": "lacquered_cherry_wood",
+  "page": "https://polyhaven.com/a/lacquered_cherry_wood",
+  "tone": "natural",
+  "size": 1,
+  "mean": [
+   0.0284,
+   0.0117,
+   0.0047
+  ],
+  "relief": false
+ },
+ "linen": {
+  "source": "polyhaven",
+  "id": "rough_linen",
+  "page": "https://polyhaven.com/a/rough_linen",
+  "tone": "neutral",
+  "size": 0.27,
+  "mean": [
+   0.3945,
+   0.3945,
+   0.3945
+  ],
+  "relief": true
+ },
+ "boucle": {
+  "source": "ambientcg",
+  "id": "Fabric045",
+  "page": "https://ambientcg.com/view?id=Fabric045",
+  "tone": "neutral",
+  "size": 0.3,
+  "mean": [
+   0.5477,
+   0.5477,
+   0.5477
+  ],
+  "relief": true
+ },
+ "velvet": {
+  "source": "polyhaven",
+  "id": "velour_velvet",
+  "page": "https://polyhaven.com/a/velour_velvet",
+  "tone": "neutral",
+  "size": 0.28,
+  "mean": [
+   0.1126,
+   0.1126,
+   0.1126
+  ],
+  "relief": true
+ },
+ "woven": {
+  "source": "ambientcg",
+  "id": "Fabric030",
+  "page": "https://ambientcg.com/view?id=Fabric030",
+  "tone": "neutral",
+  "size": 0.3,
+  "mean": [
+   0.1061,
+   0.1061,
+   0.1061
+  ],
+  "relief": true
+ },
+ "knit": {
+  "source": "ambientcg",
+  "id": "Fabric062",
+  "page": "https://ambientcg.com/view?id=Fabric062",
+  "tone": "neutral",
+  "size": 0.3,
+  "mean": [
+   0.5358,
+   0.5358,
+   0.5358
+  ],
+  "relief": true
+ },
+ "cotton": {
+  "source": "polyhaven",
+  "id": "cotton_jersey",
+  "page": "https://polyhaven.com/a/cotton_jersey",
+  "tone": "neutral",
+  "size": 0.26,
+  "mean": [
+   0.4278,
+   0.4278,
+   0.4278
+  ],
+  "relief": true
+ },
+ "herringbone": {
+  "source": "polyhaven",
+  "id": "poly_wool_herringbone",
+  "page": "https://polyhaven.com/a/poly_wool_herringbone",
+  "tone": "neutral",
+  "size": 0.27,
+  "mean": [
+   0.1815,
+   0.1815,
+   0.1815
+  ],
+  "relief": true
+ },
+ "teddy": {
+  "source": "polyhaven",
+  "id": "curly_teddy_natural",
+  "page": "https://polyhaven.com/a/curly_teddy_natural",
+  "tone": "neutral",
+  "size": 0.33,
+  "mean": [
+   0.6733,
+   0.6733,
+   0.6733
+  ],
+  "relief": true
+ },
+ "leather": {
+  "source": "polyhaven",
+  "id": "leather_white",
+  "page": "https://polyhaven.com/a/leather_white",
+  "tone": "neutral",
+  "size": 0.3,
+  "mean": [
+   0.286,
+   0.286,
+   0.286
+  ],
+  "relief": true
+ },
+ "leatherPebbled": {
+  "source": "ambientcg",
+  "id": "Leather026",
+  "page": "https://ambientcg.com/view?id=Leather026",
+  "tone": "neutral",
+  "size": 0.4,
+  "mean": [
+   0.0095,
+   0.0095,
+   0.0095
+  ],
+  "relief": true
+ },
+ "leatherAged": {
+  "source": "polyhaven",
+  "id": "brown_leather",
+  "page": "https://polyhaven.com/a/brown_leather",
+  "tone": "natural",
+  "size": 0.4,
+  "mean": [
+   0.0813,
+   0.027,
+   0.005
+  ],
+  "relief": true
+ },
+ "carpet": {
+  "source": "ambientcg",
+  "id": "Carpet016",
+  "page": "https://ambientcg.com/view?id=Carpet016",
+  "tone": "neutral",
+  "size": 0.5,
+  "mean": [
+   0.4384,
+   0.4384,
+   0.4384
+  ],
+  "relief": true
+ },
+ "carpetLoop": {
+  "source": "ambientcg",
+  "id": "Carpet012",
+  "page": "https://ambientcg.com/view?id=Carpet012",
+  "tone": "neutral",
+  "size": 0.5,
+  "mean": [
+   0.0501,
+   0.0501,
+   0.0501
+  ],
+  "relief": true
+ },
+ "brushedMetal": {
+  "source": "ambientcg",
+  "id": "Metal009",
+  "page": "https://ambientcg.com/view?id=Metal009",
+  "tone": "neutral",
+  "size": 0.5,
+  "mean": [
+   0.2966,
+   0.2966,
+   0.2966
+  ],
+  "relief": true
+ },
+ "marbleWhite": {
+  "source": "ambientcg",
+  "id": "Marble012",
+  "page": "https://ambientcg.com/view?id=Marble012",
+  "tone": "natural",
+  "size": 1.5,
+  "mean": [
+   0.4139,
+   0.424,
+   0.4663
+  ],
+  "relief": false
+ },
+ "marbleCream": {
+  "source": "ambientcg",
+  "id": "Marble014",
+  "page": "https://ambientcg.com/view?id=Marble014",
+  "tone": "natural",
+  "size": 1.5,
+  "mean": [
+   0.631,
+   0.5523,
+   0.4354
+  ],
+  "relief": false
+ },
+ "marbleBlack": {
+  "source": "ambientcg",
+  "id": "Marble016",
+  "page": "https://ambientcg.com/view?id=Marble016",
+  "tone": "natural",
+  "size": 1.5,
+  "mean": [
+   0.0511,
+   0.0559,
+   0.0531
+  ],
+  "relief": false
+ },
+ "stoneVeined": {
+  "source": "ambientcg",
+  "id": "Marble006",
+  "page": "https://ambientcg.com/view?id=Marble006",
+  "tone": "natural",
+  "size": 1.5,
+  "mean": [
+   0.0134,
+   0.0136,
+   0.0122
+  ],
+  "relief": false
+ },
+ "graniteSalt": {
+  "source": "ambientcg",
+  "id": "Granite002A",
+  "page": "https://ambientcg.com/view?id=Granite002A",
+  "tone": "natural",
+  "size": 0.6,
+  "mean": [
+   0.4792,
+   0.4633,
+   0.433
+  ],
+  "relief": false
+ },
+ "graniteGrey": {
+  "source": "ambientcg",
+  "id": "Granite005A",
+  "page": "https://ambientcg.com/view?id=Granite005A",
+  "tone": "natural",
+  "size": 0.6,
+  "mean": [
+   0.3647,
+   0.3253,
+   0.3234
+  ],
+  "relief": false
+ },
+ "graniteBeige": {
+  "source": "ambientcg",
+  "id": "Granite001A",
+  "page": "https://ambientcg.com/view?id=Granite001A",
+  "tone": "natural",
+  "size": 0.6,
+  "mean": [
+   0.4109,
+   0.3208,
+   0.2449
+  ],
+  "relief": false
+ },
+ "travertine": {
+  "source": "ambientcg",
+  "id": "Travertine009",
+  "page": "https://ambientcg.com/view?id=Travertine009",
+  "tone": "natural",
+  "size": 1.2,
+  "mean": [
+   0.7345,
+   0.6005,
+   0.4094
+  ],
+  "relief": false
+ },
+ "terrazzo": {
+  "source": "ambientcg",
+  "id": "Terrazzo013",
+  "page": "https://ambientcg.com/view?id=Terrazzo013",
+  "tone": "natural",
+  "size": 0.8,
+  "mean": [
+   0.6999,
+   0.665,
+   0.6226
+  ],
+  "relief": false
+ },
+ "concrete": {
+  "source": "polyhaven",
+  "id": "smooth_concrete_floor",
+  "page": "https://polyhaven.com/a/smooth_concrete_floor",
+  "tone": "neutral",
+  "size": 2,
+  "mean": [
+   0.0539,
+   0.0539,
+   0.0539
+  ],
+  "relief": true
+ },
+ "plaster": {
+  "source": "polyhaven",
+  "id": "white_plaster_02",
+  "page": "https://polyhaven.com/a/white_plaster_02",
+  "tone": "neutral",
+  "size": 1,
+  "mean": [
+   0.2459,
+   0.2459,
+   0.2459
+  ],
+  "relief": true
+ }
+}

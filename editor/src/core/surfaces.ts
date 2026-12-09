@@ -5,6 +5,7 @@
 import {t} from '../i18n/i18n.ts';
 import * as THREE from 'three';
 import {edgePieces, edgeRuns, hasPattern, patternKey, wellFormedPattern} from './pieces.ts';
+import {onSurfaceLoad, realMaterials, surfaceDetail, surfaceSize} from './materials.ts';
 import type {
   Finish,
   FinishBand,
@@ -71,9 +72,12 @@ interface WallBase {
   joint?: number;
   panel?: number;
 }
-/** Tiles in a grid or staggered, bricks, zellige: the tile w × h and the joint; panel: tiles up to this height, paint above. */
+/**
+ * Tiles in a grid or staggered, bricks, zellige, stacked stone: the tile w × h (a stacked stone: its usual length and its
+ * course) and the joint; panel: tiles up to this height, paint above.
+ */
 interface TiledWall extends WallBase {
-  pattern: 'grid' | 'bond' | 'brick' | 'zellige';
+  pattern: 'grid' | 'bond' | 'brick' | 'zellige' | 'ledgestone';
   w: number;
   h: number;
   joint: number;
@@ -108,6 +112,12 @@ export interface WallFinish extends Finish {
 }
 /** The wall finish maps of a home (bakeFinish): the edge map, the finish and stack tables, the edge map's box, how many finishes. */
 export interface FinishMaps {
+  /**
+   * The side map: in front of each side of a room, the stack of its finish — in red for a side facing along y (a side
+   * drawn across the plan), in green for one facing along x. Two channels so that two sides meeting in a corner each
+   * reach into it: the wall shader looks 9 cm in front of a face, and with one map a corner's last 9 cm of each side
+   * showed the other side's finish, a stripe in every corner whose two walls differ (the owner, 2026-12-01).
+   */
   tex: THREE.DataTexture;
   tab: THREE.DataTexture;
   stk: THREE.DataTexture;
@@ -131,6 +141,8 @@ export interface AoUniforms {
   htFinTab: {value: THREE.DataTexture};
   htFinStk: {value: THREE.DataTexture};
   htFinBox: {value: THREE.Vector4};
+  /** The realistic quality (D-143): 1 gives the walls' paint its unevenness and relief, 0 draws it flat. */
+  htReal: {value: number};
   htAoK: {value: THREE.Vector4};
 }
 
@@ -475,12 +487,127 @@ function rowPlanks(r: () => number, perRow: number): Array<[number, number]> {
   cuts.push(N);
   return cuts.slice(1).map((end, i): [number, number] => [offset + cuts[i], end - cuts[i]]);
 }
+// ---------- real materials in the floors (D-143) ----------
+// Each floor drawn in code takes the grain, the veins or the pile of a real material (materials.ts surfaceDetail): laid over
+// each plank, slat or tile at its real size from a place of its own, as an overlay, so the floor keeps its own colour and the
+// shade of each plank. Until the material's pictures are decoded (and in flat colours) the floor is drawn as before, its
+// grain drawn in code; it is drawn again when they come (refreshFloors).
+
+/** What a floor takes its detail from, and how strongly: its kind's real material. */
+interface FloorDetail {
+  surface: string;
+  strength: number;
+}
+const WOOD_DETAIL = 0.9;
+const FLOOR_DETAIL: Record<string, FloorDetail> = {
+  wood: {surface: 'oak', strength: WOOD_DETAIL},
+  woodLight: {surface: 'maple', strength: WOOD_DETAIL},
+  woodDark: {surface: 'walnut', strength: WOOD_DETAIL},
+  oakWhite: {surface: 'whiteOak', strength: WOOD_DETAIL},
+  honey: {surface: 'oak', strength: WOOD_DETAIL},
+  wenge: {surface: 'walnut', strength: WOOD_DETAIL},
+  woodGrey: {surface: 'greyOak', strength: WOOD_DETAIL},
+  herringbone: {surface: 'oak', strength: WOOD_DETAIL},
+  hbLight: {surface: 'whiteOak', strength: WOOD_DETAIL},
+  hbDark: {surface: 'walnut', strength: WOOD_DETAIL},
+  hbGrey: {surface: 'greyOak', strength: WOOD_DETAIL},
+  marble: {surface: 'marbleWhite', strength: 0.85},
+  stone: {surface: 'travertine', strength: 0.35},
+  tile: {surface: 'concrete', strength: 0.25},
+  tileWhite: {surface: 'concrete', strength: 0.2},
+  tileGraphite: {surface: 'concrete', strength: 0.3},
+  tileSmall: {surface: 'concrete', strength: 0.25},
+  terracotta: {surface: 'concrete', strength: 0.35},
+  concrete: {surface: 'concrete', strength: 0.75},
+  concreteDark: {surface: 'concrete', strength: 0.75},
+  carpet: {surface: 'carpet', strength: 0.8},
+  carpetGrey: {surface: 'carpet', strength: 0.8},
+  carpetBlue: {surface: 'carpetLoop', strength: 0.8},
+};
+
+/** A floor's detail as it is drawn now: the material's grey picture, how many of its pixels make a pixel of the floor's repeat. */
+interface DetailDrawing {
+  picture: HTMLCanvasElement;
+  /** Detail pixels per floor pixel: the picture's px per metre over the floor repeat's px per metre. */
+  scale: number;
+  strength: number;
+}
+
+/** The detail of a floor kind drawn over a repeat of `floorSize` metres; null without one or before its pictures come. */
+function floorDetail(kind: string, floorSize: number): DetailDrawing | null {
+  const own = FLOOR_DETAIL[kind];
+  if (!own) return null;
+  const picture = surfaceDetail(own.surface);
+  if (!picture) return null;
+  const detailPerMetre = picture.width / surfaceSize(own.surface);
+  const floorPerMetre = N / floorSize;
+  return {picture, scale: detailPerMetre / floorPerMetre, strength: own.strength};
+}
+
+/**
+ * The detail laid over a rectangle of the floor (a plank, a slat, a tile): from a place of its own in the picture (r), along
+ * x or turned to run along y (the veneers' grain runs up their pictures: a plank along x takes them turned).
+ */
+function overlayDetail(
+  g: CanvasRenderingContext2D,
+  detail: DetailDrawing,
+  r: () => number,
+  [x, y, w, h]: [number, number, number, number],
+  turned: boolean,
+): void {
+  const {picture, scale} = detail;
+  const size = picture.width;
+  // a rectangle larger than the picture repeats it; the place is random within one repeat
+  const sx = r() * size;
+  const sy = r() * size;
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+  g.globalCompositeOperation = 'overlay';
+  g.globalAlpha = detail.strength;
+  const pattern = g.createPattern(picture, 'repeat')!;
+  const matrix = new DOMMatrix();
+  if (turned) {
+    // picture's y (the grain) along the floor's x
+    matrix
+      .translateSelf(x, y)
+      .rotateSelf(-90)
+      .scaleSelf(1 / scale, 1 / scale)
+      .translateSelf(-sx, -sy);
+  } else {
+    matrix
+      .translateSelf(x, y)
+      .scaleSelf(1 / scale, 1 / scale)
+      .translateSelf(-sx, -sy);
+  }
+  pattern.setTransform(matrix);
+  g.fillStyle = pattern;
+  g.fillRect(x, y, w, h);
+  g.restore();
+}
+
+/** The detail laid over the whole repeat (concrete, carpet): a whole number of the picture's repeats, so it stays seamless. */
+function overlayWhole(g: CanvasRenderingContext2D, detail: DetailDrawing): void {
+  const repeats = Math.max(1, Math.round(N / (detail.picture.width / detail.scale)));
+  const scale = detail.picture.width / (N / repeats);
+  g.save();
+  g.globalCompositeOperation = 'overlay';
+  g.globalAlpha = detail.strength;
+  const pattern = g.createPattern(detail.picture, 'repeat')!;
+  pattern.setTransform(new DOMMatrix().scaleSelf(1 / scale, 1 / scale));
+  g.fillStyle = pattern;
+  g.fillRect(0, 0, N, N);
+  g.restore();
+}
+
 // Oak planks, 20 cm wide and two a row by default (a plank width and length change how many), a random joint in each row;
 // each plank has its own shade and grain. The 2.4 m repeat is seamless.
 function wood(
   base: RGB = [178, 147, 114],
   seed = 11,
   {rows, perRow}: PlankLayout = {rows: 12, perRow: 2},
+  detail: DetailDrawing | null = null,
 ): HTMLCanvasElement {
   const c = canvas();
   const g = c.getContext('2d')!;
@@ -523,6 +650,12 @@ function wood(
         grad.addColorStop(1, 'rgba(60,35,15,.06)');
         g.fillStyle = grad;
         g.fillRect(x, y, len, h);
+        if (detail) {
+          // the real grain, from this plank's own place in the picture (the same for its copy across the edge)
+          overlayDetail(g, detail, rng(seed * 977 + i * 131 + Math.round(a)), [x, y, len, h], true);
+          g.restore();
+          continue;
+        }
         for (const l of lines) {
           g.strokeStyle = l.dark ? `rgba(70,42,18,${l.a})` : `rgba(255,236,205,${l.a * 0.8})`;
           g.lineWidth = l.w;
@@ -579,10 +712,15 @@ function tileBody(
   [x0, y0, w, h]: [number, number, number, number],
   base: RGB,
   blots: number,
+  detail: DetailDrawing | null = null,
 ): void {
   const k = 0.975 + r() * 0.05;
   g.fillStyle = rgb(base, k);
   g.fillRect(x0, y0, w, h);
+  if (detail) {
+    overlayDetail(g, detail, r, [x0, y0, w, h], false);
+    return;
+  }
   g.save();
   g.beginPath();
   g.rect(x0, y0, w, h);
@@ -617,7 +755,8 @@ function tiles(
     jointAcross = FLOOR_JOINT_PX,
     jointAlong = FLOOR_JOINT_PX,
     bond = false,
-  }: TileDrawing & {blots?: number},
+    detail = null,
+  }: TileDrawing & {blots?: number; detail?: DetailDrawing | null},
 ): HTMLCanvasElement {
   const c = canvas();
   const g = c.getContext('2d')!;
@@ -626,7 +765,7 @@ function tiles(
   const h = N / rows;
   if (!bond) {
     for (let i = 0; i < cols; i++)
-      for (let j = 0; j < rows; j++) tileBody(g, r, [i * w, j * h, w, h], base, blots);
+      for (let j = 0; j < rows; j++) tileBody(g, r, [i * w, j * h, w, h], base, blots, detail);
     // the joint is drawn along the edge of every tile (half on each side), so it stays whole at the repeat boundary
     g.fillStyle = grout;
     for (let i = 0; i <= cols; i++) g.fillRect(i * w - jointAcross / 2, 0, jointAcross, N);
@@ -639,8 +778,8 @@ function tiles(
       const x = i * w + shift;
       // each tile its own random numbers, so the part past the edge is the same tile again on the other side
       const tileSeed = seed * 7919 + j * 131 + i;
-      tileBody(g, rng(tileSeed), [x, j * h, w, h], base, blots);
-      if (x + w > N) tileBody(g, rng(tileSeed), [x - N, j * h, w, h], base, blots);
+      tileBody(g, rng(tileSeed), [x, j * h, w, h], base, blots, detail);
+      if (x + w > N) tileBody(g, rng(tileSeed), [x - N, j * h, w, h], base, blots, detail);
     }
   }
   g.fillStyle = grout;
@@ -654,7 +793,11 @@ function tiles(
 // Herringbone: 4:1 slats, axes along the walls (in 3D it is rotated along the room). “Horizontal–vertical” chains run
 // diagonally and repeat every 2n slats on both axes, so the texture is seamless; a slat's tone depends on its place in the repeat.
 // A slat is n times as long as it is wide (4 by default; a slat's width and length change it).
-function herringbone(base: RGB = [176, 141, 106], n = 4): HTMLCanvasElement {
+function herringbone(
+  base: RGB = [176, 141, 106],
+  n = 4,
+  detail: DetailDrawing | null = null,
+): HTMLCanvasElement {
   const c = canvas();
   const g = c.getContext('2d')!;
   const P = 2 * n;
@@ -683,6 +826,14 @@ function herringbone(base: RGB = [176, 141, 106], n = 4): HTMLCanvasElement {
     g.clip();
     g.fillStyle = rgb(tone, k);
     g.fillRect(X, Y, W, H);
+    if (detail) {
+      overlayDetail(g, detail, rng(Math.floor(key * 1e6) + 7), [X, Y, W, H], !vert);
+      g.restore();
+      g.strokeStyle = 'rgba(55,34,16,.3)';
+      g.lineWidth = 1.6;
+      g.strokeRect(X, Y, W, H);
+      return;
+    }
     for (let i = 0; i < 9; i++) {
       const o = 2 + r() * ((vert ? W : H) - 4);
       const a = 0.02 + r() * 0.06;
@@ -717,7 +868,7 @@ function herringbone(base: RGB = [176, 141, 106], n = 4): HTMLCanvasElement {
   return c;
 }
 // Concrete (microcement): an even gray with soft blotches and fine grain; the blotches are also drawn shifted by the width, so there is no seam.
-function concrete(base: RGB = [168, 167, 163]): HTMLCanvasElement {
+function concrete(base: RGB = [168, 167, 163], detail: DetailDrawing | null = null): HTMLCanvasElement {
   const c = canvas();
   const g = c.getContext('2d')!;
   const r = rng(21);
@@ -742,10 +893,11 @@ function concrete(base: RGB = [168, 167, 163]): HTMLCanvasElement {
     g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(40,40,38,.06)';
     g.fillRect(r() * N, r() * N, 1.4, 1.4);
   }
+  if (detail) overlayWhole(g, detail);
   return c;
 }
 // Carpet: soft pile, dense fine grain and a slight tone variation.
-function carpet(base: RGB = [155, 149, 139]): HTMLCanvasElement {
+function carpet(base: RGB = [155, 149, 139], detail: DetailDrawing | null = null): HTMLCanvasElement {
   const c = canvas();
   const g = c.getContext('2d')!;
   const r = rng(31);
@@ -774,6 +926,7 @@ function carpet(base: RGB = [155, 149, 139]): HTMLCanvasElement {
     g.fillStyle = r() < 0.5 ? 'rgba(255,250,240,.06)' : 'rgba(40,35,30,.07)';
     g.fillRect(r() * N, r() * N, 3, 3);
   }
+  if (detail) overlayWhole(g, detail);
   return c;
 }
 // Lawn: mown grass — soft lighter and darker patches (drawn shifted by the width too, no seam) and thousands of short blades leaning
@@ -851,11 +1004,20 @@ function gravel(base: RGB = [176, 168, 154]): HTMLCanvasElement {
 }
 // Marble: slabs with soft clouds and thin veins (also drawn shifted by the width, so there is no seam at the repeat).
 // The veins are laid over the whole repeat; a slab size changes only how many slabs it holds.
-function marble(base: RGB, cols: number, rows: number, seed: number): HTMLCanvasElement {
+function marble(
+  base: RGB,
+  cols: number,
+  rows: number,
+  seed: number,
+  detail: DetailDrawing | null = null,
+): HTMLCanvasElement {
   const c = tiles(base, cols, rows, seed, {
     blots: 6,
     grout: `rgba(${base.map(v => (v * 0.7) | 0).join(',')},.35)`,
+    detail,
   });
+  // the real veins are in the detail
+  if (detail) return c;
   const g = c.getContext('2d')!;
   const r = rng(seed + 100);
   for (let i = 0; i < 14; i++) {
@@ -1013,6 +1175,13 @@ function wallSpec(K: WallKind): PatternSpec {
         height: size(t('Brick'), 0.03, 0.2, K.h),
         joint: size(t('Joint'), 0, 0.03, K.joint),
         grout: '#adaa9e',
+      };
+    case 'ledgestone':
+      return {
+        width: size(t('Stone'), 0.1, 0.8, K.w),
+        height: size(t('Stone'), 0.04, 0.3, K.h),
+        joint: size(t('Joint'), 0, 0.02, K.joint),
+        grout: shade(K.base, 0.45),
       };
     case 'slats':
       return {
@@ -1176,21 +1345,22 @@ function drawFloor(kind: string, tint?: string | null, pattern: FinishPattern = 
   const grout = `rgba(${base.map(v => (v * 0.62) | 0).join(',')},.55)`;
   const layout = floorLayout(kind, pattern);
   const ownJoint = (FLOOR_JOINT_PX / N) * K.size;
+  const detail = floorDetail(kind, floorRepeat(kind, pattern)[0]);
   switch (K.pattern) {
     case 'planks':
-      return wood(base, K.seed, layout.planks);
+      return wood(base, K.seed, layout.planks, detail);
     case 'herringbone':
-      return herringbone(base, layout.slatRatio);
+      return herringbone(base, layout.slatRatio, detail);
     case 'concrete':
-      return concrete(base);
+      return concrete(base, detail);
     case 'carpet':
-      return carpet(base);
+      return carpet(base, detail);
     case 'grass':
       return grass(base);
     case 'gravel':
       return gravel(base);
     case 'marble':
-      return marble(base, layout.cols, layout.rows, K.seed);
+      return marble(base, layout.cols, layout.rows, K.seed, detail);
     case 'checker':
       return checker(base, unhex(pattern.tint2) || K.alt, layout.cols, K.seed, {
         ...tileDrawing(layout, pattern, CHECKER_GROUT, ownJoint),
@@ -1200,6 +1370,7 @@ function drawFloor(kind: string, tint?: string | null, pattern: FinishPattern = 
       return tiles(base, layout.cols, layout.rows, K.seed, {
         blots: K.blots || 0,
         ...tileDrawing(layout, pattern, grout, ownJoint),
+        detail,
       });
   }
 }
@@ -1208,13 +1379,44 @@ const swCache = new Map<string, string>();
 const drawn = new Map<string, HTMLCanvasElement>();
 // One string per floor finish drawn: the key, the tint and the pattern (none: as before the patterns).
 const floorCacheKey = (kind: string, tint?: string | null, pattern?: FinishPattern): string =>
-  kind + '|' + (tint || '') + (pattern && hasPattern(pattern) ? '|' + patternKey(pattern) : '');
+  kind +
+  '|' +
+  (tint || '') +
+  (pattern && hasPattern(pattern) ? '|' + patternKey(pattern) : '') +
+  (realMaterials() ? '' : '|flat');
 // (Each cache's get! below: the entry was set just before.)
+/** The floors drawn so far by their key: what to draw them again from, and whether they had their real detail. */
+const drawnFrom = new Map<
+  string,
+  {kind: string; tint?: string | null; pattern?: FinishPattern; detailed: boolean}
+>();
 const drawOnce = (kind: string, tint?: string | null, pattern?: FinishPattern): HTMLCanvasElement => {
   const k = floorCacheKey(kind, tint, pattern);
-  if (!drawn.has(k)) drawn.set(k, drawFloor(kind, tint, pattern));
+  if (!drawn.has(k)) {
+    drawn.set(k, drawFloor(kind, tint, pattern));
+    drawnFrom.set(k, {kind, tint, pattern, detailed: floorDetail(kind, 1) !== null});
+  }
   return drawn.get(k)!;
 }; // drawn once, both for 3D and for the swatch
+/**
+ * The floors drawn before their real material's pictures came, drawn again into the same canvas with them: the textures made
+ * from them take it up, the swatches are made anew. Called as each surface is decoded (materials.ts onSurfaceLoad).
+ */
+function refreshFloors(): void {
+  for (const [key, from] of drawnFrom) {
+    if (from.detailed || floorDetail(from.kind, 1) === null) continue;
+    const canvas = drawn.get(key)!;
+    const fresh = drawFloor(from.kind, from.tint, from.pattern);
+    const context = canvas.getContext('2d')!;
+    context.clearRect(0, 0, N, N);
+    context.drawImage(fresh, 0, 0);
+    from.detailed = true;
+    const texture = texCache.get(key);
+    if (texture) texture.needsUpdate = true;
+    swCache.delete(key);
+  }
+}
+onSurfaceLoad(refreshFloors);
 // A floor swatch for the room panel: a ~60 cm piece of the texture, 48 px. pattern: only the used, well-formed parameters.
 export function floorSwatch(kind: string, tint?: string | null, pattern?: FinishPattern): string {
   const key = floorCacheKey(kind, tint, pattern);
@@ -1435,6 +1637,26 @@ export const WALL_KINDS: Record<string, WallKind> = {
     joint: 0.01,
     group: WB,
   },
+  // stacked stone (ledgestone): split stones of many lengths laid dry in courses, some courses split in two, each stone its
+  // own shade from cream to tan
+  ledgestone: {
+    label: t('Stacked stone'),
+    pattern: 'ledgestone',
+    base: [222, 212, 192],
+    w: 0.36,
+    h: 0.1,
+    joint: 0.004,
+    group: WB,
+  },
+  ledgestoneGrey: {
+    label: t('Gray stacked stone'),
+    pattern: 'ledgestone',
+    base: [138, 134, 128],
+    w: 0.36,
+    h: 0.1,
+    joint: 0.004,
+    group: WB,
+  },
   slatsOak: {
     label: t('Oak slats'),
     pattern: 'slats',
@@ -1623,6 +1845,20 @@ export function wallSwatch(k: string, tint?: string | null, pattern: FinishPatte
       g.bezierCurveTo(r() * 48, 16, r() * 48, 32, r() * 48, 48);
       g.stroke();
     }
+  } else if (K.pattern === 'ledgestone') {
+    // courses of stones of many lengths on dark gaps, each its own shade
+    const h = height * px;
+    g.fillStyle = grout ? rgb(grout) : rgb(base, 0.45);
+    g.fillRect(0, 0, 48, 48);
+    for (let y = 0; y < 48; y += h) {
+      let x = -r() * width * px;
+      while (x < 48) {
+        const w = width * px * (0.5 + r());
+        g.fillStyle = rgb(base, 0.8 + r() * 0.36);
+        g.fillRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        x += w;
+      }
+    }
   } else if (K.pattern === 'zellige') {
     const w = width * px;
     const h = height * px;
@@ -1661,6 +1897,7 @@ const FIN_PAT: Record<WallKind['pattern'], number> = {
   marble: 12,
   zellige: 13,
   linen: 14,
+  ledgestone: 15,
 };
 const TABLE_SIZE = 256; // finishes and stacks per home; number 0 is none
 const BAND_STEP = 0.02; // stack heights in steps of 2 cm (up to 5.1 m)
@@ -1775,6 +2012,17 @@ export function bakeFinish(
       return [P[i][0] + (n1[0] + n2[0]) * k, P[i][1] + (n1[1] + n2[1]) * k];
     };
     const In = P.map((_, i) => inset(i));
+    // A side facing along y goes in red, one facing along x in green (FinishMaps.tex): at a corner whose two sides are of
+    // one kind the strips meet on the corner's bisector, as before; of two kinds each strip reaches the corner square.
+    const channel = (i: number): number => {
+      const [nx, ny] = nrm(i);
+      return Math.abs(ny) >= Math.abs(nx) ? 0 : 1;
+    };
+    const stripEnd = (i: number, corner: number, other: number): Point => {
+      if (channel(other) === channel(i)) return In[corner];
+      const [nx, ny] = nrm(i);
+      return [P[corner][0] + nx * D, P[corner][1] + ny * D];
+    };
     for (let i = 0; i < n; i++) {
       const runs = edgeRuns(sideWall(r, i), edgePieces(r, i, isWallKind));
       const ids = runs.map(run => stacks.idOf(run.bands));
@@ -1791,7 +2039,9 @@ export function bakeFinish(
         for (let j = 0; j < runs.length; j++) if (along < runs[j].to) return ids[j];
         return ids[ids.length - 1];
       };
-      const q = [a, b, In[(i + 1) % n], In[i]];
+      const next = (i + 1) % n;
+      const q = [a, b, stripEnd(i, next, next), stripEnd(i, i, (i - 1 + n) % n)];
+      const side = channel(i);
       const bx0 = Math.max(0, Math.floor((Math.min(...q.map(p => p[0])) - x0) / px));
       const bx1 = Math.min(W - 1, Math.ceil((Math.max(...q.map(p => p[0])) - x0) / px));
       const by0 = Math.max(0, Math.floor((Math.min(...q.map(p => p[1])) - y0) / px));
@@ -1799,7 +2049,7 @@ export function bakeFinish(
       for (let y = by0; y <= by1; y++)
         for (let x = bx0; x <= bx1; x++) {
           const p: Point = [x0 + (x + 0.5) * px, y0 + (y + 0.5) * px];
-          if (pointIn(p, q)) map[(y * W + x) * 4] = idAt(p);
+          if (pointIn(p, q)) map[(y * W + x) * 4 + side] = idAt(p);
         }
     }
   }
@@ -1836,7 +2086,7 @@ const pointIn = ([x, y]: Point, P: Outline): boolean => {
 };
 // wall shader fragment: the finish number in front of the face → color and pattern (grid, staggered, brick, slats, concrete)
 export const FINISH_GLSL = `
-uniform sampler2D htFin,htFinTab,htFinStk;uniform vec4 htFinBox;
+uniform sampler2D htFin,htFinTab,htFinStk;uniform vec4 htFinBox;uniform float htReal;
 float htHash(vec2 c){return fract(sin(dot(c,vec2(127.1,311.7)))*43758.5453);}
 float htNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(htHash(i),htHash(i+vec2(1.,0.)),f.x),mix(htHash(i+vec2(0.,1.)),htHash(i+vec2(1.,1.)),f.x),f.y);}
 vec3 htLin(vec3 c){return pow(c,vec3(2.2));}
@@ -1850,7 +2100,9 @@ void htFinish(inout vec4 dc){
   vec3 n=normalize(htNrm);if(abs(n.y)>0.5)return;
   vec2 pl=vec2(htPos.x,-htPos.z),np=normalize(vec2(n.x,-n.z)),uv=(pl+np*0.09-htFinBox.xy)*htFinBox.zw;
   if(uv.x<=0.0||uv.y<=0.0||uv.x>=1.0||uv.y>=1.0)return;
-  float stack=floor(texture2D(htFin,uv).r*255.0+0.5);if(stack<0.5)return;
+  // the side's own channel (FinishMaps.tex), the other one for a face the map put in it (a side at 45°)
+  vec2 sides=floor(texture2D(htFin,uv).rg*255.0+0.5);bool acrossY=abs(np.y)>=abs(np.x);
+  float stack=acrossY?sides.x:sides.y;if(stack<0.5)stack=acrossY?sides.y:sides.x;if(stack<0.5)return;
   // the stack: up to four finishes bottom to top and the heights where the next ones start (pieces of finish, D-084)
   vec4 S=floor(texture2D(htFinStk,vec2((stack+0.5)/256.0,0.25))*255.0+0.5),Z=floor(texture2D(htFinStk,vec2((stack+0.5)/256.0,0.75))*255.0+0.5)*0.02;
   float id=S.r;if(htPos.y>=Z.r)id=S.g;if(htPos.y>=Z.g)id=S.b;if(htPos.y>=Z.b)id=S.a;if(id<0.5)return;
@@ -1895,8 +2147,28 @@ void htFinish(inout vec4 dc){
   else if(abs(P-12.0)<0.5){vec2 q=vec2(u,v);float n=htFbm(q*1.2),v1=1.0-smoothstep(0.0,0.05,abs(sin((q.x*0.9+q.y*1.6+n*4.5)*1.9))),v2=1.0-smoothstep(0.0,0.025,abs(sin((q.x*2.2-q.y*0.8+n*6.0)*2.6)));
     float lum=dot(col,vec3(0.3,0.6,0.1));vec3 vc=lum<0.15?min(col*3.5+0.1,vec3(1.0)):col*0.55;col*=0.95+0.08*n;col=mix(col,vc,v1*0.5+v2*0.3);
     float sx=mod(u,tw),sy=mod(v,th);col=mix(col,col*0.8,(1.0-smoothstep(0.0,0.0015+aa,min(min(sx,tw-sx),min(sy,th-sy))))*0.5);}
+  // stacked stone: courses th high of stones tw long on average, made of half-length cells that each start a new stone or
+  // not (a stone at most four cells, up to 2 tw); a third of the stones split in two thin courses; each stone its own cream-to-tan shade
+  // and a rough face, lit on its top edge and shaded along its bottom, on dark gaps of a dry stack with ragged edges
+  else if(abs(P-15.0)<0.5){float row=floor(v/th),fy=v-row*th,cw=tw*0.5,cu=u+htHash(vec2(row,7.3))*tw*3.0,ci=floor(cu/cw);
+    // a cell's left edge is a joint at random or on every fourth cell, so every cell finds the same stone it is part of
+    float left=ci;for(int k=0;k<3;k++){if(htHash(vec2(left,row))<0.5&&mod(left,4.0)>0.5)left-=1.0;else break;}
+    float right=ci+1.0;for(int k=0;k<3;k++){if(htHash(vec2(right,row))<0.5&&mod(right,4.0)>0.5)right+=1.0;else break;}
+    float fx=cu-left*cw,sw=(right-left)*cw;vec2 sid=vec2(left,row);
+    float y0=0.0,y1=th,hy=th*(0.4+0.2*htHash(sid+1.9));
+    if(htHash(sid+3.7)<0.33){if(fy<hy){y1=hy;sid+=0.31;}else{y0=hy;sid+=0.62;}}
+    float j=min(min(fx,sw-fx),min(fy-y0,y1-fy))+(htNoise(vec2(u,v)*90.0)-0.5)*jt*0.9,sh=htHash(sid),tone=htHash(sid+5.1)-0.5;
+    vec3 tc=col*(0.8+0.36*sh)*vec3(1.0+0.06*tone,1.0,1.0-0.1*tone);
+    tc*=0.86+0.22*htFbm(vec2(u,v)*14.0+sid*5.0);
+    tc*=1.0+0.1*(1.0-smoothstep(0.0,0.02,y1-fy))-0.16*(1.0-smoothstep(0.0,0.025,fy-y0));
+    float m=1.0-smoothstep(jt*0.5-aa,jt*0.5+aa,j);
+    col=mix(tc,ownJoint?htLin(C.rgb):col*0.42,m);}
   // linen wallpaper: a fine weave, it fades out when seen from far (no shimmer)
   else if(abs(P-14.0)<0.5){float fade=1.0-smoothstep(0.002,0.01,aa);col*=0.95+fade*(0.05*htNoise(vec2(u*180.0,v*6.0))+0.05*htNoise(vec2(u*6.0,v*180.0))-0.05)+0.05*(htFbm(vec2(u,v)*2.0)-0.5);}
+  // the realistic quality (D-143): paint is never one flat colour — a soft unevenness over a metre or so, and a roller's fine
+  // stipple that fades out from far (no shimmer)
+  if(htReal>0.5&&P<0.5){float fade=1.0-smoothstep(0.0015,0.006,aa);
+    col*=0.975+0.05*htFbm(vec2(u,v)*0.9+vec2(3.1,7.7))+fade*0.035*(htNoise(vec2(u,v)*420.0)-0.5);}
   dc.rgb=col;}
 `;
 
@@ -2094,10 +2366,16 @@ export function aoUniforms(): AoUniforms {
     htFinTab: {value: blank},
     htFinStk: {value: blank},
     htFinBox: {value: new THREE.Vector4(0, 0, 0, 0)}, // wall finish: the edge map, the finishes, the stacks
+    // the realistic quality (D-143): 1 gives paint its unevenness, its stipple and its orange-peel relief
+    htReal: {value: 1},
     // strength at the floor, strength in vertical wall corners, how much shading applies to direct light (sun, lamps), radius
     htAoK: {value: new THREE.Vector4(0.8, 1, 0.65, AO.R)},
   };
 }
+// Paint's orange peel on walls (the realistic quality, D-143): its bumps per metre and how much they bend the light.
+const PEEL_GLSL = `#define PEEL_PER_METRE 280.0
+#define PEEL_STRENGTH 0.35
+`;
 // Hook the shading into MeshStandardMaterial. wall is a wall face: sample the map slightly in front of the face, the bottom of the wall darkens toward the floor
 // (only on the side where the floor is), vertical corners darken full height. The floor samples the map right at the point.
 export function withAO<Material extends THREE.Material>(
@@ -2119,7 +2397,7 @@ export function withAO<Material extends THREE.Material>(
 varying vec3 htNrm;
 uniform sampler2D htAoA,htAoB;uniform vec4 htAoBox,htAoVis,htAoK;
 vec2 htUV(vec2 p){return (p-htAoBox.xy)*htAoBox.zw;}
-${wall ? FINISH_GLSL : ''}
+${wall ? PEEL_GLSL + FINISH_GLSL : ''}
 float htOcc(vec2 uv){vec4 a=texture2D(htAoA,uv);float b=texture2D(htAoB,uv).r;
   return 1.0-(1.0-a.r)*(1.0-a.g*htAoVis.x)*(1.0-a.b*htAoVis.y)*(1.0-a.a*htAoVis.z)*(1.0-b*htAoVis.w);}
 ` +
@@ -2127,6 +2405,21 @@ float htOcc(vec2 uv){vec4 a=texture2D(htAoA,uv);float b=texture2D(htAoB,uv).r;
         .replace(
           '#include <color_fragment>',
           wall ? '#include <color_fragment>\n      htFinish(diffuseColor);' : '#include <color_fragment>',
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          wall
+            ? `#include <normal_fragment_maps>
+      // paint's orange peel (the realistic quality, D-143): a fine relief a few millimetres across that catches the light,
+      // fading out from far
+      if(htReal>0.5){vec3 wn=normalize(htNrm);
+        if(abs(wn.y)<0.5){vec3 wt=normalize(vec3(wn.z,0.0,-wn.x));vec2 q=vec2(dot(htPos,wt),htPos.y)*PEEL_PER_METRE;
+          float fade=1.0-smoothstep(0.3,1.0,max(fwidth(q.x),fwidth(q.y)));
+          if(fade>0.0){float h=htNoise(q),gu=htNoise(q+vec2(0.5,0.0))-h,gv=htNoise(q+vec2(0.0,0.5))-h;
+            vec3 bent=normalize(wn-PEEL_STRENGTH*fade*(gu*wt+gv*vec3(0.0,1.0,0.0)));
+            vec3 viewBent=normalize((viewMatrix*vec4(bent,0.0)).xyz);vec3 viewFlat=normalize((viewMatrix*vec4(wn,0.0)).xyz);
+            normal=normalize(normal+(viewBent-viewFlat)*sign(dot(normal,viewFlat)));}}}`
+            : '#include <normal_fragment_maps>',
         )
         .replace(
           '#include <aomap_fragment>',

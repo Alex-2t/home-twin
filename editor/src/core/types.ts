@@ -220,6 +220,8 @@ export interface PartMaterial {
   color: string;
   rough?: number;
   metal?: number;
+  /** A real material (materials.ts SURFACES: 'walnut', 'boucle', 'marbleWhite'…) in this colour; one this editor does not know draws plain. */
+  tex?: string;
 }
 
 /** What every simple part has: its material, its anchor and its tilt in degrees around the anchor. */
@@ -319,6 +321,13 @@ export interface FurnitureItem {
   color2?: string;
   /** A countertop (catalog TOPS: 'stone', 'white', 'oak', 'walnut', 'black'). */
   top?: string;
+  /**
+   * Real materials (D-143, materials.ts SURFACES): what the item's own colour is drawn in ('walnut', 'boucle', 'leather'…),
+   * and its countertop's ('marbleWhite', 'graniteSalt'…); none: the one its colour or its model means. One this editor does
+   * not know draws as none.
+   */
+  tex?: string;
+  topTex?: string;
   /** A variant: a key of the model's catalog vars ('hinged', 'sliding', 'round'…). */
   v?: string;
   /**

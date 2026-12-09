@@ -77,6 +77,8 @@ import type {ClipBox, CoachFit} from './wizard-clip-panel.ts';
 import {stepReadyToFinish, areaOnPlan, lampWaits} from './wizard-state.ts';
 import {LANGS, getLang} from '../i18n/i18n.ts';
 import {readMode, saveMode, nextMode, isNight, tipWanted, onModeChange} from '../core/daynight.ts';
+import {realMaterials, setRealMaterials} from '../core/materials.ts';
+import {saveQuality} from '../core/quality.ts';
 import {dayNightTip} from './daynight-tip.ts';
 import type {DayNightMode, HaLayer, Lang, Plan, PlanLight, Point, UiState} from '../core/types.ts';
 
@@ -691,7 +693,8 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
       ed.view.setVacuums?.(live.vacuums);
       const placed = plan.lights.filter(l => l.placed);
       const ceiling = ceilingOf(plan);
-      const lk = JSON.stringify([placed, plan.rooms, ceiling]);
+      // the openings too: the windows' daylight is kept to its rooms by the same mask (D-143)
+      const lk = JSON.stringify([placed, plan.rooms, ceiling, plan.openings]);
       if (lk !== keys.lights) {
         keys.lights = lk;
         ed.view.setLights(placed, plan.rooms, ceiling);
@@ -2843,6 +2846,27 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     e.stopPropagation();
     ed.toggleNight();
   };
+  // The picture's quality (D-143): realistic (real materials, ambient occlusion) or light, kept in the browser. The home is
+  // drawn again: its floors and furniture are built anew in the other quality.
+  const qualityButton = (): void => {
+    const realistic = realMaterials();
+    const label = realistic ? t('Realistic') : t('Light|picture');
+    $('quality').innerHTML = icon('image') + `<span>${label}</span>`;
+    $('quality').classList.toggle('on', realistic);
+    const title = t('Picture: realistic, or light for a slow tablet');
+    $('quality').title = title;
+    $('quality').setAttribute('aria-label', `${title}: ${label}`);
+  };
+  $('quality').onclick = e => {
+    e.stopPropagation();
+    const realistic = !realMaterials();
+    setRealMaterials(realistic);
+    saveQuality(realistic ? 'realistic' : 'light');
+    keys.walls = '';
+    qualityButton();
+    ed.update();
+  };
+  qualityButton();
   dayNightTip($('daynight'), document.body, 'above');
   dayNightTip($('daynight-pip'), document.body, 'below');
   addEventListener('daynight-tip-off', dnButtons); // dismissed here or in Preview: the buttons get their title back

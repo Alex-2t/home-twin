@@ -295,6 +295,8 @@ export class PlanMender {
     this.dropField(item, list, 'color', isColourKey);
     this.dropField(item, list, 'color2', isColourKey);
     this.dropField(item, list, 'top', isText);
+    this.dropField(item, list, 'tex', isText);
+    this.dropField(item, list, 'topTex', isText);
     this.dropField(item, list, 'pat', isText);
     this.dropField(item, list, 'patSpec', isObject);
     this.dropField(item, list, 'v', x => typeof x === 'string');

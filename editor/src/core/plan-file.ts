@@ -108,6 +108,8 @@ export function readPlan(text: string): Plan {
     check(['x', 'y', 'w', 'd', 'h'].every(k => Number.isFinite(f[k])));
     numbers(f, ['rot', 'z']);
     optional(f, 'top', str);
+    optional(f, 'tex', str); // a real material (materials.ts): one this editor does not know draws plain
+    optional(f, 'topTex', str);
     optional(f, 'pat', str); // a pattern the model does not have is drawn as its own look
     optional(f, 'patSpec', obj); // its own pattern: what is not well formed in it is left out when drawn (rugSpecOf)
   }

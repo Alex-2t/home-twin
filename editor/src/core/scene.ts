@@ -27,7 +27,9 @@ import {
 import type {RouteStep, VacuumMap} from './vacuum-route.ts';
 import {LABEL, itemH} from './sensors.ts';
 import {t, locale} from '../i18n/i18n.ts';
+import {onSurfaceLoad, realMaterials, setSurfaceAnisotropy} from './materials.ts';
 import {RectAreaLightUniformsLib} from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 // Lighting is a copy of the card code from 3d_floor (card/), D-006.
 import {buildDeviceLights, setDeviceLighting} from './card/lighting.ts';
 import {installRoomLightMask} from './card/room-light-mask.ts';
@@ -203,6 +205,24 @@ export interface SceneView {
   project(point: Point, z?: number): [number, number];
   /** The view as it is now, drawn once more. */
   snapshot(): HTMLCanvasElement;
+  /**
+   * The home seen from a person's eye inside it (the AI build's check against the video: our room from where a frame was
+   * filmed), drawn once and handed over at once: every wall and tall thing shown, as inside a room.
+   */
+  eyeShot(eye: EyeView): HTMLCanvasElement;
+}
+
+/**
+ * Where an eye stands and looks: on the plan (x, y), its height above the floor (z), which way on the plan it looks (yaw:
+ * degrees from the plan's x axis towards its y), up or down (pitch, degrees, up positive), and its view's height (fov, degrees).
+ */
+export interface EyeView {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  fov: number;
 }
 
 /** A lamp in the view: placed, so it has its height. */
@@ -315,7 +335,32 @@ const slabMat = new THREE.MeshStandardMaterial({color: 0xb7b1a7, roughness: 0.9}
 // (sky 1.4 → 0.82, sun 1.6 → 1.15, ambient 0.6 → 0.34). Lamps by day at 55% (D-067: their light is local now, so it no longer floods
 // the room with peach; it was 42%, before that 20%).
 const DAY = {h: 0.82, s: 1.15, e: 0.34};
+// Daylight in the realistic quality (D-143): less of the flat sky, more sun and more of the room's reflections, so the shape of
+// things reads in their own light and shade (ambient occlusion and the real materials do the rest).
+// The sun through the windows (WINDOW_SUN, 2026-12-08) reaches only the patches it lays: the sky and the room's reflections light the
+// rest (they were 0.4 and 0.42 under a sun that lit every room from over the removed roof), the sun bright where it falls, warm.
+const DAY_REALISTIC = {h: 0.72, s: 2.4, e: 0.55};
+const WINDOW_SUN_COLOR = 0xffe2bd;
+const REALISTIC_EXPOSURE = 0.82;
+// Daylight through the windows (the realistic quality, D-143): each window a soft panel of sky light facing into its room, kept
+// to the room (the lamps' room mask): the walls and floor by a window lighter, the light falling away into the room, as in a
+// photo. Its colour a cool daylight, its strength; none at night.
+const WINDOW_DAYLIGHT_COLOR = 0xf1f5ff;
+const WINDOW_DAYLIGHT = 5;
+// how far inside the wall's middle line the panel hangs: inside the room, past the wall's face
+const WINDOW_LIGHT_INSET_METRES = 0.14;
 const SUN = {up: 14, back: 6.5, turn: THREE.MathUtils.degToRad(40)};
+// The sun through the windows (the realistic quality by day): it stands still, low over the side of the home with the most
+// window, a little round from straight on, and only the windows let it in: an unseen ceiling over the rooms and an unseen copy
+// of the exterior walls (shown or hidden as the view turns) cast its shadow, so it lays patches of sun on the floors, as in a
+// photo, instead of lighting the rooms from over the removed roof. Its height and turn, degrees; how far off it stands, m.
+const WINDOW_SUN = {up: 34, turn: 28, off: 28};
+// what only casts the sun's shadow: never drawn, never in the occlusion's depths (no depth written), never picked
+const shadowOnlyMat = new THREE.MeshBasicMaterial({
+  colorWrite: false,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
 const SOFT = 3;
 const SIDE_AO: Record<FacadeSideId, number> = {S: 0, E: 1, N: 2, W: 3};
 const DAY_LAMPS = 0.75;
@@ -382,6 +427,99 @@ function prism(mp: MultiPolygon, bottom: number, top: number): THREE.ExtrudeGeom
 const FULL_PIXEL_RATIO_CAP = 1.65;
 const MOVING_PIXEL_RATIO = 1;
 
+/**
+ * The ambient occlusion's reach and look (GTAOPass): a radius of a hand's breadth or two, metres, the shade growing as surfaces
+ * come close, enough samples not to speckle; how strongly it darkens.
+ */
+const GTAO = {
+  radius: 0.6,
+  distanceExponent: 2,
+  thickness: 1.5,
+  scale: 1.3,
+  samples: 16,
+  screenSpaceRadius: false,
+};
+const GTAO_STRENGTH = 1;
+/** Its smoothing: wide enough that a wall's corner shades evenly, not in a speckle. */
+const GTAO_DENOISE = {
+  lumaPhi: 10,
+  depthPhi: 2,
+  normalPhi: 3,
+  radius: 10,
+  radiusExponent: 1,
+  rings: 3,
+  samples: 24,
+};
+
+/** The occlusion pass as the view drives it: what three.js keeps private, typed for the uses below. */
+interface OcclusionInternals {
+  _overrideVisibility: () => void;
+  _restoreVisibility: () => void;
+  _renderPass: (
+    renderer: THREE.WebGLRenderer,
+    material: THREE.Material,
+    target: THREE.WebGLRenderTarget | null,
+  ) => void;
+  gtaoMaterial: THREE.ShaderMaterial;
+  pdMaterial: THREE.ShaderMaterial;
+  blendMaterial: THREE.ShaderMaterial;
+  pdRenderTarget: THREE.WebGLRenderTarget;
+}
+
+/**
+ * What casts no ambient occlusion: see-through things (window glass, a lamp's glow, the shadow under the house, the platform),
+ * those that write no depth (the backdrop), besides the points and lines three.js leaves out itself. The occlusion's own
+ * picture of depths would otherwise have them solid, and shade what is seen through them (a lamp's glow drew a black square).
+ * Their materials are hidden for that picture, not the meshes: a hidden mesh hides the lamps' lights under it, and the rooms'
+ * light mask, worked out on every render, then lost them.
+ */
+function hideFromOcclusion(occlusion: GTAOPass, scene: THREE.Scene): void {
+  const pass = occlusion as unknown as OcclusionInternals;
+  const ownHide = pass._overrideVisibility.bind(occlusion);
+  const ownRestore = pass._restoreVisibility.bind(occlusion);
+  const hidden: THREE.Material[] = [];
+  pass._overrideVisibility = () => {
+    ownHide();
+    scene.traverseVisible(object => {
+      // a mesh or a sprite (a lamp's halo)
+      const drawn = object as THREE.Object3D & {material?: THREE.Material | THREE.Material[]};
+      if (!drawn.material) return;
+      for (const material of [drawn.material].flat()) {
+        if (material.visible && (drawnLate(object, material) || !material.depthWrite)) {
+          material.visible = false;
+          hidden.push(material);
+        }
+      }
+    });
+  };
+  pass._restoreVisibility = () => {
+    ownRestore();
+    for (const material of hidden) material.visible = true;
+    hidden.length = 0;
+  };
+}
+
+/**
+ * What is drawn over the ambient occlusion instead of under it: see-through things, and curtains and blinds (anything that
+ * moves open and shut): their folds and slats are finer than the occlusion can see, and it laid a grey speckle over them.
+ */
+function drawnLate(object: THREE.Object3D, material: THREE.Material): boolean {
+  if (material.transparent) return true;
+  for (let parent: THREE.Object3D | null = object; parent; parent = parent.parent) {
+    if (parent.userData.setOpen) return true;
+  }
+  return false;
+}
+
+/** The occlusion's shaders for an orthographic camera (the view) or a perspective one (an eye inside the home). */
+function setOcclusionCamera(occlusion: GTAOPass, perspective: boolean): void {
+  const pass = occlusion as unknown as OcclusionInternals;
+  for (const material of [pass.gtaoMaterial, pass.pdMaterial]) {
+    material.defines.PERSPECTIVE_CAMERA = perspective ? 1 : 0;
+    material.needsUpdate = true;
+  }
+}
+
 export function createView(host: HTMLElement): SceneView {
   let dirty = 2;
   // The sun's shadow map is drawn only after a change, not for a frame that only moves the camera (D-115).
@@ -413,6 +551,97 @@ export function createView(host: HTMLElement): SceneView {
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-9, 9, 6, -6, 0.1, 100);
+  // Realistic quality (D-143, with the real materials): the home drawn to the screen as before, then ambient occlusion
+  // multiplied over it (GTAO: the shade things cast on each other close up, under a sofa, in a cabinet's corner, where a chair
+  // meets the floor). Over the finished picture, not inside a post-processing chain: such a chain tone-maps everything at its
+  // end, the lamps' glows and the backdrop too, which the view draws untouched (the evening went dim and grey with it).
+  const occlusion = new GTAOPass(scene, camera, 1, 1);
+  occlusion.updateGtaoMaterial(GTAO);
+  occlusion.updatePdMaterial(GTAO_DENOISE);
+  occlusion.output = GTAOPass.OUTPUT.Off;
+  hideFromOcclusion(occlusion, scene);
+  const occlusionParts = occlusion as unknown as OcclusionInternals;
+  occlusionParts.blendMaterial.uniforms.intensity.value = GTAO_STRENGTH;
+  // The camera the occlusion is worked out for: its type is part of its shaders.
+  let occlusionPerspective = false;
+  setOcclusionCamera(occlusion, occlusionPerspective);
+  // the quality the light was last set for: daylight differs between them (applyAmb)
+  let lightedRealistic = realMaterials();
+  function drawScene(view: THREE.Camera): void {
+    if (lightedRealistic !== realMaterials()) applyAmb();
+    if (!realMaterials()) {
+      renderer.render(scene, view);
+      return;
+    }
+    // the solid things first, the occlusion over them, then what is seen through (sheer curtains, glass, a lamp's glow) on
+    // top: the occlusion of the wall behind a curtain would otherwise darken the curtain, and dim a glow to a grey patch
+    // curtains share their materials with other things (the shared material cache): they are hidden as objects, see-through
+    // things by their materials
+    const moving = movingThings();
+    for (const object of moving) object.visible = false;
+    const seeThrough = hideMaterials(material => material.transparent);
+    renderer.render(scene, view);
+    showMaterials(seeThrough);
+    for (const object of moving) object.visible = true;
+    const perspective = (view as THREE.PerspectiveCamera).isPerspectiveCamera === true;
+    if (perspective !== occlusionPerspective) {
+      occlusionPerspective = perspective;
+      setOcclusionCamera(occlusion, perspective);
+    }
+    occlusion.camera = view;
+    const size = renderer.getDrawingBufferSize(occlusionSize);
+    if (size.x !== occlusion.width || size.y !== occlusion.height) occlusion.setSize(size.x, size.y);
+    // the depths, normals and occlusion worked out (output Off draws nothing), then multiplied over the screen
+    occlusion.render(
+      renderer,
+      null as unknown as THREE.WebGLRenderTarget,
+      null as unknown as THREE.WebGLRenderTarget,
+      0,
+      false,
+    );
+    occlusionParts.blendMaterial.uniforms.tDiffuse.value = occlusionParts.pdRenderTarget.texture;
+    occlusionParts._renderPass(renderer, occlusionParts.blendMaterial, null);
+    // the see-through things over the picture, on the solid things' depths
+    const late = new Set<THREE.Material>();
+    for (const object of moving)
+      object.traverse(part => {
+        const drawn = part as THREE.Object3D & {material?: THREE.Material | THREE.Material[]};
+        if (drawn.material) for (const material of [drawn.material].flat()) late.add(material);
+      });
+    const solid = hideMaterials(material => !material.transparent && !late.has(material));
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.shadowMap.needsUpdate = false;
+    renderer.render(scene, view);
+    renderer.autoClear = autoClear;
+    showMaterials(solid);
+  }
+  /** Hides the materials of the shown meshes and sprites that pass the test, for one render; showMaterials brings them back. */
+  /** The curtains and blinds shown (furniture that moves open and shut): drawn over the occlusion (drawnLate). */
+  function movingThings(): THREE.Object3D[] {
+    return furn.children.filter(object => object.visible && object.userData.setOpen);
+  }
+  function hideMaterials(test: (material: THREE.Material) => boolean): THREE.Material[] {
+    const hidden: THREE.Material[] = [];
+    scene.traverseVisible(object => {
+      const drawn = object as THREE.Object3D & {material?: THREE.Material | THREE.Material[]};
+      if (!drawn.material) return;
+      for (const material of [drawn.material].flat()) {
+        if (material.visible && test(material)) {
+          material.visible = false;
+          hidden.push(material);
+        }
+      }
+    });
+    return hidden;
+  }
+  function showMaterials(hidden: THREE.Material[]): void {
+    for (const material of hidden) material.visible = true;
+  }
+  const occlusionSize = new THREE.Vector2();
+  const setPixelRatio = (ratio: number): void => {
+    renderer.setPixelRatio(ratio);
+  };
   const controls = new OrbitControls(camera, renderer.domElement);
   renderer.domElement.style.cursor = 'grab';
   controls.addEventListener('start', () => {
@@ -478,6 +707,9 @@ export function createView(host: HTMLElement): SceneView {
   sun.shadow.normalBias = 0.025;
   sun.shadow.radius = SOFT;
   scene.add(sun, sun.target);
+  // real materials (D-143): their pictures are sharp at a slant, and the view draws again as each surface is decoded
+  setSurfaceAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  onSurfaceLoad(redraw);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = DAY.e;
@@ -547,11 +779,18 @@ export function createView(host: HTMLElement): SceneView {
   let sides: FacadeGroup[] = [];
   let floors = new Map<string, THREE.Mesh>();
   let occluders: THREE.Mesh[] = [];
+  // the windows' daylight panels by room (the realistic quality): made with the walls, kept to their rooms by the mask
+  const windowLights = new Map<string, THREE.RectAreaLight[]>();
+  const windowLightGroup = new THREE.Group();
+  scene.add(windowLightGroup);
   let framed = false;
   let userMoved = false;
   let aoMs = 0;
   const sunAt = new THREE.Vector3();
   const sunDir = new THREE.Vector3();
+  // the sun through the windows: its way from the home's middle (set with the walls), and the unseen shell casting its shadow
+  const windowSunWay = new THREE.Vector3(0, 1, 0);
+  let sunShell: THREE.Group | null = null;
   // The shading map is recomputed with the walls (~20 ms). Edits come in a stream (dragging a corner or a wall), so the map is coarse (8 cm, 4 times
   // faster) and precise 200 ms after the last edit: the shadow always matches the walls, and the frame does not stutter.
   let aoAt = 0;
@@ -596,7 +835,25 @@ export function createView(host: HTMLElement): SceneView {
   // turn, the shadow map was drawn from a new angle each time and shadow edges crawled and flickered along wall joints and corners.
   // → true while it is still on its way (one more frame is wanted)
   const sunNext = new THREE.Vector3();
+  /** Whether the sun shines through the windows now (WINDOW_SUN): the realistic quality by day. */
+  function windowSun(): boolean {
+    return realMaterials() && !night;
+  }
+  /** The sun for the light now: still, through the windows, its shell casting; else over the viewer's shoulder, no shell. */
+  function placeSunForLight(): void {
+    const through = windowSun();
+    if (sunShell) sunShell.visible = through;
+    if (through) {
+      sun.position.copy(sunAt).addScaledVector(windowSunWay, WINDOW_SUN.off);
+      sun.target.position.copy(sunAt);
+    } else {
+      sunDir.set(0, 0, 0);
+      sun.target.position.copy(sunAt);
+    }
+    shadows.markChanged();
+  }
   function sunToward(d: THREE.Vector3): boolean {
+    if (windowSun()) return false;
     const k = sunDir.dot(d);
     if (sunDir.lengthSq() < 0.5 || k > 0.995 || k < -0.3) {
       placeSun(d);
@@ -666,6 +923,44 @@ export function createView(host: HTMLElement): SceneView {
       floorMesh.add(mesh);
     }
   }
+  /** Each window's daylight panel, facing into its room, in the realistic quality; none in the light one. */
+  function placeWindowLights(roomList: Room[], openingList: PlacedOpening[]): void {
+    for (const light of windowLightGroup.children) (light as THREE.RectAreaLight).dispose();
+    windowLightGroup.clear();
+    windowLights.clear();
+    if (!realMaterials()) return;
+    for (const opening of openingList) {
+      if (opening.kind !== 'window') continue;
+      const room = roomList.find(each => each.id === opening.at?.room);
+      if (!room || room.solid) continue;
+      const [ax, ay] = opening.a;
+      const [bx, by] = opening.b;
+      const width = Math.hypot(bx - ax, by - ay);
+      const bottom = opening.bottom ?? 0.9;
+      const top = opening.top ?? 2.1;
+      if (width < 0.1 || top - bottom < 0.1) continue;
+      // into the room: the side of the window's line its room lies on
+      let inward: Point = [-(by - ay) / width, (bx - ax) / width];
+      const middle: Point = [(ax + bx) / 2, (ay + by) / 2];
+      const probe: Point = [middle[0] + inward[0] * 0.4, middle[1] + inward[1] * 0.4];
+      if (!pointIn(probe, room.polygon)) inward = [-inward[0], -inward[1]];
+      const at: Point = [
+        middle[0] + inward[0] * WINDOW_LIGHT_INSET_METRES,
+        middle[1] + inward[1] * WINDOW_LIGHT_INSET_METRES,
+      ];
+      const light = new THREE.RectAreaLight(WINDOW_DAYLIGHT_COLOR, 0, width, top - bottom);
+      light.position.set(at[0], (bottom + top) / 2, -at[1]);
+      light.lookAt(at[0] + inward[0], (bottom + top) / 2, -(at[1] + inward[1]));
+      windowLightGroup.add(light);
+      windowLights.set(room.id, [...(windowLights.get(room.id) ?? []), light]);
+    }
+    setWindowDaylight();
+  }
+  /** The windows' daylight as the light is now: by day in the realistic quality, darkened with the scene for a lamp. */
+  function setWindowDaylight(): void {
+    const strength = night ? 0 : WINDOW_DAYLIGHT * amb;
+    for (const light of windowLightGroup.children) (light as THREE.RectAreaLight).intensity = strength;
+  }
   function set(
     plan2d: WallPlan | null,
     rooms?: Room[],
@@ -706,6 +1001,7 @@ export function createView(host: HTMLElement): SceneView {
     // walls come with their rooms and openings: set(null) is the only call without them
     const roomList = rooms!;
     const openingList = openings!;
+    placeWindowLights(roomList, openingList);
     // null only for an empty prism: any other shape gives a mesh
     const add = (
       g: THREE.BufferGeometry | null,
@@ -773,8 +1069,45 @@ export function createView(host: HTMLElement): SceneView {
       for (const b of s.bands)
         add(prism(b.mp, b.bottom, b.top), [b.last ? capMat : facadeMat, facadeMat], grp);
     }
+    // The sun's shell (WINDOW_SUN): a ceiling over each room under a roof (not one open to the sky, with a railing), and the
+    // exterior walls again, never hidden as the view turns.
+    sunShell = new THREE.Group();
+    model.add(sunShell);
+    const shadowOnly = (g: THREE.BufferGeometry | null): void => {
+      if (!g) return;
+      const mesh = new THREE.Mesh(g, shadowOnlyMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = false;
+      mesh.raycast = () => {};
+      sunShell!.add(mesh);
+    };
+    for (const r of roomList) {
+      if (r.solid || (r.rail ?? []).some(height => (height ?? 0) > 0)) continue;
+      const ceiling = new THREE.ShapeGeometry(
+        new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y))),
+      );
+      ceiling.rotateX(-Math.PI / 2);
+      ceiling.translate(0, plan2d.height, 0);
+      shadowOnly(ceiling);
+    }
+    for (const s of plan2d.sides) for (const b of s.bands) shadowOnly(prism(b.mp, b.bottom, b.top));
+    // the side with the most window: the sun comes from outside it
+    const windowBySide: Partial<Record<FacadeSideId, number>> = {};
+    openingList.forEach((o, i) => {
+      const side = plan2d.openingSide[i];
+      if (o.kind !== 'window' || !side) return;
+      windowBySide[side] = (windowBySide[side] ?? 0) + Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
+    });
+    const sunnySide = (Object.keys(OUT) as FacadeSideId[]).reduce((best, side) =>
+      (windowBySide[side] ?? 0) > (windowBySide[best] ?? 0) ? side : best,
+    );
+    const up = THREE.MathUtils.degToRad(WINDOW_SUN.up);
+    const across = OUT[sunnySide]
+      .clone()
+      .applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(WINDOW_SUN.turn));
+    windowSunWay.set(across.x * Math.cos(up), Math.sin(up), across.z * Math.cos(up)).normalize();
     // Skirting boards and door and window trim (D-080), white; a casing on an exterior wall hides with its facade.
-    for (const t of trimBoxes(roomList, openingList)) {
+    for (const t of trimBoxes(roomList, openingList, plan2d.height)) {
       const facade = t.opening != null ? facadeOf(plan2d.openingSide[t.opening]) : null;
       const m = add(prism(t.mp, t.bottom, t.top), trimMat, facade ?? model);
       if (m) m.castShadow = false;
@@ -809,8 +1142,16 @@ export function createView(host: HTMLElement): SceneView {
     sun.target.position.copy(c);
     sunDir.set(0, 0, 0);
     const r = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * 0.75 + 2;
-    Object.assign(sun.shadow.camera, {left: -r, right: r, top: r, bottom: -r, near: 1, far: 50});
+    Object.assign(sun.shadow.camera, {
+      left: -r,
+      right: r,
+      top: r,
+      bottom: -r,
+      near: 1,
+      far: 50 + WINDOW_SUN.off,
+    });
     sun.shadow.camera.updateProjectionMatrix();
+    placeSunForLight();
     ground.position.x = c.x;
     ground.position.z = c.z;
     const rad = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * 0.6 + 5;
@@ -862,6 +1203,9 @@ export function createView(host: HTMLElement): SceneView {
       it.v,
       it.pat,
       it.patSpec ? JSON.stringify(it.patSpec) : '',
+      it.tex,
+      it.topTex,
+      realMaterials(),
       it.mx,
       it.z,
       it.geo?.key,
@@ -1541,7 +1885,10 @@ export function createView(host: HTMLElement): SceneView {
       scene,
       rooms.map(r => ({
         room: {id: r.id, polygon: r.polygon},
-        lights: devs.filter(d => d.room.id === r.id).flatMap(d => d.lights),
+        lights: [
+          ...devs.filter(d => d.room.id === r.id).flatMap(d => d.lights),
+          ...(windowLights.get(r.id) ?? []),
+        ],
       })),
       scene,
     );
@@ -1859,7 +2206,12 @@ export function createView(host: HTMLElement): SceneView {
   }
   bg();
   function applyAmb() {
-    const b = night ? NIGHT : DAY;
+    lightedRealistic = realMaterials();
+    AOU.htReal.value = lightedRealistic ? 1 : 0;
+    // by day light walls stop short of white: their paint's unevenness and the corners' shade stay seen; the evening keeps
+    // the lamps' full light
+    renderer.toneMappingExposure = lightedRealistic && !night ? REALISTIC_EXPOSURE : 1;
+    const b = night ? NIGHT : lightedRealistic ? DAY_REALISTIC : DAY;
     const x = (f: typeof DAY, k: keyof typeof DAY): number => FOCUS[k] + (b[k] - FOCUS[k]) * amb;
     hemi.intensity = x(b, 'h');
     sun.intensity = x(b, 's');
@@ -1867,9 +2219,11 @@ export function createView(host: HTMLElement): SceneView {
     const [sky, ground, sunC] = SKY[night ? 'night' : 'day'];
     hemi.color.setHex(sky);
     hemi.groundColor.setHex(ground);
-    sun.color.setHex(sunC);
+    sun.color.setHex(windowSun() ? WINDOW_SUN_COLOR : sunC);
+    placeSunForLight();
     bg();
     for (const d of devs) applyLevel(d);
+    setWindowDaylight();
     inkSens();
   }
   function setNight(n: boolean): void {
@@ -2846,6 +3200,7 @@ export function createView(host: HTMLElement): SceneView {
     sizes.disconnect();
     motion?.removeEventListener('change', onMotion);
     controls.dispose();
+    occlusion.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     renderer.domElement.remove();
@@ -2877,7 +3232,7 @@ export function createView(host: HTMLElement): SceneView {
     const sinceDrawnMs = drewLastLoop ? now - lastLoopAt : null;
     const ratio = resolution.ratioFor(now, cameraVisiblyMoved(), sinceDrawnMs);
     if (ratio === renderer.getPixelRatio()) return false;
-    renderer.setPixelRatio(ratio);
+    setPixelRatio(ratio);
     return true;
   }
   function loop(): void {
@@ -2927,7 +3282,7 @@ export function createView(host: HTMLElement): SceneView {
       for (const q of o.userData.parts || []) showForView(q, faces(q.userData.ry));
     }
     renderer.shadowMap.needsUpdate = shadows.takeUpdate();
-    renderer.render(scene, camera);
+    drawScene(camera);
     raf = requestAnimationFrame(loop);
   }
   loop();
@@ -2964,10 +3319,41 @@ export function createView(host: HTMLElement): SceneView {
   // The view as it is now, drawn once more and handed over at once: a WebGL canvas keeps its picture only until the frame
   // ends, so the caller copies it straight away (the AI build's pins keep what the owner was looking at, ai-review.ts).
   function snapshot(): HTMLCanvasElement {
-    if (renderer.getPixelRatio() !== fullPixelRatio) renderer.setPixelRatio(fullPixelRatio);
+    if (renderer.getPixelRatio() !== fullPixelRatio) setPixelRatio(fullPixelRatio);
     renderer.shadowMap.needsUpdate = shadows.takeUpdate();
-    renderer.render(scene, camera);
+    drawScene(camera);
     return renderer.domElement;
+  }
+  // The home from an eye inside it (EyeView), drawn once and handed over at once as snapshot is: every facade and tall thing
+  // shown (the loop hides those that face its own camera), a perspective camera of the canvas's shape. The next frame puts
+  // the view's own visibility back.
+  const eyeCamera = new THREE.PerspectiveCamera(60, 1, 0.05, 80);
+  function eyeShot(eye: EyeView): HTMLCanvasElement {
+    if (renderer.getPixelRatio() !== fullPixelRatio) setPixelRatio(fullPixelRatio);
+    for (const side of sides) showForView(side.grp, true);
+    for (const m of fixtures.children) if (m.userData.side && !m.userData.off) showForView(m, true);
+    for (const o of furn.children) {
+      if (o.userData.tall) showForView(o, true);
+      for (const q of o.userData.parts || []) showForView(q, true);
+    }
+    const canvas = renderer.domElement;
+    eyeCamera.fov = eye.fov;
+    eyeCamera.aspect = (canvas.width || 1) / (canvas.height || 1);
+    eyeCamera.updateProjectionMatrix();
+    eyeCamera.position.set(eye.x, eye.z, -eye.y);
+    const yaw = (eye.yaw * Math.PI) / 180;
+    const pitch = (eye.pitch * Math.PI) / 180;
+    // The plan's (x, y) is three's (x, −z); up is y.
+    const ahead = new THREE.Vector3(
+      Math.cos(yaw) * Math.cos(pitch),
+      Math.sin(pitch),
+      -Math.sin(yaw) * Math.cos(pitch),
+    );
+    eyeCamera.lookAt(eyeCamera.position.clone().add(ahead));
+    renderer.shadowMap.needsUpdate = true;
+    drawScene(eyeCamera);
+    dirty = Math.max(dirty, 2);
+    return canvas;
   }
   // A spot of the plan at height z, in pixels of the view (for pins drawn over it).
   const projected = new THREE.Vector3();
@@ -3031,6 +3417,7 @@ export function createView(host: HTMLElement): SceneView {
     pick,
     project,
     snapshot,
+    eyeShot,
   };
   // a change through the view — a frame; reading it is not one
   const READ = new Set([
@@ -3049,6 +3436,7 @@ export function createView(host: HTMLElement): SceneView {
     'pick',
     'project',
     'snapshot',
+    'eyeShot',
   ]);
   const methods: Record<string, unknown> = api;
   for (const [k, f] of Object.entries(api))

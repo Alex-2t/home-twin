@@ -336,6 +336,31 @@ test('the wall map: a backsplash band along part of a wall, by height', () => {
   assert.equal(stacks[256 * 4 + right * 4 + 1], 75, 'and ends at 1.5 m');
 });
 
+test('the wall map at a corner: each wall keeps its own finish right into the corner, the other wall its own', () => {
+  // A brick wall along the bottom, sage paint on the left one: the shader looks 9 cm in front of a face.
+  const r = room({wall: 'paintSage', wf: [{k: 'brickRed'}, null, null, null]});
+  const f = bakeFinish([r])!;
+  const [x0, y0, sx, sy] = f.box;
+  const width = f.tex.image.width;
+  const height = f.tex.image.height;
+  const map = f.tex.image.data!;
+  const stacks = f.stk.image.data!;
+  const finishes = f.tab.image.data!;
+  // Red: the sides facing along y (the bottom one); green: those facing along x (the left one).
+  const stackAt = (x: number, y: number, channel: number): number =>
+    map[(Math.floor((y - y0) * sy * height) * width + Math.floor((x - x0) * sx * width)) * 4 + channel];
+  const colour = (stack: number): string => {
+    const id = stacks[stack * 4];
+    return [finishes[id * 4], finishes[id * 4 + 1], finishes[id * 4 + 2]].join(',');
+  };
+  // 3 cm from the corner, 9 cm in front of the bottom wall: still the brick (one map gave it the left wall's paint).
+  assert.equal(colour(stackAt(0.03, 0.09, 0)), WALL_KINDS.brickRed.base.join(','));
+  // 3 cm from the corner, 9 cm in front of the left wall: its paint.
+  assert.equal(colour(stackAt(0.09, 0.03, 1)), WALL_KINDS.paintSage.base.join(','));
+  assert.equal(stackAt(2, 1.5, 0), 0, 'no finish in the middle of the room');
+  assert.equal(stackAt(2, 1.5, 1), 0);
+});
+
 test('a plan file with pieces reads; a broken list is refused', () => {
   const plan = {
     rooms: [

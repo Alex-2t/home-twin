@@ -2,6 +2,8 @@
 // Item coordinate system: origin on the floor at the center, width along X, depth along Z, facing +Z.
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {softGeometry} from './soft.ts';
+import type {SoftPiece} from './soft.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {CATALOG, COLORS, TOPS, isWorktop, byId, zOf, lArms, extOf, hexOf} from './catalog.ts';
@@ -12,9 +14,10 @@ import type {RugOutline} from './rug-pattern.ts';
 import type {RugSpec} from './rug-pattern-spec.ts';
 import {car as car3d} from './car3d.ts';
 import {checkItem, buildItem} from './parts.ts';
+import {SURFACES, isSurface, realMaterials, surfaceMaterial} from './materials.ts';
 import {robotOnDock} from './vacuum-route.ts';
 import type {RunGeo, RunSide} from './runs.ts';
-import type {FurnitureItem, MultiPolygon, Point, Segment, Vec3, Vector} from './types.ts';
+import type {FurnitureItem, MultiPolygon, PartMaterial, Point, Segment, Vec3, Vector} from './types.ts';
 
 /** A generated part: a mesh with one material. */
 type Part3d = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
@@ -91,6 +94,116 @@ function part(
   mesh.castShadow = mesh.receiveShadow = true;
   g.add(mesh);
   return mesh;
+}
+// A soft thing filled with something (a seat or back cushion, a pillow, a duvet): a rounded block whose two broad faces swell
+// out (their middle by `swell` of its thickness, nothing at the seams) and a little unevenly, by `seed`, as filled fabric
+// does, so it does not read as a box. y is its bottom; `dent`: a pillow's chop, its top edge pressed in at the middle;
+// `folds`: ridges across its top, metres high.
+function puffy(
+  g: THREE.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  m: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  {
+    r = 0.04,
+    swell = 0.22,
+    seed = 1,
+    dent = 0,
+    folds = 0,
+  }: {r?: number; swell?: number; seed?: number; dent?: number; folds?: number} = {},
+): THREE.Mesh {
+  const geometry = new RoundedBoxGeometry(w, h, d, 6, Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4));
+  const size = [w, h, d];
+  // the thinnest way is the one it swells along
+  const thin = size.indexOf(Math.min(w, h, d));
+  const [a, b] = [0, 1, 2].filter(axis => axis !== thin);
+  const position = geometry.attributes.position;
+  const point = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i);
+    const along = [point.x, point.y, point.z];
+    const u = Math.min(1, Math.abs(along[a]) / (size[a] / 2));
+    const v = Math.min(1, Math.abs(along[b]) / (size[b] / 2));
+    const fill = (1 - u * u) * (1 - v * v);
+    const uneven =
+      1 + 0.18 * Math.sin(seed * 12.9898 + along[a] * 9.1) * Math.cos(seed * 78.233 + along[b] * 7.3);
+    const side = Math.sign(along[thin]) || 1;
+    along[thin] += side * swell * size[thin] * 0.5 * fill * uneven;
+    // folds: soft ridges across the top, slanting, as a duvet or a throw lies (`folds` metres high), none at the seams
+    if (folds > 0 && side > 0)
+      along[thin] +=
+        folds *
+        Math.sqrt(fill) *
+        (Math.sin(along[a] * 5.1 + along[b] * 3.3 + seed) +
+          0.6 * Math.sin(along[a] * 2.3 - along[b] * 6.7 + seed * 2.1));
+    // the chop: the edge farthest up along `b` pressed in towards the middle of `a`
+    if (dent > 0 && along[b] > 0) along[b] -= dent * size[b] * (1 - u * u) * v * v;
+    position.setXYZ(i, along[0], along[1], along[2]);
+  }
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, m);
+  mesh.position.set(x, y + h / 2, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+  return mesh;
+}
+// A piece of the soft kit (soft.ts) scaled into w × h × d, its middle at x, y + h / 2, z (y its bottom, as a part's); without the
+// kit (the tests) the puffy shape stands in. `upright`: turned to stand on its edge, leaning back by `lean` (a sofa's back
+// cushion, a pillow propped up): its thin side then faces forward.
+function sewn(
+  g: THREE.Object3D,
+  piece: SoftPiece,
+  w: number,
+  h: number,
+  d: number,
+  m: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  {upright = false, lean = 0, seed = 1}: {upright?: boolean; lean?: number; seed?: number} = {},
+): THREE.Mesh {
+  const geometry = softGeometry(piece);
+  // standing, its sewn height (thin) runs front to back and its depth up
+  const [sw, sh, sd] = upright ? [w, d, h] : [w, h, d];
+  let mesh: THREE.Mesh;
+  if (geometry) {
+    mesh = new THREE.Mesh(geometry, m);
+    mesh.scale.set(sw, sh, sd);
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+  } else {
+    mesh = puffy(g, sw, sh, sd, m, 0, 0, 0, {
+      swell: piece === 'pillow' || piece === 'square' ? 0.8 : 0.3,
+      seed,
+    });
+  }
+  mesh.position.set(x, y + h / 2, z);
+  // turned round by the seed (not mirrored: a mirror turns its faces inside out): two alike side by side do not repeat
+  mesh.rotation.set(upright ? -Math.PI / 2 - lean : -lean, geometry && seed % 2 === 1 ? Math.PI : 0, 0);
+  return mesh;
+}
+/** A mattress as the made bed's linen lie on it: its size, its top's height and its middle front to back, metres. */
+interface Mattress {
+  w: number;
+  d: number;
+  top: number;
+  z: number;
+}
+// A piece of the kit's made bed (the duvet, its turned-down top, the throw) laid on a mattress: the pieces share the
+// mattress's frame, so they lie on each other at any bed size. False without the kit.
+function onMattress(g: THREE.Object3D, piece: SoftPiece, m: THREE.Material, mattress: Mattress): boolean {
+  const geometry = softGeometry(piece);
+  if (!geometry) return false;
+  const mesh = new THREE.Mesh(geometry, m);
+  mesh.scale.set(mattress.w, 1, mattress.d);
+  mesh.position.set(0, mattress.top, mattress.z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+  return true;
 }
 // Common table construction: a tabletop and four legs.
 function table(g: THREE.Object3D, {w, d, h, color}: Look, thickness = 0.04): void {
@@ -367,8 +480,9 @@ function seatRow(
 ): void {
   const sw = (x1 - x0) / n;
   for (let i = 0; i < n; i++)
-    part(
+    sewn(
       g,
+      'cushion',
       sw - 0.012,
       SOFA.seat,
       z1 - z0 - 0.008,
@@ -376,7 +490,9 @@ function seatRow(
       x0 + sw * (i + 0.5),
       SOFA.leg + SOFA.base,
       (z0 + z1) / 2,
-      0.055,
+      {
+        seed: i + 1,
+      },
     );
 }
 function backRow(
@@ -392,13 +508,20 @@ function backRow(
   const y = seatTop - 0.02;
   const bh = h - y - 0.015;
   for (let i = 0; i < n; i++) {
-    const q = part(g, sw - 0.02, bh, 0.2, M.cush, x0 + sw * (i + 0.5), y, z + 0.1, 0.075);
-    q.rotation.x = -0.12;
+    sewn(g, 'back', sw - 0.02, bh, 0.2, M.cush, x0 + sw * (i + 0.5), y, z + 0.1, {
+      upright: true,
+      lean: 0.12,
+      seed: i + 7,
+    });
   }
 }
 function pillow(g: THREE.Object3D, m: THREE.Material, x: number, z: number, ry: number): void {
-  const q = part(g, 0.42, 0.4, 0.13, m, x, seatTop - 0.04, z, 0.065);
-  q.rotation.set(-0.32, ry, 0);
+  const q = sewn(g, 'square', 0.46, 0.44, 0.15, m, x, seatTop - 0.04, z, {
+    upright: true,
+    lean: 0.32,
+    seed: x > 0 ? 2 : 3,
+  });
+  q.rotation.y = ry;
 }
 function sofaBody(
   g: THREE.Object3D,
@@ -590,6 +713,14 @@ function rod(g: THREE.Object3D, a: Vec3, b: Vec3, r: number, m: THREE.Material, 
 }
 // Kids' room: pastel bedding and drawer colors
 const PASTEL = [0xf2c9a0, 0xa9d1c2, 0xf3e1a2, 0xb9c8e6, 0xe7b5c2];
+// A throw's or a cushion's fabric on a bed: a muted tone off the bed's own, as staged beds have, a soft weave.
+const throwFabric = (bed: number): THREE.MeshStandardMaterial => {
+  const hsl = new THREE.Color(bed).getHSL({h: 0, s: 0, l: 0});
+  return mat(
+    new THREE.Color().setHSL((hsl.h + 0.06) % 1, Math.min(0.4, hsl.s * 0.8 + 0.18), 0.42).getHex(),
+    0.95,
+  );
+};
 const SOFT_BED = new Set(['beige', 'linen', 'sand', 'grey', 'olive', 'navy', 'terracotta', 'sage']); // a bed in one of these colors is upholstered all over
 // Sleeping place: mattress, sheet and blanket in pastels, a pillow at the left edge (in item axes, the long side along x).
 function bedding(
@@ -606,17 +737,14 @@ function bedding(
   const c = PASTEL[tint % PASTEL.length];
   part(g, L, 0.13, D, mat(0xf3f1ec, 0.85), (x0 + x1) / 2, y, (z0 + z1) / 2, 0.035);
   part(g, L * 0.68, 0.04, D + 0.01, mat(c, 0.9), x1 - L * 0.34, y + 0.12, (z0 + z1) / 2, 0.02);
-  part(
-    g,
-    Math.min(0.45, L * 0.22),
-    0.1,
-    D * 0.7,
-    mat(0xfaf8f4, 0.85),
-    x0 + Math.min(0.45, L * 0.22) / 2 + 0.05,
-    y + 0.12,
-    (z0 + z1) / 2,
-    0.045,
-  );
+  // the pillow lies across the bed: sewn along x, turned a quarter
+  const pillowLength = Math.min(0.45, L * 0.22);
+  const lying = sewn(g, 'pillow', D * 0.7, 0.13, pillowLength, mat(0xfaf8f4, 0.85), 0, y + 0.12, 0, {
+    seed: 2,
+  });
+  lying.rotation.y = Math.PI / 2;
+  lying.position.x = x0 + pillowLength / 2 + 0.05;
+  lying.position.z = (z0 + z1) / 2;
 }
 // Washing machine (front- or top-loading) and dryer: body, a panel with a drawer and a display, a door or a lid on top.
 function appliance(g: THREE.Object3D, {w, d, h, color = 'white'}: Look, kind: string): void {
@@ -829,6 +957,47 @@ function sinkTwo(g: THREE.Object3D, p: Look): void {
   }
   faucet(g, 0, h, -d / 2 + 0.055, 0.16);
   row(g, k, -w / 2, w, P + 0.003, h - T - P - 0.006, 'top', 2);
+}
+// The island's sink: the carcass lowered under a wide bowl let into the worktop over the cabinets (q: the cabinets' group,
+// turned to face the kitchen; bd: their depth), the faucet on the bowl's far side reaching over it.
+const ISLAND_SINK = {width: 0.76, depth: 0.42, drop: 0.2};
+function islandSink(g: THREE.Object3D, q: THREE.Object3D, p: Look, bd: number): void {
+  const {w, d, h, color} = p;
+  const {P, T} = KB;
+  const body = mat(shade(hexOf(color), 0.82));
+  const steel = mat(0xb4b8bc, 0.26);
+  const bw = Math.min(ISLAND_SINK.width, w - 0.3);
+  const bowlDepth = Math.min(ISLAND_SINK.depth, bd - 0.16);
+  const dep = ISLAND_SINK.drop;
+  part(q, w, h - T - P - dep - 0.02, bd - 0.05, body, 0, P, -0.025, 0.003);
+  for (const side of [-1, 1])
+    part(q, 0.018, h - T - P, bd - 0.05, body, side * (w / 2 - 0.009), P, -0.025, 0.002);
+  // the bowl sits over the cabinets, a little toward the kitchen side (the worktop's -z)
+  const toKitchen = 0.02;
+  const bz = -d / 2 + bd / 2 - toKitchen;
+  bowlTop(g, {w, d, y: h - T, T, bw, bd: bowlDepth, bz, dep, top: TOP(p.top), bowl: steel});
+  cyl(g, 0.022, 0.004, mat(0x2a2c30, 0.4), 0, h - dep + 0.01, bz, {seg: 16});
+  // q is turned: its -z is the worktop's far side, where the faucet stands, its spout reaching back over the bowl
+  faucet(q, 0, h, toKitchen - bowlDepth / 2 - 0.07, 0.17);
+}
+// The island's cooktop: a black glass hob with four rings over the cabinets (q: the cabinets' group).
+function islandHob(q: THREE.Object3D, pw: number, pd: number, h: number): void {
+  const glassTop = mat(0x121316, 0.14);
+  const ring = mat(0x55585d, 0.35);
+  part(q, pw, 0.006, pd, glassTop, 0, h, 0, 0.003);
+  const rings: [number, number, number][] = [
+    [-0.3, -0.12, 0.09],
+    [0.3, -0.12, 0.07],
+    [-0.3, 0.12, 0.07],
+    [0.3, 0.12, 0.09],
+    [0, 0, 0.11],
+  ];
+  for (const [x, z, r] of rings) {
+    const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.003, 6, 40), ring);
+    t.rotation.x = Math.PI / 2;
+    t.position.set((x * pw) / 0.78, h + 0.006, (z * pd) / 0.52);
+    q.add(t);
+  }
 }
 // ---------- plants and vases ----------
 // Leaves are flat outlined shapes with a bend (tip and edges drooping), double-sided; the pot and vase are solids of revolution with a
@@ -1249,11 +1418,13 @@ const PLANT: Record<string, (g: THREE.Group, o: PlantArgs) => void> = {
     }
   },
 };
-/** What is in a vase: up to height h, from the vase's top y0, its radius R and its seeded randomness. */
+/** What is in a vase: up to height h, from the vase's top y0, its radius R, the width D it may fill and its seeded randomness. */
 interface VaseArgs {
   h: number;
   y0: number;
   R: number;
+  /** The width it may fill (the smaller of the vase's w and d). */
+  D: number;
   rnd: () => number;
 }
 const VASE: Record<string, (g: THREE.Group, o: VaseArgs) => void> = {
@@ -1340,6 +1511,115 @@ const VASE: Record<string, (g: THREE.Group, o: VaseArgs) => void> = {
           );
       }
     }
+  },
+  // bouquet: a loose dome of fresh flowers over the neck: leafy stems arching out, cream roses of nested cupped petals, pale
+  // green-white hydrangea heads, and one curled willow branch rising above them to the top
+  bouquet(g, {h, y0, D, rnd}) {
+    const top = h - y0;
+    const crown = D / 2;
+    const stem = leafMat(0x557a3e, 0.7);
+    const neck = V3(0, y0 - 0.04, 0);
+    const ovate = (L: number): Flat[] => {
+      const half: Flat[] = [[0, 0]];
+      for (let k = 1; k <= 8; k++) {
+        const v = k / 8;
+        half.push([L * 0.32 * Math.sin(Math.PI * Math.pow(v, 0.8)), v * L]);
+      }
+      return mirror(half);
+    };
+    // the flower heads fill a low dome from just over the rim, so little of their stems shows
+    const heads = 13;
+    const spots: THREE.Vector3[] = [];
+    for (let i = 0; i < heads; i++) {
+      const t = Math.sqrt((i + 0.5) / heads);
+      const a = i * 2.39996 + 0.8;
+      spots.push(
+        V3(
+          Math.cos(a) * crown * 0.78 * t,
+          y0 + top * (0.2 + 0.5 * (1 - t * t) + 0.06 * rnd()),
+          Math.sin(a) * crown * 0.78 * t,
+        ),
+      );
+    }
+    // the leaves, out over the rim and up between the heads
+    const GREENS = [0x3f6b3a, 0x4d7a43, 0x5b8a4c];
+    for (let i = 0; i < 26; i++) {
+      const t = i / 25;
+      const a = i * 2.39996 + rnd() * 0.3;
+      const reach = crown * (0.25 + 0.5 * (1 - t));
+      const base = V3(Math.cos(a) * reach * 0.6, y0 + top * (0.05 + 0.4 * t), Math.sin(a) * reach * 0.6);
+      const tilt = ((5 + 55 * t) * Math.PI) / 180;
+      putLeaf(
+        g,
+        leafGeo(ovate(0.12 + 0.06 * rnd()), {bend: 0.25, cup: 0.3}),
+        leafMat(GREENS[i % 3], 0.7),
+        base.toArray(),
+        [Math.cos(tilt) * Math.cos(a), Math.sin(tilt), Math.cos(tilt) * Math.sin(a)],
+      );
+    }
+    const cup = new THREE.SphereGeometry(1, 16, 6, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55);
+    const bud = new THREE.SphereGeometry(1, 7, 5);
+    const roseShades = [0xf3ece0, 0xf6f1e8, 0xefe2d0];
+    const hydrangeaShades = [0xd9e29a, 0xe9edd9, 0xf1e6a8];
+    for (const [i, spot] of spots.entries()) {
+      stalk(g, [neck, V3(spot.x * 0.35, (neck.y + spot.y) / 2, spot.z * 0.35), spot], 0.004, stem, 8);
+      // each head turned out from a point under the vase's neck: the dome opens like a real bunch
+      const facing = V3(spot.x, spot.y - (y0 - top * 0.4), spot.z).normalize();
+      const head = new THREE.Group();
+      head.position.copy(spot);
+      head.quaternion.setFromUnitVectors(UP, facing);
+      if (i % 3 === 0) {
+        // a rose: three cups of petals nested one in another, a tight bud in the middle
+        const size = 0.06 + 0.015 * rnd();
+        const petals = leafMat(roseShades[i % 3], 0.75);
+        for (let k = 0; k < 3; k++) {
+          const ring = new THREE.Mesh(cup, petals);
+          const r = size * (1 - 0.26 * k);
+          ring.scale.set(r, r * 0.9, r);
+          ring.position.y = size * (0.3 + 0.14 * k);
+          ring.rotation.y = k * 0.9;
+          ring.castShadow = true;
+          head.add(ring);
+        }
+        const middle = new THREE.Mesh(bud, petals);
+        middle.scale.set(size * 0.32, size * 0.38, size * 0.32);
+        middle.position.y = size * 0.6;
+        head.add(middle);
+      } else {
+        // a hydrangea head: a ball of small blossoms, lime, cream or pale yellow
+        const size = 0.075 + 0.025 * rnd();
+        const blossom = mat(hydrangeaShades[i % 3], 0.8);
+        for (let k = 0; k < 40; k++) {
+          const th = rnd() * Math.PI * 2;
+          const ph = Math.acos(1 - 1.3 * rnd());
+          const q = new THREE.Mesh(bud, blossom);
+          q.scale.set(0.02, 0.009, 0.02);
+          const out = V3(Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th));
+          q.position.copy(out).multiplyScalar(size * 0.75);
+          q.quaternion.setFromUnitVectors(UP, out);
+          q.castShadow = true;
+          head.add(q);
+        }
+      }
+      g.add(head);
+    }
+    // the willow branch: a thin dark stem curling up from the neck to the top
+    const curls: THREE.Vector3[] = [neck];
+    const turns = 2.2;
+    const side = rnd() * Math.PI * 2;
+    for (let k = 1; k <= 12; k++) {
+      const u = k / 12;
+      const swing = 0.06 * Math.sin(u * turns * Math.PI * 2);
+      const lean = crown * 0.3 * u;
+      curls.push(
+        V3(
+          Math.cos(side) * lean + Math.cos(side + Math.PI / 2) * swing,
+          y0 + (top - 0.01) * u,
+          Math.sin(side) * lean + Math.sin(side + Math.PI / 2) * swing,
+        ),
+      );
+    }
+    stalk(g, curls, 0.0035, leafMat(0x4a3b2c, 0.8), 60);
   },
   empty() {},
 };
@@ -1779,10 +2059,38 @@ const GEN: Record<string, Generator> = {
       part(g, 0.05, 0.08, 0.05, leg, sx * (w / 2 - 0.06), 0, sz * (d / 2 - 0.06), 0.01);
     part(g, w, 0.24, d - 0.06, frame, 0, 0.08, 0.03, soft ? 0.03 : 0.012);
     part(g, w - 0.06, 0.2, d - 0.16, linen, 0, 0.32, 0.05, 0.05);
-    part(g, w - 0.02, 0.07, (d - 0.16) * 0.66, duvet, 0, 0.47, 0.05 + (d - 0.16) * 0.17, 0.035);
+    // the duvet from the foot to below the pillows, hanging over the mattress's sides and foot, its top turned down, a
+    // throw across the foot: the kit's made bed laid on this mattress, or without it (the tests) shapes of our own
+    const blanket = throwFabric(c);
+    const mattress = {w: w - 0.06, d: d - 0.16, top: 0.52, z: 0.05};
+    if (onMattress(g, 'duvet', duvet, mattress)) {
+      onMattress(g, 'fold', linen, mattress);
+      onMattress(g, 'throw', blanket, mattress);
+    } else {
+      const cover = (d - 0.16) * 0.72;
+      const coverZ = d / 2 + 0.02 - cover / 2;
+      const drape = 0.27;
+      puffy(g, w + 0.06, drape, cover, duvet, 0, 0.56 - drape, coverZ, {swell: 0.3, seed: 2});
+      puffy(g, w + 0.02, 0.045, 0.24, linen, 0, 0.545, coverZ - cover / 2 + 0.13, {
+        r: 0.02,
+        swell: 0.6,
+        seed: w * 5,
+      });
+      puffy(g, w + 0.08, 0.05, 0.5, blanket, 0, 0.56, d / 2 + 0.05 - 0.25, {swell: 0.3, seed: 2});
+    }
     const pw = w > 1.2 ? (w - 0.24) / 2 : w - 0.2;
     for (const sx of w > 1.2 ? [-1, 1] : [0])
-      part(g, pw, 0.13, 0.38, linen, sx * (pw / 2 + 0.04), 0.52, -d / 2 + 0.36, 0.06);
+      sewn(g, 'pillow', pw, 0.17, 0.44, linen, sx * (pw / 2 + 0.04), 0.5, -d / 2 + 0.33, {
+        lean: 0.2,
+        seed: sx + 4,
+      });
+    // a cushion in front of the pillows, propped up
+    if (w > 1.2)
+      sewn(g, 'square', 0.46, 0.44, 0.15, blanket, 0, 0.57, -d / 2 + 0.62, {
+        upright: true,
+        lean: 0.35,
+        seed: 9,
+      });
     if (v === 'wood') {
       const wood = soft ? mat(COLORS.oak[1], 0.55) : mat(c, 0.55);
       const seam = mat(shade(soft ? COLORS.oak[1] : c, 0.72), 0.6);
@@ -2152,6 +2460,121 @@ const GEN: Record<string, Generator> = {
   loungeChair(g, p) {
     sofaBody(g, p, {pillows: false, A: Math.min(0.17, p.w * 0.19)});
   },
+  // Shell lounge chair (mid-century): tufted leather cushions on bent walnut plywood shells, a seat, a lower back and a
+  // headrest, the arms with leather pads, all on a black swivel star base; its footstool the same tray and cushion on a
+  // four-star base. The color is the leather's; made at its own size and scaled to w × h × d.
+  shellLounge(g, {w, d, h, color = 'black', v = 'chair'}) {
+    const leather = mat(hexOf(color), 0.45);
+    const tuft = mat(shade(hexOf(color), 0.7), 0.5);
+    // the shells are walnut veneer: in real materials the photo-scanned one (D-143)
+    const wood = realMaterials() ? surfaceMaterial('walnut', 0x5e3b25) : mat(0x5e3b25, 0.42);
+    const base = mat(0x232427, 0.35, 0.5);
+    const footstool = v === 'footstool';
+    const own = footstool ? {w: 0.66, d: 0.55, h: 0.43} : {w: 0.84, d: 0.85, h: 0.84};
+    const chair = new THREE.Group();
+    chair.scale.set(w / own.w, h / own.h, d / own.d);
+    g.add(chair);
+    // a bent plywood shell: a thin crescent across its width, its sides `curl` higher, `length` long from z 0 to -length
+    const shell = (into: THREE.Object3D, width: number, length: number, curl: number): void => {
+      const outline = new THREE.Shape();
+      const steps = 16;
+      const thick = 0.014;
+      for (let i = 0; i <= steps; i++) {
+        const x = -width / 2 + (width * i) / steps;
+        const y = curl * ((2 * x) / width) ** 2;
+        if (i === 0) outline.moveTo(x, y);
+        else outline.lineTo(x, y);
+      }
+      for (let i = steps; i >= 0; i--) {
+        const x = -width / 2 + (width * i) / steps;
+        outline.lineTo(x, curl * ((2 * x) / width) ** 2 + thick);
+      }
+      const geometry = new THREE.ExtrudeGeometry(outline, {
+        depth: length,
+        bevelEnabled: true,
+        bevelThickness: 0.004,
+        bevelSize: 0.004,
+        bevelSegments: 2,
+      });
+      geometry.translate(0, 0, -length);
+      const mesh = new THREE.Mesh(geometry, wood);
+      mesh.castShadow = mesh.receiveShadow = true;
+      into.add(mesh);
+    };
+    // a tufted cushion over a shell: a soft block with buttons in rows, from z 0 to -length
+    const cushion = (
+      into: THREE.Object3D,
+      width: number,
+      length: number,
+      thick: number,
+      y: number,
+      rows: number,
+    ): void => {
+      part(into, width, thick, length, leather, 0, y, -length / 2, Math.min(0.045, thick * 0.45));
+      const button = new THREE.SphereGeometry(0.009, 8, 6);
+      for (let row = 0; row < rows; row++)
+        for (let k = -1; k <= 1; k++) {
+          const b = new THREE.Mesh(button, tuft);
+          b.scale.y = 0.5;
+          b.position.set(k * width * 0.28, y + thick - 0.002, -length * ((row + 1) / (rows + 1)));
+          into.add(b);
+        }
+    };
+    // a star base of `arms` flat legs with glides, a column up to `top`
+    const star = (arms: number, reach: number, top: number): void => {
+      for (let i = 0; i < arms; i++) {
+        const a = (i * Math.PI * 2) / arms + Math.PI / 2;
+        const leg = part(chair, reach, 0.03, 0.045, base, 0, 0.02, 0, 0.01);
+        leg.geometry.translate(reach / 2, 0, 0);
+        leg.rotation.y = -a;
+        cyl(chair, 0.018, 0.02, base, Math.cos(a) * reach * 0.94, 0, Math.sin(a) * reach * 0.94, {seg: 12});
+      }
+      cyl(chair, 0.055, 0.05, base, 0, 0.02, 0, {seg: 24});
+      cyl(chair, 0.028, top - 0.07, base, 0, 0.07, 0, {seg: 16});
+    };
+    if (footstool) {
+      star(4, 0.27, 0.27);
+      const tray = new THREE.Group();
+      tray.position.set(0, 0.27, 0.25);
+      tray.rotation.x = 0.05;
+      chair.add(tray);
+      shell(tray, 0.6, 0.5, 0.03);
+      cushion(tray, 0.56, 0.47, 0.12, 0.022, 1);
+      return;
+    }
+    star(5, 0.36, 0.27);
+    // the seat, its front raised a little
+    const seat = new THREE.Group();
+    seat.position.set(0, 0.27, 0.4);
+    seat.rotation.x = 0.12;
+    chair.add(seat);
+    shell(seat, 0.66, 0.62, 0.035);
+    cushion(seat, 0.6, 0.58, 0.11, 0.022, 2);
+    // the lower back and the headrest, leaning back; the panels built along -z, so a turn about x stands them up and back
+    const back = new THREE.Group();
+    back.position.set(0, 0.29, -0.2);
+    back.rotation.x = 1.15;
+    chair.add(back);
+    shell(back, 0.7, 0.38, 0.06);
+    cushion(back, 0.62, 0.36, 0.1, 0.02, 2);
+    const head = new THREE.Group();
+    head.position.set(0, 0.29 + 0.385 * Math.sin(1.15), -0.2 - 0.385 * Math.cos(1.15));
+    head.rotation.x = 1.25;
+    chair.add(head);
+    shell(head, 0.62, 0.22, 0.05);
+    cushion(head, 0.56, 0.2, 0.09, 0.02, 1);
+    // the arms: walnut boards with leather pads, held to the back by black brackets
+    for (const side of [-1, 1]) {
+      const x = side * 0.37;
+      const arm = new THREE.Group();
+      arm.position.set(x, 0.5, 0.33);
+      arm.rotation.x = 0.1;
+      chair.add(arm);
+      part(arm, 0.09, 0.016, 0.5, wood, 0, 0, -0.25, 0.004);
+      part(arm, 0.075, 0.035, 0.44, leather, 0, 0.014, -0.24, 0.015);
+      part(chair, 0.03, 0.2, 0.05, base, side * 0.35, 0.32, -0.1, 0.008);
+    }
+  },
   // Corner sofa with a chaise: the main part along the back (depth foot.back), chaise on the left (width foot.side; mirrored — on the right).
   sofaCorner(g, p) {
     const {w, d, h, color} = p;
@@ -2180,8 +2603,9 @@ const GEN: Record<string, Generator> = {
     part(g, A, AH - leg, d, M.fab, L + A / 2, leg, 0, 0.075);
     part(g, w - 2 * A, h - leg - 0.04, back, M.frame, 0, leg, Z + back / 2, 0.06);
     seatRow(g, M, L + S, w / 2 - A, Z + back, Z + B);
-    part(
+    sewn(
       g,
+      'cushion',
       S - A - 0.012,
       SOFA.seat,
       d - back - 0.008,
@@ -2189,7 +2613,7 @@ const GEN: Record<string, Generator> = {
       L + A + (S - A) / 2,
       leg + base,
       (Z + back + d / 2) / 2,
-      0.055,
+      {seed: 3},
     );
     backRow(g, M, L + A, w / 2 - A, Z + back, h);
     pillow(g, M.pil, L + A + 0.27, Z + back + 0.27, 0.25);
@@ -2226,8 +2650,9 @@ const GEN: Record<string, Generator> = {
     part(g, iw, seatTop + 0.3 - leg, back, M.frame, 0, leg, Z + back / 2, 0.06);
     const mz0 = Z + back;
     const mz1 = d / 2;
-    part(
+    sewn(
       g,
+      'cushion',
       iw - 0.01,
       SOFA.seat,
       (mz1 - mz0) / 2 - 0.004,
@@ -2235,10 +2660,11 @@ const GEN: Record<string, Generator> = {
       0,
       leg + base,
       mz0 + (mz1 - mz0) / 4,
-      0.05,
+      {seed: 4},
     );
-    part(
+    sewn(
       g,
+      'cushion',
       iw - 0.01,
       SOFA.seat,
       (mz1 - mz0) / 2 - 0.004,
@@ -2246,7 +2672,7 @@ const GEN: Record<string, Generator> = {
       0,
       leg + base,
       mz1 - (mz1 - mz0) / 4,
-      0.05,
+      {seed: 5},
     );
     const sheet = mat(0xf1eee8, 0.85);
     const duvet = mat(0xdcd6cb, 0.9);
@@ -2611,11 +3037,13 @@ const GEN: Record<string, Generator> = {
       rnd: seeded(Math.round(w * 1000) * 31 + Math.round(h * 1000)),
     });
   },
-  // Floor vase: a solid of revolution with a neck; dried flowers, eucalyptus or empty (then the whole height is the vase)
+  // Floor vase: a solid of revolution with a neck; dried flowers, eucalyptus, a bouquet of fresh flowers or empty (then the
+  // whole height is the vase)
   floorVase(g, {w, d, h, color = 'sand', v = 'pampas'}) {
     const D = Math.min(w, d);
-    const R = Math.min(0.17, D * (v === 'eucalyptus' ? 0.36 : 0.45));
-    const hv = v === 'empty' ? h : Math.min(0.65, h * 0.5);
+    const share = v === 'eucalyptus' ? 0.36 : v === 'bouquet' ? 0.3 : 0.45;
+    const R = Math.min(0.17, D * share);
+    const hv = v === 'empty' ? h : v === 'bouquet' ? Math.min(0.45, h * 0.42) : Math.min(0.65, h * 0.5);
     vessel(
       g,
       [
@@ -2633,7 +3061,13 @@ const GEN: Record<string, Generator> = {
       ],
       leafMat(hexOf(color), 0.5),
     );
-    (VASE[v] || VASE.empty)(g, {h, y0: hv, R, rnd: seeded(Math.round(w * 1000) * 17 + Math.round(h * 1000))});
+    (VASE[v] || VASE.empty)(g, {
+      h,
+      y0: hv,
+      R,
+      D,
+      rnd: seeded(Math.round(w * 1000) * 17 + Math.round(h * 1000)),
+    });
   },
   // Tabletop decor: stands on furniture at its own height (f.z). Books — a stack of 3–4 lying books (covers, a spine, cream pages) with
   // a small ceramic vase on top; vase — a bud vase with eucalyptus; candles — three pillar candles on a tray; bowl — a bowl of fruit.
@@ -2701,7 +3135,7 @@ const GEN: Record<string, Generator> = {
         ],
         cer,
       );
-      VASE.eucalyptus(g, {h, y0: hv, R, rnd});
+      VASE.eucalyptus(g, {h, y0: hv, R, D: Math.min(w, d), rnd});
     } else if (v === 'candles') {
       const T = 0.014;
       const rim = 0.008;
@@ -3432,8 +3866,9 @@ const GEN: Record<string, Generator> = {
     for (const s2 of [-1, 1]) {
       part(g, S, base, d - B, M.frame, s2 * (w / 2 - S / 2), leg, Z + B + (d - B) / 2, 0.03);
       part(g, A, AH - leg, d, M.fab, s2 * (w / 2 - A / 2), leg, 0, 0.075);
-      part(
+      sewn(
         g,
+        'cushion',
         S - A - 0.012,
         SOFA.seat,
         d - back - 0.008,
@@ -3441,7 +3876,7 @@ const GEN: Record<string, Generator> = {
         s2 * (w / 2 - A - (S - A) / 2),
         leg + base,
         (Z + back + d / 2) / 2,
-        0.055,
+        {seed: 6},
       );
     }
     part(g, w - 2 * A, h - leg - 0.04, back, M.frame, 0, leg, Z + back / 2, 0.06);
@@ -3523,19 +3958,27 @@ const GEN: Record<string, Generator> = {
   },
   // ---------- second batch: kitchen ----------
   // Kitchen island: fronts facing the kitchen (at the back), the countertop overhangs forward with bar stools beneath.
+  // "With sink": a wide steel bowl let into the worktop over the cabinets, the faucet on its far side; "with cooktop": a glass
+  // hob there instead — the island of a home whose sink or hob is in it, drawn as one thing.
   kitchenIsland(g, p) {
-    const {w, d, h, color} = p;
+    const {w, d, h, color, v} = p;
     const {P, T} = KB;
     const ov = Math.min(0.3, d * 0.32);
     const bd = d - ov;
+    const sink = v === 'sink';
     const q = new THREE.Group();
     q.rotation.y = Math.PI;
     q.position.z = -d / 2 + bd / 2;
     g.add(q);
-    const k = kitBase(q, {w, d: bd, h, color}, {top: false});
+    const k = kitBase(q, {w, d: bd, h, color}, {top: false, body: !sink});
     row(q, k, -w / 2, w, k.y0 + 0.003, k.y1 - k.y0 - 0.006);
-    part(g, w, T, d, TOP(p.top), 0, h - T, 0, 0.006);
     part(g, w, h - T - P, 0.018, mat(hexOf(color), 0.5), 0, P, -d / 2 + bd - 0.009 + 0.0, 0.003);
+    if (sink) {
+      islandSink(g, q, p, bd);
+      return;
+    }
+    part(g, w, T, d, TOP(p.top), 0, h - T, 0, 0.006);
+    if (v === 'hob') islandHob(q, Math.min(0.78, w - 0.2), Math.min(0.52, bd - 0.08), h);
   },
   // Cooker: an oven with a handle, a knob panel, a glass top with burners or gas burners with grates on top.
   stove(g, {w, d, h, color, v}) {
@@ -3988,7 +4431,7 @@ const GEN: Record<string, Generator> = {
     const A = Math.min(0.18, w * 0.2);
     const M = sofaBody(q, {...p, d: df}, {pillows: false, A});
     if (ext) {
-      part(g, w - 2 * A - 0.04, 0.12, ext - 0.04, M.cush, 0, 0.3, d / 2 - ext / 2 + 0.0, 0.05);
+      sewn(g, 'cushion', w - 2 * A - 0.04, 0.12, ext - 0.04, M.cush, 0, 0.3, d / 2 - ext / 2, {seed: 2});
       rod(g, [0, 0.12, -d / 2 + df - 0.1], [0, 0.3, d / 2 - ext / 2], 0.02, mat(0x2b2c2f, 0.4, 0.4));
     }
   },
@@ -4004,7 +4447,7 @@ const GEN: Record<string, Generator> = {
       [w / 2 - k, d / 2 - k],
     ]);
     part(g, w, base, d, M.frame, 0, leg, 0, 0.03);
-    part(g, w - 0.02, SOFA.seat, d - 0.02, M.cush, 0, leg + base, 0, 0.06);
+    sewn(g, 'cushion', w - 0.02, SOFA.seat, d - 0.02, M.cush, 0, leg + base, 0, {seed: 2});
     const hb = part(g, 0.2, h - seatTop + 0.12, d - 0.03, M.fab, -w / 2 + 0.14, seatTop - 0.12, 0, 0.08);
     hb.rotation.z = 0.32;
     part(g, w * 0.5, 0.3, 0.12, M.fab, -w / 2 + w * 0.27, seatTop - 0.06, -d / 2 + 0.06, 0.05);
@@ -4455,6 +4898,117 @@ const GEN: Record<string, Generator> = {
     }
     part(g, w - 0.1, ky - 0.1, 0.012, dk, 0, 0.04, zf + 0.007, 0.004);
     for (const x of [-0.11, 0, 0.11]) cyl(g, 0.011, 0.09, brass, x, 0.07, zf + 0.05, {axis: 'z', seg: 12});
+  },
+  // A grand piano seen from above: the keyboard at the front (+z), the case behind it with its long straight side on the left
+  // and the bent side curving in from the right to the rounded tail at the back; the case on three tapered legs with brass
+  // casters, the lyre and its three pedals under the keys, the lid closed with the music desk standing on it.
+  grandPiano(g, {w, d, h, color}) {
+    const c = hexOf(color);
+    const gloss = color === 'black' || color === 'white';
+    const body = mat(c, gloss ? 0.14 : 0.42);
+    const dk = mat(shade(c, 0.62), gloss ? 0.2 : 0.5);
+    const ivory = mat(0xf4f1ea, 0.35);
+    const ebony = mat(0x141416, 0.22);
+    const brass = mat(0xc9a65a, 0.25, 0.8);
+    const keyDepth = 0.15;
+    const keysWidth = w - 0.14;
+    const keysTop = 0.72;
+    const caseBottom = 0.6;
+    const lid = 0.025;
+    const caseFront = d / 2 - keyDepth - 0.03;
+    // The case's outline in the extruded shape's plane: x as on the plan, y pointing to the back (the world's -z).
+    const front = -caseFront;
+    const tail = d / 2;
+    const length = tail - front;
+    const outline = new THREE.Shape();
+    outline.moveTo(-w / 2, front);
+    outline.lineTo(w / 2, front);
+    outline.lineTo(w / 2, front + 0.18 * length);
+    outline.bezierCurveTo(
+      w / 2,
+      front + 0.55 * length,
+      -0.08 * w,
+      front + 0.5 * length,
+      -0.12 * w,
+      front + 0.86 * length,
+    );
+    outline.quadraticCurveTo(-0.16 * w, tail, -0.32 * w, tail);
+    outline.quadraticCurveTo(-w / 2, tail, -w / 2, tail - 0.18 * w);
+    outline.closePath();
+    const slab = (bottom: number, thickness: number, material: THREE.Material): THREE.Mesh => {
+      const geometry = new THREE.ExtrudeGeometry(outline, {
+        depth: thickness,
+        bevelEnabled: false,
+        curveSegments: 32,
+      });
+      geometry.rotateX(-Math.PI / 2);
+      return box(g, geometry, material, 0, bottom, 0);
+    };
+    slab(caseBottom, h - lid - caseBottom, body);
+    slab(h - lid, lid, dk);
+    // The keyboard: its bed and cheeks in front of the case, the keys on it, the fallboard behind them.
+    const keysFront = caseFront + keyDepth + 0.03;
+    part(g, w, 0.07, keysFront - caseFront, body, 0, keysTop - 0.07, (caseFront + keysFront) / 2, 0.006);
+    for (const side of [-1, 1])
+      part(
+        g,
+        0.06,
+        0.1,
+        keyDepth + 0.03,
+        body,
+        side * (w / 2 - 0.03),
+        keysTop - 0.02,
+        caseFront + (keyDepth + 0.03) / 2,
+        0.008,
+      );
+    part(g, keysWidth, 0.022, keyDepth, ivory, 0, keysTop, caseFront + 0.015 + keyDepth / 2, 0.002);
+    const whiteKey = keysWidth / 52;
+    for (let i = 1; i < 52; i++)
+      part(
+        g,
+        0.0015,
+        0.0225,
+        keyDepth - 0.004,
+        mat(0xc9c5bc, 0.5),
+        -keysWidth / 2 + i * whiteKey,
+        keysTop + 0.0003,
+        caseFront + 0.015 + keyDepth / 2 + 0.002,
+        0.0003,
+      );
+    for (let i = 0; i < 51; i++) {
+      const note = (i + 5) % 7;
+      if (note === 2 || note === 6) continue;
+      part(
+        g,
+        whiteKey * 0.56,
+        0.018,
+        0.09,
+        ebony,
+        -keysWidth / 2 + (i + 1) * whiteKey,
+        keysTop + 0.02,
+        caseFront + 0.015 + 0.045,
+        0.002,
+      );
+    }
+    part(g, keysWidth, h - lid - keysTop - 0.04, 0.02, dk, 0, keysTop + 0.03, caseFront - 0.005, 0.003);
+    // The music desk standing on the closed lid, leaning back.
+    const desk = part(g, w * 0.55, 0.26, 0.015, dk, 0, h, caseFront - 0.22, 0.004);
+    desk.rotation.x = -0.22;
+    // Three tapered legs with brass casters: two under the keyboard's ends, one under the tail.
+    const legs: Array<[number, number]> = [
+      [-w / 2 + 0.1, caseFront - 0.08],
+      [w / 2 - 0.1, caseFront - 0.08],
+      [-0.2 * w, -d / 2 + 0.25],
+    ];
+    for (const [x, z] of legs) {
+      cyl(g, 0.055, caseBottom - 0.05, body, x, 0.05, z, {rb: 0.035, seg: 20});
+      cyl(g, 0.03, 0.05, brass, x, 0, z, {seg: 16});
+    }
+    // The lyre: two posts from the keybed down to the pedal box, three brass pedals in front of it.
+    for (const x of [-0.06, 0.06])
+      part(g, 0.025, keysTop - 0.07 - 0.1, 0.025, body, x, 0.1, caseFront - 0.05, 0.006);
+    part(g, 0.24, 0.1, 0.1, body, 0, 0, caseFront - 0.05, 0.01);
+    for (const x of [-0.06, 0, 0.06]) part(g, 0.025, 0.012, 0.09, brass, x, 0.04, caseFront + 0.03, 0.004);
   },
   // Staircase: a straight flight rising from the front (+z) to the back, steps ~18 cm high. Solid: steps closed down to the floor in white
   // with treads in the color, a wooden handrail on white balusters; open: floating treads on two black steel stringers and a black rail.
@@ -5178,6 +5732,7 @@ function runObject(item: Item3d, c: Entry): THREE.Group {
     RUN_LOOK[c.id](inner, s, {h, v, M});
     if (!inner.children.length) continue;
     const b = bake(inner);
+    realize(b, item, c);
     b.position.y = z;
     b.userData.ry = s.ry;
     out.add(b);
@@ -5185,6 +5740,122 @@ function runObject(item: Item3d, c: Entry): THREE.Group {
   }
   return out;
 }
+// ---------- real materials (D-143, materials.ts) ----------
+// A generated model makes its materials from the item's colour (the main one, its shades for a carcass or a seam) and from
+// fixed ones (legs, handles, chrome). In real materials, those made from the item's colour draw in the item's surface: its own
+// (item.tex), else the one its colour names (oak, walnut), else the one its kind is made of (soft furniture: a woven fabric).
+// A worktop draws in stone or wood; steel in brushed metal; the matte textiles of soft furniture and beds in fabric. The rest
+// (chrome, glass, lamps, pictures) stays as it was.
+
+/** A colour derived from another by a shade (furniture3d.ts shade): every channel the same multiple of it. */
+const DERIVED_SPREAD = 0.12;
+const DERIVED_LEAST = 0.45;
+const DERIVED_MOST = 1.25;
+function derivedFrom(colour: THREE.Color, base: THREE.Color): boolean {
+  const channels: number[] = [];
+  for (const [own, from] of [
+    [colour.r, base.r],
+    [colour.g, base.g],
+    [colour.b, base.b],
+  ]) {
+    if (from > 0.02) channels.push(own / from);
+  }
+  if (channels.length === 0) return colour.r + colour.g + colour.b < 0.06;
+  const least = Math.min(...channels);
+  const most = Math.max(...channels);
+  const middle = (least + most) / 2;
+  return most - least <= DERIVED_SPREAD * middle * 2 && middle >= DERIVED_LEAST && middle <= DERIVED_MOST;
+}
+
+/** The surface the colour keys mean: a wood colour is that wood. */
+const COLOUR_SURFACES: Record<string, string> = {oak: 'oak', walnut: 'walnut'};
+/** A worktop key's surface; white quartz is even, it stays plain. */
+const TOP_SURFACES: Record<string, string> = {
+  stone: 'graniteGrey',
+  black: 'marbleBlack',
+  oak: 'oak',
+  walnut: 'walnut',
+};
+/** Models whose matte materials are textiles: beds, soft furniture, covers. */
+const TEXTILE_MODEL = /bed|sofa|armchair|chair|pouf|ottoman|curtain|cushion|bench|lounge/i;
+const TEXTILE_ROUGHNESS = 0.85;
+const BRUSHED_LEAST = 0.2;
+const BRUSHED_MOST = 0.5;
+
+/** What an item's own colour is drawn in: its own surface, the one its colour names, the one its model is made of; or none. */
+function mainSurface(item: Item3d, c: Entry): string | null {
+  if (isSurface(item.tex)) return item.tex;
+  const color = item.color || c.color || '';
+  if (Object.hasOwn(COLOUR_SURFACES, color)) return COLOUR_SURFACES[color];
+  if (c.colors?.includes('linen')) return 'woven';
+  return null;
+}
+
+function topSurface(item: Item3d): string | null {
+  if (isSurface(item.topTex)) return item.topTex;
+  const top = item.top ?? 'stone';
+  return Object.hasOwn(TOP_SURFACES, top) ? TOP_SURFACES[top] : null;
+}
+
+/** A material's colour as '#rrggbb', for the surface to take. */
+const hexOfMaterial = (material: THREE.MeshStandardMaterial): string => '#' + material.color.getHexString();
+
+/** The baked item's materials swapped for real ones where they stand for its colour, its worktop, steel or a textile. */
+function realize(baked: THREE.Object3D, item: Item3d, c: Entry): void {
+  if (!realMaterials()) return;
+  const main = mainSurface(item, c);
+  const top = c.tops || c.run ? topSurface(item) : null;
+  const topMaterial = top ? TOP(item.top) : null;
+  const base = new THREE.Color(hexOf(item.color || c.color || 'white'));
+  const textiles =
+    main && SURFACES[main].kind === 'fabric' ? main : TEXTILE_MODEL.test(c.id) ? 'cotton' : null;
+  baked.traverse(object => {
+    if (!isPart(object)) return;
+    const material = object.material;
+    if (!(material instanceof THREE.MeshStandardMaterial) || material instanceof THREE.MeshPhysicalMaterial)
+      return;
+    if (material.map || material.transparent || material.emissive.getHex() !== 0) return;
+    let key: string | null = null;
+    if (topMaterial && material === topMaterial) key = top;
+    else if (main && derivedFrom(material.color, base)) key = main;
+    else if (
+      material.metalness >= 0.5 &&
+      material.roughness >= BRUSHED_LEAST &&
+      material.roughness <= BRUSHED_MOST
+    )
+      key = 'brushedMetal';
+    else if (textiles && material.metalness < 0.1 && material.roughness >= TEXTILE_ROUGHNESS) key = textiles;
+    if (key) object.material = surfaceMaterial(key, hexOfMaterial(material));
+  });
+}
+
+/** A part material's surface by its name in the item, for an item from parts that names none (the AI build's older files). */
+const PART_NAMES: {pattern: RegExp; surface: (light: number) => string}[] = [
+  {pattern: /leather/i, surface: () => 'leather'},
+  {
+    pattern: /fabric|cushion|upholster|textile|cloth|pillow|seat|sofa|velvet|linen|boucle|wool/i,
+    surface: () => 'woven',
+  },
+  {pattern: /wood|oak|walnut|timber|veneer|plank/i, surface: light => (light > 0.45 ? 'oak' : 'walnut')},
+  {
+    pattern: /marble|granite|stone|worktop|counter/i,
+    surface: light => (light > 0.6 ? 'marbleWhite' : light > 0.25 ? 'graniteGrey' : 'stoneVeined'),
+  },
+];
+
+/** A part's material: its real one (tex, or the one its name means) in real materials, else the shared plain one. */
+function partMaterial(m: PartMaterial, name: string): THREE.Material {
+  const plain = mat(m.color, m.rough ?? 0.6, m.metal ?? 0);
+  if (!realMaterials()) return plain;
+  // a key given: its surface, or plain when it is none this editor knows (a newer file's, or "none" to keep it plain)
+  if (m.tex !== undefined) return isSurface(m.tex) ? surfaceMaterial(m.tex, m.color) : plain;
+  if ((m.metal ?? 0) >= 0.5 && (m.rough ?? 0.6) >= BRUSHED_LEAST)
+    return surfaceMaterial('brushedMetal', m.color);
+  const light = new THREE.Color(m.color).getHSL({h: 0, s: 0, l: 0}).l;
+  const byName = PART_NAMES.find(entry => entry.pattern.test(name));
+  return byName ? surfaceMaterial(byName.surface(light), m.color) : plain;
+}
+
 // ---------- a plain box ----------
 // What an item is drawn as when what it says it is cannot be built: a box of the item's size in its colour, slightly rounded
 // (an unknown model, parts that do not pass checkItem, a model whose generator failed on this item's values).
@@ -5214,7 +5885,7 @@ function partsObject(item: Item3d): THREE.Group {
   if (!P || checkItem(P).length) return plainBox(item);
   const {w = P.w, d = P.d, h = P.h} = item;
   const inner = new THREE.Group();
-  inner.add(buildItem(P, m => mat(m.color, m.rough ?? 0.6, m.metal ?? 0)));
+  inner.add(buildItem(P, partMaterial));
   // checked parts have their size, so an item without one takes theirs
   inner.scale.set(w / P.w, h / P.h, d / P.d);
   const g = new THREE.Group();
@@ -5250,6 +5921,7 @@ function modelObject(item: Item3d, c: Entry): THREE.Group {
     v: item.v || (c.vars?.[0][0] as string | undefined),
   });
   const b = bake(inner);
+  realize(b, item, c);
   b.position.y = zOf(item);
   if (item.mx) b.scale.x = -1;
   g.add(b);
