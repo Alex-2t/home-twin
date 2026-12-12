@@ -519,6 +519,17 @@ function launchRegular(offer: Offer | null): string {
   return priceText({amount: price.regular, currency: price.currency});
 }
 
+/**
+ * A package's price as a small chip's markup: during the launch the regular price struck through before it ("$30 $20"); ''
+ * where nothing is paid for (local work, a test service that tops up for free).
+ */
+export function packagePriceHtml(offer: Offer | null): string {
+  if (offer?.payments !== 'dodo' || !offer.price) return '';
+  const regular = launchRegular(offer);
+  const now = esc(priceText(offer.price));
+  return regular ? `<s>${esc(regular)}</s> ${now}` : now;
+}
+
 // Where the price goes in a button's label, so that the regular one can stand struck through before it.
 const PRICE_SLOT = '\uE000';
 

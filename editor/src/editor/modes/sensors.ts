@@ -20,6 +20,7 @@ import {
   orphans,
   SIZES,
   INKS,
+  PLATES,
 } from '../../core/sensors.ts';
 import {$, el, esc, section} from '../ui.ts';
 import {icon} from '../icons.ts';
@@ -801,7 +802,47 @@ export function sensorsMode(ed: Editor): SensorsMode {
     pk.querySelector('input')!.onchange = e => setC((e.target as HTMLInputElement).value);
     ink.append(pk);
     line2.append(el('<span class="sep"></span>'), ink);
-    ed.showCtx([line, line2]);
+    ed.showCtx([line, line2, plateLine(S)]);
+  }
+  // The plate behind a label (PlanSensor.bg): none by default, the digits on the wall; presets and any colour; “Same for all”
+  // gives every reading of the home, on every floor, the plate chosen here (or takes them all off).
+  function plateLine(S: PlanSensor): HTMLElement {
+    const setBg = (bg: string | null): void => {
+      if (bg) S.bg = bg;
+      else delete S.bg;
+      ed.commit();
+    };
+    const line = el(`<div class="line"><small>${t('Backing')}</small></div>`);
+    const swatches = el(`<span class="ink"></span>`);
+    const none = el(`<button class="sw none ${S.bg ? '' : 'on'}" title="${t('No backing')}"></button>`);
+    none.onclick = () => setBg(null);
+    swatches.append(none);
+    for (const h of PLATES) {
+      const b = el(`<button class="sw ${S.bg === h ? 'on' : ''}" style="background:${h}"></button>`);
+      b.onclick = () => setBg(h);
+      swatches.append(b);
+    }
+    const own = !!S.bg && !PLATES.includes(S.bg);
+    const pick = el(
+      `<label class="sw own ${own ? 'on' : ''}" title="${t('Custom color')}"${own ? ` style="background:${S.bg}"` : ''}><input type="color" value="${S.bg || PLATES[0]}"></label>`,
+    );
+    // the input is in the markup above
+    pick.querySelector('input')!.onchange = e => setBg((e.target as HTMLInputElement).value);
+    swatches.append(pick);
+    const all = el(
+      `<button class="soft" title="${t('Every reading on the walls gets this backing')}">${t('Same for all')}</button>`,
+    );
+    all.onclick = () => {
+      const lists = [plan().sensors, ...(plan().storeys || []).map(storey => storey.sensors || [])];
+      for (const list of lists)
+        for (const sensor of list) {
+          if (S.bg) sensor.bg = S.bg;
+          else delete sensor.bg;
+        }
+      ed.commit();
+    };
+    line.append(swatches, el('<span class="sep"></span>'), all);
+    return line;
   }
 
   // ---------- top row and list ----------

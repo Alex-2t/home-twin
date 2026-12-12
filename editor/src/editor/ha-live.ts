@@ -214,6 +214,7 @@ export function liveHA(initial: Hass): LiveHaLayer {
       hass = next;
       if (
         next.areas !== previous.areas ||
+        next.floors !== previous.floors ||
         next.entities !== previous.entities ||
         next.devices !== previous.devices
       )
@@ -225,10 +226,16 @@ export function liveHA(initial: Hass): LiveHaLayer {
         .map(a => ({
           area_id: a.area_id,
           name: a.name,
+          floor_id: a.floor_id || null,
           temperature_entity_id: a.temperature_entity_id || null,
           humidity_entity_id: a.humidity_entity_id || null,
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
+    // HA's floors, the top one first: by their level, those without one after, by name (D-145)
+    floors: () =>
+      Object.values(hass.floors || {})
+        .map(f => ({floor_id: f.floor_id, name: f.name, level: typeof f.level === 'number' ? f.level : null}))
+        .sort((a, b) => (b.level ?? -1e9) - (a.level ?? -1e9) || a.name.localeCompare(b.name)),
     lights: () => {
       // the devices with a relay on them: a light of one of them may be the switch's own backlight (switch-light.ts)
       const relayDevices = new Set(
@@ -732,6 +739,8 @@ export interface HassPhotosOptions {
   local: LocalPhotos;
   onStatus?: (state: RemoteSaveState) => void;
   mark?: UnsentMark<PhotoTodo>;
+  /** Another floor's photo, of a home of several (D-145); none: the home's first floor. */
+  storey?: string | null;
 }
 
 /** The plan photo kept in HA (hassPhotos): a photo store that sends what changed. */
@@ -752,8 +761,16 @@ const PHOTO_UNSENT = 'home-twin-editor:photo-unsent';
 const PHOTO = '/api/home_twin/photo';
 export function hassPhotos(
   getHass: () => Pick<Hass, 'callWS' | 'fetchWithAuth'>,
-  {local, onStatus, mark = keep<PhotoTodo>(PHOTO_UNSENT)}: HassPhotosOptions,
+  {
+    local,
+    onStatus,
+    storey = null,
+    mark = keep<PhotoTodo>(storey ? `${PHOTO_UNSENT}:${storey}` : PHOTO_UNSENT),
+  }: HassPhotosOptions,
 ): HassPhotos {
+  // another floor's photo is asked for by its floor (D-145); the first floor's as before floors
+  const onStorey = storey ? {storey} : {};
+  const storeyQuery = storey ? `storey=${encodeURIComponent(storey)}` : '';
   // todo: {clear, src, place} — what HA does not have yet; gen grows with “Remove”: what was not sent before it is dropped
   let id: string | null = null;
   let todo: PhotoTodo = mark.get() || {};
@@ -775,7 +792,9 @@ export function hassPhotos(
   };
   // photoId is null only when a sync in between dropped it
   async function image(photoId: string | null): Promise<string> {
-    const response = await getHass().fetchWithAuth(PHOTO + '?v=' + photoId);
+    const response = await getHass().fetchWithAuth(
+      PHOTO + '?v=' + photoId + (storeyQuery ? '&' + storeyQuery : ''),
+    );
     if (!response.ok) throw new Error('plan photo: HTTP ' + response.status);
     const blob = await response.blob();
     return await new Promise((ok, err) => {
@@ -795,7 +814,7 @@ export function hassPhotos(
     todo = {};
     try {
       if (sending.clear) {
-        await ws({type: 'home_twin/photo/delete'});
+        await ws({type: 'home_twin/photo/delete', ...onStorey});
         id = null;
         sending.clear = false;
       }
@@ -803,7 +822,7 @@ export function hassPhotos(
         const stored = await local.load();
         if (stored) {
           const blob = await (await fetch(stored.src)).blob();
-          const response = await getHass().fetchWithAuth(PHOTO, {
+          const response = await getHass().fetchWithAuth(PHOTO + (storeyQuery ? '?' + storeyQuery : ''), {
             method: 'POST',
             headers: {'Content-Type': blob.type || 'image/jpeg'},
             body: blob,
@@ -820,7 +839,7 @@ export function hassPhotos(
         const place = local.where();
         if (place && id)
           try {
-            await ws({type: 'home_twin/photo/place', photo: id, place});
+            await ws({type: 'home_twin/photo/place', photo: id, place, ...onStorey});
           } catch (e) {
             if (errorCode(e) !== 'no_photo') throw e;
           } // another window replaced the photo
@@ -853,7 +872,7 @@ export function hassPhotos(
   }
   return {
     async load() {
-      const answer = await ws({type: 'home_twin/photo/get'});
+      const answer = await ws({type: 'home_twin/photo/get', ...onStorey});
       id = answer.photo?.id || null;
       const waiting = todo;
       if (waiting.clear) {

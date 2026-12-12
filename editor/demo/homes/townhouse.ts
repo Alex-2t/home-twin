@@ -224,7 +224,7 @@ const FURNITURE: FurnitureItem[] = [
 
   // hallway: the enclosed staircase along the west wall, the meter cupboard panel, an oak shoe cabinet with an arched mirror and a vase,
   // an oak bench under the coat rack, a navy runner on the checkerboard floor, eucalyptus by the door to the living room
-  FV('solid', 'h1', 'stairs', 0.475, 3, 0, 0.85, 2.7, 2.6, 'oak'),
+  FV('solid', 'h1', 'stairs', 0.475, 3, 0, 0.85, 2.7, 2.82, 'oak'),
   F('h2', 'elPanel', 2.09, 1.2, 270, 0.5, 0.12, 0.7, 'white'),
   F('h3', 'shoeCabinet', 2, 2.15, 270, 0.8, 0.3, 0.9, 'oak'),
   Z(1.1, FV('arch', 'h4', 'wallMirror', 2.135, 2.15, 270, 0.5, 0.03, 0.9, 'black')),

@@ -363,34 +363,27 @@ export function surfaceOwnColor(key: string): string {
   return '#' + new THREE.Color(mean[0], mean[1], mean[2]).getHexString();
 }
 
-/** A swatch of a surface in a colour for the panel (a data URL); null until its pictures are decoded (onSurfaceLoad). */
-export function surfaceSwatch(key: string, tint: string): string | null {
-  const cacheKey = key + '|' + tint;
+/**
+ * A swatch of a surface in a colour for the panel (a data URL), `px` pixels square (larger for the preview a swatch shows on
+ * hover); null until its pictures are decoded (onSurfaceLoad).
+ */
+export function surfaceSwatch(key: string, tint: string, px = SWATCH_PX): string | null {
+  const cacheKey = key + '|' + tint + '|' + px;
   const known = swatches.get(cacheKey);
   if (known) return known;
   const set = surfaceTextures(key);
   const image = set?.color.image as HTMLImageElement | undefined;
   if (!image || !image.naturalWidth) return null;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SWATCH_PX;
+  canvas.width = canvas.height = px;
   const context = canvas.getContext('2d')!;
   // about 15 cm of a fabric, 40 cm of a wood or a stone: what one recognises it by
   const share = Math.min(
     1,
     (SURFACES[key].kind === 'fabric' || SURFACES[key].kind === 'leather' ? 0.15 : 0.4) / surfaceSize(key),
   );
-  context.drawImage(
-    image,
-    0,
-    0,
-    image.naturalWidth * share,
-    image.naturalHeight * share,
-    0,
-    0,
-    SWATCH_PX,
-    SWATCH_PX,
-  );
-  const pixels = context.getImageData(0, 0, SWATCH_PX, SWATCH_PX);
+  context.drawImage(image, 0, 0, image.naturalWidth * share, image.naturalHeight * share, 0, 0, px, px);
+  const pixels = context.getImageData(0, 0, px, px);
   const values = pixels.data;
   const factor = tintOver(new THREE.Color(tint), data[key]);
   const toLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);

@@ -9,20 +9,21 @@
 //   onApp(ed) — right after the editor is created, before the first plan
 //   onNewerPlan — the plan opened is of a newer format than this editor writes (D-121): it is not saved; absent — a notice offers to reload
 //   dev    — the test panel (standalone app on localhost only)
+import {hasStoreys, shownStorey} from './core/storeys.ts';
 import {createApp} from './editor/app.ts';
 import {haPlanLights} from './editor/ha.ts';
 import {createFlows} from './editor/flows.ts';
 import {devPanel} from './editor/devpanel.ts';
 import {t, translateDom} from './i18n/i18n.ts';
-import {loadKenney, thumbnails} from './core/furniture3d.ts';
+import {loadKenney} from './core/furniture3d.ts';
 import {MODELS} from './gen/models.gen.js';
 import {SURFACE_PICTURES} from './gen/surfaces.gen.js';
-import {registerSurfaces, setRealMaterials} from './core/materials.ts';
+import {registerSurfaces} from './core/materials.ts';
 import {registerSoftPieces} from './core/soft.ts';
 import {SOFT_PIECES} from './gen/soft.gen.js';
-import {readQuality} from './core/quality.ts';
+import {startPicture} from './core/picture.ts';
 import {isNewerPlan} from './core/plan-format.ts';
-import {hasOwnerWork} from './core/plan.ts';
+import {hasOwnerWork, migrate} from './core/plan.ts';
 import {showEditorUpdateNotice} from './frontend-build.ts';
 import type {PhotoStore} from './editor/underlay.ts';
 import type {Router} from './editor/route.ts';
@@ -81,15 +82,17 @@ export async function boot({
 }: BootOptions): Promise<Editor> {
   const haLights = (): PlanLight[] => haPlanLights(ha);
   translateDom(document.body); // static markup — in the user's language
-  const ed = createApp({haLights, ha, photos});
+  // the 3D picture's settings: real materials are set, smoothing goes into the 3D view as createApp makes it
+  const picture = startPicture();
+  const ed = createApp({haLights, ha, photos, picture});
   onApp?.(ed);
   const flows = createFlows(ed, {examples, example, router, gallery});
   ed.flows = flows;
   registerSurfaces(SURFACE_PICTURES);
   registerSoftPieces(SOFT_PIECES);
-  setRealMaterials(readQuality() === 'realistic');
   await loadKenney(MODELS);
-  ed.thumbs = thumbnails();
+  // the catalog's pictures (ed.thumbs) are drawn when the catalog first opens (modes/furniture.ts), not here: drawn at the start
+  // they held up every page for most of a second and built every catalog item, also for a visit that never opens the catalog
   // plan: from HA (if available), otherwise the one saved in the browser; every browser save is sent there too
   // (plans.load gets the browser's plan: changes that did not reach HA last time — no connection — are not lost)
   // the plans come unchecked: canContinue below asks for a list of rooms, and setPlan migrates the rest
@@ -109,10 +112,13 @@ export async function boot({
   // "Continue" is offered for a plan the owner worked on: a room, a thing, a light put on it, or a placed plan photo. The plan
   // the app saved by itself on an earlier visit (only the lights from HA) starts afresh, as on the first visit.
   const savedPlan = saved && Array.isArray(saved.rooms) ? saved : null;
+  // the photo of the floor the saved plan shows (D-145)
+  if (savedPlan) ed.photosOf(migrate(savedPlan));
   const canContinue = !!savedPlan && ((await ed.underlay.load()) || hasOwnerWork(savedPlan));
   if (canContinue) {
     // canContinue: there is a saved plan the owner worked on
-    if (!saved!.rooms?.length) ed.wizard.set(saved!.id, {open: false, names: false});
+    if (!saved!.rooms?.length && !saved!.storeys?.length)
+      ed.wizard.set(saved!.id, {open: false, names: false});
     ed.setPlan(saved!);
   } else ed.setPlan({});
   // undo steps from last time come from storage; the plan as it was at the end of last time becomes a version (if there is no such one yet)
@@ -121,6 +127,8 @@ export async function boot({
   ed.versions.mark('auto', null, {at: ed.history.lastAt()});
   flows.resume(); // the “Furniture”, “Lights”, “Devices”, “Sensors” steps — in their own mode
   flows.showStart({canContinue});
+  // a home of several floors saved on a floor still to set up (D-145): that floor's start is offered again
+  if (canContinue && hasStoreys(ed.plan) && !ed.plan.rooms.length) ed.floors?.setUp(shownStorey(ed.plan).id);
   if (dev) devPanel(ed, flows);
   window.editor = {ed, flows};
   document.body.dataset.ready = 'true';

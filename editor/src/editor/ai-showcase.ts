@@ -1,6 +1,6 @@
-// What the AI build gives, on its upload page under the sign-in, the package or the files (the owner, 2026-11-19: people did
-// not see why they would use it). Three short gains, and a row of homes that open in 3D in a new tab, so a home in Home Twin
-// can be tried before paying: three of the editor's examples the owner picked (they look best; the AI-built homes the owner
+// What the AI build gives, on its upload page under the files (the owner, 2026-11-19: people did not see why they would use
+// it): a row of homes that open in 3D in a new tab, so a home in Home Twin can be tried before paying (what each step gives
+// is said on the step's own card since 2026-12-12): three of the editor's examples the owner picked (they look best; the AI-built homes the owner
 // left out, 2026-11-19). Their list is the one the editor's build publishes (showcase/examples.json, D-116), read from our
 // service: in Home Assistant through the integration's proxy (ai.py), as the build's other requests. The homes open on our
 // site: this page's editor there, our site's in Home Assistant (the panel has no examples). No list (offline, local work):
@@ -37,50 +37,6 @@ export interface ShowcasePlace {
   /** The service's address the lists are read from: '' on our site, the integration's proxy in Home Assistant. */
   api: string;
   inHa: boolean;
-}
-
-/** One gain: its icon, its title and the line under it. */
-interface Gain {
-  icon: string;
-  title: string;
-  line: string;
-}
-
-/** The three gains; in Home Assistant the last is the home's lights, on our site that it goes into Home Assistant. */
-function gains(inHa: boolean): Gain[] {
-  const work: Gain = {
-    icon: 'clock',
-    title: t('Almost nothing to do'),
-    line: t('A plan photo and one video. Nothing to measure or draw.'),
-  };
-  const furniture: Gain = {
-    icon: 'sofa',
-    title: t('Your furniture, where it stands'),
-    line: t('Beds, sofas, tables and lamps, as your video shows them.'),
-  };
-  const lights: Gain = {
-    icon: 'bulb',
-    title: t('Then your lights, in a few clicks'),
-    line: t(
-      'Place your lights in their rooms yourself, step by step. Curtains and air conditioners come linked.',
-    ),
-  };
-  const intoHa: Gain = {
-    icon: 'house',
-    title: t('Ready for Home Assistant'),
-    line: t('Sign in there with the same account and your home is in it.'),
-  };
-  return [work, furniture, inHa ? lights : intoHa];
-}
-
-/** The gains as a row of three. */
-export function gainsHtml(inHa: boolean): string {
-  const items = gains(inHa).map(
-    gain =>
-      `<li><span class="aib-gain-ic">${icon(gain.icon, 18)}</span>` +
-      `<b>${esc(gain.title)}</b><small>${esc(gain.line)}</small></li>`,
-  );
-  return `<ul class="aib-gains" aria-label="${esc(t('What you get'))}">${items.join('')}</ul>`;
 }
 
 /** Where the editor the homes open in is: this page's on our site, our site's in Home Assistant. */

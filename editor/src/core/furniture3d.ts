@@ -7,6 +7,8 @@ import type {SoftPiece} from './soft.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {CATALOG, COLORS, TOPS, isWorktop, byId, zOf, lArms, extOf, hexOf} from './catalog.ts';
+import {stairLayout, TREAD} from './stairs.ts';
+import type {StairFlight, StairShape} from './stairs.ts';
 import {isHex} from './color.ts';
 import {runShape} from './runs.ts';
 import {rugPatternTexture, rugSpecOf} from './rug-pattern.ts';
@@ -17,7 +19,16 @@ import {checkItem, buildItem} from './parts.ts';
 import {SURFACES, isSurface, realMaterials, surfaceMaterial} from './materials.ts';
 import {robotOnDock} from './vacuum-route.ts';
 import type {RunGeo, RunSide} from './runs.ts';
-import type {FurnitureItem, MultiPolygon, PartMaterial, Point, Segment, Vec3, Vector} from './types.ts';
+import type {
+  CatalogEntry,
+  FurnitureItem,
+  MultiPolygon,
+  PartMaterial,
+  Point,
+  Segment,
+  Vec3,
+  Vector,
+} from './types.ts';
 
 /** A generated part: a mesh with one material. */
 type Part3d = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
@@ -1719,6 +1730,108 @@ function venetianSlats(g: THREE.Group, w: number, top: number, z: number, c: num
     }
   };
 }
+// ---------- staircases (D-145) ----------
+
+/** The handrail over the nosings, metres. */
+const RAIL_HEIGHT = 0.9;
+
+/**
+ * A staircase in its own axes (x along its width, z towards its front, y up), laid out as core/stairs.ts lays it (the plan
+ * draws the same flights): each flight's steps closed down to the floor (solid) or floating on two stringers (open), a handrail
+ * on the right of the way up, a landing at a turn.
+ */
+function staircase(
+  g: THREE.Object3D,
+  {
+    w,
+    d,
+    h,
+    color,
+    open,
+    shape,
+    arms = null,
+  }: {
+    w: number;
+    d: number;
+    h: number;
+    color?: string;
+    open: boolean;
+    shape: StairShape;
+    arms?: {back: number; side: number} | null;
+  },
+): void {
+  const c = hexOf(color);
+  const tread = mat(c, 0.55);
+  const white = mat(0xeeebe6, 0.6);
+  const steel = mat(0x26272a, 0.4, 0.45);
+  const rail = open ? steel : mat(c, 0.5);
+  const post = open ? steel : white;
+  const layout = stairLayout(shape, w, d, h, arms);
+  const rise = layout.rise;
+  const flight = ({foot, dir, n, run, width, from}: StairFlight): void => {
+    const along = dir[0] !== 0;
+    for (let i = 0; i < n; i++) {
+      const top = (from + i + 1) * rise;
+      const cx = foot[0] + dir[0] * run * (i + 0.5);
+      const cz = foot[1] + dir[1] * run * (i + 0.5);
+      const sx = along ? run : width;
+      const sz = along ? width : run;
+      if (!open) part(g, sx, top - TREAD, sz, white, cx, 0, cz, 0.002);
+      // the tread reaches over the step below by its nosing
+      const nose = 0.025;
+      part(
+        g,
+        sx + (along ? nose : 0),
+        TREAD,
+        sz + (along ? 0 : nose),
+        tread,
+        cx - (dir[0] * nose) / 2,
+        top - TREAD,
+        cz - (dir[1] * nose) / 2,
+        0.004,
+      );
+    }
+    // the way across it, to the right of the way up
+    const right: [number, number] = [-dir[1], dir[0]];
+    const end: [number, number] = [foot[0] + dir[0] * run * n, foot[1] + dir[1] * run * n];
+    const bottom = from * rise;
+    const topY = (from + n) * rise;
+    if (open)
+      for (const side of [-1, 1]) {
+        const off = side * (width / 2 - 0.08);
+        rod(
+          g,
+          [foot[0] + right[0] * off, bottom + 0.06, foot[1] + right[1] * off],
+          [end[0] + right[0] * off, topY - 0.06, end[1] + right[1] * off],
+          0.03,
+          steel,
+          4,
+        );
+      }
+    const off = width / 2 - 0.04;
+    const railFrom: Vec3 = [foot[0] + right[0] * off, bottom + rise + RAIL_HEIGHT, foot[1] + right[1] * off];
+    const railTo: Vec3 = [end[0] + right[0] * off, topY + RAIL_HEIGHT, end[1] + right[1] * off];
+    rod(g, railFrom, railTo, 0.025, rail, 10);
+    // a post at each end, balusters on every second step
+    for (const [x, y, z] of [railFrom, railTo])
+      rod(g, [x, y - RAIL_HEIGHT - rise, z], [x, y + 0.05, z], 0.03, rail, 12);
+    for (let i = 1; i < n; i += 2) {
+      const top = (from + i + 1) * rise;
+      const x = foot[0] + dir[0] * run * (i + 0.5) + right[0] * off;
+      const z = foot[1] + dir[1] * run * (i + 0.5) + right[1] * off;
+      rod(g, [x, top, z], [x, top + RAIL_HEIGHT, z], 0.012, post, 8);
+    }
+  };
+  for (const one of layout.flights) flight(one);
+  // a landing: a step as large as the turn, at the height of the steps before it
+  for (const {x0, x1, z0, z1, at} of layout.landings) {
+    const top = at * rise;
+    if (!open) part(g, x1 - x0, top - TREAD, z1 - z0, white, (x0 + x1) / 2, 0, (z0 + z1) / 2, 0.002);
+    part(g, x1 - x0, TREAD, z1 - z0, tread, (x0 + x1) / 2, top - TREAD, (z0 + z1) / 2, 0.004);
+    if (open) part(g, 0.08, top - TREAD, 0.08, steel, x0 + 0.06, 0, z1 - 0.06, 0.004);
+  }
+}
+
 const GEN: Record<string, Generator> = {
   // Our own generic model: two compartments, recessed handles, no brand and no external assets.
   // The bounding box includes the doors; all parts stay within w/d/h for an accurate plan.
@@ -2042,7 +2155,7 @@ const GEN: Record<string, Generator> = {
   // Bed: a base, mattress, duvet, pillows and a headboard. Upholstered (the default): in a fabric color the whole bed is upholstered
   // in it, in a wood color the frame is wood and the headboard a neutral fabric. Wooden: a solid headboard in the frame color with
   // vertical joints and a capping rail. A custom color is fabric on the upholstered bed and wood on the wooden one.
-  bed(g, {w, d, h, color, v}) {
+  bed(g, {w, d, h, color, color2, v}) {
     const c = hexOf(color);
     const soft = SOFT_BED.has(color) || (isHex(color) && v !== 'wood');
     const frame = soft ? mat(c, 0.9) : mat(c);
@@ -2061,7 +2174,8 @@ const GEN: Record<string, Generator> = {
     part(g, w - 0.06, 0.2, d - 0.16, linen, 0, 0.32, 0.05, 0.05);
     // the duvet from the foot to below the pillows, hanging over the mattress's sides and foot, its top turned down, a
     // throw across the foot: the kit's made bed laid on this mattress, or without it (the tests) shapes of our own
-    const blanket = throwFabric(c);
+    // the bedding the owner chose (color2: pink, a check), else a muted tone off the bed's own
+    const blanket = color2 ? mat(hexOf(color2, 0xb9a88f), 0.95) : throwFabric(c);
     const mattress = {w: w - 0.06, d: d - 0.16, top: 0.52, z: 0.05};
     if (onMattress(g, 'duvet', duvet, mattress)) {
       onMattress(g, 'fold', linen, mattress);
@@ -5010,45 +5124,60 @@ const GEN: Record<string, Generator> = {
     part(g, 0.24, 0.1, 0.1, body, 0, 0, caseFront - 0.05, 0.01);
     for (const x of [-0.06, 0, 0.06]) part(g, 0.025, 0.012, 0.09, brass, x, 0.04, caseFront + 0.03, 0.004);
   },
-  // Staircase: a straight flight rising from the front (+z) to the back, steps ~18 cm high. Solid: steps closed down to the floor in white
-  // with treads in the color, a wooden handrail on white balusters; open: floating treads on two black steel stringers and a black rail.
-  // The rail is on the right (mirrored: the left).
+  // Staircase (D-145): a straight flight rising from the front (+z) to the back, steps ~18 cm high. Solid: steps closed down to
+  // the floor in white with treads in the color, a wooden handrail on white balusters; open: floating treads on black steel
+  // stringers and a black rail. The rail is on the right (mirrored: the left).
   stairs(g, {w, d, h, color, v = 'solid'}) {
-    const c = hexOf(color);
-    const tread = mat(c, 0.55);
-    const n = Math.max(4, Math.round(h / 0.18));
-    const rise = h / n;
-    const run = d / n;
-    const open = v === 'open';
+    staircase(g, {w, d, h, color, open: v === 'open', shape: 'straight'});
+  },
+  // An L-shaped staircase (a quarter turn): up the left arm from the front, a square landing in the back corner, on along the
+  // back to the right (mirrored: the other way round). Its footprint is the catalog's L (foot).
+  stairsL(g, {w, d, h, color, v = 'solid'}) {
+    const arms = lArms({model: 'stairsL', w, d});
+    staircase(g, {w, d, h, color, open: v === 'open', shape: 'L', arms});
+  },
+  // A U-shaped staircase (a half turn): up the left half from the front, a landing across the back, back towards the front up
+  // the right half.
+  stairsU(g, {w, d, h, color, v = 'solid'}) {
+    staircase(g, {w, d, h, color, open: v === 'open', shape: 'U'});
+  },
+  // Stair railing (D-145): a handrail in the color on posts at the ends and about every 1.2 m, a bottom rail, and between them white
+  // spindles (spindles), glass panels in steel clamps (glass) or thin black bars (bars). See-through: the stairs show through it.
+  balustrade(g, {w, d, h, color, v = 'spindles'}) {
+    const handrail = mat(hexOf(color), 0.45);
     const white = mat(0xeeebe6, 0.6);
     const steel = mat(0x26272a, 0.4, 0.45);
-    const side = w / 2 - 0.04;
-    for (let i = 0; i < n; i++) {
-      const y = (i + 1) * rise;
-      const z = d / 2 - run * (i + 0.5);
-      if (!open)
-        part(g, w, y - 0.035, run, i === n - 1 ? mat(shade(0xeeebe6, 0.96), 0.6) : white, 0, 0, z, 0.002);
-      part(g, w, 0.035, run + 0.025, tread, 0, y - 0.035, z + 0.0125, 0.004);
+    const posts = v === 'spindles' ? white : steel;
+    const thick = Math.min(d, 0.06);
+    const railHeight = 0.045;
+    const spans = Math.max(1, Math.round(w / 1.2));
+    const span = w / spans;
+    const post = Math.min(0.06, d);
+    part(g, w, railHeight, Math.max(thick, 0.05), handrail, 0, h - railHeight, 0, 0.012);
+    for (let i = 0; i <= spans; i++) {
+      const x = Math.min(w / 2 - post / 2, Math.max(-w / 2 + post / 2, -w / 2 + i * span));
+      part(g, post, h - railHeight, post, posts, x, 0, 0, 0.004);
     }
-    const slope = Math.atan2(h, d);
-    const len = Math.hypot(h, d);
-    if (open)
-      for (const sx of [-1, 1]) {
-        const q = part(g, 0.03, 0.22, len, steel, sx * (w / 2 - 0.08), 0, 0, 0.004);
-        q.rotation.x = slope;
-        q.position.set(sx * (w / 2 - 0.08), h / 2 - 0.12, 0);
+    if (v === 'glass') {
+      const clamp = mat(0xb8bcc0, 0.25, 0.85);
+      for (let i = 0; i < spans; i++) {
+        const x0 = -w / 2 + i * span + post / 2 + 0.03;
+        const x1 = -w / 2 + (i + 1) * span - post / 2 - 0.03;
+        if (x1 - x0 < 0.05) continue;
+        glass(part(g, x1 - x0, h - railHeight - 0.14, 0.012, GLASS, (x0 + x1) / 2, 0.08, 0, 0.002));
+        for (const x of [x0 + 0.01, x1 - 0.01])
+          for (const y of [0.14, h - railHeight - 0.16]) part(g, 0.03, 0.05, 0.03, clamp, x, y, 0, 0.004);
       }
-    // the handrail 90 cm above the nosings, a post at the foot, balusters on every second step
-    const rail = open ? steel : mat(c, 0.5);
-    const bal = open ? steel : white;
-    const rq = part(g, 0.05, 0.045, len + 0.1, rail, side, 0, 0, 0.015);
-    rq.rotation.x = slope;
-    rq.position.set(side, h / 2 + 0.9, 0);
-    cyl(g, 0.035, 1.05, rail, side, 0, d / 2 - run * 0.5, {seg: 16});
-    for (let i = 1; i < n; i += 2) {
-      const y = (i + 1) * rise;
-      const z = d / 2 - run * (i + 0.5);
-      cyl(g, 0.012, 0.9, bal, side, y, z, {seg: 8});
+      return;
+    }
+    part(g, w, 0.04, Math.max(thick * 0.7, 0.03), posts, 0, 0.05, 0, 0.006);
+    // spindles about every 11 cm (under the 12 cm a child's head must not pass), bars every 10 cm
+    const gap = v === 'bars' ? 0.1 : 0.11;
+    const size = v === 'bars' ? 0.014 : 0.03;
+    const count = Math.max(1, Math.floor(w / gap));
+    for (let i = 1; i < count; i++) {
+      const x = -w / 2 + (i * w) / count;
+      part(g, size, h - railHeight - 0.09, size, posts, x, 0.09, 0, 0.002);
     }
   },
   // Aquarium on a stand: a stand with doors, a glass tank with water, substrate, plants, stones, fish, a lid with lighting.
@@ -5537,6 +5666,8 @@ export async function loadKenney(models: Record<string, string>): Promise<void> 
     kenney.set(c.id, holder);
   }
 }
+/** Over this height (top, metres above the floor) a built-in run hides with its back to the camera (scene.ts: tall furniture too). */
+const TALL_HIDES_ABOVE = 1.5;
 // ---------- built-in wardrobe (runs.ts) ----------
 // The shape comes ready-made in the plan (item.geo, x/y — plan): the carcass is a prism along the outline, the plinth is recessed, doors run along the front
 // of each wall. Each wall is its own part: 3D hides the one facing away from the camera, like tall furniture (userData.ry).
@@ -5736,7 +5867,9 @@ function runObject(item: Item3d, c: Entry): THREE.Group {
     b.position.y = z;
     b.userData.ry = s.ry;
     out.add(b);
-    out.userData.parts.push(b);
+    // only a tall run hides (a wardrobe, wall cabinets up the wall), as tall furniture does: a run of base cabinets stays,
+    // else a kitchen along an exterior wall lost its cabinets and kept its cooktop and dishwasher standing alone
+    if (z + h > TALL_HIDES_ABOVE) out.userData.parts.push(b);
   }
   return out;
 }
@@ -5930,8 +6063,14 @@ function modelObject(item: Item3d, c: Entry): THREE.Group {
   if (inner.userData.rover) g.userData.rover = inner.userData.rover;
   return g;
 }
-// Pictures for the catalog: each item is rendered separately.
-export function thumbnails(size = 112): Record<string, string> {
+// How long one turn of drawing the catalog's pictures may hold the page (ms): a few pictures a turn, the page answers between them.
+const THUMBNAIL_TURN_MS = 12;
+
+/**
+ * Pictures for the catalog, each item rendered separately, a few at a time between the page's turns: drawn in one go they held
+ * the page up for most of a second (longer on a slow computer). onPicture gets each one as it is drawn (a PNG data URL).
+ */
+export function drawThumbnails(onPicture: (id: string, picture: string) => void, size = 112): void {
   const r = new THREE.WebGLRenderer({antialias: true, alpha: true, preserveDrawingBuffer: true});
   r.setSize(size, size);
   r.setPixelRatio(1);
@@ -5943,8 +6082,7 @@ export function thumbnails(size = 112): Record<string, string> {
   sun.position.set(2, 4, 3);
   scene.add(sun);
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 50);
-  const out: Record<string, string> = {};
-  for (const c of CATALOG) {
+  const drawOne = (c: CatalogEntry): string => {
     // a catalog picture: only the item's look, not an item placed on a plan
     const obj = makeObject({model: c.id, w: c.w, d: c.d, h: c.h, color: c.color || 'oak'} as Item3d);
     scene.add(obj);
@@ -5957,9 +6095,26 @@ export function thumbnails(size = 112): Record<string, string> {
     cam.position.copy(ctr).add(new THREE.Vector3(1.4, 1.1, 2).normalize().multiplyScalar(10));
     cam.lookAt(ctr);
     r.render(scene, cam);
-    out[c.id] = r.domElement.toDataURL();
+    const picture = r.domElement.toDataURL();
     scene.remove(obj);
-  }
-  r.dispose();
-  return out;
+    return picture;
+  };
+  let next = 0;
+  const turn = (): void => {
+    const turnStart = performance.now();
+    while (next < CATALOG.length && performance.now() - turnStart < THUMBNAIL_TURN_MS) {
+      const entry = CATALOG[next];
+      next += 1;
+      onPicture(entry.id, drawOne(entry));
+    }
+    if (next < CATALOG.length) {
+      setTimeout(turn, 0);
+      return;
+    }
+    r.dispose();
+    // The context is let go now, not when the page drops the canvas: the geometry of every catalog item (~66 MB) and its
+    // shaders stayed on the GPU for as long as the page was open.
+    r.forceContextLoss();
+  };
+  turn();
 }

@@ -2,7 +2,8 @@
 // gallery (D-113): assets/renders/<id>.webp, about 640 × 400 and under 60 KB. Run it again after an example changes:
 //   node tools/render-examples.ts [--only loft,studio]
 //   node tools/render-examples.ts --gallery <dir>   (a published gallery's homes: <dir>/index.json, each <id>.webp rewritten)
-// It builds the editor with the typical demo, opens each example in headless Chrome, shows the home alone in 3D from its home
+// It builds the editor with the typical demo, opens each example in headless Chrome, shows the home alone in 3D (a home of
+// several floors whole, stacked) from its home
 // view (the same camera and framing as the AI build's editor-3d.png, so the AI-built homes' renders match these) in the light
 // a home is shown in (D-116, core/evening.ts: a small home by day, the others at night with a couple of rooms lit) and takes a screenshot, made small in the page
 // itself (no image library needed). A gallery's homes open from a local server that gives the folder at /gallery/, as the
@@ -101,6 +102,8 @@ async function renderHome(devTools: DevTools, address: string): Promise<Buffer> 
         const ed = window.editor?.ed;
         if (!ed?.setBare) return false;
         ed.setBare('3d');
+        // a home of several floors is shown whole, its floors stacked
+        ed.setWholeHome?.(true);
         ed.showcaseLight();
         ed.view.home();
         return true;

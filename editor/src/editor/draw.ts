@@ -1,9 +1,19 @@
 // The plan drawing: dotted background, plan photo (underlay), rooms, walls in section with openings, windows, doors, furniture, lights.
 // Colors come from the theme (CSS variables) so the plan matches the light and dark look. Handles of the selection are drawn by the mode.
+import {isStairs, stairwell} from '../core/plan-scene.ts';
+import {
+  hasStoreys,
+  shownStorey,
+  storeyBelow,
+  storeyFurniture,
+  storeyNext,
+  storeyRooms,
+} from '../core/storeys.ts';
 import {t, num} from '../i18n/i18n.ts';
-import {WALL, area, labelPoint, openingCoords, openingOut, pointIn} from '../core/geometry.ts';
+import {WALL, area, joinGrown, labelPoint, openingCoords, openingOut, pointIn} from '../core/geometry.ts';
 import {outline, footRects, isRound} from '../core/layout.ts';
 import {isRun, runGeo} from '../core/runs.ts';
+import {stairLines} from '../core/stairs.ts';
 import {zOf, nameOf} from '../core/catalog.ts';
 import {byId} from '../core/catalog.ts';
 import {swingOf, wallInfo, zoneParts} from '../core/plan.ts';
@@ -104,6 +114,273 @@ export const alpha = (hex: string, a: number): string => {
 
 export const outward = openingOut; // outward from the opening's room (geometry.ts)
 
+/** An edge of a floor's room outline, on the floor's outside or inside it. */
+interface FloorEdge {
+  a: Point;
+  b: Point;
+  outer: boolean;
+}
+/** The edges worked out for a floor, by its list of rooms. */
+const floorEdgesOf = new WeakMap<Plan['rooms'], FloorEdge[]>();
+
+/** How far round its rooms a floor's outside is looked for: wider than half the widest gap a wall leaves between two rooms. */
+const FLOOR_REACH = 0.15;
+
+/**
+ * A floor's room outlines as separate edges, each marked as on the floor's outside or inside it. An edge two rooms share is
+ * one edge: drawn dashed twice, from either room, the dashes fell into each other's gaps and the wall came out solid. An edge
+ * is outside when it lies on the rooms joined together across their walls (the rooms grown by FLOOR_REACH and joined: its
+ * outline stands FLOOR_REACH off an outside edge).
+ */
+function floorEdges(rooms: Plan['rooms']): FloorEdge[] {
+  // the floor under the one shown is not edited while it is drawn there: worked out once per list of its rooms
+  const known = floorEdgesOf.get(rooms);
+  if (known) return known;
+  const drawn = rooms.filter(room => !room.solid && room.polygon.length >= 3);
+  if (!drawn.length) return [];
+  const joined = joinGrown(
+    drawn.map(room => room.polygon),
+    FLOOR_REACH,
+  );
+  const outside = joined.map(piece => piece[0]);
+  const fromOutside = (point: Point): number =>
+    Math.min(
+      ...outside.flatMap(ring =>
+        ring.slice(1).map((end, i) => {
+          const start = ring[i];
+          const dx = end[0] - start[0];
+          const dy = end[1] - start[1];
+          const length = dx * dx + dy * dy || 1;
+          const along = Math.max(
+            0,
+            Math.min(1, ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length),
+          );
+          return Math.hypot(point[0] - start[0] - along * dx, point[1] - start[1] - along * dy);
+        }),
+      ),
+    );
+  const key = (p: Point): string => `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)}`;
+  const edges = new Map<string, FloorEdge>();
+  for (const room of drawn) {
+    room.polygon.forEach((a, i) => {
+      const b = room.polygon[(i + 1) % room.polygon.length];
+      const id = [key(a), key(b)].sort().join(' ');
+      if (edges.has(id)) return;
+      const middle: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      edges.set(id, {a, b, outer: Math.abs(fromOutside(middle) - FLOOR_REACH) < 0.05});
+    });
+  }
+  const found = [...edges.values()];
+  floorEdgesOf.set(rooms, found);
+  return found;
+}
+
+/**
+ * The floor the one shown is drawn over (D-145): the floor right under it, or for a basement the one over it, faint under
+ * this one: its rooms a shade lighter than the canvas, its outside dashed, the walls inside it fainter. Nothing for a home
+ * of one floor.
+ */
+function drawFloorBelow(ed: Editor): void {
+  const below = storeyNext(ed.plan, shownStorey(ed.plan).id);
+  if (!below) return;
+  const {v} = ed;
+  const {ctx} = v;
+  const rooms = storeyRooms(ed.plan, below.id);
+  const edges = floorEdges(rooms);
+  ctx.save();
+  ctx.fillStyle = alpha(pal.label2, 0.035);
+  for (const room of rooms) {
+    if (room.solid) continue;
+    v.path(room.polygon);
+    ctx.fill();
+  }
+  ctx.setLineDash([6, 5]);
+  for (const outer of [false, true]) {
+    ctx.beginPath();
+    for (const edge of edges) {
+      if (edge.outer !== outer) continue;
+      ctx.moveTo(...v.S(edge.a));
+      ctx.lineTo(...v.S(edge.b));
+    }
+    ctx.lineWidth = outer ? 1.4 : 1;
+    ctx.strokeStyle = alpha(pal.label2, outer ? 0.7 : 0.3);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The panels that float over the plan (app.ts places them): the name of the floor below keeps clear of them. */
+const FLOATING_PANELS = '#side, #brand, #modes, #topr, #storeys, #dock, #banner, #pill, .pane.pip';
+
+/**
+ * The name of the floor drawn dashed under the one shown (D-145), small, just outside a corner of its outline: what the dashed
+ * lines are is said where they are. Of its four corners the first whose label stays clear of the floor shown and on the
+ * screen (top left, top right, bottom left, bottom right); none where no corner is (the floor shown covers it). Drawn over
+ * everything else on the canvas's own colour. Nothing for a home of one floor.
+ */
+function drawFloorBelowName(ed: Editor): void {
+  const below = storeyNext(ed.plan, shownStorey(ed.plan).id);
+  if (!below) return;
+  const {v} = ed;
+  const {ctx} = v;
+  const screenBox = (
+    rooms: Plan['rooms'],
+    grow: number,
+  ): {x0: number; y0: number; x1: number; y1: number} | null => {
+    const points = rooms.filter(room => !room.solid).flatMap(room => room.polygon);
+    if (!points.length) return null;
+    const screen = points.map(point => v.S(point));
+    const xs = screen.map(point => point[0]);
+    const ys = screen.map(point => point[1]);
+    return {
+      x0: Math.min(...xs) - grow,
+      y0: Math.min(...ys) - grow,
+      x1: Math.max(...xs) + grow,
+      y1: Math.max(...ys) + grow,
+    };
+  };
+  const box = screenBox(storeyRooms(ed.plan, below.id), 0);
+  if (!box) return;
+  // the floor shown with its outer walls round it
+  const shown = screenBox(ed.plan.rooms, WALL.outer * v.sc + 4);
+  const text = below.name.toLocaleUpperCase();
+  ctx.save();
+  ctx.font = `600 10.5px ${FONT}`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0.06em';
+  const width = ctx.measureText(text).width + 10;
+  const height = 16;
+  const gap = 6;
+  // each corner's label: over a top corner, under a bottom one; at a left corner from its left, at a right one to its right
+  const corners = [
+    {x: box.x0, y: box.y0 - gap - height},
+    {x: box.x1 - width, y: box.y0 - gap - height},
+    {x: box.x0, y: box.y1 + gap},
+    {x: box.x1 - width, y: box.y1 + gap},
+  ];
+  // the panels floating over the plan, in the canvas's own pixels: a label under one of them is not seen
+  const canvasBox = v.cv.getBoundingClientRect();
+  const panels = [...document.querySelectorAll<HTMLElement>(FLOATING_PANELS)]
+    .filter(panel => !panel.hidden && panel.offsetParent !== null)
+    .map(panel => {
+      const r = panel.getBoundingClientRect();
+      return {
+        x0: r.left - canvasBox.left,
+        y0: r.top - canvasBox.top,
+        x1: r.right - canvasBox.left,
+        y1: r.bottom - canvasBox.top,
+      };
+    });
+  const overlaps = (
+    corner: {x: number; y: number},
+    other: {x0: number; y0: number; x1: number; y1: number},
+  ): boolean =>
+    corner.x < other.x1 && corner.x + width > other.x0 && corner.y < other.y1 && corner.y + height > other.y0;
+  const clear = (corner: {x: number; y: number}): boolean => {
+    const onScreen =
+      corner.x >= 4 && corner.y >= 4 && corner.x + width <= v.w - 4 && corner.y + height <= v.h - 4;
+    const overShown = !!shown && overlaps(corner, shown);
+    return onScreen && !overShown && !panels.some(panel => overlaps(corner, panel));
+  };
+  // no corner clear: the floor shown covers the dashed one (it is not seen), or it is off the screen; nothing to name
+  const place = corners.find(clear);
+  if (!place) {
+    ctx.restore();
+    return;
+  }
+  const {x, y} = place;
+  ctx.fillStyle = alpha(pal.cv, 0.85);
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, 4);
+  ctx.fill();
+  ctx.fillStyle = alpha(pal.label2, 0.9);
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(text, x + 5, y + height / 2 + 0.5);
+  ctx.restore();
+}
+
+/**
+ * A staircase as a plan draws one (D-145): its outline, a line at each tread's edge, and the walking line from its foot to the
+ * top with an arrow at the top (the way up). Drawn in every mode, as the walls are; selected (the furniture mode), in the accent.
+ */
+function drawStairs(ed: Editor, f: FurnitureItem, selected: boolean): void {
+  const {v} = ed;
+  const {ctx} = v;
+  const ink = selected ? pal.acc : pal.label2;
+  ctx.save();
+  v.path(outline(f).pts);
+  ctx.fillStyle = selected ? pal.acc2 : alpha(pal.furn, 0.7);
+  ctx.fill();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = selected ? 1.8 : 1.2;
+  ctx.stroke();
+  const {treads, walk} = stairLines(f);
+  ctx.beginPath();
+  for (const [a, b] of treads) {
+    ctx.moveTo(...v.S(a));
+    ctx.lineTo(...v.S(b));
+  }
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = alpha(ink, 0.75);
+  ctx.stroke();
+  // the walking line, a dot at the foot and an arrowhead at the top
+  const screen = walk.map(point => v.S(point));
+  ctx.beginPath();
+  screen.forEach((point, i) => (i ? ctx.lineTo(...point) : ctx.moveTo(...point)));
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = ink;
+  ctx.stroke();
+  const [fx, fy] = screen[0];
+  ctx.beginPath();
+  ctx.arc(fx, fy, 2.6, 0, Math.PI * 2);
+  ctx.fillStyle = ink;
+  ctx.fill();
+  const tip = screen[screen.length - 1];
+  const back = screen[screen.length - 2] ?? screen[0];
+  const angle = Math.atan2(tip[1] - back[1], tip[0] - back[0]);
+  const head = 8;
+  ctx.beginPath();
+  ctx.moveTo(...tip);
+  ctx.lineTo(tip[0] - head * Math.cos(angle - 0.45), tip[1] - head * Math.sin(angle - 0.45));
+  ctx.lineTo(tip[0] - head * Math.cos(angle + 0.45), tip[1] - head * Math.sin(angle + 0.45));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** A staircase of the floor right under this one comes up through it (D-145): its opening, as a plan draws one, a box crossed. */
+function drawStairwells(ed: Editor): void {
+  const below = storeyBelow(ed.plan, shownStorey(ed.plan).id);
+  if (!below || below.level !== shownStorey(ed.plan).level - 1) return;
+  const stairs = storeyFurniture(ed.plan, below.id).filter(isStairs);
+  if (!stairs.length) return;
+  const {v} = ed;
+  const {ctx} = v;
+  ctx.save();
+  ctx.setLineDash([5, 4]);
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = alpha(pal.label2, 0.85);
+  for (const item of stairs) {
+    const well = stairwell(item);
+    v.path(well);
+    ctx.fillStyle = pal.cv;
+    ctx.fill();
+    ctx.stroke();
+    // the cross, corner to corner of each part (an L's two arms each crossed)
+    ctx.beginPath();
+    for (const part of footRects(item))
+      for (const [from, to] of [
+        [0, 2],
+        [1, 3],
+      ]) {
+        ctx.moveTo(...v.S(part[from]));
+        ctx.lineTo(...v.S(part[to]));
+      }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawPlan(ed: Editor): void {
   const {v, plan, sel} = ed;
   const {ctx} = v;
@@ -126,6 +403,8 @@ export function drawPlan(ed: Editor): void {
   }
   // plan photo (underlay) — only the plan lines, the paper is transparent (underlay.ts, inkMask)
   if (ed.underlay.ready && ed.underlay.visible) ed.underlay.draw(v, pal.dark);
+  // A home of several floors (D-145): the floor below shows faintly under this one, dashed, its walls to line up with.
+  drawFloorBelow(ed);
 
   const bad = new Set(ed.errors.flatMap(e => [e.room, e.other].filter(Boolean)));
   for (const r of plan.rooms) {
@@ -155,6 +434,8 @@ export function drawPlan(ed: Editor): void {
       ctx.stroke();
     }
   }
+  // a staircase from the floor under it comes up here: the floor is open over it
+  drawStairwells(ed);
   // walls in section — from the same geometry as 3D
   if (ed.walls2d) {
     ctx.beginPath();
@@ -313,7 +594,12 @@ export function drawPlan(ed: Editor): void {
   const furnitureOn = mode === 'furniture' || !!ed.movingFurniture;
   ctx.globalAlpha = furnitureOn ? 1 : 0.6;
   ctx.lineJoin = 'round';
+  // a staircase is part of the home's structure, drawn as a plan draws one in every mode (drawStairs)
+  ctx.globalAlpha = 1;
+  for (const f of plan.furniture) if (isStairs(f)) drawStairs(ed, f, furnitureOn && f.id === sel.furn);
+  ctx.globalAlpha = furnitureOn ? 1 : 0.6;
   for (const f of furnitureDrawOrder(plan.furniture)) {
+    if (isStairs(f)) continue;
     // an item whose model this catalog does not have is drawn too, as its outline and name (catalog.ts modelOf)
     const isSel = furnitureOn && f.id === sel.furn;
     const isBad = furnitureOn && ed.conflicts.has(f.id);
@@ -484,7 +770,8 @@ export function drawPlan(ed: Editor): void {
     if (r === whole) {
       label(
         r.polygon,
-        t('Whole home'),
+        // a home of several floors: the outline is one floor's (D-145)
+        hasStoreys(plan) ? t('Whole floor') : t('Whole home'),
         false,
         plan.docArea ? t('{0} m² per documents', num(plan.docArea)) : undefined,
       );
@@ -502,6 +789,8 @@ export function drawPlan(ed: Editor): void {
   }
   if (pill) drawPill(ctx, pill);
   if (furnitureOn && !ed.drag) drawAlsoHere(ed);
+  // what the dashed floor under this one is (D-145)
+  drawFloorBelowName(ed);
 }
 // A floor strip on the plan is 12 cm into the room and thinner, a ceiling one is at the wall: on the same wall they do not merge.
 // Only the plan view; in the data and in 3D the strip is where it is. Neighbouring segments are joined at the corner (like an offset outline).

@@ -1,5 +1,6 @@
 // The floor plan and operations on it. The plan is plain JSON (D-005), stored by the editor and then by the HA integration.
 // Rooms: an outline of [x,y] in meters (x is east, y is north). Walls are not stored: geometry.ts builds them from the outlines.
+import {STOREY_PARTS} from './storeys.ts';
 import {t} from '../i18n/i18n.ts';
 import {
   area,
@@ -41,6 +42,7 @@ import type {
   Segment,
   SettleMove,
   SplitPart,
+  Storey,
   Vector,
   WallInfo,
   WallPiece,
@@ -69,7 +71,15 @@ export const emptyPlan = (): Plan => ({
  */
 export function hasOwnerWork(p: PlanInput): boolean {
   const some = (list: unknown): boolean => Array.isArray(list) && list.length > 0;
-  if (some(p.rooms) || some(p.openings) || some(p.furniture) || some(p.devices) || some(p.sensors))
+  // a home of several floors (D-145) is work in itself, whichever floor it shows (an empty one, the next to set up)
+  if (
+    some(p.rooms) ||
+    some(p.openings) ||
+    some(p.furniture) ||
+    some(p.devices) ||
+    some(p.sensors) ||
+    some(p.storeys)
+  )
     return true;
   return Array.isArray(p.lights) && p.lights.some(light => light?.placed);
 }
@@ -114,8 +124,19 @@ export function migrate(p: PlanInput): Plan {
   // the project has its own id: the editor uses it to remember what it has already asked in this project (the “Shaft or column?” hint)
   if (!plan.id) plan.id = 'plan_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   closeOuterOpen(plan);
+  // The other floors of a home of several (core/storeys.ts) are mended as the floor shown is: each read as a plan of its own.
+  if (plan.storeys?.length) plan.storeys = plan.storeys.map(storey => migrateStorey(storey, plan as Plan));
   // every opening now sits on an edge and has an id
   return plan as Plan;
+}
+
+/** A floor of a home of several, its lists brought into shape as migrate does the plan's own. */
+function migrateStorey(storey: Storey, plan: Plan): Storey {
+  const asPlan = migrate({...emptyPlan(), wall: plan.wall, ...storey, id: plan.id, storeys: []} as PlanInput);
+  const parts = Object.fromEntries(
+    STOREY_PARTS.map(part => [part, asPlan[part]]).filter(([, value]) => value !== undefined),
+  );
+  return {...storey, ...parts};
 }
 export const roomById = (plan: Pick<Plan, 'rooms'>, id: string | null | undefined): Room | undefined =>
   plan.rooms.find(r => r.id === id);
@@ -890,6 +911,24 @@ export function rotatePlan(plan: Pick<Plan, 'rooms' | 'furniture' | 'lights'>, c
   for (const L of plan.lights) {
     if (L.points) L.points = L.points.map(R);
     if (L.segments) L.segments = L.segments.map(s => s.map(R) as Segment); // a segment's two ends stay two
+  }
+}
+
+/** The whole plan moved by `by` metres: rooms with their floor pieces, furniture, lamps' points and strips. */
+export function movePlan(plan: Pick<Plan, 'rooms' | 'furniture' | 'lights'>, by: Vector): void {
+  const moved = ([x, y]: Point): Point => [+(x + by[0]).toFixed(4), +(y + by[1]).toFixed(4)];
+  for (const room of plan.rooms) {
+    room.polygon = room.polygon.map(moved);
+    mapFloorPieces(room, moved);
+  }
+  for (const item of plan.furniture) {
+    [item.x, item.y] = moved([item.x, item.y]);
+    if (item.a) item.a = moved(item.a);
+    if (item.b) item.b = moved(item.b);
+  }
+  for (const light of plan.lights) {
+    if (light.points) light.points = light.points.map(moved);
+    if (light.segments) light.segments = light.segments.map(segment => segment.map(moved) as Segment);
   }
 }
 

@@ -13,6 +13,7 @@ import {
   RAIL,
 } from '../../core/geometry.ts';
 import {floorColor} from '../../core/scene.ts';
+import {hasStoreys, shownStorey, storeyAreas, storeyNext, storeyRooms} from '../../core/storeys.ts';
 import {
   hasWallPieces,
   hasFloorPieces,
@@ -79,6 +80,7 @@ import {replaceAfterRelink} from '../../core/devices.ts';
 import {$, el, esc, find, fmtArea, popover, panelPop, closePop, popClosedAt} from '../ui.ts';
 import type {PopoverItem} from '../ui.ts';
 import {icon} from '../icons.ts';
+import {addStairs, asksForStairs, hasStairsTool, stairsAsk} from '../stairs-ui.ts';
 import {FONT, dimLabel, labelAt, pal} from '../draw.ts';
 import {openingsTool} from './openings.ts';
 import {typedOutlineSize} from '../wizard-state.ts';
@@ -110,6 +112,7 @@ import type {
 import type {PlanView2d} from '../view2d.ts';
 import type {
   Aim,
+  BannerButton,
   BannerItem,
   Editor,
   PlanBox,
@@ -359,7 +362,11 @@ interface FinishPopup {
 }
 
 // the “draw a rectangle” step — one text for the “Draw from scratch” start, ⌘Z after the first rectangle and “Split” without rooms
-export const DRAW_RECT = `${t('Mark two opposite corners of your apartment.')}<small>${t('Draw a rectangle that fits your whole home.')}</small>`;
+// The outline step's words: the whole home, or the floor being drawn of a home of several (D-145).
+export const drawRect = (plan: Pick<Plan, 'storeys'>): string =>
+  hasStoreys(plan)
+    ? `${t('Mark two opposite corners of this floor.')}<small>${t('Draw a rectangle that fits the whole floor.')}</small>`
+    : `${t('Mark two opposite corners of your apartment.')}<small>${t('Draw a rectangle that fits your whole home.')}</small>`;
 export function roomsMode(ed: Editor): RoomsMode {
   let tool: RoomTool = 'select';
   let drag: RoomDrag | null = null;
@@ -435,12 +442,12 @@ export function roomsMode(ed: Editor): RoomsMode {
   // the outline step's card; over a photo with the tip on turning it, as flows.ts shows it after the area dialog
   const rectStep = (): StepCard => [
     ed.underlay.ready
-      ? `${DRAW_RECT}<small>${t('Photo at an angle? Turn it by the circle above the photo.')}</small>`
-      : DRAW_RECT,
+      ? `${drawRect(plan())}<small>${t('Photo at an angle? Turn it by the circle above the photo.')}</small>`
+      : drawRect(plan()),
     [],
     ed.aim.photo,
   ];
-  const SPLIT_STEP = `${t('Split into rooms: a click adds a wall.')}<small>${t('Tip: a wall runs across the whole room. Split into large parts first, then each part. Delete extras later.')}</small><small>${t('Select and delete any extra area outside your apartment.')}</small><small>${t('You can also paint the floor and walls: select a room with the arrow.')}</small>`;
+  const SPLIT_STEP = `${t('Split into rooms: a click adds a wall.')}<small>${t('Tip: a wall runs across the whole room. Split into large parts first, then each part. Delete extras later.')}</small><small>${t('Select and delete any extra area outside your home.')}</small><small>${t('You can also paint the floor and walls: select a room with the arrow.')}</small><small>${t('Windows and doors come in the next step.')}</small>`;
   // a strip above the bottom bar, does not move; after the first split — on one line (the owner)
   const SPLIT_O = (): StepOptions => ({id: 'split', fixed: true});
   const OPEN_STEP = `${t('Now windows and doors: click a wall where they are in the photo and choose “Window” or “Door”. When all are added, click “Done”.')}<small>${t('Drag an opening along the wall or by its edges. Delete extras.')}</small>`;
@@ -487,7 +494,8 @@ export function roomsMode(ed: Editor): RoomsMode {
     const W = selWall();
     const choose = W && !W.open && (['window', 'door'] as const).some(k => ops.can(W, k));
     const state = sel().opening ? 'edit' : choose ? 'choose' : 'wall';
-    const key = has + '|' + state;
+    // the staircase asked about too, until the floor has one
+    const key = has + '|' + state + '|' + asksForStairs(plan());
     // the step cards are shown only by wizard(), while a step is on
     if (wiz!.opened === key) return;
     wiz!.opened = key;
@@ -497,10 +505,13 @@ export function roomsMode(ed: Editor): RoomsMode {
         : state === 'choose'
           ? t('Choose “Window” or “Door”.')
           : t('Click a wall to add a window or door.');
-    // The instruction at the bottom, the focus on the selected wall's actions, without a frame around the whole plan.
+    // The instruction at the bottom, the focus on the selected wall's actions, without a frame around the whole plan. A floor
+    // with one over it and no staircase yet is offered its staircase here: it is structure, as the windows and doors are.
+    const ask = stairsAsk(plan());
     ed.step(
-      OPEN_STEP,
+      ask ? `${OPEN_STEP}<small>${esc(ask)}</small>` : OPEN_STEP,
       [
+        ...(ask ? [[t('Staircase'), () => addStairs(ed)] as BannerButton] : []),
         [
           has ? t('Done') : t('For later'),
           () => (has ? openDone() : ed.path.after('open', {defer: true})),
@@ -541,20 +552,23 @@ export function roomsMode(ed: Editor): RoomsMode {
       SPLIT_O(),
     );
   }
-  // The areas the step links rooms to: Home Assistant's, or the room names offered in their place (a build outside it).
-  const linkAreas = (): HaArea[] => ed.linkNames ?? ed.ha.areas();
+  // The areas the step links rooms to: Home Assistant's, or the room names offered in their place (a build outside it). On a
+  // home of several floors, the floor shown's (core/storeys.ts storeyAreas).
+  const linkAreas = (): HaArea[] => ed.linkNames ?? storeyAreas(plan(), ed.ha.areas());
   function areasStep(): void {
     const rs = cells();
     const n = rs.filter(cellArea).length;
     const k = rs.filter(c => !cellArea(c) && cellSkip(c)).length;
     const left = rs.length - n - k;
     const used = new Set(plan().rooms.flatMap(r => [r.area, zoneParts(r) && r.zone!.area])); // zoneParts: it has a zone
-    // the names left are only offered, not asked for: none listed as missing
-    const rest = ed.linkNames
-      ? []
-      : linkAreas()
-          .filter(a => !used.has(a.area_id))
-          .map(a => a.name);
+    // the names left are only offered, not asked for: none listed as missing (nor on a home of several floors: they may be
+    // on another floor)
+    const rest =
+      ed.linkNames || hasStoreys(plan())
+        ? []
+        : linkAreas()
+            .filter(a => !used.has(a.area_id))
+            .map(a => a.name);
     const cur = curCell();
     const cellsKey = readingCells(rs)
       .map(c => [cellId(c), cellArea(c) || '', cellSkip(c) ? 1 : 0, cellName(c)].join(':'))
@@ -878,6 +892,31 @@ export function roomsMode(ed: Editor): RoomsMode {
     for (const r of order) if (pointIn(p, r.polygon)) return {kind: 'room', room: r};
     return null;
   }
+  /** The rooms of the floor next to the one shown (under it, or over a basement): what it is lined up with. */
+  function floorNextRooms(): Room[] {
+    if (!hasStoreys(plan())) return [];
+    const next = storeyNext(plan(), shownStorey(plan()).id);
+    return next ? storeyRooms(plan(), next.id) : [];
+  }
+  // The floor next to this one is caught from further away than the floor's own corners: its walls are where these go.
+  const FLOOR_NEXT_PX = 14;
+  /** The corners of the floor next to this one, for the floor's corners, sides and rooms to dock onto. */
+  const floorNextCorners = (): Point[] => floorNextRooms().flatMap(room => room.polygon);
+  /**
+   * The nearest line, along `axis`, among the floor next to this one's corners to any of these positions (each moved by the
+   * drag): the shift that puts it there, and the line; none further than FLOOR_NEXT_PX on the screen.
+   */
+  function dockToFloorNext(positions: number[], axis: 0 | 1): {shift: number; line: number} | null {
+    let best: {shift: number; line: number} | null = null;
+    const tolerance = v().tol(FLOOR_NEXT_PX);
+    for (const corner of floorNextCorners())
+      for (const position of positions) {
+        const shift = corner[axis] - position;
+        if (Math.abs(shift) < tolerance && (!best || Math.abs(shift) < Math.abs(best.shift)))
+          best = {shift, line: corner[axis]};
+      }
+    return best;
+  }
   // To x and y of other corners (alignment, right angles), otherwise to the grid.
   function snapPoint(p: Point, skip?: ((r: Room, i: number) => boolean) | null, free?: boolean): Point {
     ed.guides = [];
@@ -904,6 +943,16 @@ export function roomsMode(ed: Editor): RoomsMode {
         if (!skip?.(r, i)) consider(q);
       });
     draft?.points?.forEach(consider);
+    // a home of several floors (D-145): the corners of the floor next to this one too, so its walls stand over that one's; caught
+    // from further away (FLOOR_NEXT_PX)
+    if (!gx) {
+      const dock = dockToFloorNext([p[0]], 0);
+      if (dock) gx = [dock.line, p[1]];
+    }
+    if (!gy) {
+      const dock = dockToFloorNext([p[1]], 1);
+      if (dock) gy = [p[0], dock.line];
+    }
     if (gx) {
       x = gx[0];
       ed.guides.push({x});
@@ -1494,18 +1543,42 @@ export function roomsMode(ed: Editor): RoomsMode {
               )
                 best = q;
             });
-          const target = best ? best[axis] : ed.grid ? Math.round(pos / GRID) * GRID : pos;
+          // none on this floor: the floor next to this one's walls (D-145), caught from further away
+          const dock = best ? null : dockToFloorNext([pos], axis as 0 | 1);
+          const line = best ? best[axis] : dock?.line;
+          const target = line ?? (ed.grid ? Math.round(pos / GRID) * GRID : pos);
           d = (target - a0[axis]) / n[axis];
-          if (best) ed.guides.push(axis ? {y: best[1]} : {x: best[0]});
+          if (line !== undefined) ed.guides.push(axis ? {y: line} : {x: line});
         } else if (ed.grid) d = Math.round(d / GRID) * GRID;
       }
       moveEdges(drag.edges, drag.orig, n, d);
     } else {
       let dx = p[0] - drag.start[0];
       let dy = p[1] - drag.start[1];
+      ed.guides = [];
       if (!free && ed.grid) {
         dx = Math.round(dx / GRID) * GRID;
         dy = Math.round(dy / GRID) * GRID;
+      }
+      // a room moved on a floor over another (D-145): its corners dock onto that floor's walls, each axis by itself
+      if (!free) {
+        const from = drag.orig.get(drag.room.id)!; // the snapshot has every room
+        const dockX = dockToFloorNext(
+          from.map(q => q[0] + dx),
+          0,
+        );
+        const dockY = dockToFloorNext(
+          from.map(q => q[1] + dy),
+          1,
+        );
+        if (dockX) {
+          dx += dockX.shift;
+          ed.guides.push({x: dockX.line});
+        }
+        if (dockY) {
+          dy += dockY.shift;
+          ed.guides.push({y: dockY.line});
+        }
       }
       const shift = (q: Point): Point => [+(q[0] + dx).toFixed(4), +(q[1] + dy).toFixed(4)];
       drag.room.polygon = drag.orig.get(drag.room.id)!.map(shift); // the snapshot has every room
@@ -1654,7 +1727,9 @@ export function roomsMode(ed: Editor): RoomsMode {
       const st = ed.stepNow();
       wiz = {back: st && [st.text, st.buttons, st.aim], at: 'rect'};
     }
-    if (first) ed.fitArea?.('rect', {commit: false}); // the area from the documents — an approximate size right away (D-038)
+    // a floor over another takes that floor's size and place (D-145); else the area from the documents gives an approximate
+    // size right away (D-038)
+    if (first && !ed.fitFloor?.()) ed.fitArea?.('rect', {commit: false});
     // aligned to a neighbour — say by how much, and let the step be restored if it was intended
     const al = adj.filter(x => x.kind === 'align');
     if (al.length) {
@@ -1690,9 +1765,15 @@ export function roomsMode(ed: Editor): RoomsMode {
     m.onRoomAdded?.(r);
   }
   // both only while a rectangle is drawn
+  // A home's (or a floor's) outline is its first rectangle: one under OUTLINE_MIN_PX a side on the screen is a slip of the
+  // mouse (the owner, 2026-12-11: a 2 m² "whole floor"), so the drag reads as the first of two clicks. A room inside needs 30 cm.
+  const OUTLINE_MIN_PX = 40;
   const bigRect = (): boolean => {
     const rect = draft as RectDraft;
-    return Math.abs(rect.a[0] - rect.b[0]) > 0.3 && Math.abs(rect.a[1] - rect.b[1]) > 0.3;
+    const wide = Math.abs(rect.a[0] - rect.b[0]);
+    const deep = Math.abs(rect.a[1] - rect.b[1]);
+    const least = plan().rooms.length ? 0.3 : Math.max(0.3, OUTLINE_MIN_PX / v().sc);
+    return wide > least && deep > least;
   };
   function finishRect(): void {
     if (!bigRect()) return;
@@ -1972,6 +2053,14 @@ export function roomsMode(ed: Editor): RoomsMode {
     primary.onclick = () => ed.toggleTool(id);
     group.append(primary);
     tools.append(group);
+    // a home of several floors: its staircase, part of the structure as the walls are (stairs-ui.ts)
+    if (hasRooms && hasStoreys(plan()) && hasStairsTool(plan())) {
+      const stairs = el(
+        `<button class="build-main stairs-tool" title="${esc(t('The staircase between this floor and the next'))}">${icon('stairs')}<span>${esc(t('Staircase'))}</span></button>`,
+      );
+      stairs.onclick = () => addStairs(ed);
+      tools.append(stairs);
+    }
     if (hasRooms) {
       const menu = el(
         `<button class="build-menu" title="${t('More')}" aria-label="${t('More')}" aria-controls="build-options">${icon('up', 12)}</button>`,
@@ -2021,7 +2110,11 @@ export function roomsMode(ed: Editor): RoomsMode {
     const list = el(`<div class="sec-body list"></div>`);
     side.appendChild(list);
     if (!rooms.length)
-      list.appendChild(el(`<p class="empty">${t('Draw a rectangle around your whole home.')}</p>`));
+      list.appendChild(
+        el(
+          `<p class="empty">${hasStoreys(plan()) ? t('Draw a rectangle around the whole floor.') : t('Draw a rectangle around your whole home.')}</p>`,
+        ),
+      );
     for (const r of rooms) {
       const issues = [...ed.errors.filter(e => e.room === r.id).map(e => e.text)];
       const todo = plan().lights.filter(

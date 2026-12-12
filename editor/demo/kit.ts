@@ -3,6 +3,7 @@
 // (read by mockHA, editor/ha.ts), DEMO is the plan, DEMO_UNDERLAY is the plan photo or null.
 // The repository has typical.ts (a typical three-room apartment, D-030). own.ts is the owner's apartment: local only (.gitignore),
 // the build uses it if the file exists.
+import {recommend} from '../src/core/sensors.ts';
 import type {
   DemoHaData,
   DemoHome,
@@ -18,11 +19,13 @@ import type {
   LooseOpening,
   OpeningInput,
   Outline,
+  PlanSensor,
   PlanInput,
   PlanLight,
   Point,
   Room,
   RoomZone,
+  Storey,
 } from '../src/core/types.ts';
 
 /** A room as a demo home lists it: its id (also its HA area), its name, its outline, and the HA zone of a kitchen-living room. */
@@ -54,7 +57,17 @@ export type DemoPlanLight = Omit<PlanLight, 'points' | 'segments'> &
   Partial<Pick<PlanLight, 'points' | 'segments'>>;
 
 /** A demo home's plan: the lists dress() and daylight() go through are there, the lamps are DemoPlanLight. */
-export interface DemoPlan extends Omit<PlanInput, 'rooms' | 'openings' | 'furniture' | 'lights'> {
+export interface DemoPlan extends Omit<PlanInput, 'rooms' | 'openings' | 'furniture' | 'lights' | 'storeys'> {
+  rooms: Room[];
+  openings: OpeningInput[];
+  furniture: FurnitureItem[];
+  lights: DemoPlanLight[];
+  /** A house of several floors (D-145): the floors other than the plan's own, each dressed and lit as the plan is. */
+  storeys?: DemoStorey[];
+}
+
+/** Another floor of a demo house (core/storeys.ts): its facts and lists, the lamps DemoPlanLight. */
+export interface DemoStorey extends Omit<Storey, 'rooms' | 'openings' | 'furniture' | 'lights'> {
   rooms: Room[];
   openings: OpeningInput[];
   furniture: FurnitureItem[];
@@ -162,6 +175,28 @@ export function sensorKit(): SensorKit {
     states[e] = v;
   };
   return {add, sensors, states};
+}
+
+/**
+ * The readings a floor of a demo home shows on its walls: each room's temperature, humidity and CO₂ from its own sensors, as
+ * the editor suggests them (sensors.ts recommend; a room's id is its area). A house gives each floor its own (D-145), the
+ * ids kept apart by the prefix.
+ */
+export function wallSensors(
+  rooms: Array<Pick<Room, 'id' | 'name'>>,
+  kit: Pick<SensorKit, 'sensors' | 'states'>,
+  prefix = 's',
+): PlanSensor[] {
+  const roomsWithAreas = rooms.map(room => ({...room, polygon: [], area: room.id}));
+  const context = {
+    sensors: kit.sensors,
+    areas: rooms.map(room => ({area_id: room.id, name: room.name ?? room.id})),
+    state: (entity: string): number | null => kit.states[entity] ?? null,
+  };
+  return recommend({rooms: roomsWithAreas}, context).map((reading, i) => ({
+    id: `${prefix}${i + 1}`,
+    ...reading,
+  }));
 }
 
 /** A "Favorites" entry of a demo home: [entity, name, area, state]. */
@@ -633,6 +668,13 @@ function backEdge(room: Room, item: FurnitureItem): number {
 export function dress(plan: DemoPlan, name: StyleName | Style): DemoPlan {
   const S = typeof name === 'object' ? name : STYLES[name];
   if (!S) return plan;
+  // a house of several floors: every floor finished alike (D-145)
+  for (const storey of plan.storeys ?? []) dressFloor(storey, S);
+  dressFloor(plan, S);
+  return plan;
+}
+/** One floor's rooms finished in a style, by the items in each (its rooms changed in place). */
+function dressFloor(plan: Pick<DemoPlan, 'rooms' | 'furniture'>, S: Style): void {
   for (const r of plan.rooms) {
     const k = kindOf(r);
     const fs = plan.furniture.filter(f => inside([f.x, f.y], r.polygon));
@@ -687,7 +729,6 @@ export function dress(plan: DemoPlan, name: StyleName | Style): DemoPlan {
         S.office,
       );
   }
-  return plan;
 }
 
 // The lamps' state in an example: by day the ceiling lights are off — all of them on flooded every wall with the same warm light and the
@@ -697,10 +738,22 @@ const COSY = /floor lamp|table lamp|desk lamp|bedside lamp|reading/i;
 const OUT = /garden|patio|terrace|porch|string|outdoor|balcony/i;
 export function daylight(HA: DemoHaData, plan: DemoPlan): PlanInput {
   const saved = new Map(plan.lights.map(l => [l.id, l]));
-  plan.lights = HA.lights.map(l => ({
-    ...(saved.get(l.id) || {id: l.id}),
-    on: COSY.test(l.name) || (l.kind === 'strip' && !OUT.test(l.name)),
-  }));
+  const onByDay = (l: DemoHaData['lights'][number]): boolean =>
+    COSY.test(l.name) || (l.kind === 'strip' && !OUT.test(l.name));
+  // a house of several floors (D-145): a lamp placed on another floor stays in that floor's list, lit by the same rule
+  const elsewhere = new Set((plan.storeys ?? []).flatMap(storey => storey.lights.map(l => l.id)));
+  const byId = new Map(HA.lights.map(l => [l.id, l]));
+  for (const storey of plan.storeys ?? [])
+    storey.lights = storey.lights.map(l => {
+      const ha = byId.get(l.id);
+      return {...l, on: ha ? onByDay(ha) : false};
+    });
+  plan.lights = HA.lights
+    .filter(l => !elsewhere.has(l.id))
+    .map(l => ({
+      ...(saved.get(l.id) || {id: l.id}),
+      on: onByDay(l),
+    }));
   // A demo lamp keeps only the points or segments it has (none while it is not placed). Everything that reads plan lamps takes a
   // missing list as empty, though PlanLight lists both as always there.
   return plan as PlanInput;

@@ -50,6 +50,8 @@ src/core/            core — no UI; the 2D geometry and the plan run in node to
   overview.ts        the home overview per room — icon, climate, lights — for Preview and the card (D-047)
   foreign-entities.ts  a plan drawn against another HA taken into this one: ties to entities this HA lacks (D-134)
   ai-fix.ts          a developer's fix of an AI-built home reaching a home already taken, room by room (D-129)
+  stairs.ts          a staircase's flights and landing (straight, L, U), for its 3D steps and its plan symbol alike (D-145)
+  floor-build.ts     one floor of a home of several built by AI (D-145): into that floor alone, lined up over the floor next to it, what goes to the build and comes from it moved between the two places
   catalog.ts         furniture catalog (data)
   furniture3d.ts     furniture in 3D from dimensions and Kenney models
   car3d.ts           procedural sedan and SUV (D-062)
@@ -65,6 +67,7 @@ src/core/            core — no UI; the 2D geometry and the plan run in node to
   airflow.ts         air conditioner airflow: ribbons and particles (D-048)
   vacuum-route.ts    where a robot vacuum drives on the model while HA says it is cleaning
   render-budget.ts   what the 3D view spends on the GPU: shadows after a change, lower resolution while a slow GPU moves (D-115)
+  quality.ts, picture.ts  the 3D picture of this browser: Auto and three levels (realistic, light, economy) or own details; Auto steps down on a slow device, one without a graphics card, a lost GPU
   room-glow.ts       room glow, a copy from 3d_floor (D-049)
   card/              card lighting — a copy from 3d_floor (lighting.ts, room-light-mask.ts)
 src/editor/          editor UI
@@ -72,6 +75,8 @@ src/editor/          editor UI
   editor-types.ts    the editor object `ed` and the shapes its screens hand to each other
   view2d.ts, draw.ts 2D view and plan drawing (colors come from the theme)
   icons.ts           Lucide icons
+  stairs-ui.ts       the staircase as structure: “Staircase” in the plan's tools and the windows-and-doors step, its shape in its panel (D-145)
+  storeys-ui.ts, floor-glyph.ts  a home of several floors (D-145): the floor switcher, “Add a floor”; a floor drawn small, the same in the editor, Preview and the card
   ui.ts              UI bits: an input on the plan, the hint bar, collapsible sections
   underlay.ts        underlay (the plan image beneath the rooms)
   flows.ts           start screen, “upload a plan” wizard, file and settings menus
@@ -89,6 +94,7 @@ src/editor/          editor UI
   ha.ts              interface to HA and the demo (mockHA); ha-live.ts — the same interface on a real hass (D-053); ha-demo.ts — demo history and statistics
   look.ts            Preview: the home as seen on the HA card (D-047, D-049) — look/ holds its parts
   look-notes.ts      the notification stack in Preview and on the card (D-126)
+  picture-panel.ts   the 3D picture's popover, the same in the editor, Preview and the card; the note when Auto steps down
   finish-pattern.ts  a finish's pattern set by hand (D-089)
   sensor-plates.ts   spreading out sensor plates on walls and at corners
   star-ask.ts        asking for a GitHub star

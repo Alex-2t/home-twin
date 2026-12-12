@@ -38,6 +38,47 @@ export interface DemoNamedHome {
 /** Changes one name (the English one) into what is shown. */
 type Rename = (name: string) => string;
 
+/** A floor's rooms and items with a name of their own (an item without one shows its catalog name, not renamed). */
+function renameFloorParts<Floor extends Pick<PlanInput, 'rooms' | 'furniture'>>(
+  floor: Floor,
+  rename: Rename,
+): Floor {
+  return {
+    ...floor,
+    ...(floor.rooms
+      ? {
+          rooms: floor.rooms.map(room =>
+            typeof room.name === 'string' ? {...room, name: rename(room.name)} : room,
+          ),
+        }
+      : {}),
+    ...(floor.furniture
+      ? {
+          furniture: floor.furniture.map(item =>
+            typeof item.name === 'string' ? {...item, name: rename(item.name)} : item,
+          ),
+        }
+      : {}),
+  };
+}
+
+// A plan's names: a house of several floors (D-145) has the floor shown and every other floor, each with its name, its rooms
+// and its items.
+function renamePlan<Plan extends PlanInput>(plan: Plan, rename: Rename): Plan {
+  return {
+    ...renameFloorParts(plan, rename),
+    ...(plan.storey ? {storey: {...plan.storey, name: rename(plan.storey.name)}} : {}),
+    ...(plan.storeys
+      ? {
+          storeys: plan.storeys.map(storey => ({
+            ...renameFloorParts(storey, rename),
+            name: rename(storey.name),
+          })),
+        }
+      : {}),
+  };
+}
+
 // Every place an example holds a name a person would have given: HA's areas, lamps, switches, sensors, devices, the extra entities
 // (scenes, scripts), an entity's own friendly name; the plan's rooms and the items with a name of their own. Ids, classes,
 // states, units and catalog words are not names and are left as they are.
@@ -63,25 +104,7 @@ function renameHome<T extends DemoNamedHome>(home: T, rename: Rename): T {
     ...(HA.extra ? {extra: HA.extra.map(item => ({...item, name: rename(item.name)}))} : {}),
     ...(renamedEntities ? {entities: renamedEntities} : {}),
   };
-  const plan = home.DEMO;
-  const renamedPlan: PlanInput = {
-    ...plan,
-    ...(plan.rooms
-      ? {
-          rooms: plan.rooms.map(room =>
-            typeof room.name === 'string' ? {...room, name: rename(room.name)} : room,
-          ),
-        }
-      : {}),
-    ...(plan.furniture
-      ? {
-          furniture: plan.furniture.map(item =>
-            typeof item.name === 'string' ? {...item, name: rename(item.name)} : item,
-          ),
-        }
-      : {}),
-  };
-  return {...home, HA: renamedHA, DEMO: renamedPlan};
+  return {...home, HA: renamedHA, DEMO: renamePlan(home.DEMO, rename)};
 }
 
 /** Every name an example holds, each once, in the order met. */
@@ -103,4 +126,21 @@ export function translateDemo<T extends DemoNamedHome>(home: T, dictionary: Name
 export function localizeDemo<T extends DemoNamedHome>(home: T, lang: Lang): T {
   if (lang === 'en') return home;
   return translateDemo(home, DEMO_NAME_DICTIONARIES[lang]);
+}
+
+/**
+ * A home from the gallery (D-113) as it opens here: like an example, its rooms', items' and floors' names in the UI language
+ * where the examples' names have them (letter case aside: an AI-built plan says "Living Room"); a name they lack stays as it
+ * is. Its file is English, as the examples are; the copy opened is the visitor's own.
+ */
+export function localizePublishedPlan<T extends PlanInput>(plan: T, lang: Lang): T {
+  if (lang === 'en') return plan;
+  const dictionary = DEMO_NAME_DICTIONARIES[lang];
+  const byLowerCase = new Map(
+    Object.entries(dictionary).flatMap(([name, translated]) =>
+      translated ? [[name.toLowerCase(), translated]] : [],
+    ),
+  );
+  const rename: Rename = name => dictionary[name] || byLowerCase.get(name.toLowerCase()) || name;
+  return renamePlan(plan, rename);
 }

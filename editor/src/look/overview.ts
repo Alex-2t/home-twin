@@ -168,10 +168,19 @@ const ACC = 'ая:ую|яя:юю|я:ю|а:у'.split('|').map(p => p.split(':'));
 // A room's name inside a sentence (“Air out the {0}”): in lower case, as a common noun is written mid-sentence, except in German,
 // where every noun keeps its capital (“Schlafzimmer lüften”, not “schlafzimmer lüften”).
 export const roomInSentence = (name: string): string => (loc() === 'de' ? name : name.toLowerCase());
-export const accusative = (word: string): string => {
-  if (loc() !== 'ru') return word;
+const accusativeWord = (word: string): string => {
   const ending = ACC.find(([from]) => word.endsWith(from));
   return ending ? word.slice(0, -ending[0].length) + ending[1] : word;
+};
+// The adjectives before the noun take the case with it, what follows it stays ("second floor's hall": only "hall"): word by
+// word, the noun is the first word that is not a feminine adjective (the two ACC endings an adjective has).
+const ADJECTIVE = /(ая|яя)$/; // allow-cyrillic: Russian grammar endings, used only when the UI language is Russian
+export const accusative = (phrase: string): string => {
+  if (loc() !== 'ru') return phrase;
+  const words = phrase.split(' ');
+  let noun = 0;
+  while (noun < words.length - 1 && ADJECTIVE.test(words[noun])) noun++;
+  return words.map((word, i) => (i <= noun ? accusativeWord(word) : word)).join(' ');
 };
 
 // “Now” chips: one per kind of running device. Alarms come first — an open door and a stuffy room matter more than

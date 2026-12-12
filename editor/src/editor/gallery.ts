@@ -81,6 +81,9 @@ export function homeFacts(rooms: FactsRoom[]): {area: number; rooms: number} {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** A published home says it has more floors than one only up to this many (a list naming more is not believed). */
+const MOST_FLOORS = 6;
+
 /**
  * The server's list (gallery/index.json) read into cards; `base` is the list's own address, which the files are beside.
  * An entry that is not well formed, or names a file elsewhere, is left out; a list that is not one gives no cards.
@@ -99,10 +102,19 @@ export function parseGalleryIndex(data: unknown, base: string): GalleryHome[] {
     if (typeof kind !== 'string' || !PUBLISHED_KINDS.includes(kind)) continue;
     if (typeof plan !== 'string' || !PUBLISHED_FILE.test(plan) || !plan.endsWith('.json')) continue;
     const renderOk = typeof render === 'string' && PUBLISHED_FILE.test(render) && !render.endsWith('.json');
+    // a home of several floors says so, as the detached house example does ("two floors", D-145)
+    const floors = entry.floors;
+    const note =
+      typeof floors === 'number' && Number.isInteger(floors) && floors > 1 && floors <= MOST_FLOORS
+        ? floors === 2
+          ? t('two floors')
+          : t('{0, plural, one {# floor} other {# floors}}', floors)
+        : undefined;
     seen.add(id);
     homes.push({
       id,
       name: name.trim().slice(0, 80),
+      ...(note ? {note} : {}),
       area: homeArea,
       rooms,
       kind: kind as GalleryKind, // one of PUBLISHED_KINDS, checked above

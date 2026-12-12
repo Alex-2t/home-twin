@@ -8,9 +8,12 @@ import {
   wallSpot,
   labelSize,
   layoutSensors,
+  facing,
+  WELL_SEEN,
   orphans,
 } from './sensors.ts';
 import type {PlacedSensor, WallSpotContext} from './sensors.ts';
+import {syncRuns} from './runs.ts';
 import type {
   HaArea,
   HaSensor,
@@ -201,6 +204,23 @@ test('label spot: a visible wall without a window or tall furniture; placed by h
   assert.ok(s.i !== 3 || Math.abs(s.t - 1.5) > 1.2); // not on the wardrobe
   s = wallSpot(kitchen, {furniture: [{x: 2, y: 2.7, w: 2, d: 0.5, h: 0.9, rot: 0, model: 'dresser'}]}, W)!;
   assert.equal(s.i, 2); // a low dresser is no obstacle
+  const fairyLights = {
+    id: 'fairy',
+    name: 'Fairy lights',
+    form: 'strip' as const,
+    h: 1.95,
+    points: [],
+    segments: [
+      [
+        [0.2, 3],
+        [3.8, 3],
+      ],
+    ] as Array<[[number, number], [number, number]]>,
+  };
+  s = wallSpot(kitchen, {lights: [fairyLights]}, W)!;
+  assert.notEqual(s.i, 2); // fairy lights along the north wall at the label's height: another wall
+  s = wallSpot(kitchen, {lights: [{...fairyLights, h: 2.6}]}, W)!;
+  assert.equal(s.i, 2); // a strip under the ceiling is above the label
   s = wallSpot(kitchen, {}, W, [4, 1])!;
   assert.equal(s.i, 1);
   assert.ok(s.own);
@@ -230,6 +250,48 @@ test('plan labels: one per sensor, several in a row, a hand-placed one separatel
   assert.equal(c.i, 1);
   assert.ok(c.own); // on the east wall, where it was placed
   assert.equal(layoutSensors(plan([{id: 'x', entity: 'sensor.gone', room: 'k'}]), ctx()).length, 0);
+});
+
+test('a room seen from the other side: its readings come to a wall its view sees; seen already, or placed by hand, they stay', () => {
+  const sensors: PlanSensor[] = [
+    {id: 'a', entity: 'sensor.air_temperature', room: 'k'},
+    {id: 'c', entity: 'sensor.kettle_power', room: 'k', at: [4, 1]},
+  ];
+  const wall = (env: Parameters<typeof layoutSensors>[2]): {a: number; c: number} => {
+    const L = layoutSensors(plan(sensors), ctx(), env);
+    return {a: L.find(x => x.id === 'a')!.i, c: L.find(x => x.id === 'c')!.i};
+  };
+  // the home view from the south puts the row on the south wall (i = 0); the room's view from the north has it near and cut
+  const cam: Vector = [0, 1];
+  assert.deepEqual(wall({cam}), {a: 0, c: 1});
+  const turned = wall({cam, roomView: {room: 'k', cam: [0, -1]}});
+  assert.equal(turned.c, 1); // placed by hand on the east wall: there still
+  const L = layoutSensors(plan(sensors), ctx(), {cam, roomView: {room: 'k', cam: [0, -1]}});
+  assert.ok(
+    facing(
+      L.find(x => x.id === 'a')!,
+      [0, -1],
+    ) > WELL_SEEN,
+    'the row is on a wall the room view sees',
+  );
+  // a room view that sees the home view's wall, or another room's view: nothing moves; seen edge on, it moves
+  assert.deepEqual(wall({cam, roomView: {room: 'k', cam: [0.6, 0.8]}}), {a: 0, c: 1});
+  assert.notEqual(wall({cam, roomView: {room: 'k', cam: [1, 0.1]}}).a, 0);
+  assert.deepEqual(wall({cam, roomView: {room: 'other', cam: [0, -1]}}), {a: 0, c: 1});
+});
+
+test('a cabinet run takes the walls it runs along: no label behind a sliding wardrobe set by its ends', () => {
+  const P = {
+    ...plan([{id: 'a', entity: 'sensor.air_temperature', room: 'k'}]),
+    furniture: [
+      {id: 'w', model: 'wardrobeRun', x: 0.3, y: 1.5, rot: 90, w: 2.9, d: 0.6, h: 2.3, color: 'white'},
+    ],
+  };
+  syncRuns(P); // as the editor does: its ends along the west wall, its own rotation 0
+  assert.equal(P.furniture[0].rot, 0);
+  const west: Vector = [1, 0]; // seen from the east, the west wall (i = 3) is the one facing the view
+  assert.notEqual(layoutSensors(P, ctx(), {cam: west})[0].i, 3);
+  assert.equal(layoutSensors({...P, furniture: []}, ctx(), {cam: west})[0].i, 3);
 });
 
 test('sensors without a room: ask about climate sensors without an area; not about diagnostic ones, ones on a wall or “Don’t show” ones', () => {

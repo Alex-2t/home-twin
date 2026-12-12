@@ -10,7 +10,8 @@
 import {t, num} from '../i18n/i18n.ts';
 import {WALL, area, ceilingOf} from './geometry.ts';
 import {zOf} from './catalog.ts';
-import {formFor} from './fixtures.ts';
+import {formFor, lineForm} from './fixtures.ts';
+import {isRun, runGeo} from './runs.ts';
 import type {
   FurnitureItem,
   HaSensor,
@@ -31,6 +32,8 @@ export interface SensorItem {
   lvl: number;
   k: number;
   c?: string;
+  /** The plate behind it (PlanSensor.bg). */
+  bg?: string;
 }
 /** A stretch of a wall taken by a hand-placed label: on edge i, from t0 to t1 metres along it. */
 export interface TakenStretch {
@@ -51,6 +54,8 @@ export interface WallSpotContext {
   lights?: PlanLight[];
   taken?: TakenStretch[];
   cam?: Vector | null;
+  /** The plan's rooms: a cabinet run's shape along the walls comes from them (runs.ts runGeo). */
+  rooms?: Room[];
 }
 /** A room edge as wallSpot reads it: its ends, length, direction and inward normal. */
 interface WallSide {
@@ -77,6 +82,14 @@ export interface WallSpot {
   fit: number;
   own?: boolean;
 }
+/**
+ * The room the view was flown to (Preview's room screen) and the direction it is seen from on the plan, towards the camera: the
+ * room's readings come to a wall seen from there when the home view's wall is not (layoutSensors).
+ */
+export interface RoomView {
+  room: string;
+  cam: Vector;
+}
 /** What the plan's labels need besides the plan (layoutSensors). */
 export interface SensorEnv {
   openings?: WallSpotContext['openings'];
@@ -85,6 +98,7 @@ export interface SensorEnv {
   cam?: Vector | null;
   /** The id of the sensor being moved. */
   moving?: string;
+  roomView?: RoomView | null;
 }
 /** A label on the plan (layoutSensors): one sensor, where it is on its wall, its row (group), column (col) and place in the row (k). */
 export interface PlacedSensor extends WallSpot {
@@ -299,7 +313,7 @@ export function missingRecommended(
 }
 // What to write: a caption and a number. The sensor is gone from HA: nothing; no number: a dash.
 export function sensorItem(
-  S: Pick<PlanSensor, 'entity' | 'label' | 'k' | 'c'>,
+  S: Pick<PlanSensor, 'entity' | 'label' | 'k' | 'c' | 'bg'>,
   ctx: Pick<SensorContext, 'sensors' | 'state'>,
 ): SensorItem | null {
   const s = ctx.sensors.find(x => x.entity === S.entity);
@@ -312,11 +326,15 @@ export function sensorItem(
     lvl: v == null ? 0 : m.lvl(v),
     k: S.k || 1,
     ...(S.c ? {c: S.c} : {}),
+    ...(S.bg ? {bg: S.bg} : {}),
   };
 }
 export const SIZES = [0.75, 1, 1.25, 1.5, 1.75, 2];
 // A custom digit color (S.c): presets are light, graphite and three calm ones; yellow and red are not offered, they mark alarming values.
 export const INKS = ['#f4f2ec', '#2a322d', '#3d7be0', '#1f9e8f', '#8a63d2'];
+// A plate behind a label (S.bg), the owner (2026-12-12): none by default, the digits on the wall; one where a wall in shade, a
+// patterned paper or a lamp's glow makes them hard to read. Presets: graphite, white, navy, sage; any colour besides.
+export const PLATES = ['#1d2126', '#ffffff', '#1f2d44', '#5d6f62'];
 
 // Label size (m): a small caption on top, a large number below; several go in a row. The center is at height y.
 export const LABEL = {y: 1.85, vs: 0.26, ls: 0.075, gap: 0.2, pad: 0.06};
@@ -347,6 +365,10 @@ export const spotScore = (sp: Pick<WallSpot, 'n' | 'fit'>, cam: Vector): number 
   const vis = sp.n[0] * cam[0] + sp.n[1] * cam[1];
   return (vis > -0.1 ? 2 + vis : vis) + sp.fit;
 };
+/** How squarely the wall faces a camera seen from cam, 1 to -1 (spotScore's measure): under -0.1 it is a near wall, cut low. */
+export const facing = (sp: Pick<WallSpot, 'n'>, cam: Vector): number => sp.n[0] * cam[0] + sp.n[1] * cam[1];
+/** A label faces the camera well enough to be read, not seen edge on along a side wall. */
+export const WELL_SEEN = 0.3;
 // band is the label's height band [bottom, top], m.
 export function wallSpot(
   room: Room,
@@ -377,6 +399,27 @@ export function wallSpot(
     scale: w / W,
     c: [S.a[0] + S.u[0] * t + S.n[0] * WALL.inner, S.a[1] + S.u[1] * t + S.n[1] * WALL.inner],
   });
+  // an item's outline on the plan: its rectangle; a cabinet run, laid along the walls, one per wall it runs along (its own
+  // rotation is 0 once its ends are set: family-house's sliding wardrobe hid Leo's readings behind it)
+  const footprints = (f: NonNullable<WallSpotContext['furniture']>[number]): Point[][] => {
+    if (isRun(f) && f.a && f.b && ctx.rooms) {
+      const geo = runGeo({rooms: ctx.rooms}, f as FurnitureItem);
+      if (geo) return geo.sides.map(side => side.box);
+    }
+    const r = (f.rot * Math.PI) / 180;
+    const c = Math.cos(r);
+    const sn = Math.sin(r);
+    const corners = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([x, y]): Point => [
+      f.x + ((x * f.w) / 2) * c - ((y * f.d) / 2) * sn,
+      f.y + ((x * f.w) / 2) * sn + ((y * f.d) / 2) * c,
+    ]);
+    return [corners];
+  };
   const sides: WallSide[] = [];
   for (let i = 0; i < N; i++) {
     if (room.wt?.[i] === 0 || (room.rail?.[i] ?? 0) > 0) continue;
@@ -437,23 +480,13 @@ export function wallSpot(
     for (const f of ctx.furniture || []) {
       const z = zOf(f);
       if (z + f.h <= y0 || z >= y1) continue;
-      const r = (f.rot * Math.PI) / 180;
-      const c = Math.cos(r);
-      const sn = Math.sin(r);
-      const cs = [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ].map(([x, y]): Point => [
-        f.x + ((x * f.w) / 2) * c - ((y * f.d) / 2) * sn,
-        f.y + ((x * f.w) / 2) * sn + ((y * f.d) / 2) * c,
-      ]);
-      // furniture only on this side of the wall: the neighbor's wardrobe behind a 10 cm partition does not take this wall
-      // (an opening sits in the middle of the wall, so for openings 30 cm behind the face still count)
-      if (!cs.some(q => near(q, 0.35, 0.05))) continue;
-      const t = cs.map(tOf);
-      blocks.push([Math.min(...t) - 0.1, Math.max(...t) + 0.1]);
+      for (const cs of footprints(f)) {
+        // furniture only on this side of the wall: the neighbor's wardrobe behind a 10 cm partition does not take this wall
+        // (an opening sits in the middle of the wall, so for openings 30 cm behind the face still count)
+        if (!cs.some(q => near(q, 0.35, 0.05))) continue;
+        const t = cs.map(tOf);
+        blocks.push([Math.min(...t) - 0.1, Math.max(...t) + 0.1]);
+      }
     }
     for (const L of ctx.lights || [])
       if (formFor(L) === 'wall' && Number(L.h) > y0 - 0.2 && Number(L.h) < y1 + 0.2)
@@ -461,6 +494,14 @@ export function wallSpot(
           if (near(p, 0.35)) {
             const t = tOf(p);
             blocks.push([t - 0.3, t + 0.3]);
+          }
+    // a strip or a line along this wall within the band (fairy lights over a bed) would run across the label
+    for (const L of ctx.lights || [])
+      if (lineForm(formFor(L)) && Number(L.h) > y0 - 0.1 && Number(L.h) < y1 + 0.1)
+        for (const [a, b] of L.segments || [])
+          if (near(a, 0.35) && near(b, 0.35)) {
+            const t = [tOf(a), tOf(b)].sort((x, y) => x - y);
+            blocks.push([t[0] - 0.1, t[1] + 0.1]);
           }
     for (const k of ctx.taken || []) if (k.i === S.i) blocks.push([k.t0 - 0.1, k.t1 + 0.1]);
     let free: Array<[number, number]> = [[0.2, S.L - 0.2]];
@@ -555,6 +596,7 @@ export function layoutSensors(
     const wctx: WallSpotContext & {taken: TakenStretch[]} = {
       openings: env.openings,
       furniture: plan.furniture,
+      rooms: plan.rooms,
       lights: plan.lights.filter(l => l.placed && l.room === r.id),
       taken: [],
       cam: env.cam,
@@ -635,7 +677,15 @@ export function layoutSensors(
     const auto = cols.filter(c => !c.col[0].S.at);
     if (!auto.length) continue;
     const R = row(auto);
-    const sp = wallSpot(r, wctx, R.W, undefined, R.band);
+    let sp = wallSpot(r, wctx, R.W, undefined, R.band);
+    // the room's own view seen from another side has the home view's wall near and cut low, or edge on, the readings gone with
+    // it (family-house's office: a full bookcase on the far wall turns its view round): there they come to a wall it sees
+    // better. Ones placed by hand stay where they were put.
+    const view = env.roomView?.room === r.id ? env.roomView.cam : null;
+    if (view && sp && facing(sp, view) < WELL_SEEN) {
+      const seen = wallSpot(r, {...wctx, cam: view}, R.W, undefined, R.band);
+      if (seen && facing(seen, view) > facing(sp, view)) sp = seen;
+    }
     if (sp) emit(R, sp, r.id, false);
   }
   return out;

@@ -1,153 +1,425 @@
-<!doctype html><html lang="ru" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Home Twin — editor</title>
-<style>/*STYLES*/</style>
-<!-- the theme before the first paint (as app.js: themeName) -->
-<script>try{const th=JSON.parse(localStorage.getItem('home-twin-editor:ui')||'{}').theme||'auto';document.documentElement.dataset.theme=th==='dark'||th==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}catch{}</script></head><body data-mode="rooms" data-main="plan">
-<!-- Loading (flows.ts): covers the page until the editor is up and the plan is drawn, so its bare markup is never seen. Opening an example
+<!doctype html>
+<html lang="ru" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Home Twin — editor</title>
+    <style>
+      /*STYLES*/
+    </style>
+    <!-- the theme before the first paint (as app.js: themeName) -->
+    <script>
+      try {
+        const th = JSON.parse(localStorage.getItem('home-twin-editor:ui') || '{}').theme || 'auto';
+        document.documentElement.dataset.theme =
+          th === 'dark' || (th === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
+            ? 'dark'
+            : 'light';
+      } catch {}
+    </script>
+  </head>
+  <body data-mode="rooms" data-main="plan">
+    <!-- Loading (flows.ts): covers the page until the editor is up and the plan is drawn, so its bare markup is never seen. Opening an example
      shows that example's card from the start screen. After a reload for the example's own HA data, this script puts the card up at the first paint. -->
-<div id="loading" class="loading" translate="no" data-boot><div class="loading-card"><div class="loading-ex"><span class="logo big"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span></div><i class="loading-bar"></i></div></div>
-<script>try{const o=JSON.parse(sessionStorage.getItem('home-twin-editor:loading')||'null'),e=document.getElementById('loading');if(o){e.querySelector('.loading-ex').innerHTML=o.card;e.dataset.ex='';}}catch{}</script>
-<!-- Full-screen canvas; all controls float on top (D-017, D-018). Icons <i data-ic> are filled in by icons.ts. -->
-<main id="work" class="work">
-  <section id="pane-plan" class="pane plan-pane">
-    <canvas id="plan"></canvas>
-    <div id="ctx" class="ctx glass" hidden></div>
-    <div id="ask" class="ask glass"><span></span><input><small class="ask-hint" hidden></small></div>
-    <div class="pip-cover" title="Expand plan (Tab)"></div>
-    <span class="pane-tag">Plan</span>
-    <div class="view-tools"></div>
-    <div class="pip-grip" title="Drag to resize"></div>
-  </section>
-  <section id="pane-3d" class="pane view-pane" data-empty><div id="view3d"></div>
-    <div class="pane-empty" aria-hidden="true"><span class="pane-empty-ic"><i data-ic="box" data-s="22"></i></span><b>Your home in 3D</b><span>Appears as you draw rooms</span></div>
-    <span class="pane-tag"><i class="live-dot"></i>3D · live</span>
-    <div class="view-tools"><button id="save-view-pip" class="txt sm save-view" title="Save as the home view — your home opens with it, and the card shows it" hidden><i data-ic="check" data-s="14"></i><span>Save view</span></button><button id="home-pip" class="ib" title="Home view — as on the card (Home)"><i data-ic="house" data-s="15"></i></button><button id="daynight-pip" class="ib" title="Day / night" hidden><i data-ic="sun" data-s="15"></i></button></div>
-    <div class="pip-grip" title="Drag to resize"></div>
-  </section>
-  <div id="divider" class="divider" title="Drag to resize; double-click to split evenly"></div>
-
-  <aside id="side" class="side glass"><div class="side-head">
-    <button id="side-head" class="side-title" title="Collapse or expand (\)"><span class="t"></span><span class="c"></span></button>
-    <button id="side-pin" class="ib pin"><i data-ic="pin" data-s="15"></i></button>
-    <button id="side-chev" class="ib chev" title="Collapse or expand (\)"></button>
-  </div><div id="side-body" class="side-body"></div></aside>
-
-  <div id="brand" class="fl brand glass">
-    <button id="brand-btn" class="brand-btn" title="My home — file"><span class="logo"><i data-ic="house" data-s="15"></i></span><i data-ic="down" data-s="14"></i></button>
-    <button id="to-examples" class="brand-back" title="Back to the examples" hidden><i data-ic="left" data-s="15"></i>Examples</button>
-    <div id="file-menu" class="menu glass" hidden>
-      <div class="menu-head"><b id="plan-name">My home</b><small>Saves automatically in this browser</small></div><hr>
-      <button data-a="new"><i data-ic="file"></i>New plan…</button>
-      <button data-a="open"><i data-ic="upload"></i>Open from file…</button>
-      <button data-a="download"><i data-ic="download"></i>Save to file</button>
-      <button data-a="versions"><i data-ic="history"></i>Version history</button>
-      <button data-a="board" hidden><i data-ic="house"></i>Add to dashboard</button>
-      <button data-a="prev" hidden><i data-ic="undo"></i>Restore previous plan</button>
-      <hr><button data-a="wizard" title="Step by step: outline, rooms, windows and doors, Home Assistant, furniture, lights, sensors"><i data-ic="sparkles"></i>Run setup</button>
-    </div>
-  </div>
-  <nav id="modes" class="fl modes glass">
-    <button data-mode="rooms" title="Rooms and walls"><i data-ic="plan"></i>Plan</button>
-    <button data-mode="furniture" title="Furniture from the catalog"><i data-ic="sofa"></i>Furniture</button>
-    <button data-mode="lights" title="Lights from Home Assistant"><i data-ic="bulb"></i>Lights<em id="lights-badge" hidden></em></button>
-    <button data-mode="devices" title="Air conditioners, curtains and door/window sensors from Home Assistant"><i data-ic="airVent"></i>Devices</button>
-    <button data-mode="sensors" title="Home Assistant sensor readings on walls"><i data-ic="thermo"></i>Sensors</button>
-    <span class="sep"></span><button id="look-btn" title="How your home will look on the Home Assistant dashboard"><i data-ic="eye"></i>Preview</button>
-    <button id="board-btn" class="primary" title="Your home on its own Home Assistant dashboard, without the editor" hidden><i data-ic="house"></i>Add to dashboard</button>
-  </nav>
-  <div id="topr" class="fl topr glass">
-    <button id="undo" class="ib" title="Undo (⌘Z)"><i data-ic="undo"></i></button><button id="redo" class="ib" title="Redo (⇧⌘Z)"><i data-ic="redo"></i></button>
-    <span class="sep"></span><span class="saved" title="The plan saves automatically in this browser"><i data-ic="check" data-s="14"></i>Saved</span>
-    <button id="menu-btn" class="ib" title="Settings"><i data-ic="more"></i></button>
-    <div id="menu" class="menu glass" hidden>
-      <div class="menu-row"><span>Theme</span><div id="theme-seg" class="seg">
-        <button data-th="auto" title="Match system"><i data-ic="monitor" data-s="14"></i></button>
-        <button data-th="light" title="Light"><i data-ic="sun" data-s="14"></i></button>
-        <button data-th="dark" title="Dark"><i data-ic="moon" data-s="14"></i></button></div></div>
-      <div class="menu-row"><span>Language</span><select id="lang" title="Interface language"></select></div>
-      <label class="menu-row check"><span>Snap to 5 cm grid</span><input id="grid" type="checkbox" checked></label>
-      <hr><div class="menu-row"><span>Exterior walls</span><select id="wall-outer" title="For all exterior walls"><option value=".25">25 cm</option><option value=".3">30 cm</option><option value=".38">38 cm</option><option value=".4">40 cm</option><option value=".51">51 cm</option><option value=".64">64 cm</option></select></div>
-      <div class="menu-row"><span>Interior walls</span><select id="wall-inner" title="Between adjacent rooms"><option value=".1">10 cm</option><option value=".12">12 cm</option><option value=".15">15 cm</option></select></div>
-      <div class="menu-row"><span>Ceiling height</span><select id="wall-height" title="For the whole home: ceiling lights, curtains and tall cabinets follow it"></select></div>
-      <label class="menu-row check" title="Separate thickness for each wall — rarely needed"><span>Per-wall thickness</span><input id="wall-each" type="checkbox"></label>
-      <hr><button data-a="keys"><i data-ic="keyboard"></i>Keyboard shortcuts</button>
-      <button data-a="star" title="Home Twin is free and open: a star helps others find it"><i data-ic="github"></i>Star on GitHub</button>
-    </div>
-  </div>
-  <div id="dock" class="fl dock glass">
-    <div id="tools" class="tools"></div>
-    <div class="grp plan-only">
-      <button id="rotate-plan" class="ib" data-tool="rotate" title="Rotate plan with photo"><i data-ic="rotate"></i></button>
-      <button id="hand" class="ib" data-tool="hand" title="Hand: pan the plan (H or Space)"><i data-ic="hand"></i></button><span class="sep"></span>
-      <button id="zoom-out" class="ib" title="Zoom out"><i data-ic="minus"></i></button><button id="zoom" class="zoom" title="Whole plan (Home)" translate="no">100%</button><button id="zoom-in" class="ib" title="Zoom in"><i data-ic="plus"></i></button>
-      <button id="fit" class="ib" title="Whole plan (Home)"><i data-ic="fit"></i></button>
-    </div>
-    <!-- day / night is Preview's (look.ts): in the editor the 3D is by day until the lights, at night from them on (app.ts showNight) -->
-    <div class="grp v3-only">
-      <button id="daynight" class="txt" title="Day / night" hidden><i data-ic="sun"></i><span>Day</span></button>
-      <button id="quality" class="txt" title="Picture: realistic, or light for a slow tablet"><i data-ic="image"></i><span>Realistic</span></button>
-      <button id="view-reset" class="ib" title="Home view — as on the card (Home)"><i data-ic="house"></i></button><button id="save-view" class="txt save-view" title="Save as the home view — your home opens with it, and the card shows it" hidden><i data-ic="check"></i><span>Save view</span></button>
-    </div>
-    <span class="sep help-sep"></span><button id="help" class="ib" title="Keyboard shortcuts (?)"><i data-ic="help"></i></button>
-  </div>
-  <div id="banner" class="fl banner" hidden></div>
-  <button id="pill" class="fl pill glass" hidden></button>
-  <button id="pip-show" class="pip-show glass" hidden></button>
-</main>
-
-<div id="keys" class="keys" hidden><div class="keys-box glass"><div class="keys-head"><b>Keyboard shortcuts</b><button class="ib" data-close title="Close"><i data-ic="x"></i></button></div>
-  <dl><dt translate="no">V · Esc</dt><dd>select</dd><dt translate="no">R</dt><dd>Plan: room (rectangle)</dd><dt>Double-click</dt><dd>on a wall: length; on a room: name</dd>
-  <dt translate="no">S</dt><dd>Plan: split into rooms, Tab rotates the line</dd><dt>Click a wall</dt><dd>its menu: length, corner, remove wall</dd><dt>Click a dimension</dt><dd>enter side length</dd><dt>Shift + drag</dt><dd>no snapping</dd>
-  <dt translate="no">R</dt><dd>Furniture: rotate 90° (Shift+R: 15°)</dd><dt translate="no">Delete</dt><dd>delete selected</dd>
-  <dt>H · Space</dt><dd>hand: pan the plan</dd><dt>Wheel · pinch</dt><dd>zoom</dd><dt>Two fingers</dt><dd>pan the plan; in 3D: orbit</dd>
-  <dt translate="no">Tab</dt><dd>swap plan and 3D (in “Split”: rotate the line)</dd><dt translate="no">Shift+Tab</dt><dd>leave the plan</dd><dt translate="no">R · Enter</dt><dd>Plan: room by its typed size</dd><dt translate="no">← ↑ → ↓</dt><dd>move the selected thing 1 cm (Shift: 10 cm)</dd><dt translate="no">↑ ↓</dt><dd>move in a list or menu</dd><dt translate="no">Home · Shift+1</dt><dd>whole plan (in 3D: starting view)</dd><dt translate="no">\</dt><dd>left panel</dd><dt translate="no">⌘Z · ⇧⌘Z</dt><dd>undo, redo</dd></dl></div></div>
-<div id="start" class="start" hidden>
-  <div class="start-box">
-    <span class="logo big"><i data-ic="house" data-s="26"></i></span>
-    <!-- two headings: a first visit, and a return to a saved plan (flows.ts startScreen, body of #start[data-back]) -->
-    <h1 class="start-new">Let's draw your home</h1>
-    <h1 class="start-back">Welcome back</h1>
-    <p class="start-new">Rooms, furniture and your lights — step by step in 3D.</p>
-    <p class="start-back">Pick up where you left off, or start over.</p>
-    <!-- your plan: its picture, name and facts (flows.ts fills them); the one main choice when it is there -->
-    <p class="start-label start-back" data-for="plan">Your plan</p>
-    <button class="choice continue glass" data-a="continue"><span class="cont-pic"><canvas></canvas></span><b class="cont-name">My home</b><span class="cont-facts"></span><span class="cont-go">Continue<i data-ic="right" data-s="16"></i></span></button>
-    <!-- your home's history, under its card: the plan's versions and the builds by AI (versions-panel.ts) -->
-    <div class="start-under start-back"><button type="button" class="start-history" data-a="history"><i data-ic="clock" data-s="14"></i>Version history<i data-ic="right" data-s="14"></i></button></div>
-    <button class="choice magic glass" data-a="ai" hidden><span class="ci"><i data-ic="sparkles" data-s="20"></i></span><b>Build with AI<small class="magic-time"><i data-ic="clock" data-s="12"></i>About 15 min</small></b><span>A plan photo and a video of your home: rooms and furniture in 3D, ready to check.</span><i data-ic="right"></i></button>
-    <!-- on a return, each choice starts your home over: the plan open now stays in its history -->
-    <p class="start-label start-back">Start over<span class="start-label-note">Your plan stays in Version history.</span></p>
-    <div class="choices">
-      <button class="choice glass" data-a="upload"><span class="ci"><i data-ic="image" data-s="20"></i></span><b>Upload a plan</b><span>A photo or scan — trace rooms over it.</span><i data-ic="right"></i></button>
-      <button class="choice glass" data-a="scratch"><span class="ci"><i data-ic="pen" data-s="20"></i></span><b>Draw from scratch</b><span>A rectangle you split into rooms.</span><i data-ic="right"></i></button>
-    </div>
-    <div class="examples" hidden>
-      <div class="ex-head"><span class="ex-title">Or open an example</span><button type="button" class="ex-all">All examples<i data-ic="right" data-s="14"></i></button></div>
-      <div class="ex-list ex-featured"></div>
-    </div>
-    <!-- In Home Assistant there are no examples in the panel: the gallery online opens in a new tab (flows.ts) -->
-    <a class="ex-online" href="https://twin.sync.md/#/gallery" target="_blank" rel="noopener" hidden><i data-ic="house" data-s="15"></i>See example homes<i data-ic="right" data-s="14"></i></a>
-    <button class="start-prev" data-a="prev" hidden>Restore previous plan</button>
-  </div>
-</div>
-<!-- The gallery of homes (D-113, flows.ts, gallery.ts): every example and the homes the server publishes, as large cards. -->
-<div id="gallery" class="gallery" hidden>
-  <div class="gal-box">
-    <div class="gal-head">
-      <button type="button" class="gal-back ib" title="Back"><i data-ic="left" data-s="18"></i></button>
-      <h1>Examples</h1>
-      <div class="gal-chips" role="group">
-        <button type="button" class="gal-chip" data-f="all" aria-pressed="true">All<small></small></button>
-        <button type="button" class="gal-chip" data-f="apartment" aria-pressed="false">Apartments<small></small></button>
-        <button type="button" class="gal-chip" data-f="house" aria-pressed="false">Houses<small></small></button>
-        <button type="button" class="gal-chip" data-f="designer" aria-pressed="false">Designer<small></small></button>
+    <div id="loading" class="loading" translate="no" data-boot>
+      <div class="loading-card">
+        <div class="loading-ex">
+          <span class="logo big"
+            ><svg
+              width="26"
+              height="26"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+              <path
+                d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+              /></svg
+          ></span>
+        </div>
+        <i class="loading-bar"></i>
       </div>
     </div>
-    <p class="gal-sub">Open any home to look around. You edit your own copy.</p>
-    <p class="gal-error" role="alert" hidden></p>
-    <div class="gal-grid"></div>
-  </div>
-</div>
-<input id="file-plan" type="file" accept="image/*" hidden><input id="file-json" type="file" accept="application/json,.json" hidden>
-<script type="module">/*BUNDLE*/</script>
-</body></html>
+    <script>
+      try {
+        const o = JSON.parse(sessionStorage.getItem('home-twin-editor:loading') || 'null'),
+          e = document.getElementById('loading');
+        if (o) {
+          e.querySelector('.loading-ex').innerHTML = o.card;
+          e.dataset.ex = '';
+        }
+      } catch {}
+    </script>
+    <!-- Full-screen canvas; all controls float on top (D-017, D-018). Icons <i data-ic> are filled in by icons.ts. -->
+    <main id="work" class="work">
+      <section id="pane-plan" class="pane plan-pane">
+        <canvas id="plan"></canvas>
+        <div id="ctx" class="ctx glass" hidden></div>
+        <div id="ask" class="ask glass"><span></span><input /><small class="ask-hint" hidden></small></div>
+        <div class="pip-cover" title="Expand plan (Tab)"></div>
+        <span class="pane-tag">Plan</span>
+        <div class="view-tools"></div>
+        <div class="pip-grip" title="Drag to resize"></div>
+      </section>
+      <section id="pane-3d" class="pane view-pane" data-empty>
+        <div id="view3d"></div>
+        <div class="pane-empty" aria-hidden="true">
+          <span class="pane-empty-ic"><i data-ic="box" data-s="22"></i></span><b>Your home in 3D</b
+          ><span>Appears as you draw rooms</span>
+        </div>
+        <span class="pane-tag"><i class="live-dot"></i>3D · live</span>
+        <div class="view-tools">
+          <button
+            id="save-view-pip"
+            class="txt sm save-view"
+            title="Save as the home view — your home opens with it, and the card shows it"
+            hidden
+          >
+            <i data-ic="check" data-s="14"></i><span>Save view</span></button
+          ><button id="home-pip" class="ib" title="Home view — as on the card (Home)">
+            <i data-ic="house" data-s="15"></i></button
+          ><button id="daynight-pip" class="ib" title="Day / night" hidden>
+            <i data-ic="sun" data-s="15"></i>
+          </button>
+        </div>
+        <div class="pip-grip" title="Drag to resize"></div>
+      </section>
+      <div id="divider" class="divider" title="Drag to resize; double-click to split evenly"></div>
+
+      <aside id="side" class="side glass">
+        <div class="side-head">
+          <button id="side-head" class="side-title" title="Collapse or expand (\)">
+            <span class="t"></span><span class="c"></span>
+          </button>
+          <button id="side-pin" class="ib pin"><i data-ic="pin" data-s="15"></i></button>
+          <button id="side-chev" class="ib chev" title="Collapse or expand (\)"></button>
+        </div>
+        <div id="side-body" class="side-body"></div>
+      </aside>
+
+      <div id="brand" class="fl brand glass">
+        <button id="brand-btn" class="brand-btn" title="My home — file">
+          <span class="logo"><i data-ic="house" data-s="15"></i></span><i data-ic="down" data-s="14"></i>
+        </button>
+        <button id="to-examples" class="brand-back" title="Back to the examples" hidden>
+          <i data-ic="left" data-s="15"></i>Examples
+        </button>
+        <div id="file-menu" class="menu glass" hidden>
+          <div class="menu-head">
+            <b id="plan-name">My home</b><small>Saves automatically in this browser</small>
+          </div>
+          <hr />
+          <button data-a="new"><i data-ic="file"></i>New plan…</button>
+          <button data-a="open"><i data-ic="upload"></i>Open from file…</button>
+          <button data-a="download"><i data-ic="download"></i>Save to file</button>
+          <button data-a="versions"><i data-ic="history"></i>Version history</button>
+          <button data-a="board" hidden><i data-ic="house"></i>Add to dashboard</button>
+          <button data-a="prev" hidden><i data-ic="undo"></i>Restore previous plan</button>
+          <button
+            data-a="floor"
+            title="A home of several floors: each floor has its own rooms, furniture and lights"
+          >
+            <i data-ic="layers"></i>Add a floor
+          </button>
+          <hr />
+          <button
+            data-a="wizard"
+            title="Step by step: outline, rooms, windows and doors, Home Assistant, furniture, lights, sensors"
+          >
+            <i data-ic="sparkles"></i>Run setup
+          </button>
+        </div>
+      </div>
+      <nav id="modes" class="fl modes glass">
+        <button data-mode="rooms" title="Rooms and walls"><i data-ic="plan"></i>Plan</button>
+        <button data-mode="furniture" title="Furniture from the catalog">
+          <i data-ic="sofa"></i>Furniture
+        </button>
+        <button data-mode="lights" title="Lights from Home Assistant">
+          <i data-ic="bulb"></i>Lights<em id="lights-badge" hidden></em>
+        </button>
+        <button
+          data-mode="devices"
+          title="Air conditioners, curtains and door/window sensors from Home Assistant"
+        >
+          <i data-ic="airVent"></i>Devices
+        </button>
+        <button data-mode="sensors" title="Home Assistant sensor readings on walls">
+          <i data-ic="thermo"></i>Sensors
+        </button>
+        <span class="sep"></span
+        ><button id="look-btn" title="How your home will look on the Home Assistant dashboard">
+          <i data-ic="eye"></i>Preview
+        </button>
+        <button
+          id="board-btn"
+          class="primary"
+          title="Your home on its own Home Assistant dashboard, without the editor"
+          hidden
+        >
+          <i data-ic="house"></i>Add to dashboard
+        </button>
+      </nav>
+      <div id="topr" class="fl topr glass">
+        <button id="undo" class="ib" title="Undo (⌘Z)"><i data-ic="undo"></i></button
+        ><button id="redo" class="ib" title="Redo (⇧⌘Z)"><i data-ic="redo"></i></button>
+        <span class="sep"></span
+        ><span class="saved" title="The plan saves automatically in this browser"
+          ><i data-ic="check" data-s="14"></i>Saved</span
+        >
+        <button id="menu-btn" class="ib" title="Settings"><i data-ic="more"></i></button>
+        <div id="menu" class="menu glass" hidden>
+          <div class="menu-row">
+            <span>Theme</span>
+            <div id="theme-seg" class="seg">
+              <button data-th="auto" title="Match system"><i data-ic="monitor" data-s="14"></i></button>
+              <button data-th="light" title="Light"><i data-ic="sun" data-s="14"></i></button>
+              <button data-th="dark" title="Dark"><i data-ic="moon" data-s="14"></i></button>
+            </div>
+          </div>
+          <div class="menu-row">
+            <span>Language</span
+            ><select id="lang" title="Interface language"></select>
+          </div>
+          <label class="menu-row check"
+            ><span>Snap to 5 cm grid</span><input id="grid" type="checkbox" checked
+          /></label>
+          <hr />
+          <div class="menu-row">
+            <span>Exterior walls</span
+            ><select id="wall-outer" title="For all exterior walls">
+              <option value=".25">25 cm</option>
+              <option value=".3">30 cm</option>
+              <option value=".38">38 cm</option>
+              <option value=".4">40 cm</option>
+              <option value=".51">51 cm</option>
+              <option value=".64">64 cm</option>
+            </select>
+          </div>
+          <div class="menu-row">
+            <span>Interior walls</span
+            ><select id="wall-inner" title="Between adjacent rooms">
+              <option value=".1">10 cm</option>
+              <option value=".12">12 cm</option>
+              <option value=".15">15 cm</option>
+            </select>
+          </div>
+          <div class="menu-row">
+            <span>Ceiling height</span
+            ><select
+              id="wall-height"
+              title="For the whole home: ceiling lights, curtains and tall cabinets follow it"
+            ></select>
+          </div>
+          <label class="menu-row check" title="Separate thickness for each wall — rarely needed"
+            ><span>Per-wall thickness</span><input id="wall-each" type="checkbox"
+          /></label>
+          <hr />
+          <button data-a="keys"><i data-ic="keyboard"></i>Keyboard shortcuts</button>
+          <button data-a="star" title="Home Twin is free and open: a star helps others find it">
+            <i data-ic="github"></i>Star on GitHub
+          </button>
+        </div>
+      </div>
+      <div id="dock" class="fl dock glass">
+        <div id="tools" class="tools"></div>
+        <div class="grp plan-only">
+          <button id="rotate-plan" class="ib" data-tool="rotate" title="Rotate plan with photo">
+            <i data-ic="rotate"></i>
+          </button>
+          <button id="hand" class="ib" data-tool="hand" title="Hand: pan the plan (H or Space)">
+            <i data-ic="hand"></i></button
+          ><span class="sep"></span>
+          <button id="zoom-out" class="ib" title="Zoom out"><i data-ic="minus"></i></button
+          ><button id="zoom" class="zoom" title="Whole plan (Home)" translate="no">100%</button
+          ><button id="zoom-in" class="ib" title="Zoom in"><i data-ic="plus"></i></button>
+          <button id="fit" class="ib" title="Whole plan (Home)"><i data-ic="fit"></i></button>
+        </div>
+        <!-- day / night is Preview's (look.ts): in the editor the 3D is by day until the lights, at night from them on (app.ts showNight) -->
+        <div class="grp v3-only">
+          <button id="daynight" class="txt" title="Day / night" hidden>
+            <i data-ic="sun"></i><span>Day</span>
+          </button>
+          <button id="quality" class="txt" title="3D picture: quality and speed">
+            <i data-ic="image"></i><span>Realistic</span>
+          </button>
+          <button id="view-reset" class="ib" title="Home view — as on the card (Home)">
+            <i data-ic="house"></i></button
+          ><button
+            id="save-view"
+            class="txt save-view"
+            title="Save as the home view — your home opens with it, and the card shows it"
+            hidden
+          >
+            <i data-ic="check"></i><span>Save view</span>
+          </button>
+        </div>
+        <span class="sep help-sep"></span
+        ><button id="help" class="ib" title="Keyboard shortcuts (?)"><i data-ic="help"></i></button>
+      </div>
+      <div id="banner" class="fl banner" hidden></div>
+      <button id="pill" class="fl pill glass" hidden></button>
+      <button id="pip-show" class="pip-show glass" hidden></button>
+    </main>
+
+    <div id="keys" class="keys" hidden>
+      <div class="keys-box glass">
+        <div class="keys-head">
+          <b>Keyboard shortcuts</b><button class="ib" data-close title="Close"><i data-ic="x"></i></button>
+        </div>
+        <dl>
+          <dt translate="no">V · Esc</dt>
+          <dd>select</dd>
+          <dt translate="no">R</dt>
+          <dd>Plan: room (rectangle)</dd>
+          <dt>Double-click</dt>
+          <dd>on a wall: length; on a room: name</dd>
+          <dt translate="no">S</dt>
+          <dd>Plan: split into rooms, Tab rotates the line</dd>
+          <dt>Click a wall</dt>
+          <dd>its menu: length, corner, remove wall</dd>
+          <dt>Click a dimension</dt>
+          <dd>enter side length</dd>
+          <dt>Shift + drag</dt>
+          <dd>no snapping</dd>
+          <dt translate="no">R</dt>
+          <dd>Furniture: rotate 90° (Shift+R: 15°)</dd>
+          <dt translate="no">Delete</dt>
+          <dd>delete selected</dd>
+          <dt>H · Space</dt>
+          <dd>hand: pan the plan</dd>
+          <dt>Wheel · pinch</dt>
+          <dd>zoom</dd>
+          <dt>Two fingers</dt>
+          <dd>pan the plan; in 3D: orbit</dd>
+          <dt translate="no">Tab</dt>
+          <dd>swap plan and 3D (in “Split”: rotate the line)</dd>
+          <dt translate="no">Shift+Tab</dt>
+          <dd>leave the plan</dd>
+          <dt translate="no">R · Enter</dt>
+          <dd>Plan: room by its typed size</dd>
+          <dt translate="no">← ↑ → ↓</dt>
+          <dd>move the selected thing 1 cm (Shift: 10 cm)</dd>
+          <dt translate="no">↑ ↓</dt>
+          <dd>move in a list or menu</dd>
+          <dt translate="no">Home · Shift+1</dt>
+          <dd>whole plan (in 3D: starting view)</dd>
+          <dt translate="no">\</dt>
+          <dd>left panel</dd>
+          <dt translate="no">⌘Z · ⇧⌘Z</dt>
+          <dd>undo, redo</dd>
+        </dl>
+      </div>
+    </div>
+    <div id="start" class="start" hidden>
+      <div class="start-box">
+        <!-- two headings: a first visit, and a return to a saved plan (flows.ts startScreen, body of #start[data-back]) -->
+        <h1 class="start-new">Your home in 3D</h1>
+        <h1 class="start-back">Welcome back</h1>
+        <p class="start-new">AI builds it from your plan and a video, or you draw it yourself.</p>
+        <p class="start-back">Continue, or start a new home.</p>
+        <!-- your plan: its picture, name and facts (flows.ts fills them); the one main choice when it is there -->
+        <p class="start-label start-back" data-for="plan">Your plan</p>
+        <button class="choice continue glass" data-a="continue">
+          <span class="cont-pic"><canvas></canvas></span><b class="cont-name">My home</b
+          ><span class="cont-facts"></span
+          ><span class="cont-go">Continue<i data-ic="right" data-s="16"></i></span>
+        </button>
+        <!-- your home's history, under its card: the plan's versions and the builds by AI (versions-panel.ts) -->
+        <div class="start-under start-back">
+          <button type="button" class="start-history" data-a="history">
+            <i data-ic="clock" data-s="14"></i>Version history<i data-ic="right" data-s="14"></i>
+          </button>
+        </div>
+        <!-- The AI build (ai-build.ts aiStartCard): a home it made, its two steps with what each costs, and one button. The
+             owner, 2026-12-12: what is free and what a package adds is seen before anything is uploaded. -->
+        <button class="choice magic" data-a="ai" hidden>
+          <span class="magic-pic"><img alt="" /></span
+          ><span class="magic-body"
+            ><span class="magic-title"
+              ><span class="ci"><i data-ic="sparkles" data-s="18"></i></span><b>Build with AI</b></span
+            ><span class="magic-steps"
+              ><span class="magic-step" data-step="plan"
+                ><i class="magic-num">1</i
+                ><span class="magic-step-text"
+                  ><b>Your plan</b><small>Walls, rooms, doors, windows · 3 min</small></span
+                ><em class="magic-price magic-free">Free</em></span
+              ><span class="magic-step" data-step="video"
+                ><i class="magic-num">2</i
+                ><span class="magic-step-text"
+                  ><b>Furniture from a video</b><small>All in its place, in 3D · 15 min</small></span
+                ><em class="magic-price">With a package</em></span
+              ></span
+            ><span class="magic-go"><i data-ic="sparkles" data-s="16"></i><span>Start free</span></span></span
+          >
+        </button>
+        <!-- by hand, free: over a plan's picture or from a blank page; on a return each starts your home over -->
+        <p class="start-label start-back">
+          Start over<span class="start-label-note">Your plan stays in Version history.</span>
+        </p>
+        <div class="choices hand glass">
+          <span class="hand-ic"><i data-ic="pen" data-s="18"></i></span
+          ><span class="hand-text"><b>Draw it yourself</b><small>Free. Every wall is yours.</small></span
+          ><span class="hand-acts"
+            ><button class="soft" data-a="upload"><i data-ic="image" data-s="15"></i>Over a plan photo</button
+            ><button class="soft" data-a="scratch">
+              <i data-ic="plus" data-s="15"></i>From scratch
+            </button></span
+          >
+        </div>
+        <div class="examples" hidden>
+          <div class="ex-head">
+            <span class="ex-title">Or open an example</span
+            ><button type="button" class="ex-all">All examples<i data-ic="right" data-s="14"></i></button>
+          </div>
+          <div class="ex-list ex-featured"></div>
+        </div>
+        <!-- In Home Assistant there are no examples in the panel: the gallery online opens in a new tab (flows.ts) -->
+        <a class="ex-online" href="https://twin.sync.md/#/gallery" target="_blank" rel="noopener" hidden
+          ><i data-ic="house" data-s="15"></i>See example homes<i data-ic="right" data-s="14"></i
+        ></a>
+        <button class="start-prev" data-a="prev" hidden>Restore previous plan</button>
+      </div>
+    </div>
+    <!-- The gallery of homes (D-113, flows.ts, gallery.ts): every example and the homes the server publishes, as large cards. -->
+    <div id="gallery" class="gallery" hidden>
+      <div class="gal-box">
+        <div class="gal-head">
+          <button type="button" class="gal-back ib" title="Back"><i data-ic="left" data-s="18"></i></button>
+          <h1>Examples</h1>
+          <div class="gal-chips" role="group">
+            <button type="button" class="gal-chip" data-f="all" aria-pressed="true">
+              All<small></small>
+            </button>
+            <button type="button" class="gal-chip" data-f="apartment" aria-pressed="false">
+              Apartments<small></small>
+            </button>
+            <button type="button" class="gal-chip" data-f="house" aria-pressed="false">
+              Houses<small></small>
+            </button>
+            <button type="button" class="gal-chip" data-f="designer" aria-pressed="false">
+              Designer<small></small>
+            </button>
+          </div>
+        </div>
+        <p class="gal-sub">Open any home to look around. You edit your own copy.</p>
+        <p class="gal-error" role="alert" hidden></p>
+        <div class="gal-grid"></div>
+      </div>
+    </div>
+    <input id="file-plan" type="file" accept="image/*" hidden /><input
+      id="file-json"
+      type="file"
+      accept="application/json,.json"
+      hidden
+    />
+    <script type="module">
+      /*BUNDLE*/
+    </script>
+  </body>
+</html>

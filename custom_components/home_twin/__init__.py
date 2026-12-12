@@ -36,6 +36,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 from typing import Any
 
 from aiohttp import web
@@ -339,8 +340,50 @@ def ws_plan_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConne
 # ---------- the plan photo ----------
 
 
-def _photo_path(hass: HomeAssistant) -> Path:
-    return Path(hass.config.path(".storage", PHOTO_FILE))
+def _photo_path(hass: HomeAssistant, storey: str | None = None) -> Path:
+    """The plan photo's file: the home's (its first floor's), or another floor's of a home of several (D-145)."""
+    name = PHOTO_FILE if storey is None else f"{PHOTO_FILE}.{storey}"
+    return Path(hass.config.path(".storage", name))
+
+
+# A floor's id as the editor makes them (core/storeys.ts): "s" and a few letters or digits. The home's first floor has none.
+STOREY_ID = re.compile(r"^s[a-z0-9]{1,12}$")
+
+
+def _storey_of(value: Any) -> str | None:
+    """The floor a request names, checked (it goes into a file name); none or "main": the first floor.
+    Any other shape raises ValueError: a request for a floor never reaches the first floor's photo by mistake."""
+    if value is None or value == "main":
+        return None
+    if isinstance(value, str) and STOREY_ID.match(value):
+        return value
+    raise ValueError(f"not a floor: {value!r}")
+
+
+def _storey_or_error(connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> tuple[bool, str | None]:
+    """The floor a websocket command names → (True, floor); an id of another shape is answered with an error → (False, None)."""
+    try:
+        return True, _storey_of(msg.get("storey"))
+    except ValueError:
+        connection.send_error(msg["id"], "bad_storey", "no such floor")
+        return False, None
+
+
+def _photo_of(data: dict[str, Any], storey: str | None) -> dict[str, Any] | None:
+    """The photo kept for that floor, or None."""
+    if storey is None:
+        return data.get("photo")
+    return data.get("storey_photos", {}).get(storey)
+
+
+def _keep_photo(data: dict[str, Any], storey: str | None, photo: dict[str, Any] | None) -> None:
+    """Keeps (or, with None, forgets) the photo of that floor."""
+    if storey is None:
+        data["photo"] = photo
+        return
+    # a floor's photo removed is kept as None, as the first floor's is: HA has had one (never: false), so the editor does not
+    # bring the one it kept in the browser back
+    data.setdefault("storey_photos", {})[storey] = photo
 
 
 def _write(path: Path, body: bytes) -> None:
@@ -362,8 +405,12 @@ class PhotoView(HomeAssistantView):
 
     async def get(self, request: web.Request) -> web.Response:
         d = self.hass.data.get(DOMAIN)
-        photo = d and d["data"].get("photo")
-        path = _photo_path(self.hass)
+        try:
+            storey = _storey_of(request.query.get("storey"))
+        except ValueError:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        photo = d and _photo_of(d["data"], storey)
+        path = _photo_path(self.hass, storey)
         if not photo or not await self.hass.async_add_executor_job(path.is_file):
             return web.Response(status=HTTPStatus.NOT_FOUND)
         body = await self.hass.async_add_executor_job(path.read_bytes)
@@ -382,33 +429,53 @@ class PhotoView(HomeAssistantView):
         body = await request.read()
         if not body or len(body) > PHOTO_MAX_BYTES:
             return self.json_message("photo is empty or too large", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+        try:
+            storey = _storey_of(request.query.get("storey"))
+        except ValueError:
+            return self.json_message("no such floor", HTTPStatus.BAD_REQUEST)
         photo_id = hashlib.sha256(body).hexdigest()[:16]
-        await self.hass.async_add_executor_job(_write, _photo_path(self.hass), body)
+        await self.hass.async_add_executor_job(_write, _photo_path(self.hass, storey), body)
         # placement comes next, from home_twin/photo/place: until then the photo is not shown
-        d["data"]["photo"] = {"id": photo_id, "type": request.content_type, "size": len(body), "place": None}
+        photo = {"id": photo_id, "type": request.content_type, "size": len(body), "place": None}
+        _keep_photo(d["data"], storey, photo)
         _save(d)
         return self.json({"id": photo_id})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "home_twin/photo/get"})
+@websocket_api.websocket_command(
+    {vol.Required("type"): "home_twin/photo/get", vol.Optional("storey"): vol.Any(str, None)}
+)
 @callback
 def ws_photo_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The plan photo: id (the image is at /api/home_twin/photo?v=<id>), type, size, placement; no photo — photo: null.
-    never — HA has never had a photo: the editor may bring over the one it kept in the browser before (D-058)."""
-    if (d := _loaded(hass, connection, msg)) is not None:
-        connection.send_result(msg["id"], {"photo": d["data"].get("photo"), "never": "photo" not in d["data"]})
+    never — HA has never had a photo: the editor may bring over the one it kept in the browser before (D-058).
+    storey — another floor's photo, of a home of several (D-145)."""
+    if (d := _loaded(hass, connection, msg)) is None:
+        return
+    ok, storey = _storey_or_error(connection, msg)
+    if ok:
+        never = "photo" not in d["data"] if storey is None else storey not in d["data"].get("storey_photos", {})
+        connection.send_result(msg["id"], {"photo": _photo_of(d["data"], storey), "never": never})
 
 
 @websocket_api.require_admin
 @websocket_api.websocket_command(
-    {vol.Required("type"): "home_twin/photo/place", vol.Required("photo"): str, vol.Required("place"): dict}
+    {
+        vol.Required("type"): "home_twin/photo/place",
+        vol.Required("photo"): str,
+        vol.Required("place"): dict,
+        vol.Optional("storey"): vol.Any(str, None),
+    }
 )
 @callback
 def ws_photo_place(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Where the photo (its id) sits on the plan: {a, b, opacity, visible} — the editor's image-to-metres transform. Another photo by now — not written."""
     if (d := _loaded(hass, connection, msg)) is None:
         return
-    photo = d["data"].get("photo")
+    ok, storey = _storey_or_error(connection, msg)
+    if not ok:
+        return
+    photo = _photo_of(d["data"], storey)
     if not photo or photo["id"] != msg["photo"]:
         connection.send_error(msg["id"], "no_photo", "no such plan photo")
         return
@@ -421,13 +488,18 @@ def ws_photo_place(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required("type"): "home_twin/photo/delete"})
+@websocket_api.websocket_command(
+    {vol.Required("type"): "home_twin/photo/delete", vol.Optional("storey"): vol.Any(str, None)}
+)
 @websocket_api.async_response
 async def ws_photo_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Remove the plan photo."""
+    """Remove the plan photo (of a floor, with storey)."""
     if (d := _loaded(hass, connection, msg)) is None:
         return
-    d["data"]["photo"] = None
+    ok, storey = _storey_or_error(connection, msg)
+    if not ok:
+        return
+    _keep_photo(d["data"], storey, None)
     _save(d)
-    await hass.async_add_executor_job(lambda: _photo_path(hass).unlink(missing_ok=True))
+    await hass.async_add_executor_job(lambda: _photo_path(hass, storey).unlink(missing_ok=True))
     connection.send_result(msg["id"], {})

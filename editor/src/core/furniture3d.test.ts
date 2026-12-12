@@ -55,6 +55,13 @@ test('a rug: the field in color, the border in color2; without color2 — a dark
     assert.ok(two.has(0xb8b1a5) && two.has(0x978e80), v);
   }
 });
+test("a bed's bedding in color2, the owner's (a pink cover); without it a muted tone off the bed's own", () => {
+  const bed = {model: 'bed', w: 1.6, d: 2.15, h: 1.05, color: '#d9b27a'};
+  const plain = colorsIn(makeObject(itemOf(bed)));
+  const pink = colorsIn(makeObject(itemOf({...bed, color2: '#b5576a'})));
+  assert.ok(!plain.has(0xb5576a));
+  assert.ok(pink.has(0xb5576a));
+});
 // The pictures on the rugs' patterned tops: their textures, by the materials that carry one.
 const texturesIn = (g: THREE.Object3D): THREE.DataTexture[] => {
   const found: THREE.DataTexture[] = [];

@@ -25,10 +25,22 @@ import {idbStore} from './idb.ts';
 import {createVersions} from './versions.ts';
 import {openVersions} from './versions-panel.ts';
 import {haBacklights, mergePlanLights} from './ha.ts';
+import {
+  anyRooms,
+  hasStoreys,
+  lightOnStorey,
+  shownStorey,
+  storeyAsPlan,
+  storeyNext,
+  storeyRooms,
+  storeysOf,
+  withStoreyShown,
+} from '../core/storeys.ts';
+import {browserPhotos, browserPhotosFor, storeyPhotos, type StoreyPhotos} from './underlay.ts';
 import {createUnderlay} from './underlay.ts';
 import {drawPlan, drawGuides, readPalette} from './draw.ts';
 import {icon, fillIcons} from './icons.ts';
-import {roomsMode, DRAW_RECT} from './modes/rooms.ts';
+import {roomsMode, drawRect} from './modes/rooms.ts';
 import {furnitureMode} from './modes/furniture.ts';
 import {lightsMode} from './modes/lights.ts';
 import {$, el, esc, ask, banner, find, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
@@ -57,7 +69,16 @@ import {eveningRooms, shownByDay} from '../core/evening.ts';
 import {homeFacts} from './gallery.ts';
 import {NOT_ADMIN_CSS} from '../look/roles.ts';
 import {liveScene, shareStackedCovers} from '../core/devices.ts';
-import {planWalls, planFurniture, planSpots} from '../core/plan-scene.ts';
+import {
+  lowerStoreys,
+  lowerStoreysKey,
+  planWalls,
+  wallsKey,
+  planFurniture,
+  planSpots,
+  roomReadings,
+  type WholeHomeLayout,
+} from '../core/plan-scene.ts';
 import {createPath, fitProgressLine} from './wizard-path.ts';
 import {
   DOCK_QUERY,
@@ -77,9 +98,12 @@ import type {ClipBox, CoachFit} from './wizard-clip-panel.ts';
 import {stepReadyToFinish, areaOnPlan, lampWaits} from './wizard-state.ts';
 import {LANGS, getLang} from '../i18n/i18n.ts';
 import {readMode, saveMode, nextMode, isNight, tipWanted, onModeChange} from '../core/daynight.ts';
-import {realMaterials, setRealMaterials} from '../core/materials.ts';
-import {saveQuality} from '../core/quality.ts';
+import {controlPicture} from '../core/picture.ts';
+import type {PictureStart} from '../core/picture.ts';
+import type {RoomView} from '../core/sensors.ts';
+import {noteAutoStep, setUpPictureButton} from './picture-panel.ts';
 import {dayNightTip} from './daynight-tip.ts';
+import {settleStairs} from './stairs-ui.ts';
 import type {DayNightMode, HaLayer, Lang, Plan, PlanLight, Point, UiState} from '../core/types.ts';
 
 /** Safari's trackpad gesture: the two fingers' rotation in degrees and the pinch's scale. */
@@ -117,6 +141,8 @@ export interface AppOptions {
   ha: HaLayer;
   /** None: this browser (underlay.ts browserPhotos). */
   photos?: PhotoStore;
+  /** The 3D picture's settings as the page starts (core/picture.ts startPicture). */
+  picture: PictureStart;
 }
 
 // A mouse wheel steps by 120 (wheelDelta), a trackpad — in small fractions and often with deltaX.
@@ -131,7 +157,13 @@ const carryOver = <Key extends 'scenes' | 'panel'>(key: Key, from: Plan, to: Pla
   else delete to[key];
 };
 
-export function createApp({haLights, ha, photos}: AppOptions): Editor {
+/** Which floor's plan photo a plan shows: null for the home's first floor (and a home of one floor), else the floor's id. */
+const photoKeyOf = (plan: Plan): string | null => {
+  const id = shownStorey(plan).id;
+  return id === 'main' ? null : id;
+};
+
+export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   const areaName = <AreaId extends string | null | undefined>(id: AreaId): string | AreaId =>
     (ed.linkNames ?? ha.areas()).find(a => a.area_id === id)?.name || id;
   fillIcons();
@@ -346,7 +378,7 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   ed.reducedMotion = () => motion.matches;
   motion.addEventListener('change', () => ed.draw());
-  ed.view = createView($('view3d'));
+  ed.view = createView($('view3d'), {smoothing: picture.details.smoothing});
   ed.v = createView2d($('plan') as HTMLCanvasElement); // the plan's canvas
   // Screen areas for the step hint: plan points (the visible part), an element, a union of several.
   {
@@ -428,7 +460,9 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
       ready: V.ready,
       open: V.open,
       mark: (kind, what = null, o = {}) =>
-        ed.plan?.rooms?.length ? V.add(ed.plan, {kind, what, photo: photo(), ...o}) : Promise.resolve(null),
+        ed.plan && anyRooms(ed.plan)
+          ? V.add(ed.plan, {kind, what, photo: photo(), ...o})
+          : Promise.resolve(null),
       tick: () => {
         V.edited();
         if (V.due()) ed.versions.mark('auto');
@@ -440,10 +474,18 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     });
     addEventListener('pagehide', () => ed.history.flush());
   }
+  // Where the plan photo is kept (absent — this browser): one photo per floor of the home (D-145), the store in use following
+  // the floor shown.
+  const photoStore: StoreyPhotos =
+    photos && 'use' in photos
+      ? (photos as StoreyPhotos)
+      : storeyPhotos(storey => (storey ? browserPhotosFor(storey) : (photos ?? browserPhotos)));
+  ed.photosOf = plan => photoStore.use(photoKeyOf(plan));
+  ed.photoOf = storey => photoStore.peek(storey === 'main' ? null : storey);
   ed.underlay = createUnderlay(() => {
     ed.draw();
     ed.mode.refresh?.();
-  }, photos); // photos: where the plan photo is kept (absent — this browser)
+  }, photoStore);
   ed.modes = {
     rooms: roomsMode(ed),
     furniture: furnitureMode(ed),
@@ -455,8 +497,30 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
 
   // Lamps “from Home Assistant”: the list comes from HA (for now — demo data), the plan stores only their place.
   // The placement is kept even for entities that are not in the HA list right now.
-  const mergeLights = (saved: PlanLight[]): PlanLight[] =>
-    mergePlanLights(saved, haLights(), ha.switches?.() || [], haBacklights(ha));
+  // On a home of several floors a floor is offered its own lamps (core/storeys.ts lightOnStorey).
+  const mergeLights = (saved: PlanLight[], plan: Plan = ed.plan): PlanLight[] => {
+    const here = haLights().filter(lamp => lightOnStorey(plan, lamp));
+    const merged = mergePlanLights(saved, here, ha.switches?.() || [], haBacklights(ha));
+    // a lamp offered before the floor's rooms were linked, now another floor's: off this floor's list unless placed here
+    return hasStoreys(plan) ? merged.filter(lamp => lamp.placed || lightOnStorey(plan, lamp)) : merged;
+  };
+  // A home of several floors: which lamps a floor is offered follows its rooms' areas and whether the other floors are drawn,
+  // so the list is merged again when they change (a room linked in the names step).
+  let storeyLightsKey = '';
+  const syncStoreyLights = (): void => {
+    if (!hasStoreys(ed.plan)) return;
+    const key = JSON.stringify([
+      shownStorey(ed.plan).id,
+      ed.plan.rooms.map(room => [room.area, room.zone?.area]),
+      (ed.plan.storeys ?? []).map(storey => [
+        storey.rooms.map(room => room.area),
+        storey.lights.filter(l => l.placed).length,
+      ]),
+    ]);
+    if (key === storeyLightsKey) return;
+    storeyLightsKey = key;
+    ed.plan.lights = mergeLights(ed.plan.lights);
+  };
   ed.setPlan = (plan, {fit = true} = {}) => {
     ed.cancelDrag?.();
     ed.capture = null;
@@ -467,6 +531,7 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     step = null;
     Object.values(ed.modes).forEach(md => md.reset?.()); // another plan — the previous wizard step is not about it
     ed.plan = migrate(plan);
+    ed.photosOf(ed.plan);
     // covers placed on top of each other at one window by an older editor share it as sections
     shareStackedCovers(ed.plan);
     ed.plan.lights = mergeLights(ed.plan.lights);
@@ -517,7 +582,7 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     const p = migrate(structuredClone(input));
     p.id = ed.plan.id;
     for (const k of ['scenes', 'panel'] as const) carryOver(k, ed.plan, p);
-    p.lights = mergeLights(p.lights);
+    p.lights = mergeLights(p.lights, p);
     ed.plan = p;
     ed.sel = {};
     ed.syncAreas();
@@ -529,17 +594,73 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     ed.history.amend(ed.plan);
     ed.update();
   };
+  // Another floor of the home (D-145): its lists become the plan's own, the selection, the step's state and a drag on the
+  // floor before go, and the views are drawn anew. The plan photo under the plan is the floor's (its own, or none yet).
+  const takeStoreys = (next: Plan): void => {
+    ed.cancelDrag?.();
+    ed.capture = null;
+    ed.drag = null;
+    ed.guides = [];
+    step = null;
+    Object.values(ed.modes).forEach(md => md.reset?.());
+    next.lights = mergeLights(next.lights, next);
+    const floorChanged = shownStorey(next).id !== shownStorey(ed.plan).id;
+    ed.plan = next;
+    ed.sel = {};
+    ed.syncAreas();
+    keys.walls = keys.lights = keys.mask = '';
+    // another floor is seen whole in 3D: the next walls fit it (a flight to the floor before's view is stopped)
+    if (floorChanged) ed.view.reframe();
+    ed.commit();
+    // the plan at its automatic fit is fitted to this floor and the one under it; one the user moved stays where it is
+    if (floorChanged && ed.v.fitted) ed.fit();
+    if (floorChanged) showStoreyPhoto(next);
+    ed.applySide?.();
+    // the step shown was the floor before's: this floor's own step if its setup is under way, else none
+    if (floorChanged) ed.banner();
+  };
+  // the floor's own plan photo under the plan, or none until one is uploaded for it
+  const showStoreyPhoto = (plan: Plan): void => {
+    ed.photosOf(plan);
+    ed.underlay.forget();
+    ed.underlay.load().then(() => {
+      ed.draw();
+      ed.mode.refresh?.();
+    });
+  };
+  ed.showStorey = id => {
+    // a staircase being set on the top floor goes to the floor below before another floor is shown (stairs-ui.ts)
+    const next = withStoreyShown(settleStairs(ed.plan), id);
+    if (next === ed.plan) return;
+    takeStoreys(next);
+  };
+  // a floor taken away takes its plan photo with it
+  ed.changeStoreys = next => {
+    const kept = new Set(storeysOf(next).map(storey => storey.id));
+    const gone = storeysOf(ed.plan).filter(storey => !kept.has(storey.id));
+    takeStoreys(next);
+    for (const storey of gone) void photoStore.drop(storey.id === 'main' ? null : storey.id);
+  };
   // undo does not close the lamp panel if the lamp is still on the plan after undo. Scene settings (“Preview” → “Customize”) and
   // the dashboard layout (“Customize panel”) are not plan edits: undo does not roll them back
   const restore = (p: Plan | null): void => {
     if (!p) return;
     const was = ed.sel.light;
     for (const k of ['scenes', 'panel'] as const) carryOver(k, ed.plan, p);
+    // undo or redo across a change of floor (D-145) shows the floor that step was on, with its plan photo
+    const floorChanged = shownStorey(p).id !== shownStorey(ed.plan).id;
     ed.history.save(p);
     ed.plan = p;
     ed.sel = was && p.lights?.some(l => l.id === was && l.placed) ? {light: was} : {};
+    if (floorChanged) {
+      ed.view.reframe();
+      Object.values(ed.modes).forEach(md => md.reset?.());
+      keys.walls = keys.lights = keys.mask = '';
+      showStoreyPhoto(p);
+    }
     ed.update();
     ed.mode.refresh?.();
+    if (floorChanged) ed.applySide?.();
   };
   ed.undo = () => {
     ed.cancelDrag?.();
@@ -577,7 +698,14 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
   };
 
   // ---------- validation, 3D, the problems badge ----------
-  const keys: {walls: string; lights: string; mask: string; view?: string} = {
+  const keys: {
+    walls: string;
+    lights: string;
+    mask: string;
+    view?: string;
+    below?: string;
+    belowLit?: string;
+  } = {
     walls: '',
     lights: '',
     mask: '',
@@ -642,10 +770,17 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     areas: ha.areas(),
     state: e => ha.state?.(e) ?? null,
   });
+  let roomView: RoomView | null = null;
+  ed.setRoomView = view => {
+    roomView = view;
+    ed.update();
+  };
+  ed.roomReadings = (room, cam) => roomReadings(ed.plan, ed.sensorCtx(), room, ed.view.homeCam?.(), cam);
   ed.sensorSpots = () =>
-    planSpots(ed.plan, ed.sensorCtx(), {moving: ed.drag?.S?.id, cam: ed.view.homeCam?.()});
+    planSpots(ed.plan, ed.sensorCtx(), {moving: ed.drag?.S?.id, cam: ed.view.homeCam?.(), roomView});
   ha.onState?.(() => ed.update());
   ed.update = () => {
+    syncStoreyLights();
     syncRuns(ed.plan);
     syncFurnStrips(ed.plan);
     ed.syncSave?.();
@@ -700,6 +835,36 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
         keys.lights = lk;
         ed.view.setLights(placed, plan.rooms, ceiling);
       }
+      // the floors under the one shown (D-145), before its walls: they fit the whole house
+      {
+        const whole = wholeShown() ? wholeLayout : null;
+        const bk = lowerStoreysKey(plan, whole);
+        if (bk !== keys.below) {
+          keys.below = bk;
+          keys.belowLit = '';
+          ed.view.setBelow(lowerStoreys(plan, whole));
+          if (keys.walls !== 'empty') keys.walls = '';
+        }
+        // the whole home: which rooms of the floors under the top one have a lamp on (HA's state, else the plan's)
+        if (whole) {
+          const lit: string[] = [];
+          for (const facts of storeysOf(plan)) {
+            if (facts.id === shownStorey(plan).id) continue;
+            for (const lamp of storeyAsPlan(plan, facts.id).lights) {
+              if (!lamp.placed || !lamp.room) continue;
+              // as Preview's panel reads a lamp (look.ts lampState): HA's state where it has the lamp, else the plan's
+              const state = lamp.entity ? ha.entity?.(lamp.entity) : null;
+              const on = state ? state.state === 'on' : lamp.on !== false;
+              if (on) lit.push(`${facts.id}|${lamp.room}`);
+            }
+          }
+          const lk = JSON.stringify(lit);
+          if (lk !== keys.belowLit) {
+            keys.belowLit = lk;
+            ed.view.setBelowLit?.(lit);
+          }
+        }
+      }
       $('pane-3d').toggleAttribute('data-empty', !plan.rooms.length); // an attribute: the pane layout rewrites className
       if (!plan.rooms.length) {
         if (keys.walls !== 'empty') {
@@ -708,7 +873,7 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
           last = {};
         }
       } else if (!ed.errors.length) {
-        const wk = JSON.stringify([plan.rooms, plan.openings, plan.wall]);
+        const wk = wallsKey(plan);
         if (wk !== keys.walls) {
           keys.walls = wk;
           const t0 = performance.now();
@@ -1231,6 +1396,43 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
   // “Side by side” — only on a wide screen; on a narrow one the second view stays a small window.
   // “Preview” (D-047, look.ts): 3D full screen, the home panel on the right; no plan and no small window, the ui layout does not change
   let look = false;
+  // The whole home seen at once in Preview (Editor.setWholeHome), and the floor shown before it, given back on leaving
+  let wholeHome = false;
+  let wholeFrom: string | null = null;
+  // shown in Preview, and in the bare 3D a picture of the home is taken from (tools/render-examples.ts: a card's picture shows
+  // a home of several floors whole)
+  const wholeShown = (): boolean => wholeHome && (look || bare === '3d') && hasStoreys(ed.plan);
+  ed.wholeHome = wholeShown;
+  // stacked or side by side, as the viewer last chose, in this browser (a stack until then)
+  let wholeLayout = readWholeLayout();
+  ed.wholeLayout = () => wholeLayout;
+  ed.setWholeLayout = layout => {
+    if (layout === wholeLayout) return;
+    wholeLayout = layout;
+    saveWholeLayout(layout);
+    keys.below = '';
+    ed.view.reframe();
+    ed.update();
+    requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
+  };
+  ed.setWholeHome = on => {
+    if (on === wholeHome) return;
+    if (on) {
+      if (!hasStoreys(ed.plan)) return;
+      wholeFrom = shownStorey(ed.plan).id;
+      wholeHome = true;
+      // the top floor is the one shown, every floor under it open
+      const top = storeysOf(ed.plan)[0];
+      if (top.id !== wholeFrom) ed.showStorey(top.id);
+    } else {
+      wholeHome = false;
+    }
+    keys.below = '';
+    ed.view.reframe();
+    ed.update();
+    // fitted once the floors are built (the update draws on the next frame): the whole home, or the floor alone again
+    requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
+  };
   const lookUI = createLook(ed, work);
   // the showcase (?show): the home panel offers nothing that changes the plan, and the editor's tools are hidden (styles.css)
   if (SHOWCASE) {
@@ -1573,6 +1775,26 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
   }
   // Floating panels centered in the free part of the screen: the modes and the bottom bar — between the edges of the main view,
   // badges — to the right of the open left panel; all — without running onto the 3D window, the title and the buttons on the right.
+  // The floors' stack (D-145, storeys-ui.ts): at the right edge of the plan (left of a 3D docked beside it), in the middle of
+  // the height between the top bar and the 3D window under it; on a short screen the window came up over the stack's lower
+  // buttons. Too tall for that space, it starts under the top bar.
+  function placeFloorStack(right: number): void {
+    const stack = document.getElementById('storeys');
+    if (!stack || stack.hidden) return;
+    const H = work.clientHeight;
+    const top = Math.max(...['modes', 'topr'].map(id => $(id).offsetTop + $(id).offsetHeight)) + 12;
+    const workTop = work.getBoundingClientRect().top;
+    const pipPane = pipMode() === 'win' ? panes[ui.main === '3d' ? 'plan' : '3d'] : null;
+    const pipTop = pipPane && !pipPane.hidden ? pipPane.getBoundingClientRect().top - workTop : H;
+    const bottom = Math.min(pipTop, H) - 12;
+    const height = stack.offsetHeight;
+    const centred = (top + bottom) / 2 - height / 2;
+    const y = Math.max(top, Math.min(centred, bottom - height));
+    stack.style.right = right + 12 + 'px';
+    stack.style.top = Math.round(Math.max(top, y)) + 'px';
+    stack.style.transform = 'none';
+  }
+  ed.placeFloats = () => placeFloats();
   function placeFloats(): void {
     const W = work.clientWidth;
     const R = look ? lookUI.width() + 12 : pipMode() === 'dock' ? (W * ui.view) / 100 + 5 : 0;
@@ -1602,6 +1824,7 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     put(M, pinL, W - R, brandR, modesR);
     put($('dock'), pinL, W - R, pinL + 12, Math.min(W - R - 12, pipL));
     put($('pill'), pinL, W - R, floatL, Math.min(W - R - 12, pipL), true);
+    placeFloorStack(R);
     // the step hint — at its area (coach.ts), no area — at the bottom above the toolbar (at the top it covered the wall
     // menu); the problems badge — above the hint, if it is at the bottom
     // lane — between the open side panel and the 3D window: there the card covers neither. Too narrow for it (a tablet held upright
@@ -1903,11 +2126,16 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     }
     ed.view.setInsets(ui.main === '3d' && floatingOpen() ? side.offsetWidth + 24 : 0, 0);
   }
+  ed.insets3d = insets3d;
   // The whole plan (or only points — “zoom to the room”) — into the part of the screen not covered by panels.
   // o.card — fit taking the step hint into account: there is no room for it beside the area — leave room at the bottom; o.pad — margins
   ed.fit = (points, o = {}) => {
     const only = Array.isArray(points) && points.length;
-    const pts = [...(only ? points : ed.plan.rooms.flatMap(r => r.polygon))];
+    // A floor of a home of several (D-145) fits together with the floor it is drawn over (dashed under it, draw.ts): the two
+    // are seen whole, and two floors over each other are framed alike, so the view stays put when the other one is shown.
+    const below = storeyNext(ed.plan, shownStorey(ed.plan).id);
+    const own = below ? [...ed.plan.rooms, ...storeyRooms(ed.plan, below.id)] : ed.plan.rooms;
+    const pts = [...(only ? points : own.flatMap(r => r.polygon))];
     // a margin for the outer walls (they are outside the room outlines)
     if (pts.length) {
       const xs = pts.map(p => p[0]);
@@ -1942,6 +2170,9 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     // at the top — the title and the modes, at the bottom — the bottom bar
     ins.t = innerWidth <= 760 ? 176 : 60;
     ins.b = innerWidth <= 760 ? 110 : 64;
+    // the floors' stack on the right (D-145): the plan keeps clear of it
+    const floorsStack = document.getElementById('storeys');
+    if (r === 'main' && floorsStack && !floorsStack.hidden) ins.r = floorsStack.offsetWidth + 24;
     // the guided path's card docked on the left (D-111): the plan goes beside it or below it, and beside or above the 3D
     // window — whichever leaves it larger
     let options = [ins];
@@ -2092,7 +2323,7 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     // nothing to split yet — the apartment outline first
     if (t === 'split' && !ed.plan.rooms.length) {
       t = 'rect';
-      if (!ed.stepNow()) ed.step(DRAW_RECT);
+      if (!ed.stepNow()) ed.step(drawRect(ed.plan));
     }
     // everything modal (rotation, scale by a wall, photo editing) is finished; rotation — with saving
     if (ed.capture) (ed.capture.done || ed.capture.cancel)?.call(ed.capture);
@@ -2511,7 +2742,14 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
       ed.sel = {};
       ed.mode.refresh?.();
     }
+    // a home of several floors opens in Preview as the whole home at once; leaving Preview gives back the floor shown before
+    if (!v && wholeHome) {
+      wholeHome = false;
+      keys.below = '';
+      if (wholeFrom && wholeFrom !== shownStorey(ed.plan).id) ed.showStorey(wholeFrom);
+    }
     look = v;
+    if (v && hasStoreys(ed.plan)) ed.setWholeHome?.(true);
     document.body.dataset.look = v ? 'on' : '';
     syncNight();
     document
@@ -2700,6 +2938,10 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     near($('wall-outer') as HTMLSelectElement, d.outer);
     near($('wall-inner') as HTMLSelectElement, d.inner);
     fillCeilingList($('wall-height') as HTMLSelectElement, ceilingOf(ed.plan));
+    // a home of several floors: each floor has its own ceiling height (D-145)
+    $('wall-height').title = hasStoreys(ed.plan)
+      ? t('For this floor: ceiling lights, curtains and tall cabinets follow it')
+      : t('For the whole home: ceiling lights, curtains and tall cabinets follow it');
     ($('wall-each') as HTMLInputElement).checked = !!ui.wallEach;
   };
   // Per-wall thickness is off: two shared thicknesses are enough 99% of the time. When on, it shows the thickness in the wall menu and a handle.
@@ -2753,9 +2995,19 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     ]);
   };
   // a plan without an id (one not migrated yet) has no steps kept: they would land under "undefined", shared by every such plan
+  // Each floor of a home of several has its own place in the setup (D-145): the plan's id stands for the floor shown.
+  const wizardKey = (id: string | undefined): string | undefined => {
+    if (id === undefined || id !== ed.plan?.id) return id;
+    const storey = shownStorey(ed.plan).id;
+    return storey === 'main' ? id : `${id}:${storey}`;
+  };
   ed.wizard = {
-    get: id => (id === undefined ? null : ui.wiz?.[id] || null),
-    set: (id, v) => {
+    get: given => {
+      const id = wizardKey(given);
+      return id === undefined ? null : ui.wiz?.[id] || null;
+    },
+    set: (given, v) => {
+      const id = wizardKey(given);
       if (id === undefined) return;
       const w = {...(ui.wiz || {})};
       delete w[id];
@@ -2780,7 +3032,8 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
       ed.plan.wall = {...ed.plan.wall, [k]: +(e.target as HTMLSelectElement).value}; // the list the handler is on
       ed.commit();
     };
-  // The ceiling height is the whole home's too: what follows the ceiling moves with it (core/ceiling.ts), one step to undo.
+  // The ceiling height is the whole home's too (a floor's own, of a home of several): what follows the ceiling moves with it
+  // (core/ceiling.ts), one step to undo.
   $('wall-height').onchange = e => {
     setCeiling(ed.plan, +(e.target as HTMLSelectElement).value); // the list the handler is on
     ed.commit();
@@ -2857,27 +3110,19 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     e.stopPropagation();
     ed.toggleNight();
   };
-  // The picture's quality (D-143): realistic (real materials, ambient occlusion) or light, kept in the browser. The home is
-  // drawn again: its floors and furniture are built anew in the other quality.
-  const qualityButton = (): void => {
-    const realistic = realMaterials();
-    const label = realistic ? t('Realistic') : t('Light|picture');
-    $('quality').innerHTML = icon('image') + `<span>${label}</span>`;
-    $('quality').classList.toggle('on', realistic);
-    const title = t('Picture: realistic, or light for a slow tablet');
-    $('quality').title = title;
-    $('quality').setAttribute('aria-label', `${title}: ${label}`);
-  };
-  $('quality').onclick = e => {
-    e.stopPropagation();
-    const realistic = !realMaterials();
-    setRealMaterials(realistic);
-    saveQuality(realistic ? 'realistic' : 'light');
-    keys.walls = '';
-    qualityButton();
-    ed.update();
-  };
-  qualityButton();
+  // The 3D picture (D-143; core/picture.ts, picture-panel.ts): Auto or a level, kept in this browser. A change of materials
+  // draws the home again: its floors and furniture are built anew in the other materials.
+  const pictureControl = controlPicture(
+    ed.view,
+    picture,
+    () => {
+      keys.walls = '';
+      ed.update();
+    },
+    step => noteAutoStep(ed, pictureControl, step),
+  );
+  ed.picture = pictureControl;
+  setUpPictureButton($('quality'), pictureControl);
   dayNightTip($('daynight'), document.body, 'above');
   dayNightTip($('daynight-pip'), document.body, 'below');
   addEventListener('daynight-tip-off', dnButtons); // dismissed here or in Preview: the buttons get their title back
@@ -2889,4 +3134,24 @@ export function createApp({haLights, ha, photos}: AppOptions): Editor {
     showNight(true);
   });
   return ed;
+}
+
+// Where the viewer's choice of how the whole home stands is kept (Editor.setWholeLayout): this browser only.
+const WHOLE_LAYOUT_KEY = 'home-twin-whole-home-layout';
+
+function readWholeLayout(): WholeHomeLayout {
+  try {
+    return localStorage.getItem(WHOLE_LAYOUT_KEY) === 'apart' ? 'apart' : 'stacked';
+  } catch {
+    // storage closed to the page (a private window)
+    return 'stacked';
+  }
+}
+
+function saveWholeLayout(layout: WholeHomeLayout): void {
+  try {
+    localStorage.setItem(WHOLE_LAYOUT_KEY, layout);
+  } catch {
+    // kept for this visit only
+  }
 }

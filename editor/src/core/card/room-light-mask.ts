@@ -1,6 +1,14 @@
 // Copy of 3d_floor/apartment/smart-home/web/src/room-light-mask.js (commit 2aaa6d3, 2026-11-03). Card lighting; edits go here, 3d_floor is not touched.
 import {ShaderChunk} from 'three';
-import type {Light, Material, Mesh, MeshStandardMaterial, Object3D, Scene} from 'three';
+import type {
+  Light,
+  Material,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  Scene,
+  WebGLProgramParametersWithUniforms,
+} from 'three';
 import type {Outline} from '../types.ts';
 
 /** A room and its lamps' lights: they light only inside its outline. */
@@ -23,6 +31,80 @@ function outsideBoxTest(polygon: Outline): string {
   const boxMin = `vec2(${number(Math.min(...xs) - MASK_FEATHER)},${number(Math.min(...ys) - MASK_FEATHER)})`;
   const boxMax = `vec2(${number(Math.max(...xs) + MASK_FEATHER)},${number(Math.max(...ys) + MASK_FEATHER)})`;
   return `if (any(lessThan(p,${boxMin})) || any(greaterThan(p,${boxMax}))) return 0.0;`;
+}
+
+// The lamps' and windows' lights as real loops, not one copy per light. three.js writes the body of each light loop out once per
+// light (#pragma unroll_loop_start), and the GPU compiler inlines the whole shading into every copy: with a home's 40 lights
+// (a lamp's spares and the windows' daylight among them, most of them dark) every lit shader carried 40 full shadings. On
+// Windows, where Chrome compiles shaders through Direct3D, such shaders take long to compile and a lot of memory. A loop keeps
+// one copy, and a dark light skips its shading (the guards below) as before. What the lights give does not change.
+const UNROLL_START = '#pragma unroll_loop_start';
+const UNROLL_END = '#pragma unroll_loop_end';
+const LOOPED_LIGHTS = [
+  'pointLight = pointLights[ i ];',
+  'spotLight = spotLights[ i ];',
+  'rectAreaLight = rectAreaLights[ i ];',
+];
+
+// A loop body's preprocessor blocks that only an unrolled copy can compile: they name the copy's index (a light's shadow map,
+// a spot light's picture). They are left out; looped shaders are only used where no point or spot light has either.
+const UNROLLED_ONLY = /UNROLLED_LOOP_INDEX|SPOT_LIGHT_MAP_INDEX/;
+
+function withoutUnrolledOnlyBlocks(body: string): string | null {
+  const kept: string[] = [];
+  let skippedDepth = 0;
+  for (const line of body.split('\n')) {
+    const directive = line.trim();
+    const opens = /^#if/.test(directive);
+    const closes = directive.startsWith('#endif');
+    if (skippedDepth > 0) {
+      if (opens) skippedDepth += 1;
+      if (closes) skippedDepth -= 1;
+      continue;
+    }
+    if (opens && UNROLLED_ONLY.test(directive)) {
+      skippedDepth = 1;
+      continue;
+    }
+    if (directive.startsWith('#undef SPOT_LIGHT_MAP_INDEX')) continue;
+    kept.push(line);
+  }
+  const looped = kept.join('\n');
+  if (UNROLLED_ONLY.test(looped)) return null;
+  return looped;
+}
+
+/** The light chunk with the point, spot and area light loops kept as loops; null when three.js's chunk is not as expected. */
+function withLoopedLights(chunk: string): string | null {
+  let looped = chunk;
+  for (const marker of LOOPED_LIGHTS) {
+    const markerAt = looped.indexOf(marker);
+    if (markerAt < 0) return null;
+    const startAt = looped.lastIndexOf(UNROLL_START, markerAt);
+    const endAt = looped.indexOf(UNROLL_END, markerAt);
+    if (startAt < 0 || endAt < 0) return null;
+    const body = withoutUnrolledOnlyBlocks(looped.slice(startAt + UNROLL_START.length, endAt));
+    if (body === null) return null;
+    looped = looped.slice(0, startAt) + body + looped.slice(endAt + UNROLL_END.length);
+  }
+  return looped;
+}
+
+// The area light's shading reads its two lookup tables with an explicit level: inside a loop a plain read needs screen-space
+// derivatives, which Direct3D's compiler does not allow there (it would unroll the loop again or fail). The tables have no
+// smaller levels and are read magnified, so level 0 reads exactly what the plain read did.
+const AREA_LIGHT_PARS = ShaderChunk.lights_physical_pars_fragment.replace(
+  /texture2D\( (ltc_[12]), (\w+) \)/g,
+  'textureLod( $1, $2, 0.0 )',
+);
+
+/** Whether a program can have looped lights: no point or spot light with a shadow or a picture (the house's never have). */
+function canLoopLights(parameters: WebGLProgramParametersWithUniforms): boolean {
+  return (
+    parameters.numPointLightShadows === 0 &&
+    parameters.numSpotLightShadows === 0 &&
+    parameters.numSpotLightMaps === 0
+  );
 }
 
 const isMesh = (object: Object3D): object is Mesh => (object as Mesh).isMesh === true;
@@ -54,6 +136,28 @@ function removeMask(model: Object3D): void {
       material.needsUpdate = true;
     }
   });
+}
+
+/** Which room each light belongs to, as the shaders read it: confinedMasks' index per light, 0 for one not confined. */
+type MaskUniforms = Record<
+  'confinedAreaRooms' | 'confinedPointRooms' | 'confinedSpotRooms',
+  {value: number[]}
+>;
+// One set per scene, shared by every mask installed on it. three.js keeps a material's program by its cache key together with the
+// uniforms it was built with: back to rooms shown before (a floor, then another, then the first again) the material takes its old
+// program, and with uniforms of its own each install's would be stale, no longer refreshed, every lamp lighting through the walls.
+const uniformsByScene = new WeakMap<Scene, MaskUniforms>();
+function sceneUniforms(scene: Scene): MaskUniforms {
+  let uniforms = uniformsByScene.get(scene);
+  if (!uniforms) {
+    uniforms = {
+      confinedAreaRooms: {value: []},
+      confinedPointRooms: {value: []},
+      confinedSpotRooms: {value: []},
+    };
+    uniformsByScene.set(scene, uniforms);
+  }
+  return uniforms;
 }
 
 // Confine device lights to their room in world space. Ambient light, sun and
@@ -98,11 +202,7 @@ export function installRoomLightMask(model: Object3D, groups: RoomLights[], scen
   // The model is usually the scene itself (scene.ts): its meshes are then covered in the walk that finds the lights.
   const coverInSceneWalk = model === scene;
   const roomByLight = new Map(active.flatMap((g, i) => g.lights.map((l): [Light, number] => [l, i + 1])));
-  const uniforms: Record<string, {value: number[]}> = {
-    confinedAreaRooms: {value: []},
-    confinedPointRooms: {value: []},
-    confinedSpotRooms: {value: []},
-  };
+  const uniforms = sceneUniforms(scene);
   // Mirror Three.js WebGLLights ordering (shadow lights, then textured lights).
   // Refresh before traversal so visibility, camera layers and shadow changes
   // cannot silently assign an emitter to another room.
@@ -130,7 +230,7 @@ export function installRoomLightMask(model: Object3D, groups: RoomLights[], scen
       ['RectAreaLight', 'Area'],
       ['PointLight', 'Point'],
       ['SpotLight', 'Spot'],
-    ]) {
+    ] as const) {
       uniforms[`confined${name}Rooms`].value = visible
         .filter(l => l.type === type)
         .map(l => roomByLight.get(l) || 0);
@@ -189,6 +289,7 @@ export function installRoomLightMask(model: Object3D, groups: RoomLights[], scen
     'RE_Direct_RectArea( rectAreaLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
   if (!chunk.includes(areaCall)) throw new Error('Unsupported Three.js area-light evaluation');
   chunk = chunk.replace(areaCall, `if(any(greaterThan(rectAreaLight.color,vec3(0.0)))) { ${areaCall} }`);
+  const loopedChunk = withLoopedLights(chunk);
   // The materials this mask has wrapped. A material is wrapped once; one shared by several meshes is not wrapped twice.
   const covered = new WeakSet<Material>();
   function cover(material: Material): void {
@@ -207,8 +308,12 @@ export function installRoomLightMask(model: Object3D, groups: RoomLights[], scen
     material.onBeforeCompile = function (shader, renderer) {
       ownCompile.call(this, shader, renderer);
       Object.assign(shader.uniforms, uniforms);
-      shader.fragmentShader =
-        declarations + shader.fragmentShader.replace('#include <lights_fragment_begin>', chunk);
+      // three.js keys a program by its lights' shadow and picture counts too, so each program gets the same choice every time
+      const loopedLights = canLoopLights(shader) ? loopedChunk : null;
+      let fragment = shader.fragmentShader.replace('#include <lights_fragment_begin>', loopedLights ?? chunk);
+      if (loopedLights !== null)
+        fragment = fragment.replace('#include <lights_physical_pars_fragment>', AREA_LIGHT_PARS);
+      shader.fragmentShader = declarations + fragment;
     };
     material.customProgramCacheKey = () => `${cacheKey}:room-mask:${declarations}`;
     material.needsUpdate = true;

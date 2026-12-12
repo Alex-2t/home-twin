@@ -1,5 +1,6 @@
 // Six stages D-041; states D-042; the card and the path strip D-043, the progress line D-111. Confirmation and deferral are stored in the plan.
 // Next goes forward along the path; the summary lists what is unfinished. “Run setup” returns to the first unfinished step.
+import {hasStoreys, shownStorey, storeyRooms, storeysOf} from '../core/storeys.ts';
 import {t, N} from '../i18n/i18n.ts';
 import {icon} from './icons.ts';
 import {lightsSkippedWhenDecided, stepFacts, stepStatus, recordStep} from './wizard-state.ts';
@@ -222,6 +223,8 @@ export function createPath(ed: Editor): WizardPath {
     ed.capture = null;
     ed.v.cv.style.cursor = '';
     if (k === 'rect') {
+      // a floor of a home of several, started from its question: back to that question (storeys-ui.ts)
+      if (ed.backToFloorStart?.()) return;
       // flows.ts sets it when the editor starts, before any step runs.
       ed.askArea({fromBack: true});
       return;
@@ -314,12 +317,18 @@ export function createPath(ed: Editor): WizardPath {
       b.onclick = () => P.go(k);
       result.append(b);
     }
+    // the next floor with nothing on it yet, of a home of several (D-145)
+    const nextFloor = storeysOf(ed.plan).find(
+      floor => floor.id !== shownStorey(ed.plan).id && !storeyRooms(ed.plan, floor.id).length,
+    );
     const back = ed.backBtn();
     back.path = true; // the wizard card — with the path strip
     ed.step(
       open.length
         ? t('You can return to deferred steps at any time.')
-        : t('The basics are done — your home is in 3D.'),
+        : nextFloor
+          ? t('{0} is ready.', shownStorey(ed.plan).name)
+          : t('The basics are done — your home is in 3D.'),
       [
         ...(open.length ? [result] : []),
         back,
@@ -335,16 +344,35 @@ export function createPath(ed: Editor): WizardPath {
             ] satisfies BannerItem[])
           : []),
         // “Add to dashboard” is the last step, in Preview (its button there while the dashboard does not exist, D-059), not here
-        // (the owner: it came before devices and sensors were seen)
-        [
-          t('See the result'),
-          () => {
-            ed.wizard.set(id(), null);
-            ed.step(null);
-            ed.setLook?.(true);
-          },
-          true,
-        ],
+        // (the owner: it came before devices and sensors were seen). With a floor still to set up, the next floor instead:
+        // Preview is a tab away, and one main way on keeps the card short.
+        ...(nextFloor
+          ? []
+          : ([
+              [
+                t('See the result'),
+                () => {
+                  ed.wizard.set(id(), null);
+                  ed.step(null);
+                  ed.setLook?.(true);
+                },
+                true,
+              ],
+            ] satisfies BannerItem[])),
+        // A home of several floors (D-145): a floor with nothing on it yet is set up next.
+        ...(nextFloor
+          ? ([
+              [
+                t('Next: {0}', nextFloor.name),
+                () => {
+                  ed.wizard.set(id(), null);
+                  ed.step(null);
+                  ed.floors?.setUp(nextFloor.id);
+                },
+                true,
+              ],
+            ] satisfies BannerItem[])
+          : []),
       ],
       null,
       {exit: false, id: 'fin', fixed: true},
@@ -413,7 +441,15 @@ export function createPath(ed: Editor): WizardPath {
     else if (mainIndex >= 0) name = nameOf(current);
     const label = document.createElement('span');
     label.className = 'path-name';
-    label.textContent = name;
+    // a home of several floors (D-145): the floor this setup is of, before the step's name (the card is where the eye is;
+    // the floor switcher is at the other side of the plan)
+    if (hasStoreys(ed.plan)) {
+      const floor = document.createElement('span');
+      floor.className = 'path-floor';
+      floor.textContent = shownStorey(ed.plan).name;
+      label.append(floor, name);
+      label.title = `${shownStorey(ed.plan).name} · ${name}`;
+    } else label.textContent = name;
     box.append(label);
     return box;
   };

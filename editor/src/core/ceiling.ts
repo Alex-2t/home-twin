@@ -1,8 +1,8 @@
 // The plan's ceiling height (plan.wall.height): one for the whole home, set in the settings or by the AI build. A plan without
 // one keeps the usual 2.6 m walls exactly as before. Here: how tall a thing may be under it, how a new thing fits under it, and
 // what follows the ceiling when it changes (lights on it, things that reach it, floor-to-ceiling windows).
-import {WALL, CEILING_RANGE, ceilingOf} from './geometry.ts';
-import {byId, zOf} from './catalog.ts';
+import {WALL, CEILING_RANGE, STOREY_SLAB, ceilingOf} from './geometry.ts';
+import {byId, isStairs, zOf} from './catalog.ts';
 import {formFor, lightHeights} from './fixtures.ts';
 import type {CatalogEntry, FurnitureItem, Opening, Plan, PlanLight} from './types.ts';
 
@@ -74,7 +74,16 @@ const reachesUsualCeiling = (entry: CatalogEntry): boolean =>
  * ceiling: a model made to reach the usual ceiling (curtains) reaches this one, anything over it comes under it. Without a
  * ceiling of its own the item is left as it is.
  */
+/** How high a staircase rises (D-145): through the ceiling and the slab, to the floor over it. */
+export const stairsRise = (plan: Partial<Pick<Plan, 'wall'>>): number =>
+  round3(ceilingOf(plan) + STOREY_SLAB);
+
 export function fitNewItem(item: FurnitureItem, plan: Partial<Pick<Plan, 'wall'>>): FurnitureItem {
+  // a staircase goes up to the next floor, whatever the ceiling
+  if (isStairs(item)) {
+    item.h = stairsRise(plan);
+    return item;
+  }
   if (!hasOwnCeiling(plan)) return item;
   const ceiling = ceilingOf(plan);
   const entry = byId(item.model);
@@ -113,6 +122,12 @@ function moveLight(light: PlanLight, before: number, after: number): boolean {
 // moves with the ceiling, its bottom stays; a short thing hung right under the ceiling moves with it whole. A ready-made model
 // has its own size and only moves. Then anything over the new ceiling comes under it. Returns whether it changed.
 function moveItem(item: FurnitureItem, before: number, after: number, plan: CeilingPlan): boolean {
+  // a staircase keeps reaching the floor over it
+  if (isStairs(item)) {
+    const was = item.h;
+    item.h = round3(after + STOREY_SLAB);
+    return item.h !== was;
+  }
   const entry = byId(item.model);
   const bottom = zOf(item);
   const top = bottom + item.h;

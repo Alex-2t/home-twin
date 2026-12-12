@@ -13,6 +13,7 @@ import type {
   Point,
   Room,
   Segment,
+  StairSlice,
   Vector,
   WallBand,
   WallOpening,
@@ -21,6 +22,8 @@ import type {
 
 // height: the ceiling of a plan that sets none of its own (plan.wall.height, ceilingOf below), as every plan had before.
 export const WALL = {inner: 0.05, outer: 0.25, height: 2.6};
+// The slab under each floor in 3D, m (scene.ts: the footprint from -STOREY_SLAB to 0); the floors of a home of several stack by it (D-145).
+export const STOREY_SLAB = 0.22;
 // The ceiling heights a plan may set, metres: an attic room or a basement at the low end, a loft or a grand old flat at the top.
 export const CEILING_RANGE: [number, number] = [2.1, 4.5];
 // The plan's ceiling height, metres: its own (plan.wall.height), or the editor's usual walls when it sets none. A value that is not a
@@ -254,6 +257,13 @@ export const poly = (p: Outline): ClipPolygon => {
     });
   return [[...q, q[0]]];
 };
+/**
+ * Outlines grown by `reach` (offset) and joined into one shape: rooms joined across the walls between them. Rounded to the
+ * millimetre first (poly): unrounded, three rooms' grown corners meeting a hair apart broke polygon-clipping ("Unable to find
+ * segment", rooms 10 cm apart at x 4.0 / 4.1 in a two-floor home) and the plan drew nothing.
+ */
+export const joinGrown = (outlines: Outline[], reach: number): MultiPolygon =>
+  unionAll(outlines.map(outline => poly(offset(outline, reach))));
 // A strip w wide on each side of the segment a–b.
 export const rect = (a: Point, b: Point, w: number): ClipPolygon => {
   const dx = b[0] - a[0];
@@ -870,4 +880,39 @@ export function wallsAt(g: WallPlan, h = 1.2): MultiPolygon {
     bs.filter(b => b.bottom <= h && b.top >= h && b.mp.length).map(b => b.mp);
   const parts = [...at(g.interior), ...g.sides.flatMap(s => at(s.bands))];
   return parts.length ? unionAll(parts) : [];
+}
+
+/** A slice's ring closed, as polygon-clipping takes it. */
+const sliceRing = (slice: StairSlice): ClipPolygon => [
+  [...slice.ring.map(([x, y]): [number, number] => [x, y]), [slice.ring[0][0], slice.ring[0][1]]],
+];
+
+/**
+ * Wall bands with the walls under a staircase cut down to its underside (D-145): a cupboard under the stairs has its walls up
+ * to the steps over it, as a real one has, not through them. Each piece under a step or a landing goes up to the staircase's
+ * underside there; the rest of a band stays as it is. The bands themselves when there is no staircase.
+ */
+export function underStairs(bands: WallBand[], slices: StairSlice[]): WallBand[] {
+  if (!slices.length) return bands;
+  const rings = slices.map(sliceRing);
+  const footprint = unionAll(rings);
+  const out: WallBand[] = [];
+  for (const band of bands) {
+    if (!band.mp.length) continue;
+    // the part under the staircases, small: each step is cut from it, not from the whole band
+    const inside = pc.intersection(band.mp, footprint);
+    if (!inside.length) {
+      out.push(band);
+      continue;
+    }
+    const away = solid(pc.difference(band.mp, footprint));
+    if (away.length) out.push({...band, mp: away});
+    slices.forEach((slice, i) => {
+      const top = Math.min(band.top, slice.top);
+      if (top - band.bottom < 1e-4) return;
+      const under = solid(pc.intersection(inside, rings[i]));
+      if (under.length) out.push({mp: under, bottom: band.bottom, top, last: top < band.top || band.last});
+    });
+  }
+  return out;
 }

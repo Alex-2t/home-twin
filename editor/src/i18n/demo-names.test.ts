@@ -4,8 +4,15 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {HOMES} from '../../demo/homes.ts';
-import {DEMO_NAME_DICTIONARIES, demoNames, localizeDemo, translateDemo} from './demo-names.ts';
+import {
+  DEMO_NAME_DICTIONARIES,
+  demoNames,
+  localizeDemo,
+  localizePublishedPlan,
+  translateDemo,
+} from './demo-names.ts';
 import type {DemoNamedHome} from './demo-names.ts';
+import type {PlanInput} from '../core/types.ts';
 
 const loaded: Array<{id: string; data: DemoNamedHome}> = await Promise.all(
   HOMES.map(async home => ({id: home.id, data: await home.load()})),
@@ -67,4 +74,37 @@ test('demo names: an example opened in a language has its names translated, its 
   assert.equal(shown.DEMO.rooms?.[0].id, 'living');
   assert.deepEqual(home, original, 'the example itself is not changed');
   assert.equal(localizeDemo(home, 'en'), home, 'English: the example as it is');
+});
+
+test('a gallery home opens with its rooms and floors named in the page language, any letter case; unknown names stay', () => {
+  const plan: PlanInput = {
+    rooms: [
+      {id: 'a', name: 'Living Room', polygon: []},
+      {id: 'b', name: 'Sun Room', polygon: []},
+    ],
+    storey: {id: 'main', name: 'Ground floor', level: 0},
+    storeys: [
+      {
+        id: 'up',
+        name: 'Upper floor',
+        level: 1,
+        rooms: [{id: 'c', name: 'Hallway', polygon: []}],
+        openings: [],
+        furniture: [],
+        lights: [],
+        sensors: [],
+        sensorSkip: [],
+        devices: [],
+      },
+    ],
+  };
+  const ru = localizePublishedPlan(plan, 'ru');
+  assert.deepEqual(
+    ru.rooms?.map(room => room.name),
+    [DEMO_NAME_DICTIONARIES.ru['Living room'], 'Sun Room'],
+  );
+  assert.equal(ru.storey?.name, DEMO_NAME_DICTIONARIES.ru['Ground floor']);
+  assert.equal(ru.storeys?.[0].name, DEMO_NAME_DICTIONARIES.ru['Upper floor']);
+  assert.equal(ru.storeys?.[0].rooms[0].name, DEMO_NAME_DICTIONARIES.ru.Hallway);
+  assert.equal(localizePublishedPlan(plan, 'en'), plan);
 });

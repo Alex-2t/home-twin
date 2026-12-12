@@ -18,8 +18,18 @@
 // The gear is by the overview title and in the room row (instead of “⌂”): each room has its own part order and its own “Favorites”.
 // Not yet: TV.
 //   open() / close(); esc() — one step back; insets() — {right, bottom}: what covers the 3D; room(id) — a room's screen
+import {
+  floorPlace,
+  hasStoreys,
+  shownStorey,
+  storeyLights,
+  storeysOf,
+  withStoreyShown,
+} from '../core/storeys.ts';
 import CARD_CSS from '../look/card.css';
+import type {WholeHomeLayout} from '../core/plan-scene.ts';
 import {icon} from '../look/icons.ts';
+import {pictureContent} from './picture-panel.ts';
 import {buttonsThatFit, tileButtons} from '../look/tile-buttons.ts';
 import {t, N, getLang, locale, num as fmtNum, clock} from '../i18n/i18n.ts';
 import {overview} from '../core/overview.ts';
@@ -41,10 +51,12 @@ import {sparkline, METRICS, metricColor} from '../look/history.ts';
 import {weatherNow, forecastSlots, degrees} from '../look/weather.ts';
 import {SCENES, sceneDevices, scenePlan, sceneDraft, executeScene} from '../look/scenes.ts';
 import {LAMP_SET_EVENT, type LampSet} from './link.ts';
+import {floorGlyph} from './floor-glyph.ts';
 import {securityDevices, securityAlerts, leakView, waterView, valveCommand} from '../look/security.ts';
 import {drawDemoFeed, openCameraPreview} from '../look/camera.ts';
 import {vacuumDevices, vacuumStatus, vacuumButton, vacuumHomeEnabled, vacuumCommand} from '../look/vacuum.ts';
 import {roomOfArea} from '../core/sensors.ts';
+import type {PlacedSensor} from '../core/sensors.ts';
 import {SECTIONS as STATS, availableSections, loadSection, sectionMap, energySources} from '../look/stats.ts';
 import {energyTileMarkup, sectionTilesMarkup, statsViewMarkup, statsTip} from '../look/stats-view.ts';
 import {labelPoint} from '../core/geometry.ts';
@@ -78,6 +90,7 @@ import type {
   LightForm,
   OverviewRoom,
   PanelCard,
+  Plan,
   PlanLight,
   Point,
   Outline,
@@ -87,6 +100,7 @@ import type {
   RoomCover,
   RoomKind,
   SceneSetting,
+  Vector,
 } from '../core/types.ts';
 import type {Chip, ClimateTile, LightTile, RoomReadings} from '../look/overview.ts';
 import type {SceneChoice, SceneDevice, SceneStep} from '../look/scenes.ts';
@@ -315,7 +329,27 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 [data-section="energy"]{--section:color-mix(in srgb,rgb(var(--color-green,111,154,130)) 55%,rgb(var(--color-blue,66,133,244)))}
 .stats-tile{--tile-accent:var(--section)}
 .card-off{display:none!important}
-.overview-h{display:flex;align-items:center;gap:6px;min-width:0}
+.overview-h{display:flex;align-items:center;gap:6px;min-width:0}.overview-h h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.floor-row{display:flex;gap:6px;align-items:stretch;margin:12px 0 2px}.floor-row[hidden]{display:none!important}
+.floor-float{position:absolute;z-index:6;margin:0;right:calc(var(--panel-w,0px) + 14px);top:max(86px,calc(50% - 110px));flex-direction:column;align-items:stretch;padding:5px;gap:5px;border-radius:16px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);box-shadow:0 8px 28px rgba(0,0,0,.3);pointer-events:auto}
+.floor-float .floor-switch{flex-direction:column;gap:3px;background:transparent;padding:0;overflow:visible}
+.floor-float .floor-tab{display:flex;align-items:center;gap:7px;text-align:left;padding:9px 13px;border-radius:11px;font-size:13.5px}
+.floor-float .floor-tab.on{background:var(--ink);color:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.floor-float .whole-layout{justify-content:center;gap:4px;padding:5px 0 0;border-top:1px solid var(--line);border-radius:0;background:transparent}
+.floor-float .layout-tab{height:30px;width:38px}.floor-float .layout-tab.on{background:var(--fill);box-shadow:none}
+.floor-float:not(.whole-on) .whole-layout{display:none}
+.floor-tab .floor-glyph{display:none;flex:none}.floor-float .floor-tab .floor-glyph{display:block;opacity:.9}.floor-tab span{flex:1}.floor-float .floor-lit{margin-left:2px}.floor-row:not(.floor-float) .floor-tab{position:relative}.floor-row:not(.floor-float) .floor-lit{position:absolute;top:4px;right:4px;width:5px;height:5px;box-shadow:none}
+@container twin (height<600px) or (aspect-ratio<=1/1) or (width<540px){.floor-float{display:none!important}}
+@container twin (height>=600px) and (aspect-ratio>1/1) and (width>=540px){.sidebar .floor-row{display:none!important}}
+.floor-switch{flex:1;min-width:0;display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fill);overflow-x:auto;scrollbar-width:none}.floor-switch::-webkit-scrollbar{display:none}
+.whole-layout{flex:none;display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fill)}
+.layout-tab{all:unset;display:grid;place-items:center;width:28px;border-radius:8px;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
+.layout-tab svg{width:17px;height:17px}.layout-tab:hover{color:var(--ink)}
+.layout-tab.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25);cursor:default}
+.layout-tab:focus-visible{outline:2px solid var(--accent,#7c5cd6);outline-offset:1px}
+.floor-tab{all:unset;flex:1 0 auto;text-align:center;padding:6px 9px;border-radius:8px;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+.floor-tab:hover{color:var(--ink)}.floor-tab.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25);cursor:default}
+.floor-tab:focus-visible{outline:2px solid var(--accent,#7c5cd6);outline-offset:1px}
 .layout-open{width:30px;height:30px;margin:-4px 0;display:grid;place-items:center;flex-shrink:0;border-radius:9px;background:transparent;color:var(--muted);transition:background .15s,color .15s}
 .layout-open:hover{background:var(--fill);color:var(--ink)}.layout-open svg{width:17px;height:17px}
 .layout-editor{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;flex-shrink:0}.layout-editor[hidden]{display:none}
@@ -352,6 +386,27 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .fav-panel .tile,.room-fav .tile{--tile-accent:var(--green)}.fav-panel .tile.light,.room-fav .tile.light{--tile-accent:rgb(var(--color-yellow,197,148,75))}
 .fav-panel .tile.unavailable,.room-fav .tile.unavailable{opacity:.55}`; // there may be several robots — each gets its own row
 // statistics room colors — the 3d_floor card palette (--room-*, checked for color blindness) in plan room order, plus four
+// The whole home's two layouts (plan-scene.ts WholeHomeLayout), beside the floor switch: two slabs one over the other,
+// two side by side.
+const SVG = (paths: string): string =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const WHOLE_LAYOUTS: {id: WholeHomeLayout; name: () => string; svg: string}[] = [
+  {
+    id: 'stacked',
+    name: () => t('Stacked'),
+    svg: SVG(
+      '<path d="m12 4 9 4.5-9 4.5-9-4.5Z"/><path d="m3 13.5 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/>',
+    ),
+  },
+  {
+    id: 'apart',
+    name: () => t('Side by side'),
+    svg: SVG(
+      '<rect x="2.5" y="7" width="8" height="10" rx="1.5"/><rect x="13.5" y="7" width="8" height="10" rx="1.5"/>',
+    ),
+  },
+];
+
 const OVERVIEW = [
   '.overview-heading',
   '.now-panel',
@@ -424,7 +479,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   root.innerHTML = `<style>${CARD_CSS}\n${OWN}</style>
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
       <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div>${NOTES_MARKUP()}</div>
-        <div class="view-controls"></div><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav>
+        <div class="view-controls"></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
       <aside class="sidebar" aria-label="${escape(t('Home controls'))}">
         <div class="panel-navigation" hidden><button class="nav-round" data-action="back" aria-label="${escape(t('Back'))}">${icon('arrow')}</button><span class="panel-path"></span>
@@ -432,6 +487,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         <section class="overview-heading"><div class="overview-title"><div class="overview-name"><div class="overview-h"><h2>${escape(t('Whole home'))}</h2>
               <button class="layout-open" data-action="layout-edit" title="${escape(t('Customize panel'))}" aria-label="${escape(t('Customize panel'))}">${icon('gear')}</button></div><p class="home-line" hidden></p></div>
             <div class="weather-now" hidden><span class="weather-icon"></span><span class="weather-text"><b class="weather-temp"></b><small class="weather-label"></small></span></div></div>
+          <div class="floor-row" hidden></div>
           <div class="forecast" role="list" aria-label="${escape(t('Weather forecast'))}" hidden></div></section>
         <section class="now-panel" aria-label="${escape(t('Now'))}"><div class="section-head"><span>${escape(t('Now'))}</span>
           <button class="section-action" data-action="all-off" hidden>${icon('power')}${escape(t('Turn lights off'))}</button></div><div class="now-chips"></div></section>
@@ -459,6 +515,42 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     listener: (e: HTMLElementEventMap[Type]) => void,
     options?: AddEventListenerOptions,
   ): void => root.addEventListener(type, listener as EventListener, options);
+  // The 3D picture's popover (picture-panel.ts), from the view's buttons: the picture of this browser, as the editor's button sets it.
+  let pictureOpen = false;
+  let pictureFollowed = false;
+  const pictureMore = {value: false};
+  function showPicture(open: boolean): void {
+    const control = ed.picture;
+    if (!control) return;
+    // a pick changes the picture: the open popover follows it (the control is the editor's or the card's, made after the panel)
+    if (!pictureFollowed) {
+      pictureFollowed = true;
+      control.onChange(() => {
+        if (pictureOpen) showPicture(true);
+      });
+    }
+    pictureOpen = open;
+    const panel = $('.pic-settings');
+    panel.hidden = !open;
+    if (open) panel.replaceChildren(pictureContent(control, pictureMore));
+    $('.view-controls [data-action=picture]')?.setAttribute('aria-expanded', String(open));
+  }
+  // a press anywhere else closes it, on the 3D too (outside this panel's shadow root)
+  addEventListener(
+    'pointerdown',
+    e => {
+      if (!pictureOpen) return;
+      const inside = e
+        .composedPath()
+        .some(
+          node =>
+            node instanceof HTMLElement &&
+            (node.classList.contains('pic-settings') || node.dataset.action === 'picture'),
+        );
+      if (!inside) showPicture(false);
+    },
+    true,
+  );
   const nav = new Navigation();
   let on = false;
   let unsub: (() => void) | null = null;
@@ -620,8 +712,22 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
 
   // ---------- data: our plan and the HA layer → what the 3d_floor rules expect ----------
+  // The whole home at once (Editor.wholeHome): every floor's plan, the top one first; else the floor shown alone. A room of
+  // the whole home is named by its floor too (`floor|room`: two floors may have a room of the same id), and opening it shows
+  // its floor (selectRoom).
+  const floorPlans = (): {id: string | null; plan: Plan}[] =>
+    ed.wholeHome?.()
+      ? storeysOf(ed.plan).map(floor => ({id: floor.id, plan: withStoreyShown(ed.plan, floor.id)}))
+      : [{id: null, plan: ed.plan}];
+  // every lamp of the rooms the panel shows: the whole home's, or the floor's
+  const lightsNow = (): PlanLight[] => floorPlans().flatMap(floor => floor.plan.lights);
   function model(): LookModel {
-    const R = overview(ed.plan, ed.sensorCtx(), ed.areaName, ed.ha);
+    const all = floorPlans().flatMap(floor =>
+      overview(floor.plan, ed.sensorCtx(), ed.areaName, ed.ha).map(r =>
+        floor.id ? {...r, id: `${floor.id}|${r.id}`} : r,
+      ),
+    );
+    const R = all;
     const climate: Record<string, RoomReadings> = {};
     for (const r of R) {
       const c = r.climate;
@@ -637,7 +743,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         name: l.name,
         kind: KIND[l.form] || l.form,
         form: l.form,
-        opt: ed.plan.lights.find(x => x.id === l.id)?.opt,
+        opt: lightsNow().find(x => x.id === l.id)?.opt,
         ...lampState(l.id),
       }));
       const climate = r.dev.acs.map((a): LookClimate => {
@@ -682,7 +788,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // the last brightness each dimmable entity reported: HA leaves it out while the lamp is off
   const lastDim = new Map<string, number>();
   function lampState(id: string): {on: boolean; status: string; dim: number | null} {
-    const L = ed.plan.lights.find(x => x.id === id);
+    const L = lightsNow().find(x => x.id === id);
     const x = haLamp(L);
     if (!x) return {on: L?.on !== false, status: 'available', dim: null};
     const entity = L!.entity!; // haLamp found the lamp's entity
@@ -1091,7 +1197,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     ed.view.setGlow?.([]);
     const r = v.room && ed.plan.rooms.find(x => x.id === v.room);
     ed.view.setOutline?.(r ? r.id : null);
-    if (r) ed.view.focus(r.polygon, {pad: 1.25});
+    if (r) flyToRoom(r);
     render();
     $('.sidebar').scrollTop = 0;
   }
@@ -1231,6 +1337,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const ids = statsIds();
     st.section = ids.includes(id) ? id : ids[0] || 'climate';
     st.room = null;
+    ed.setRoomView?.(null);
     ed.view.setGlow?.([]);
     ed.view.setOutline?.(null);
     ed.view.home();
@@ -2183,18 +2290,99 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const n = ed.night?.();
     const auto = ed.dayMode?.() === 'auto';
     const dn = t('Day / night') + ': ' + (auto ? t('Auto') : n ? t('Night') : t('Day'));
+    // A home of several floors (D-145): a button per floor, the top one first, before the view's own buttons. A floor where
+    // a light is on in Home Assistant carries a dot: what goes on upstairs is seen from downstairs.
+    const shownFloor = shownStorey(ed.plan).id;
+    // the home drawn small, the floor's own place filled: as the editor's floor switcher draws it (icons.ts floorGlyph)
+    const floorGlyphOf = (floor: string): string => {
+      const place = floorPlace(ed.plan, floor);
+      return floorGlyph(place.count, place.at, place.belowGround, 16);
+    };
+    const whole = !!ed.wholeHome?.();
+    // where the panel has its own switch of the whole home and the floors (the editor's Preview), the corner has none:
+    // the same choice twice, and on a phone the corner's row ran out of room; the card keeps its corner buttons
+    const floors =
+      hasStoreys(ed.plan) && !ed.setWholeHome
+        ? `<div class="floor-btns" role="tablist" aria-label="${escape(t('Floors'))}">${storeysOf(ed.plan)
+            .map(floor => {
+              const on = !whole && floor.id === shownFloor;
+              return `<button class="floor-btn${on ? ' selected' : ''}" role="tab" aria-selected="${on}" data-action="floor" data-floor="${escape(floor.id)}" title="${escape(floorLit(floor.id) ? `${floor.name} · ${t('Lights on')}` : floor.name)}">${floorGlyphOf(floor.id)}<span>${escape(floor.name)}</span>${floorLit(floor.id) ? '<i class="floor-lit" aria-hidden="true"></i>' : ''}</button>`;
+            })
+            .join('')}</div><div class="divider"></div>`
+        : '';
     $('.view-controls').innerHTML =
-      `<button class="icon-btn" data-action="home" title="${escape(t('Whole home'))}" aria-label="${escape(t('Whole home'))}">${icon('home')}</button><div class="divider"></div>
-      <button class="icon-btn${auto ? ' dn-auto' : ''}" data-action="night"${tipWanted() ? '' : ` title="${escape(dn)}"`} aria-label="${escape(dn)}">${icon(n ? 'moon' : 'sun')}</button>`;
+      `${floors}<button class="icon-btn" data-action="home" title="${escape(t('Whole home'))}" aria-label="${escape(t('Whole home'))}">${icon('home')}</button><div class="divider"></div>
+      <button class="icon-btn${auto ? ' dn-auto' : ''}" data-action="night"${tipWanted() ? '' : ` title="${escape(dn)}"`} aria-label="${escape(dn)}">${icon(n ? 'moon' : 'sun')}</button>${pictureButton()}`;
     const nb = $('.view-controls [data-action=night]');
     dayNightTip(nb, nb.closest('.canvas-wrap') || nb.closest('.map-card'), 'right');
     nb.addEventListener('dn-tip-off', () => strip(M));
+  }
+  // the 3D picture's button, under day / night: only where the picture can be set (the editor's Preview, the card)
+  function pictureButton(): string {
+    if (!ed.picture) return '';
+    const title = t('3D picture: quality and speed');
+    return `<div class="divider"></div><button class="icon-btn" data-action="picture" title="${escape(title)}" aria-label="${escape(title)}" aria-expanded="${pictureOpen}">${icon('sliders')}</button>`;
   }
   function theme(): void {
     const dark = ed.themeName?.() === 'dark';
     host.classList.toggle('on-dark', dark);
     for (const [k, v] of Object.entries(DARK))
       dark ? host.style.setProperty(k, v) : host.style.removeProperty(k);
+  }
+  // The whole home and each floor, the one shown on; beside it, how the whole home stands: stacked as built, or its floors
+  // side by side (a tap shows the whole home so).
+  // What the floating floor switch covers at the view's right edge, with its margin: none where it is hidden.
+  let lastFloatInset = 0;
+  function floatInset(): number {
+    const float = root.querySelector<HTMLElement>('.floor-float');
+    return float && !float.hidden && float.offsetWidth ? float.offsetWidth + 14 : 0;
+  }
+  // A floor where a light is on in Home Assistant (an example's lamps live in its plan: those of a floor not shown are read
+  // from there): its floor button carries a dot, what goes on upstairs is seen from downstairs.
+  function lampLit(light: PlanLight): boolean {
+    const state = haLamp(light);
+    if (state) return state.state === 'on';
+    return !!ed.ha?.demo && light.on !== false;
+  }
+  function floorLit(floor: string): boolean {
+    return storeyLights(ed.plan, floor).some(light => light.placed && lampLit(light));
+  }
+  function floorRow(column: boolean): string {
+    const whole = !!ed.wholeHome?.();
+    const shown = whole ? 'whole' : shownStorey(ed.plan).id;
+    const storeys = storeysOf(ed.plan);
+    const belowGround = storeys.filter(floor => floor.level < 0).length;
+    const tabs = [
+      ...(ed.setWholeHome ? [{id: 'whole', name: t('Whole home'), at: 'all' as const}] : []),
+      // the floating column lists the floors as they stand, the top one first; the panel's row reads from the ground up
+      ...(column ? storeys : [...storeys].reverse()).map(storey => ({
+        id: storey.id,
+        name: storey.name,
+        at: storeys.indexOf(storey),
+      })),
+    ];
+    // a floor where a light is on carries a dot, as the card's floor buttons do
+    const floors = tabs
+      .map(floor => {
+        const lit = floor.at !== 'all' && floorLit(floor.id);
+        const title = lit ? ` title="${escape(`${floor.name} · ${t('Lights on')}`)}"` : '';
+        return `<button class="floor-tab${floor.id === shown ? ' on' : ''}" role="tab" aria-selected="${floor.id === shown}" data-action="floor" data-floor="${escape(floor.id)}"${title}>${floorGlyph(storeys.length, floor.at, belowGround, 18)}<span>${escape(floor.name)}</span>${lit ? '<i class="floor-lit" aria-hidden="true"></i>' : ''}</button>`;
+      })
+      .join('');
+    const layout = ed.setWholeLayout ? ed.wholeLayout?.() : undefined;
+    const layouts = layout
+      ? WHOLE_LAYOUTS.map(each => {
+          const on = whole && each.id === layout;
+          const name = escape(each.name());
+          return `<button class="layout-tab${on ? ' on' : ''}" aria-pressed="${on}" data-action="whole-layout" data-layout="${each.id}" title="${name}" aria-label="${name}">${each.svg}</button>`;
+        }).join('')
+      : '';
+    return (
+      `<div class="floor-switch" role="tablist" aria-label="${escape(t('Floors'))}">${floors}</div>` +
+      (layouts
+        ? `<div class="whole-layout" role="group" aria-label="${escape(t('How the floors stand'))}">${layouts}</div>`
+        : '')
+    );
   }
   // level: overview — its sections; room — the “← Room ⚙” row (the gear is the room screen settings) and the room screen;
   // scene “Customize” — replaces the overview, with the “← Scene settings ⌂” row
@@ -2206,6 +2394,28 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const stats = nav.current.level === 'stats' && !editing;
     $('.shell').dataset.level = nav.current.level;
     $('.panel-navigation').hidden = overview;
+    // A home of several floors (D-145): the overview is the whole home's or the floor shown's, named so, and under the date
+    // a switch of the whole home and each floor, the one shown on it (the owner, 2026-12-11: in Preview he did not find how
+    // to go to the second floor; the floor buttons in the view's corner were missed among its icons).
+    $('.overview-h h2').textContent = wholeName();
+    // The same switch floats over the 3D too wherever the view is wide (the owner, 2026-12-11, again: "I still don't see the
+    // floors in Preview" — the panel's switch is gone on a room's page and below the fold): a column at the view's right edge
+    // beside the panel, the top floor on top, as maps and 3D tours show a building's floors (Google and Apple Maps, Matterport,
+    // NavVis); the two layouts under it while the whole home is shown. The model fits beside it (insets). On a phone, where the
+    // panel sits right under a small 3D, the panel's alone (CSS, the container query on .floor-float).
+    const several = hasStoreys(ed.plan);
+    const whole = !!ed.wholeHome?.();
+    for (const row of root.querySelectorAll<HTMLElement>('.floor-row')) {
+      const column = row.classList.contains('floor-float');
+      row.hidden = !several || (column && !ed.setWholeHome);
+      row.classList.toggle('whole-on', whole);
+      row.innerHTML = several ? floorRow(column) : '';
+    }
+    const floatWidth = floatInset();
+    if (floatWidth !== lastFloatInset) {
+      lastFloatInset = floatWidth;
+      ed.insets3d?.();
+    }
     $('.panel-path').textContent = lay
       ? lay.room
         ? t('Layout: {0}', r?.short || '')
@@ -2213,7 +2423,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       : editing
         ? t('Scene settings')
         : overview
-          ? t('Whole home')
+          ? wholeName()
           : dev
             ? vac.find(v => v.entity === nav.current.id)?.name || ''
             : stats
@@ -2302,7 +2512,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function turn(ids: string[], v: boolean): void {
     const sent = new Set<string | undefined>();
     let local = false;
-    for (const L of ed.plan.lights)
+    for (const L of lightsNow())
       if (ids.includes(L.id)) {
         if (haLamp(L)) {
           if (sent.has(L.entity)) continue;
@@ -2315,6 +2525,15 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   // a room — the room screen in the panel, the camera flies to it, an outline on the floor (like selectRoom in 3d_floor)
   function selectRoom(id: string): void {
+    // a room of the whole home (`floor|room`): its floor shown, then the room on it, as on any floor
+    const [floor, own] = id.includes('|') ? id.split('|') : [null, id];
+    if (floor) {
+      goHome();
+      ed.setWholeHome?.(false);
+      if (floor !== shownStorey(ed.plan).id) ed.showStorey?.(floor);
+      requestAnimationFrame(() => requestAnimationFrame(() => selectRoom(own)));
+      return;
+    }
     const r = ed.plan.rooms.find(x => x.id === id);
     if (!r) return;
     dragStop();
@@ -2324,23 +2543,35 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     nav.room(id, ed.view.getView?.());
     ed.view.setGlow?.([]);
     ed.view.setOutline?.(id);
-    ed.view.focus(r.polygon, {pad: 1.25});
+    flyToRoom(r);
     render();
     $('.sidebar').scrollTop = 0;
   }
+  // the camera flies to the room from a side that shows its readings too, and they come to a wall seen from there (RoomView)
+  function flyToRoom(room: Room): void {
+    const readings = (toCamera: Vector): PlacedSensor[] => ed.roomReadings?.(room.id, toCamera) ?? [];
+    const angle = ed.view.focus(room.polygon, {pad: 1.25, readings});
+    if (!angle) return ed.setRoomView?.(null);
+    ed.setRoomView?.({room: room.id, cam: [Math.sin(angle.theta), -Math.cos(angle.theta)]});
+  }
   function goBack(): void {
     const e = nav.back();
+    if (nav.current.level !== 'room' && nav.current.level !== 'device') ed.setRoomView?.(null);
     ed.view.setOutline?.(cur());
     if (e?.camera) ed.view.flyTo?.(e.camera);
     else ed.view.home();
     render();
     $('.sidebar').scrollTop = 0;
   }
+  // the overview's name: the whole home, or the floor shown of a home of several (its rooms are the ones listed)
+  const wholeName = (): string =>
+    hasStoreys(ed.plan) && !ed.wholeHome?.() ? shownStorey(ed.plan).name : t('Whole home');
   function goHome(): void {
     editing = null;
     drafts = {};
     lay = null;
     nav.home();
+    ed.setRoomView?.(null);
     ed.view.setOutline?.(null);
     ed.view.home();
     render();
@@ -2419,9 +2650,36 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       drafts[editing!] = sceneDraft(editing!, sceneDevices(model().rooms));
       sceneEditor();
     } else if (a === 'home') goHome();
-    else if (a === 'night') {
+    else if (a === 'floor') {
+      const floor = b.dataset.floor;
+      if (floor === 'whole') {
+        // the whole home at once, from the overview
+        if (!ed.wholeHome?.()) {
+          goHome();
+          ed.setWholeHome?.(true);
+          render();
+        }
+      } else if (floor && (ed.wholeHome?.() || floor !== shownStorey(ed.plan).id)) {
+        // another floor: the whole of it, from the overview
+        goHome();
+        ed.setWholeHome?.(false);
+        // after the overview: its flight home is stopped and the floor's walls fit the view (ed.showStorey reframes)
+        if (floor !== shownStorey(ed.plan).id) ed.showStorey?.(floor);
+        render();
+      }
+    } else if (a === 'whole-layout') {
+      const layout = b.dataset.layout === 'apart' ? 'apart' : 'stacked';
+      if (!ed.wholeHome?.() || layout !== ed.wholeLayout?.()) {
+        goHome();
+        ed.setWholeLayout?.(layout);
+        ed.setWholeHome?.(true);
+        render();
+      }
+    } else if (a === 'night') {
       ed.toggleNight?.();
       render();
+    } else if (a === 'picture') {
+      showPicture(!pictureOpen);
     } else if (a === 'all-off')
       turn(
         model().rooms.flatMap(r => r.lamps.filter(l => l.on).map(l => l.id)),
@@ -2798,6 +3056,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       lay = null;
     },
     esc() {
+      if (pictureOpen) {
+        showPicture(false);
+        return true;
+      }
       if (dnd) {
         dragStop();
         return true;
@@ -2822,7 +3084,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       const sb = $('.sidebar');
       const map = $('.map-card');
       const hr = host.getBoundingClientRect();
-      if (getComputedStyle(sb).position === 'absolute') return {right: sb.offsetWidth, bottom: 0};
+      if (getComputedStyle(sb).position === 'absolute')
+        return {right: sb.offsetWidth + floatInset(), bottom: 0};
       const mr = map.getBoundingClientRect();
       return {right: 0, bottom: Math.max(0, hr.bottom - mr.bottom)};
     },

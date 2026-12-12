@@ -1,13 +1,27 @@
 // The plan in the 3D view: the parts the editor (editor/app.ts) and the dashboard card (card-main.ts) both hand to it.
-import {buildPlan2d, ceilingOf, openingCoords, validate} from './geometry.ts';
+import {STOREY_SLAB, buildPlan2d, ceilingOf, openingCoords, validate} from './geometry.ts';
 import {wallDefaults} from './plan.ts';
+import {shownStorey, storeyAsPlan, storeysOf} from './storeys.ts';
+import type {LowerStorey} from './scene.ts';
 import {isRun, runGeo} from './runs.ts';
 import {layoutSensors} from './sensors.ts';
 import {sideWall, wallBase} from './surfaces.ts';
 import type {LiveScene} from './devices.ts';
 import type {RunGeo} from './runs.ts';
-import type {PlacedSensor} from './sensors.ts';
-import type {FurnitureItem, Plan, PlacedOpening, Room, SensorContext, Vector, WallPlan} from './types.ts';
+import type {PlacedSensor, RoomView} from './sensors.ts';
+import {outline as itemOutline} from './layout.ts';
+import {isStairs} from './catalog.ts';
+import {stairSlices} from './stairs.ts';
+import type {
+  FurnitureItem,
+  Outline,
+  Plan,
+  PlacedOpening,
+  Room,
+  SensorContext,
+  Vector,
+  WallPlan,
+} from './types.ts';
 
 /** The walls for the 3D view (planWalls): the 2D wall plan, the openings that fit a wall, how many do not. */
 export interface PlanWalls {
@@ -32,20 +46,30 @@ export function drawableRooms(rooms: Room[]): Room[] {
   }
   return kept;
 }
-// walls: the 2D wall plan, the openings that fit a wall, how many do not (hidden); the walls go up to the plan's ceiling
-export function planWalls(plan: Pick<Plan, 'rooms' | 'openings' | 'wall'>): PlanWalls {
+/** What the walls are built from: the rooms, openings and wall settings, and the furniture for its staircases. */
+export type WallsInput = Pick<Plan, 'rooms' | 'openings' | 'wall'> & Partial<Pick<Plan, 'furniture'>>;
+
+// walls: the 2D wall plan, the openings that fit a wall, how many do not (hidden); the walls go up to the plan's ceiling, and
+// under a staircase up to its underside (the 3D view cuts them there: WallPlan.stairs)
+export function planWalls(plan: WallsInput): PlanWalls {
   const all = plan.openings.map(o => openingCoords(plan.rooms, o));
   const ops = all.filter((o): o is PlacedOpening => Boolean(o));
+  const g = buildPlan2d(plan.rooms, ops, {outer: wallDefaults(plan).outer, height: ceilingOf(plan)});
+  const stairs = (plan.furniture ?? []).filter(isStairs).flatMap(stairSlices);
   return {
-    g: buildPlan2d(plan.rooms, ops, {outer: wallDefaults(plan).outer, height: ceilingOf(plan)}),
+    g: stairs.length ? {...g, stairs} : g,
     ops,
     hidden: all.length - ops.length,
   };
 }
 
+/** What the walls are built from, as a key: the 3D builds them again only when it changes. */
+export const wallsKey = (plan: WallsInput): string =>
+  JSON.stringify([plan.rooms, plan.openings, plan.wall, (plan.furniture ?? []).filter(isStairs)]);
+
 // The walls, or null when they fail to build (polygon-clipping gives up on some outlines a file can hold, an outline that crosses
 // itself in a way the plan check does not see): the caller keeps what it has and the rest of the home is still drawn.
-export function tryPlanWalls(plan: Pick<Plan, 'rooms' | 'openings' | 'wall'>): PlanWalls | null {
+export function tryPlanWalls(plan: WallsInput): PlanWalls | null {
   try {
     return planWalls(plan);
   } catch (error) {
@@ -65,17 +89,18 @@ export const planFurniture = (
     return heading ? {...f, open: live.open.get(f.id), heading} : {...f, open: live.open.get(f.id)};
   });
 
-// readings on the walls (D-033): ctx — sensors, areas, state (editor/app.ts: sensorCtx); cam — the home view direction; moving — the one being dragged
+// readings on the walls (D-033): ctx — sensors, areas, state (editor/app.ts: sensorCtx); cam — the home view direction; moving — the one being dragged; roomView — the room the view was flown to
 export const planSpots = (
   plan: Pick<Plan, 'rooms' | 'openings' | 'furniture' | 'lights'> & Partial<Pick<Plan, 'sensors' | 'wall'>>,
   ctx: Pick<SensorContext, 'sensors' | 'state'>,
-  {cam, moving}: {cam?: Vector | null; moving?: string} = {},
+  {cam, moving, roomView}: {cam?: Vector | null; moving?: string; roomView?: RoomView | null} = {},
 ): PlacedSensor[] =>
   !plan.sensors?.length
     ? []
     : layoutSensors(plan, ctx, {
         moving,
         cam,
+        roomView,
         openings: plan.openings
           .map(o => openingCoords(plan.rooms, o))
           .filter((o): o is PlacedOpening => Boolean(o)),
@@ -84,3 +109,125 @@ export const planSpots = (
           return wallBase(w.k, w.tint);
         },
       });
+
+/**
+ * Where a room's readings would be with its view seen from cam, towards the camera (Preview's room screen, scene focus): its
+ * labels once they have come to the walls that view sees (sensors.ts RoomView).
+ */
+export function roomReadings(
+  plan: Parameters<typeof planSpots>[0],
+  ctx: Parameters<typeof planSpots>[1],
+  room: string,
+  homeCam: Vector | null | undefined,
+  cam: Vector,
+): PlacedSensor[] {
+  return planSpots(plan, ctx, {cam: homeCam, roomView: {room, cam}}).filter(spot => spot.room === room);
+}
+
+/**
+ * How the whole home is seen at once (Preview's "Whole home", D-145), the viewer's choice. `stacked`: as it is built, as a
+ * dollhouse shows one, each floor under the top one drawn whole at its own height, its facades towards the camera hiding as
+ * the floor shown's do, so it is seen into from the side. `apart`: every floor on the ground side by side, the lowest
+ * first, each open from above with its name on the ground before it, as a listing shows a house of several. The owner,
+ * 2026-12-11: the stack is the house he knows ("a stack with floors to switch is the best"), side by side shows every room
+ * at once; let the user pick. A try before both, beside each other at their own heights, left the floor over hanging in
+ * the air.
+ */
+export type WholeHomeLayout = 'stacked' | 'apart';
+
+/** How far apart the floors stand side by side (WholeHomeLayout `apart`), metres. */
+export const WHOLE_HOME_GAP_METRES = 2.5;
+/** How far before the home's front the floors' names lie on the ground (side by side), metres. */
+const WHOLE_HOME_LABEL_METRES = 1.2;
+
+// The floors under the one shown, of a home of several (D-145), as the 3D view stacks them (scene.ts setBelow): the nearest
+// first, each its own ceiling and a slab lower than the one over it. A floor with no rooms, or whose walls fail to build, is
+// left out, the ones under it keeping their heights. `whole`: the whole home seen at once (WholeHomeLayout), each floor
+// under the top one drawn whole, its rooms' floors, walls and furniture.
+export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): LowerStorey[] {
+  const shown = shownStorey(plan);
+  const lower = storeysOf(plan).filter(storey => storey.level < shown.level);
+  const list: LowerStorey[] = [];
+  const apart = whole === 'apart';
+  // side by side: each floor under the top one a step aside, by the widest floor and the gap, on the ground
+  const xs = apart
+    ? storeysOf(plan).flatMap(facts =>
+        storeyAsPlan(plan, facts.id).rooms.flatMap(room => room.polygon.map(([x]) => x)),
+      )
+    : [];
+  const step = xs.length ? Math.max(...xs) - Math.min(...xs) + WHOLE_HOME_GAP_METRES : 0;
+  // and the floors' names on the ground, before the home's front edge (the plan's lowest y), under each floor's middle
+  const ys = apart
+    ? storeysOf(plan).flatMap(facts =>
+        storeyAsPlan(plan, facts.id).rooms.flatMap(room => room.polygon.map(([, y]) => y)),
+      )
+    : [];
+  const labelY = ys.length ? Math.min(...ys) - WHOLE_HOME_LABEL_METRES : 0;
+  const middleX = (rooms: Plan['rooms']): number => {
+    const own = rooms.flatMap(room => room.polygon.map(([x]) => x));
+    return own.length ? (Math.min(...own) + Math.max(...own)) / 2 : 0;
+  };
+  let y = 0;
+  let dx = 0;
+  for (const facts of lower) {
+    const storey = storeyAsPlan(plan, facts.id);
+    y -= ceilingOf(storey) + STOREY_SLAB;
+    dx -= step;
+    const rooms = drawableRooms(storey.rooms);
+    if (!rooms.length) continue;
+    const walls = tryPlanWalls({...storey, rooms});
+    if (!walls) continue;
+    const stairs = storey.furniture.filter(isStairs);
+    list.push({
+      walls: walls.g,
+      openings: walls.ops,
+      y: apart ? 0 : y,
+      stairs,
+      under: facts.level === shown.level - 1,
+      ...(whole
+        ? {
+            whole: {
+              id: facts.id,
+              rooms,
+              items: planFurniture(storey, {open: new Map()}).filter(item => !isStairs(item)),
+              ...(apart
+                ? {
+                    apart: {
+                      dx,
+                      label: {name: facts.name, x: middleX(rooms) + dx, y: labelY},
+                      shownLabel: {name: shown.name, x: middleX(drawableRooms(plan.rooms)), y: labelY},
+                    },
+                  }
+                : {}),
+            },
+          }
+        : {}),
+    });
+  }
+  return list;
+}
+
+/** A staircase (catalog "stairs", "stairsL", "stairsU"): it goes up through the floor over it, which has an opening there (D-145). */
+export {isStairs};
+
+/** Where a staircase comes through the floor: its outline on the plan (the floor over it is open there). */
+export const stairwell = (item: FurnitureItem): Outline => itemOutline(item).pts;
+
+/** What lowerStoreys reads: the 3D view builds the floors under the one shown again only when it changes. */
+export function lowerStoreysKey(plan: Plan, whole: WholeHomeLayout | null = null): string {
+  const shown = shownStorey(plan);
+  const lower = (plan.storeys ?? []).filter(storey => storey.level < shown.level);
+  return JSON.stringify([
+    shown.level,
+    whole,
+    whole ? lower.map(storey => storey.furniture) : null,
+    lower.map(storey => [
+      storey.level,
+      storey.wall,
+      storey.rooms,
+      storey.openings,
+      storey.furniture.filter(isStairs),
+    ]),
+    plan.wall,
+  ]);
+}

@@ -18,7 +18,7 @@ A live 3D twin of your home for Home Assistant: draw the floor plan, place light
    - **Older versions, 2024.7 and up** — through [HACS](https://hacs.xyz) (not installed yet? [how to install it](https://hacs.xyz/docs/use/download/download/)): HACS → ⋮ in the top right corner → **Custom repositories** → `https://github.com/Alex-2t/home-twin`, type **Integration** → **Add**; or [open this link](https://my.home-assistant.io/redirect/hacs_repository/?owner=Alex-2t&repository=home-twin&category=integration) and it is filled in for you. Then find **Home Twin** in HACS → **Download**.
 2. Settings → Devices & services → Add integration → **Home Twin**.
 3. Click **Draw your home** in the dialog that follows. Later, open **Home Twin** in the sidebar (or Settings → Devices & services → Home Twin → Configure).
-4. Put the home on a dashboard: click **Add to dashboard** at the end of the setup (or in the plan menu) — a dashboard with your home appears in the sidebar. You can also add the **Home Twin** card to any dashboard (`type: custom:home-twin-card`): there it is a compact window into the home, and a tap opens the whole home.
+4. Put the home on a dashboard: click **Add to dashboard** at the end of the setup (or in the plan menu) — a dashboard with your home appears in the sidebar. You can also add the **Home Twin** card to any dashboard (`type: custom:home-twin-card`): there it is a compact window into the home, and a tap opens the whole home. For a home of several floors, `floor: Upstairs` (the floor's name) makes a card open on that floor.
 
 Manual install: download `home_twin.zip` from the latest release, unzip it into `config/custom_components/home_twin`, restart Home Assistant.
 

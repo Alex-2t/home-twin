@@ -2,7 +2,7 @@
 // interiors (D-062: loft, minimalist, Japandi) that open the start screen's examples.
 // src/core/homes.test.js runs the plan checks on every home; the standalone editor shows them on the start screen as examples (D-062).
 // Each module is like typical.ts: export default async () => ({HA, DEMO, DEMO_UNDERLAY}). Made up: nobody's home.
-// Houses are the ground floor for now: the editor is single-floor (typical-homes.md, “What the editor needs”).
+// The terraced house is its ground floor only; the two-story house has both its floors drawn (D-145).
 import {dress, daylight} from './kit.ts';
 import type {DemoHomeModule, StyleName} from './kit.ts';
 import type {DemoHome} from '../src/core/types.ts';
@@ -100,8 +100,26 @@ export const HOMES: TypicalHome[] = [
   },
   {
     id: 'house',
-    title: '10. Two-story house, ground floor',
-    what: 'living room, dining room, kitchen, study, guest toilet, utility room, garage',
+    title: '10. Two-story house',
+    what: 'ground floor: living room, dining room, kitchen, study, guest toilet, utility room, garage; upper floor: bedroom with a dressing room, kids room, guest room, bathroom, shower room, landing',
     load: load('homes/house', 'green'),
+  },
+  {
+    id: 'family-house',
+    title: '14. Modern family house',
+    what: "ground floor: kitchen-living room with an island, home office, guest toilet, utility room, entrance hall; upper floor: bedroom with a walk-in wardrobe and an en-suite, two kids' rooms, family bathroom, landing",
+    load: load('homes/family-house', 'modern'),
+  },
+  {
+    id: 'scandi-townhouse',
+    title: '15. Scandinavian townhouse',
+    what: 'end-of-terrace, two floors: living room with a wood stove, kitchen-dining room to the garden, guest WC, utility room; bedroom, nursery, bathroom, office, landing',
+    load: load('homes/scandi-townhouse', 'scandi'),
+  },
+  {
+    id: 'country-house',
+    title: '16. Country house',
+    what: 'ground floor: living room with a fireplace, snug, farmhouse kitchen, boot room, pantry, guest toilet; upper floor: primary bedroom with a dressing room and its own bathroom, guest room, teen room, bathroom, landing',
+    load: load('homes/country-house', 'classic'),
   },
 ];

@@ -11,7 +11,7 @@ export interface ExampleInfo {
 }
 
 // The start screen's examples (D-062): three designer interiors first, the ten typical homes (demo/homes.ts, D-030), and “Demo home” — the build's own demo apartment
-// when it is not one of them. note — said under the name (houses: only the ground floor is drawn, the editor is single-floor)
+// when it is not one of them. note — said under the name (the terraced house: only its ground floor is drawn; the detached house: both its floors, D-145)
 export const EXAMPLE: Record<string, ExampleInfo> = {
   demo: {name: N('Demo home'), kind: 'flat'},
   studio: {name: N('Studio'), kind: 'flat'},
@@ -26,7 +26,10 @@ export const EXAMPLE: Record<string, ExampleInfo> = {
   japandi: {name: N('Japandi'), kind: 'style'},
   townhouse: {name: N('Townhouse'), kind: 'house', note: N('ground floor')},
   bungalow: {name: N('Bungalow'), kind: 'house'},
-  house: {name: N('Detached house'), kind: 'house', note: N('ground floor')},
+  house: {name: N('Detached house'), kind: 'house', note: N('two floors')},
+  'family-house': {name: N('Modern family house'), kind: 'house', note: N('two floors')},
+  'scandi-townhouse': {name: N('Scandinavian townhouse'), kind: 'house', note: N('two floors')},
+  'country-house': {name: N('Country house'), kind: 'house', note: N('two floors')},
 };
 // An example's group as the gallery's filter chips name it (D-113).
 export const GALLERY_KIND: Record<ExampleInfo['kind'], GalleryKind> = {

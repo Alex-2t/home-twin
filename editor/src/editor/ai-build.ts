@@ -20,6 +20,7 @@
 //                                                 the zones lost, the rooms missing, the windows the video did not confirm
 //   GET  <api>/api/builds/<id>/video-questions    the build's questions for the owner, put on the home as pins
 //   POST <api>/api/builds/<id>/looking            {at}: the owner is at work on the answer on the way
+//   POST <api>/api/builds/<id>/draft              {at: 'plan' | 'final', pins, text}: the pins not sent yet, as they stand
 //   POST <api>/api/builds/<id>/answer             {at: 'final', action: 'confirm' | 'correct', text?, pins?}; at the plan
 //                                                 check, {at: 'plan', action, text?, pins?, plan}; at the rooms check
 //                                                 after the video, {at: 'rooms', action: 'confirm', plan}
@@ -37,16 +38,44 @@ import {changedWhen, drawPlan as drawPlanPicture, setHistoryBuilds} from './vers
 import type {HistoryBuild} from './versions-panel.ts';
 import {fetchAccountPlans} from './account-plan.ts';
 import {factsLine, homeFacts} from './gallery.ts';
-import {fillShowcase, gainsHtml, showcaseHtml} from './ai-showcase.ts';
+import {fillShowcase, showcaseHtml} from './ai-showcase.ts';
 import type {HeldFocus} from './keyboard.ts';
 import {icon} from './icons.ts';
+import {AI_BUILT_PICTURE} from '../gen/ai-start.gen.js';
 import {idb} from './idb.ts';
 import {readPlan} from '../core/plan-file.ts';
 import {NewerPlanError, newerPlanText, PLAN_VERSION} from '../core/plan-format.ts';
 import {emptyPlan, migrate} from '../core/plan.ts';
+import {
+  alignOver,
+  backPlace,
+  floorOfBuild,
+  floorSource,
+  fromBuild,
+  isAsBuilt,
+  placeOf,
+  placedFloor,
+  placedSpot,
+  stairsToFloorBelow,
+  toBuild,
+  withFloorBuilt,
+  withSheetFloors,
+} from '../core/floor-build.ts';
+import type {FloorPlace, SheetFloorBuild} from '../core/floor-build.ts';
+import {sheetFloorNaming} from './storeys-ui.ts';
+import {
+  lightOnStorey,
+  shownStorey,
+  storeyAreas,
+  storeyAsPlan,
+  storeyNext,
+  storeysOf,
+  withStoreyShown,
+} from '../core/storeys.ts';
 import {kindName, localRoomName, numberAlike} from '../core/overview.ts';
 import {byId} from '../core/catalog.ts';
 import {openReview} from './ai-review.ts';
+import type {FloorsPick} from './ai-review.ts';
 import {
   planCheckNote,
   planWithGuesses,
@@ -85,6 +114,7 @@ import {
   balanceMeter,
   buyButtonInner,
   checkoutUrl,
+  packagePriceHtml,
   claimPayment,
   claimPaymentSignedOut,
   currentAccount,
@@ -120,7 +150,7 @@ import {isPdfFile, openPagePicker, pagePlanFile, splitPlanPdf} from './plan-page
 import type {PlanPages} from './plan-pages.ts';
 import type {UploadArea, UploadJob, UploadLight} from './ai-upload.ts';
 import type {Estimate, RoundSize} from './ai-estimate.ts';
-import type {ContentPrints, HaDevice, Outline, Plan, PlanLight, PlanSource} from '../core/types.ts';
+import type {ContentPrints, HaDevice, Outline, Plan, PlanLight, PlanSource, Vector} from '../core/types.ts';
 import type {Editor, EditorFlows} from './editor-types.ts';
 import type {AiPage} from './route.ts';
 
@@ -222,6 +252,10 @@ interface BuildStatus {
    * The page asks for a plan of one floor.
    */
   severalFloors?: PlanFloors | null;
+  /** The sheet of several floors split into a build for each floor, the lowest first. */
+  floorBuilds?: SheetFloorBuild[] | null;
+  /** This build is one floor of a sheet of several. */
+  floorOf?: FloorOf | null;
   /** Its home was opened. */
   finished?: boolean;
   /** Seconds left. */
@@ -263,7 +297,24 @@ interface BuildStatus {
 interface PlanFloors {
   count: number;
   labels: string[];
+  /** Where each floor is on the sheet (shares of the photo), the lowest first: each floor is then built on its own. */
+  boxes?: {label: string; left: number; top: number; right: number; bottom: number}[];
 }
+
+/** A build that is one floor of a sheet of several: the sheet's build, its place (the lowest 0), every floor's label. */
+interface FloorOf {
+  parent: string;
+  index: number;
+  label: string;
+  labels: string[];
+}
+
+/** A sheet's floors are built each on its own when the service found where each is drawn. */
+const floorsSplit = (floors: PlanFloors | null | undefined): boolean =>
+  !!floors?.boxes && floors.boxes.length === floors.count;
+
+/** A floor's build of a sheet: the sheet's build's id and the floor's place, from 1 (the service's tools/floor-builds.ts). */
+const floorBuildId = (parent: string, index: number): string => `${parent}-f${index + 1}`;
 
 /** A failed answer says why in {error}. */
 interface ServiceError {
@@ -277,7 +328,8 @@ interface Stage {
   label: string;
   note: string;
 }
-type StageState = 'todo' | 'ask' | 'running' | 'done';
+// 'stopped': the plan stage of a build that stopped on a plan of several floors (it goes no further).
+type StageState = 'todo' | 'ask' | 'running' | 'done' | 'stopped';
 
 /** The plan as read: its outline and what it holds. */
 interface PlanRead {
@@ -317,16 +369,22 @@ function sameFiles(a: ChosenFiles, b: ChosenFiles): boolean {
 
 /** Whether the rooms are chosen: a video, photos, or both. */
 /** The owner's Home Assistant areas, as the build is told them (D-136): each its id and name. */
-const haAreas = (ed: Editor): UploadArea[] =>
-  ed.ha.areas().map(area => ({id: area.area_id, name: area.name}));
+const haAreas = (ed: Editor, floor: string | null = null): UploadArea[] =>
+  (floor ? storeyAreas(withStoreyShown(ed.plan, floor), ed.ha.areas()) : ed.ha.areas()).map(area => ({
+    id: area.area_id,
+    name: area.name,
+  }));
 // The owner's lights as the Lights step lists them (a group whose lamps are listed and a wall switch's backlight are left out, as ha.ts haPlanLights does),
 // with their devices (D-137).
-const haLights = (ed: Editor): UploadLight[] => {
+const haLights = (ed: Editor, floor: string | null = null): UploadLight[] => {
   const all = ed.ha.lights();
   const listed = new Set(all.map(light => light.entity));
+  // a floor of a home of several: the lights the Lights step offers on it (core/storeys.ts lightOnStorey)
+  const home = floor ? withStoreyShown(ed.plan, floor) : null;
   return all
     .filter(light => !light.members?.some(member => listed.has(member)))
     .filter(light => !light.backlight)
+    .filter(light => !home || lightOnStorey(home, light))
     .map(light => {
       const device = ed.ha.deviceOf?.(light.entity);
       return {id: light.id, name: light.name, area: light.area, ...(device ? {device} : {})};
@@ -357,9 +415,10 @@ function offerPointsHtml(inHa: boolean): string {
 // The owner's devices the model shows (air conditioners, covers, door and window sensors), as the Devices step lists them.
 const haDevices = (ed: Editor): HaDevice[] =>
   (ed.ha.devices?.() || []).filter(device => PLACEABLE.has(deviceKind(device, ed.ha.entity(device.entity))));
-// The HA lights of the plan the Lights step is about: the owner's, not skipped.
+// The HA lights of the plan the Lights step is about: the owner's, not skipped; on a floor of a home of several, the ones it
+// offers on that floor.
 const lightsToPlace = (ed: Editor): PlanLight[] =>
-  ed.plan.lights.filter(light => light.entity && !light.skip);
+  ed.plan.lights.filter(light => light.entity && !light.skip && lightOnStorey(ed.plan, light));
 const haveRooms = (files: ChosenFiles): boolean => files.videos.length > 0 || files.photos.length > 0;
 
 /** The AI build over the editor (openAiBuild). */
@@ -407,6 +466,8 @@ const targetOf = (e: Event): Element => e.target as Element;
 const POLL_MS = 2000;
 /** How often, at most, the page tells a build waiting on the way that its owner is at work on the answer, ms. */
 const LOOKING_SAY_MS = 30 * 1000;
+/** How long after the owner's last change to the pins the page sends them to the build as a draft, ms. */
+const DRAFT_SAY_MS = 5 * 1000;
 /**
  * How long an answer on the way (the plan, the room names) hides the question it answered, ms: the build takes it within a
  * second; asked there again later (the plan read again), it is a new question, which a page in the background may never
@@ -827,6 +888,8 @@ export function buildTouchedAt(id: string | undefined, opened: Record<string, nu
 
 function stageState(status: BuildStatus | null | undefined, stage: Stage): StageState {
   if (!status?.steps?.length) return 'todo';
+  if (status.severalFloors && stage.key === 'plan')
+    return floorsSplit(status.severalFloors) ? 'done' : 'stopped';
   if (status.waiting === 'final' && stage.key === 'final') return 'ask';
   if (status.waiting === 'rooms' && stage.key === 'rooms') return 'ask';
   if (status.waiting === 'plan' && stage.key === 'plan') return 'ask';
@@ -1047,6 +1110,9 @@ export function aiStartCard(
   card: HTMLElement,
   {api = '', inHa = false}: {api?: string; inHa?: boolean} = {},
 ): void {
+  // the picture of a home the AI build made, then the card as it is with no build on its way
+  const picture = card.querySelector<HTMLImageElement>('.magic-pic img');
+  if (picture) picture.src = AI_BUILT_PICTURE;
   const idle = card.innerHTML;
   const startBox = card.parentElement as HTMLElement;
   const startScreen = card.closest<HTMLElement>('#start');
@@ -1062,13 +1128,6 @@ export function aiStartCard(
   card.before(cardBox);
   cardBox.append(card, hideButton);
   if (continueCard) continueCard.after(cardBox);
-  // "Build with AI" among the ways to start a new home, beside "Upload a plan" and "Draw from scratch".
-  const another = el(`<button class="choice glass aib-new-choice" hidden>
-    <span class="ci">${icon('sparkles', 20)}</span><b>${esc(t('Build with AI'))}</b>
-    <span>${esc(t('A plan photo and a video of your home.'))}</span>${icon('right')}</button>`);
-  const choices = startBox.querySelector('.choices');
-  if (choices) choices.prepend(another);
-  else card.after(another);
   let shown: BuildStatus | null = null;
   let timer: ReturnType<typeof setTimeout> | number = 0;
   // Whether the AI build has accounts here, asked once; the account's builds are offered only then.
@@ -1083,10 +1142,6 @@ export function aiStartCard(
   hideButton.onclick = () => {
     if (shown) hideLine(lineKey(shown));
     show(null);
-  };
-  another.onclick = () => {
-    follow(null);
-    open(null);
   };
 
   const badgeOf = (status: BuildStatus, text: BuildCardText): string => {
@@ -1105,6 +1160,7 @@ export function aiStartCard(
     if (!status) {
       if (card.dataset.state) card.innerHTML = idle;
       delete card.dataset.state;
+      fillPrices();
       return;
     }
     const text = buildCardText(status);
@@ -1139,11 +1195,50 @@ export function aiStartCard(
     shown = back && !buildWins ? null : visible;
     if (continueCard && back) continueCard.hidden = buildWins;
     if (planLabel) planLabel.hidden = back && buildWins;
-    card.hidden = back && !buildWins;
     hideButton.hidden = !(back && buildWins);
-    another.hidden = !back;
     showCard(shown);
   }
+
+  // What each step costs on the idle card, once the service says: the plan free while the account may have its one free
+  // reading (or nobody is signed in yet), the furniture the package's price, or "In your package" when one is there.
+  let offerNow: Offer | null = null;
+  let accountNow: Account | null = null;
+  function fillPrices(): void {
+    if (card.dataset.state) return;
+    const free = !accountNow || accountNow.freePlan === 'available';
+    const hasPackage = !!accountNow && !accountNow.balance.empty;
+    const planPrice = card.querySelector<HTMLElement>('[data-step=plan] .magic-price');
+    if (planPrice) planPrice.hidden = !free || hasPackage;
+    const videoPrice = card.querySelector<HTMLElement>('[data-step=video] .magic-price');
+    if (videoPrice) {
+      const price = packagePriceHtml(offerNow);
+      videoPrice.classList.toggle('magic-in', hasPackage);
+      if (hasPackage) videoPrice.textContent = t('In your package');
+      else if (price) videoPrice.innerHTML = price;
+      else videoPrice.textContent = t('With a package');
+    }
+    const go = card.querySelector<HTMLElement>('.magic-go span');
+    if (go) go.textContent = free && !hasPackage ? t('Start free') : t('Start');
+  }
+  // In Home Assistant the panel has no examples of its own: the homes our site shows, under the ways to start, open there in
+  // 3D (ai-showcase.ts); once they are there the plain link to them goes.
+  if (inHa) {
+    const row = el(`<div class="start-showcase">${showcaseHtml(true)}</div>`);
+    const link = startBox.querySelector<HTMLElement>('.ex-online');
+    if (link) link.before(row);
+    else startBox.append(row);
+    fillShowcase(row, {api, inHa}).then(() => {
+      const filled = !row.querySelector<HTMLElement>('.aib-showcase')?.hidden;
+      if (link && filled) link.hidden = true;
+    });
+  }
+  accountOffer(api)
+    .then(async offer => {
+      offerNow = offer;
+      accountNow = offer ? await currentAccount(api).catch(() => null) : null;
+      fillPrices();
+    })
+    .catch(() => {});
 
   // The account's builds this browser may be offered; none without accounts (local work lists every build there).
   async function accountBuilds(): Promise<BuildStatus[]> {
@@ -1455,6 +1550,11 @@ export interface AiBuildOptions {
   /** Opened by the page's address (a reload, a link, Forward): its page is already the address, no new step is made. */
   fromAddress?: boolean;
   /**
+   * A floor of a home of several (D-145), its id: the new build is for it alone (core/floor-build.ts). The home in the editor
+   * stays as it is, and what the build makes goes into that floor; the other floors are not touched.
+   */
+  floor?: string | null;
+  /**
    * The pins on a home already taken ("Fix with AI" in the editor, after the review): the review opens over the home in the
    * editor as it is, without the build's home replacing it; a round's furniture is taken into it thing by thing
    * (takeFurnitureRound), and "All right" only closes the review. The build is the home's (plan.source.build).
@@ -1481,6 +1581,24 @@ const PACKAGE_POLL_MS = 5000;
 const PACKAGE_WAIT_MS = 30 * 60 * 1000;
 
 /**
+ * "Build with AI" for one floor of a home of several (D-145): the floor's setup and its menu (storeys-ui.ts) open the upload
+ * for that floor. Called where the AI build's service answers.
+ */
+export function offerFloorBuilds(
+  ed: Editor,
+  {api = '', inHa = false}: {api?: string; inHa?: boolean} = {},
+): void {
+  ed.buildFloorWithAi = floor => {
+    ed.banner();
+    // from Preview: the build opens over the editor's own view
+    if (document.body.dataset.look === 'on') ed.setLook(false);
+    openAiBuild(ed, {api, inHa, floor});
+  };
+  // a floor's setup asked already, before the service answered: asked again with "Build with AI" in it
+  ed.askFloorStartAgain?.();
+}
+
+/**
  * Opens the AI build over the editor: the upload screen, or a build's progress when its id is known (the page's ?build=<id>,
  * the start screen's card).
  */
@@ -1494,6 +1612,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     inHa = false,
     fromAddress = false,
     after = false,
+    floor: floorAsked = null,
   } = options;
   const root = el(`<div class="aib"></div>`);
   document.body.append(root);
@@ -1559,6 +1678,84 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // owner's buttons that lead to the review and the home come with one.
   const shown = (): BuildStatus => status as BuildStatus;
   if (buildId) follow(buildId);
+
+  // ---------- a floor of a home of several (D-145) ----------
+
+  // The floor the build is for: the one whose source names it (core/floor-build.ts), from the moment it starts. None: the
+  // build's home is the whole home, as before floors.
+  const builtFloor = (): string | null => floorOfBuild(ed.plan, buildId);
+  // How far the build's floor stands from where the build put it: what comes from the build is moved by this, what goes to
+  // it is moved back. Nothing for a home of one floor.
+  const placeNow = (): FloorPlace => {
+    const floor = builtFloor();
+    return placeOf(floor ? floorSource(ed.plan, floor) : null);
+  };
+  // The build's floor shown in the editor: its answers are sent from it, and what the build makes goes onto it.
+  const showBuiltFloor = (): string | null => {
+    const floor = builtFloor();
+    if (floor && shownStorey(ed.plan).id !== floor) ed.showStorey(floor);
+    return floor;
+  };
+  // What the build sends, as the editor shows it.
+  const fromService = (plan: Plan): Plan => fromBuild(plan, placeNow());
+  // The plan as the build is told it: the floor shown alone, where the build put it.
+  const toService = (plan: Plan): Plan => JSON.parse(JSON.stringify(toBuild(plan, placeNow())));
+  // The owner's pins as the build is told them: where the build put the floor.
+  const pinsOut = (pins: Pin[]): ReturnType<typeof pinsToSend> =>
+    pinsToSend(pins).map(pin => placedSpot(pin, backPlace(placeNow())));
+  // The pins and things the build gives back in its status, as the editor shows them.
+  function statusIn(raw: BuildStatus): BuildStatus {
+    const by = placeNow();
+    if (isAsBuilt(by)) return raw;
+    const round = (one: PinRound): PinRound => ({...one, pins: one.pins?.map(pin => placedSpot(pin, by))});
+    const earlier = (one: EarlierRound): EarlierRound => ({
+      ...one,
+      pins: one.pins?.map(pin => placedSpot(pin, by)),
+    });
+    return {
+      ...raw,
+      ...(raw.lastRound ? {lastRound: round(raw.lastRound)} : {}),
+      ...(raw.rounds ? {rounds: raw.rounds.map(round)} : {}),
+      ...(raw.planRounds ? {planRounds: raw.planRounds.map(earlier)} : {}),
+      ...(raw.unplaced ? {unplaced: raw.unplaced.map(thing => placedSpot(thing, by))} : {}),
+    };
+  }
+  // The new build is for the floor asked (options.floor): the floor's source names it from now on. The floor is shown first.
+  function bindFloor(build: string): void {
+    if (!floorAsked || !storeysOf(ed.plan).some(floor => floor.id === floorAsked)) return;
+    if (shownStorey(ed.plan).id !== floorAsked) ed.showStorey(floorAsked);
+    ed.plan.source = {build, round: 0};
+    ed.amend();
+  }
+  // The build's home into the editor. A home of one floor: in place of the plan, as before floors (in Home Assistant kept as a
+  // version and as "Restore previous plan" first, once per build). A floor of a home of several: into that floor alone,
+  // kept as a version first, once per build; lined up over the floor next to it the first time it comes (or over what the
+  // floor had, when it is built again), and that place kept with the floor (source.shift, source.turn).
+  async function takeHome(plan: Plan): Promise<void> {
+    const floor = showBuiltFloor();
+    if (!floor) {
+      if (inHa && takenFor !== buildId && flows) {
+        takenFor = buildId;
+        await flows.takePlan(plan, 'aiHome');
+      } else ed.setPlan(plan, {fit: false});
+      return;
+    }
+    if (takenFor !== buildId) {
+      takenFor = buildId;
+      ed.versions.mark('before', 'aiHome');
+    }
+    let taken = plan;
+    const source = ed.plan.source;
+    if (source && !source.shift) {
+      const next = storeyNext(ed.plan, floor);
+      const under = ed.plan.rooms.length ? ed.plan : next ? storeyAsPlan(ed.plan, next.id) : null;
+      const place = under ? alignOver(plan, under) : placeOf(null);
+      ed.plan.source = {...source, shift: place.shift, ...(place.turn ? {turn: place.turn} : {})};
+      taken = placedFloor(plan, place);
+    }
+    // a staircase read on this floor's plan goes to the floor it rises from (stairsToFloorBelow)
+    ed.setPlan(stairsToFloorBelow(withFloorBuilt(ed.plan, taken, floor), floor), {fit: false});
+  }
 
   // ---------- the address and the editor underneath ----------
 
@@ -1903,10 +2100,9 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const balance = account?.balance;
     let slotHtml = '';
     if (offer && balance && !balance.empty) slotHtml = balanceMeter(balance);
-    else if (offer && balance?.empty && uploadGate() === 'free') {
-      // Beside the free reading: the package for the whole build, a step down from the free button.
-      slotHtml = `<small class="aib-free-or">${esc(t('Or build it all, furniture too:'))}</small><button class="soft" data-act="buy">${buyButtonInner(offer, {topUp: false})}</button>`;
-    } else if (offer && balance?.empty) {
+    // the free reading: the package is offered in the locked media box (renderGate), not beside the button
+    else if (offer && balance?.empty && uploadGate() === 'free') slotHtml = '';
+    else if (offer && balance?.empty) {
       slotHtml = `<button class="primary" data-act="buy">${buyButtonInner(offer, {topUp: balance.bought})}</button>`;
     }
     slot.innerHTML = slotHtml;
@@ -1933,13 +2129,20 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const upload = root.querySelector<HTMLElement>('.aib-upload');
     if (!upload) return;
     upload.classList.toggle('aib-free', free);
+    const lead = upload.querySelector<HTMLElement>('.aib-lead');
+    if (lead)
+      lead.textContent = upload.classList.contains('aib-media-locked')
+        ? t('Two steps: your plan is free, the furniture comes with a package.')
+        : uploadLead(addingTo);
     const start = root.querySelector<HTMLButtonElement>('[data-act=start]');
     if (start && !start.dataset.sending) {
       const label = free
         ? t('Read my plan for free')
         : addingTo
           ? t('Build my furniture')
-          : t('Build my home');
+          : askedFloorName()
+            ? t('Build this floor')
+            : t('Build my home');
       start.innerHTML = `${icon('sparkles', 16)}${esc(label)}`;
     }
     const time = root.querySelector<HTMLElement>('.aib-time>span');
@@ -1949,28 +2152,47 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         : t('About 15 minutes. You can close the page meanwhile.');
   }
 
+  // The two steps' prices: the plan free while it is the free reading, the furniture the package's price, or "In your
+  // package" once one is there.
+  function renderPrices(): void {
+    const upload = root.querySelector<HTMLElement>('.aib-upload');
+    const planPrice = root.querySelector<HTMLElement>('.aib-price-free');
+    const mediaPrice = root.querySelector<HTMLElement>('.aib-price-media');
+    if (!upload || !planPrice || !mediaPrice) return;
+    planPrice.hidden = !upload.classList.contains('aib-media-locked');
+    const hasPackage = !!account && !account.balance.empty;
+    mediaPrice.classList.toggle('aib-price-in', hasPackage);
+    const price = packagePriceHtml(offer);
+    if (hasPackage) mediaPrice.textContent = t('In your package');
+    else if (price) mediaPrice.innerHTML = price;
+    else if (offer) mediaPrice.textContent = t('With a package');
+    else mediaPrice.textContent = '';
+    mediaPrice.hidden = !mediaPrice.textContent;
+  }
+
   function renderGate(): void {
     const gate = root.querySelector<HTMLElement>('.aib-gate');
     const files = root.querySelector<HTMLElement>('.aib-files');
     if (!gate || !files) return;
     const want = uploadGate();
-    files.hidden = want !== null && want !== 'free';
-    gate.hidden = want === null || want === 'wait';
+    const upload = gate.closest<HTMLElement>('.aib-upload');
+    // The two steps always show (the owner, 2026-12-12): what is free and what a package adds is seen before anything is
+    // asked. While only the free reading can start (or nobody is signed in yet, a new account has it), the plan is marked
+    // free and the media box is locked with the package's button in it.
+    files.hidden = want === 'wait';
+    gate.hidden = want === null || want === 'wait' || want === 'free';
+    upload?.classList.toggle('aib-media-locked', !addingTo && (want === 'free' || want === 'sign-in'));
     renderFreeWords(want === 'free');
-    // The free reading: what it gives and what a package adds, above the plan's box.
-    if (want === 'free') {
-      gate.innerHTML = `<div class="aib-card aib-free-card">
-        <span class="aib-card-ic">${icon('plan', 20)}</span>
-        <span class="aib-card-text"><b>${esc(t('Your plan read by AI, free'))}</b><small>${esc(t('Walls, rooms, doors and windows, ready in the editor. Your furniture from a video comes with a package.'))}</small></span></div>`;
-    }
-    // what the build gives, under it all once the page knows what it asks for; the package's card says it in its own points
+    renderPrices();
+    const lockedBuy = root.querySelector<HTMLButtonElement>('.aib-drop-lock [data-act=buy]');
+    if (lockedBuy && !lockedBuy.disabled)
+      lockedBuy.innerHTML =
+        offer?.payments === 'dodo' ? buyButtonInner(offer, {topUp: false}) : esc(t('Get a package'));
+    // the homes to open in 3D, under it all once the page knows what it asks for
     const why = root.querySelector<HTMLElement>('.aib-why');
-    if (why) {
-      why.hidden = want === 'wait';
-      find(why, '.aib-gains').hidden = want === 'package';
-    }
-    // asked first, the page is one card under the title: all of it centred, not a narrow card on the left of the column
-    gate.closest('.aib-upload')?.classList.toggle('aib-gated', want === 'sign-in' || want === 'package');
+    if (why) why.hidden = want === 'wait';
+    // the sign-in or the package's card in the button's place, under the two steps
+    upload?.classList.toggle('aib-gated', want === 'sign-in' || want === 'package');
     // the package's card is drawn on every change (its line: a payment on its way, one that did not go through)
     if (want === 'package' && account) {
       const balance = account.balance;
@@ -2133,7 +2355,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     } catch {
       return;
     }
-    notes.pins.push(...questionPins(questions));
+    notes.pins.push(...questionPins(questions.map(question => placedSpot(question, placeNow()))));
     saveNotes(notes);
     try {
       localStorage.setItem(questionsKey(), String(questions.length));
@@ -2217,7 +2439,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     clearTimeout(timer);
     if (closed || !buildId || locked) return;
     try {
-      const s = (await getJson('')) as BuildStatus;
+      const s = statusIn((await getJson('')) as BuildStatus);
       const onTheWay = answered === 'plan' || answered === 'rooms';
       const asked =
         !!answered && s.waiting === answered && !(onTheWay && Date.now() - answeredAt > ANSWER_TAKEN_MS);
@@ -2225,6 +2447,11 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       status = asked ? {...s, waiting: null} : s;
       // Its finished home, or its stop on several floors, was shown in this browser: not offered here again (offeredBuilds).
       if (status.finished || status.severalFloors) markSeen(buildId);
+      // A sheet of several floors split into a build for each: on to the floors.
+      if (status.floorBuilds?.length) {
+        goToFloors(status.floorBuilds);
+        return;
+      }
       noteSpending(status);
       if (status.has?.plan && !planRead) await loadPlanRead();
       if (status.waiting === 'rooms' && !namesPlan) await loadNamesPlan();
@@ -2356,6 +2583,19 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     post('/looking', {at}).catch(() => {});
   }
 
+  // The owner's pins and words not sent yet go to the build DRAFT_SAY_MS after their last change: an owner who leaves
+  // without sending still tells us what they found wrong (a plan check of 2026-12-11: six pins put, none sent, the words
+  // kept only in that browser). Only while the build waits there; the answer sent stops a draft still on its way.
+  let draftTimer: ReturnType<typeof setTimeout> | undefined;
+  function sayDraft(at: 'plan' | 'final', notes: PinNotes): void {
+    clearTimeout(draftTimer);
+    if (status?.waiting !== at) return;
+    const body = {at, pins: pinsOut(notes.pins), text: notes.text};
+    draftTimer = setTimeout(() => {
+      post('/draft', body).catch(() => {});
+    }, DRAFT_SAY_MS);
+  }
+
   // The plan with its rooms' names as the build matched them, for the owner to check (the build writes it before it asks).
   async function loadNamesPlan(): Promise<void> {
     try {
@@ -2365,6 +2605,36 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   }
 
   // ---------- the upload ----------
+
+  // The floor the upload is for (D-145): its name, while it is still a floor of the home; none for a whole home.
+  const askedFloorName = (): string | null =>
+    storeysOf(ed.plan).find(floor => floor.id === floorAsked)?.name ?? null;
+  function uploadTitle(adding: string | null): string {
+    if (adding) return t('Add your video');
+    const floor = askedFloorName();
+    return floor ? t('{0} in 3D, built by AI', floor) : t('Your home in 3D, built by AI');
+  }
+  function uploadLead(adding: string | null): string {
+    if (adding)
+      return t(
+        'Your plan is ready. Film one walk through your home: we put in your furniture where it stands.',
+      );
+    if (askedFloorName())
+      return t('The plan of this floor alone, and one walk through it. The other floors stay as they are.');
+    return t(
+      'Film one walk through your home. We build the rest: rooms, windows, doors and your furniture where it stands.',
+    );
+  }
+
+  // The media box while only the free reading of the plan can start (D-144): shown, not hidden, so the owner sees what a
+  // package adds; locked, with the package's button in it. Its button's words come with the offer (renderGate).
+  function lockedMediaHtml(): string {
+    return `<span class="aib-drop-lock aib-free-only">
+          <span class="aib-drop-ic">${icon('lock', 18)}</span>
+          <span class="aib-drop-text"><b>${esc(t('One video of your home'))}</b><small>${esc(t('After your plan, or now with a package'))}</small></span>
+          <button type="button" class="soft" data-act="buy"></button>
+        </span>`;
+  }
 
   // The upload page: a new build's plan and video or photos; with `adding`, the video or photos for that build, whose plan
   // was read free (its plan is there: only the media box shows).
@@ -2385,12 +2655,13 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       note: string,
       accept: string,
       multiple: boolean,
+      extra = '',
     ): string => `
       <label class="aib-drop" data-kind="${kind}">
         <input type="file" class="vh" accept="${accept}" ${multiple ? 'multiple' : ''}>
         <span class="aib-drop-ic">${icon(ic, 20)}</span>
         <span class="aib-drop-text"><b>${esc(title)}</b><small>${esc(note)}</small></span>
-        <span class="aib-drop-file" hidden></span>
+        <span class="aib-drop-file" hidden></span>${extra}
       </label>`;
     root.innerHTML = `
       <div class="aib-screen">
@@ -2399,13 +2670,28 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
           <span class="logo">${icon('sparkles', 15)}</span><b>${esc(t('AI build'))}</b>
         </header>
         <main class="aib-upload${adding ? ' aib-adding' : ''}">
-          <h1>${esc(adding ? t('Add your video') : t('Your home in 3D, built by AI'))}</h1>
-          <p class="aib-lead">${esc(adding ? t('Your plan is ready. Film one walk through your home: we put in your furniture where it stands.') : t('Film one walk through your home. We build the rest: rooms, windows, doors and your furniture where it stands.'))}</p>
-          <div class="aib-gate" hidden></div>
+          <h1>${esc(uploadTitle(adding))}</h1>
+          <p class="aib-lead">${esc(uploadLead(adding))}</p>
           <div class="aib-files" hidden>
           <div class="aib-drops">
-            ${drop('plan', 'image', t('Floor plan'), t('A photo, a scan or a PDF. A sketch will do: write the room names on it.'), PLAN_ACCEPT, false)}
-            ${drop('media', 'video', t('Video or photos of your home'), t('One walk through every room, or photos of each room'), 'video/*,image/*,.heic,.heif,.mov', true)}
+            <section class="aib-part" data-part="plan">
+              <header class="aib-part-head"><i class="aib-num">1</i><b>${esc(t('Your plan'))}</b><em class="aib-price aib-price-free">${esc(t('Free'))}</em></header>
+              <ul class="aib-get">
+                <li>${esc(t('Walls and rooms to scale'))}</li>
+                <li>${esc(t('Doors and windows'))}</li>
+                <li>${esc(t('You check it, then it opens in the editor'))}</li>
+              </ul>
+              ${drop('plan', 'image', t('Floor plan'), t('A photo, a scan, a PDF or a sketch with room names'), PLAN_ACCEPT, false)}
+            </section>
+            <section class="aib-part" data-part="media">
+              <header class="aib-part-head"><i class="aib-num">${adding ? '' : '2'}</i><b>${esc(t('Your furniture'))}</b><em class="aib-price aib-price-media"></em></header>
+              <ul class="aib-get">
+                <li>${esc(t('Beds, sofas, tables and lamps where they stand'))}</li>
+                <li>${esc(t('Colours and materials as in your video'))}</li>
+                <li>${esc(t('Your home in 3D, changed with pins'))}</li>
+              </ul>
+              ${drop('media', 'video', t('Video or photos of your home'), t('One walk through every room, or photos of each room'), 'video/*,image/*,.heic,.heif,.mov', true, lockedMediaHtml())}
+            </section>
           </div>
           <ul class="aib-tips" data-for="video" aria-label="${esc(t('How to film'))}">
             <li>${icon('phoneSideways', 15)}<span>${esc(t('Hold the phone sideways'))}</span></li>
@@ -2418,19 +2704,19 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
             <li>${icon('bulb', 15)}<span>${esc(t('Lights on. No need to tidy up.'))}</span></li>
           </ul>
           <p class="aib-video-note" role="status" hidden>${icon('info', 15)}<span></span></p>
+          <div class="aib-gate" hidden></div>
           <div class="aib-go">
+            <button class="primary aib-big" data-act="start" disabled>${icon('sparkles', 16)}${esc(askedFloorName() ? t('Build this floor') : t('Build my home'))}</button>
             <span class="aib-go-facts">
-              <span class="aib-time">${icon('clock', 15)}<span>${esc(t('About 15 minutes. You can close the page meanwhile.'))}</span></span>
+              <span class="aib-time">${icon('clock', 14)}<span>${esc(t('About 15 minutes. You can close the page meanwhile.'))}</span></span>
               <span class="aib-go-cost"></span>
             </span>
             <span class="aib-go-account"></span>
-            <button class="primary aib-big" data-act="start" disabled>${icon('sparkles', 16)}${esc(t('Build my home'))}</button>
             <small class="aib-go-line" role="status" hidden></small>
           </div>
           <div class="aib-sending" hidden><i class="aib-meter"><i></i></i><span></span></div>
           </div>
           <div class="aib-why" hidden>
-            ${gainsHtml(inHa)}
             ${showcaseHtml(inHa)}
           </div>
         </main>
@@ -2628,6 +2914,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       label.classList.add('has');
       syncStart();
     };
+    // The media box locked while only the free reading can start: a click on it is the package's button, never the files.
+    const lockedNow = (): boolean => root.querySelector('.aib-upload.aib-media-locked') !== null;
+    const mediaLabel = find(root, '.aib-drop[data-kind=media]');
+    mediaLabel.addEventListener('click', e => {
+      if (!lockedNow()) return;
+      e.preventDefault();
+      buy(find<HTMLButtonElement>(mediaLabel, '.aib-drop-lock [data-act=buy]'));
+    });
     for (const label of root.querySelectorAll<HTMLElement>('.aib-drop')) {
       const kind = label.dataset.kind;
       const input = find<HTMLInputElement>(label, 'input');
@@ -2641,6 +2935,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       label.addEventListener('drop', e => {
         e.preventDefault();
         label.classList.remove('over');
+        if (kind === 'media' && lockedNow()) return sayWrongFile(t('A video comes with a package'));
         // A drop carries its data.
         setFiles(kind, [...e.dataTransfer!.files]);
       });
@@ -2710,8 +3005,9 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         videos: free ? [] : files.videos,
         photos: free ? [] : files.photos,
         lang: getLang(),
-        // in Home Assistant the build is told the owner's areas, and links its rooms to them (D-136)
-        ...(inHa ? {areas: haAreas(ed), lights: haLights(ed)} : {}),
+        // in Home Assistant the build is told the owner's areas, and links its rooms to them (D-136); for a floor of a home
+        // of several, that floor's areas and lights alone
+        ...(inHa ? {areas: haAreas(ed, floorAsked), lights: haLights(ed, floorAsked)} : {}),
       };
       buildStarted = await uploadBuild(request, uploading.job, browserTransport(), showShare);
     } catch (error) {
@@ -2750,7 +3046,9 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     // A new home: the plan open now is kept aside ("Restore previous plan"), the editor starts clean. In Home Assistant the plan
     // is the home's, on its dashboard too: it stays until the new home is taken (loadIntoEditor). A video added to a build
     // whose plan was read free goes on from that plan: nothing is cleared.
-    if (!inHa && !adding) {
+    // A floor of a home of several: the home stays, the build is that floor's (its source names it).
+    if (floorAsked && !adding) bindFloor(buildStarted);
+    else if (!inHa && !adding) {
       await flows?.keepPrev?.();
       await ed.underlay.clear();
       ed.setPlan(emptyPlan(), {fit: false});
@@ -2777,6 +3075,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       <div class="aib-screen">
         <header class="aib-head">
           <span class="logo">${icon('sparkles', 15)}</span><b class="aib-title"></b>
+          <nav class="aib-floor-bar" hidden></nav>
           <span class="aib-eta"></span>
           <button class="ib aib-exit" data-act="exit" title="${esc(t('Close'))}">${icon('x', 17)}</button>
         </header>
@@ -2792,7 +3091,15 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
                 <i class="aib-meter aib-step-bar" hidden><i></i></i>
               </span>
             </li>`,
-          ).join('')}</ol>
+          ).join('')}
+          <li class="aib-step aib-step-more">
+            <span class="aib-dot">${icon('lock', 13)}</span>
+            <span class="aib-step-text">
+              <span class="aib-step-head"><b>${esc(t('Furniture from a video'))}</b><em class="aib-price aib-price-media"></em></span>
+              <small>${esc(t('Add one video: this build goes on to your furniture'))}</small>
+              <button class="soft" data-act="add-video">${icon('video', 15)}${esc(t('Add a video'))}</button>
+            </span>
+          </li></ol>
           <section class="aib-live">
             <div class="aib-cta"></div>
             <div class="aib-making" hidden><h3>${esc(t('Furniture'))}<span></span></h3><div class="aib-chips"></div></div>
@@ -2827,6 +3134,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         }
       };
     find(root, '.aib-cta').addEventListener('click', onCta);
+    // a free reading's next step, under its one stage: the furniture from a video, with its price
+    find(root, '.aib-step-more').addEventListener('click', onCta);
+    find(root, '.aib-floor-bar').addEventListener('click', e => {
+      const floor = targetOf(e).closest<HTMLElement>('[data-floor]');
+      if (!floor || !status?.floorOf) return;
+      const index = Number(floor.dataset.floor);
+      if (index !== status.floorOf.index) goToFloor(index - status.floorOf.index);
+    });
     renderProgress();
   }
 
@@ -2950,10 +3265,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
               ? '<i class="spin"></i>'
               : state === 'ask'
                 ? icon('eye', 13)
-                : String(i + 1);
+                : state === 'stopped'
+                  ? icon('alert', 13)
+                  : String(i + 1);
       }
       find(item, 'em').textContent = stageMeta(stage, state);
-      setLine(find(item, '.aib-step-live'), state === 'running' ? stageLine(stage) : '');
+      const liveLine =
+        state === 'running' ? stageLine(stage) : state === 'stopped' ? t('Your plan has several floors') : '';
+      setLine(find(item, '.aib-step-live'), liveLine);
       const bar = find(item, '.aib-step-bar');
       bar.hidden = state !== 'running';
       if (state === 'running') barOf(bar).style.width = percent(stageShare(shown(), stage));
@@ -2964,6 +3283,18 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   function ctaCard(): {key: string; html: string} {
     const s = shown();
     if (locked) return lockedCard();
+    if (s.severalFloors && floorsSplit(s.severalFloors)) {
+      // Each floor is cut out of the sheet and read on its own: the page goes on to the first floor's build once they start.
+      const labels = (s.severalFloors.boxes ?? []).map(
+        (box, index) => box.label || t('Floor {0}', index + 1),
+      );
+      return {
+        key: 'floors-split',
+        html: `<div class="aib-card">
+          <span class="aib-card-ic"><i class="spin"></i></span>
+          <span class="aib-card-text"><b>${esc(t('Each floor is read on its own'))}</b><small>${esc(labels.join(' · '))}</small></span></div>`,
+      };
+    }
     if (s.severalFloors) {
       // The split and the plan call are spent; the build goes no further. A plan of one floor (or this one cropped) goes on.
       return {
@@ -3009,16 +3340,16 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       // A purchase that did not go through is said on this card: its buttons stay, to try again.
       const line = accountLine
         ? `<small class="aib-wallet-err">${esc(accountLine)}</small>`
-        : `<small>${esc(t('Walls, rooms, doors and windows. Add a video, and the AI puts in your furniture where it stands.'))}</small>`;
+        : `<small>${esc(t('Walls, rooms, doors and windows, ready to open.'))}</small>`;
       return {
         // drawn again once a package comes (its button was off while it was bought), or a purchase did not go through
-        key: `free-ready:${!!account?.balance.empty}:${accountLine ?? ''}`,
+        key: `free-ready:${!!account?.balance.empty}:${accountLine ?? ''}:${nextFloorLabel() ?? ''}`,
         html: `<div class="aib-card asking aib-free-ready">
           <span class="aib-card-thumb shot">${thumb}</span>
           <span class="aib-card-text"><b>${esc(t('Your plan is ready'))}</b>${line}</span>
           <span class="aib-card-acts">
-            <button class="primary" data-act="open-free">${esc(t('Open in the editor'))}</button>
-            <button class="soft" data-act="add-video">${icon('video', 15)}${esc(t('Add a video'))}</button>
+            ${nextFloorButton()}
+            <button class="${nextFloorLabel() ? 'soft' : 'primary'}" data-act="open-free">${esc(t('Open in the editor'))}</button>
           </span></div>`,
       };
     }
@@ -3104,12 +3435,9 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const {text, frame, guesses, zonesLost, missing, unsureWindows} = checkPlan;
     planCheckFor = text;
     if (planLoadedFor !== text) {
-      const plan = planWithGuesses(checkPlan.plan, guesses);
+      const plan = planWithGuesses(fromService(checkPlan.plan), guesses);
       try {
-        if (inHa && takenFor !== buildId && flows) {
-          takenFor = buildId;
-          await flows.takePlan(plan, 'aiHome');
-        } else ed.setPlan(plan, {fit: false});
+        await takeHome(plan);
         if (photoUnder !== buildId) {
           await putPlanPhoto(frame);
           photoUnder = buildId;
@@ -3128,12 +3456,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     root.innerHTML = '';
     cover(false);
     const review = openReview(ed, {
+      floors: floorsPick(),
       host: root,
       photo: shown().has?.photo ? `${base()}/photo` : null,
       notes: planNotes,
       onChange: notes => {
         planNotes = notes;
         savePlanNotes(text, notes);
+        sayDraft('plan', notes);
       },
       onBack: showProgress,
       onSend: sendPlanCheck,
@@ -3176,6 +3506,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         const {a, b} = underlayPlace(frame, img.naturalWidth || img.width);
         ed.underlay.a = a;
         ed.underlay.b = b;
+        // a floor of a home of several stands where it was lined up: its photo with it
+        const {shift, turn} = placeNow();
+        if (turn) ed.underlay.turn([0, 0], turn);
+        ed.underlay.moveBy(shift[0], shift[1]);
       },
     });
     ed.underlay.opacity = 0.6;
@@ -3187,11 +3521,13 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // it again from that plan. Throws when it did not get through (the review says so and keeps the pins); a build that had
   // gone on without it takes the page back to the build.
   async function sendPlanCheck(notes: PinNotes): Promise<void> {
+    clearTimeout(draftTimer);
     const count = changeCount(notes);
     const words = notes.text.trim();
-    const plan = JSON.parse(JSON.stringify(ed.plan));
+    showBuiltFloor();
+    const plan = toService(ed.plan);
     const body = count
-      ? {at: 'plan', action: 'correct', ...(words ? {text: words} : {}), pins: pinsToSend(notes.pins), plan}
+      ? {at: 'plan', action: 'correct', ...(words ? {text: words} : {}), pins: pinsOut(notes.pins), plan}
       : {at: 'plan', action: 'confirm', plan};
     try {
       await post('/answer', body);
@@ -3248,14 +3584,11 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const toNames = linksToNames(namesPlan);
     // Outside Home Assistant the rooms are linked to their names (by the page for a plan the service did not link them on).
     const shownPlan = toNames ? withNameLinks(namesPlan) : namesPlan;
-    const plan: Plan = structuredClone(shownPlan);
+    const plan: Plan = fromService(structuredClone(shownPlan));
     // As the check opened: the editor changes its own plan as the owner links the rooms.
-    const linkedFirst: Plan = structuredClone(shownPlan);
+    const linkedFirst: Plan = structuredClone(plan);
     try {
-      if (inHa && takenFor !== buildId && flows) {
-        takenFor = buildId;
-        await flows.takePlan(plan, 'aiHome');
-      } else ed.setPlan(plan, {fit: false});
+      await takeHome(plan);
     } catch (e) {
       status = {...shown(), error: messageOf(e)};
       renderProgress();
@@ -3268,6 +3601,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     root.innerHTML = '';
     cover(false);
     const review = openReview(ed, {
+      floors: floorsPick(),
       host: root,
       photo: shown().has?.photo ? `${base()}/photo` : null,
       notes: {pins: [], text: ''},
@@ -3309,7 +3643,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // The owner's answer at the rooms check: the plan as linked in the editor goes with it, the build takes its links. Throws
   // when it did not get through (the review says so); a build that had gone on without it takes the page back to the build.
   async function sendRoomsCheck(): Promise<void> {
-    const plan = JSON.parse(JSON.stringify(ed.plan));
+    showBuiltFloor();
+    const plan = toService(ed.plan);
     try {
       await post('/answer', {at: 'rooms', action: 'confirm', plan});
       answered = 'rooms';
@@ -3356,13 +3691,13 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const status = shown();
     const box = find(root, '.aib-reading');
     const reading = !!status.has?.photo && !status.has?.plan && !status.error && !status.severalFloors;
-    const read = !!planRead;
-    // The plan of several floors as uploaded: the owner sees what to crop.
+    // The plan of several floors as uploaded: the owner sees what to crop. Its reading stopped at the floors: no rooms read.
     const floors = !!status.severalFloors && !!status.has?.photo;
+    const read = !!planRead && !status.severalFloors && planRead.rooms > 0;
     // At the plan check the card above shows the plan over the photo: not twice.
     box.hidden =
       (!reading && !read && !floors) || (status.waiting === 'plan' && !!checkPlan) || planRereading;
-    const mode = read ? 'read' : reading ? 'reading' : floors ? 'floors' : '';
+    const mode = floors ? 'floors' : read ? 'read' : reading ? 'reading' : '';
     if (box.dataset.mode !== mode) {
       box.dataset.mode = mode;
       // 'read': the plan is read (planRead is there).
@@ -3575,7 +3910,18 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     // A free reading of the plan: its one stage, not the video's and the furniture's.
     find(root, '.aib-screen').classList.toggle('aib-free', !!s?.free && !locked);
     find(root, '.aib-screen').classList.toggle('aib-free-ready', s?.free?.state === 'ready' && !locked);
+    const morePrice = root.querySelector<HTMLElement>('.aib-step-more .aib-price');
+    if (morePrice) {
+      const hasPackage = !!account && !account.balance.empty;
+      const price = packagePriceHtml(offer);
+      morePrice.classList.toggle('aib-price-in', hasPackage);
+      if (hasPackage) morePrice.textContent = t('In your package');
+      else if (price) morePrice.innerHTML = price;
+      else morePrice.textContent = offer ? t('With a package') : '';
+      morePrice.hidden = !morePrice.textContent;
+    }
     find(root, '.aib-title').textContent = progressTitle(s);
+    renderFloorBar();
     // A free reading's time and share are its plan stage's, not a whole build's.
     const planStage = STAGES[0];
     const freeLeft = s?.free
@@ -3584,7 +3930,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
           .reduce((sum, step) => sum + (step.left || 0), 0)
       : null;
     const eta = s?.free ? (s.waiting || s.free.state === 'ready' ? null : freeLeft) : s?.eta;
-    find(root, '.aib-eta').textContent = s && !locked ? etaText(eta ?? null) : '';
+    find(root, '.aib-eta').textContent =
+      s && !locked && !s.severalFloors && !s.free && !s.error ? etaText(eta ?? null) : '';
     const overall = find(root, '.aib-overall');
     overall.hidden = !s || !!s.error || !!s.severalFloors || !!locked;
     barOf(overall).style.width = percent(
@@ -3627,6 +3974,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       else if (buildId) showUpload(buildId);
     } else if (act === 'open') afterReview ? close() : openHome();
     else if (act === 'new-build') newBuild();
+    else if (act === 'next-floor') goToFloor(1);
     else if (act === 'top-up') {
       // The top-up button: act came from it. Bought at the checkout, it comes back to this build, which goes on by itself
       // once the payment is counted.
@@ -3637,7 +3985,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       askSignIn('see');
     } else if (act === 'resume') {
       try {
-        status = (await post('/resume')) as BuildStatus;
+        status = statusIn((await post('/resume')) as BuildStatus);
         renderProgress();
       } catch (err) {
         status = {...shown(), error: messageOf(err)};
@@ -3647,6 +3995,78 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   }
 
   // A build stopped on a plan of several floors: the upload again, for a plan of one floor; this build is no longer followed.
+  // ---------- a sheet of several floors: a build for each floor ----------
+
+  // The sheet's floors are being built: the home gets a floor for each, each bound to its build, and the page follows the
+  // lowest floor's build (its plan check opens by itself, as any build's).
+  function goToFloors(builds: SheetFloorBuild[]): void {
+    const home = withSheetFloors(ed.plan, builds, sheetFloorNaming(ed));
+    if (home !== ed.plan) ed.changeStoreys(home);
+    switchBuild(builds[0].id);
+  }
+
+  // The page follows another build: the floor next to this one on the same sheet.
+  function switchBuild(id: string): void {
+    clearTimeout(timer);
+    follow(id);
+    buildId = id;
+    // a reload opens this floor's build, not the sheet's again
+    setAddress({build: id});
+    status = null;
+    planRead = null;
+    checkPlan = null;
+    forgetPlanCheck();
+    showProgress();
+    void poll();
+  }
+
+  // The floor `step` floors up (1) or down (-1) on this build's sheet.
+  function goToFloor(step: number): void {
+    const floorOf = status?.floorOf;
+    if (!floorOf) return;
+    const index = floorOf.index + step;
+    if (index < 0 || index >= floorOf.labels.length) return;
+    switchBuild(floorBuildId(floorOf.parent, index));
+  }
+
+  // The floor above this one on the sheet, for "Next: <floor>"; null on the top floor or a build of one floor.
+  function nextFloorLabel(): string | null {
+    const floorOf = status?.floorOf;
+    if (!floorOf) return null;
+    return floorOf.labels[floorOf.index + 1] ?? null;
+  }
+
+  function nextFloorButton(): string {
+    const label = nextFloorLabel();
+    if (!label) return '';
+    return `<button class="primary" data-act="next-floor">${esc(t('Next: {0}', label))}${icon('right', 15)}</button>`;
+  }
+
+  // The floor switch of a check or the review (the same as the page's head): this build's sheet's floors, a tap to another.
+  function floorsPick(): FloorsPick | null {
+    const floorOf = status?.floorOf;
+    if (!floorOf) return null;
+    return {labels: floorOf.labels, index: floorOf.index, onPick: index => goToFloor(index - floorOf.index)};
+  }
+
+  // The floors of this build's sheet in the head, this one marked: a tap follows that floor's build.
+  function renderFloorBar(): void {
+    const bar = root.querySelector<HTMLElement>('.aib-floor-bar');
+    if (!bar) return;
+    const floorOf = status?.floorOf;
+    bar.hidden = !floorOf;
+    if (!floorOf) return;
+    const key = `${floorOf.parent}:${floorOf.index}`;
+    if (bar.dataset.key === key) return;
+    bar.dataset.key = key;
+    bar.innerHTML = floorOf.labels
+      .map(
+        (label, index) =>
+          `<button class="${index === floorOf.index ? 'on' : ''}" data-floor="${index}">${esc(label)}</button>`,
+      )
+      .join('');
+  }
+
   function newBuild(): void {
     clearTimeout(timer);
     follow(null);
@@ -3665,13 +4085,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     // the format this editor reads: a service that writes a newer one can answer in this one, or say to update (D-121)
     const res = await fetch(`${base()}/home?format=${PLAN_VERSION}`, {cache: 'no-store'});
     if (!res.ok) throw new Error(res.statusText);
-    const plan = await withOwnersMoves(readPlan(await res.text()));
+    const plan = await withOwnersMoves(fromService(readPlan(await res.text())));
     cover(false);
     // In Home Assistant the plan open is replaced only now, once per build: kept as a version and as "Restore previous plan"
-    if (inHa && takenFor !== buildId && flows) {
-      takenFor = buildId;
-      await flows.takePlan(plan, 'aiHome');
-    } else ed.setPlan(plan, {fit: false});
+    await takeHome(plan);
     // The home remembers the build and the version it was taken at: a fix of one of its pins is offered to it later (D-129).
     if (buildId) markSource(ed, buildId, status?.rounds?.at(-1)?.round ?? 0);
     quietSetup();
@@ -3682,7 +4099,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // review). A home the owner did not touch, or another build's, is the service's as it comes.
   async function withOwnersMoves(fresh: Plan): Promise<Plan> {
     const source = ed.plan.source;
-    if (!buildId || source?.build !== buildId) return fresh;
+    // A floor's source names its build from the start (bindFloor): the home was taken only once it has its prints.
+    if (!buildId || source?.build !== buildId || !source.prints) return fresh;
     let before: Plan;
     try {
       before = await homeAfter(source.round);
@@ -3720,12 +4138,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     reviewEstimate = null;
     noteRound(reviewNotes);
     review = openReview(ed, {
+      floors: floorsPick(),
       host: root,
       photo: shown().has?.photo ? `${base()}/photo` : null,
       notes: reviewNotes,
       onChange: notes => {
         saveNotes(notes);
         noteRound(notes);
+        sayDraft('final', notes);
       },
       onBack: afterReview ? close : showProgress,
       onSend: answer,
@@ -3748,7 +4168,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         : null,
       // Moved by hand: kept by the service too, all of this review's at once (one that did not get through goes with the next).
       onHandMove: thing => {
-        handMoved.set(thing.id, thing);
+        handMoved.set(thing.id, placedSpot(thing, backPlace(placeNow())));
         post('/hand-moves', {things: [...handMoved.values()]}).catch(() => {});
       },
     });
@@ -3768,7 +4188,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     try {
       const res = await fetch(`${base()}/offer?format=${PLAN_VERSION}`, {cache: 'no-store'});
       if (!res.ok) return;
-      offered = readPlan(await res.text());
+      offered = fromService(readPlan(await res.text()));
     } catch {
       return;
     }
@@ -3822,7 +4242,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       void showOffer();
       return;
     }
-    if (inHa && flows) await flows.takePlan(offered, 'aiHome');
+    if (builtFloor()) await takeHome(offered);
+    else if (inHa && flows) await flows.takePlan(offered, 'aiHome');
     else ed.setPlan(offered, {fit: false});
     if (buildId) markSource(ed, buildId, status?.rounds?.at(-1)?.round ?? 0);
     status = {...shown(), offer: 'taken'};
@@ -3837,6 +4258,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
 
   // The owner's answer: changes go to the build and the progress shows them being made; "all right" opens the home.
   async function answer(notes: PinNotes): Promise<void> {
+    clearTimeout(draftTimer);
     const count = changeCount(notes);
     const text = notes.text.trim();
     // On a home already taken the build is finished: "All right" has nothing to tell it, and closes the review.
@@ -3845,7 +4267,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       return close();
     }
     const body = count
-      ? {at: 'final', action: 'correct', ...(text ? {text} : {}), pins: pinsToSend(notes.pins)}
+      ? {at: 'final', action: 'correct', ...(text ? {text} : {}), pins: pinsOut(notes.pins)}
       : {at: 'final', action: 'confirm'};
     if (afterReview) afterFrom = lastRoundOf(shown());
     await post('/answer', afterReview ? {...body, after: true} : body);
@@ -3932,7 +4354,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   async function homeAfter(round: number): Promise<Plan> {
     const res = await fetch(`${base()}/home?round=${round}&format=${PLAN_VERSION}`, {cache: 'no-store'});
     if (!res.ok) throw new Error(res.statusText);
-    return migrate(readPlan(await res.text()));
+    return fromService(migrate(readPlan(await res.text())));
   }
 
   /**
@@ -4042,7 +4464,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     document.body.classList.add('aib-after');
     getJson('')
       .then(s => {
-        status = s as BuildStatus;
+        status = statusIn(s as BuildStatus);
         afterFrom = lastRoundOf(status);
         startReview();
       })

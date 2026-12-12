@@ -527,6 +527,8 @@ export interface PlanSensor {
   label?: string;
   /** The digits' colour, '#rrggbb'. */
   c?: string;
+  /** A plate behind its label, its colour '#rrggbb'; none: no plate, the digits right on the wall. */
+  bg?: string;
 }
 
 /** An HA device in the model (plan.devices[], D-048): an air conditioner or a cover on an item, a contact sensor on an opening. */
@@ -604,8 +606,11 @@ export interface Plan {
   docArea?: number;
   /** The documents' area includes the balcony. */
   docBalcony?: boolean;
-  /** How the plan was scaled: from the drawn rectangle, from the rooms' area, from a wall's length. */
-  scaleBy?: 'rect' | 'rooms' | 'wall';
+  /**
+   * How the plan was scaled: from the drawn rectangle, from the rooms' area, from a wall's length, or (a floor of a home of
+   * several, D-145) from the floor next to it, whose outline it took.
+   */
+  scaleBy?: 'rect' | 'rooms' | 'wall' | 'floor';
   onboarding?: {steps: Partial<Record<OnboardingStepId, OnboardingStatus>>};
   /** Preview scenes' settings (look/scenes.ts). */
   scenes?: Partial<Record<SceneId, Record<string, SceneSetting>>>;
@@ -613,9 +618,53 @@ export interface Plan {
   panel?: PanelLayout;
   /** The home view in 3D, as the card opens it. */
   view?: HomeView;
-  /** The AI build this home came from and the version taken (D-129): a fix of one of its pins is offered to it later. */
+  /**
+   * The AI build this home came from and the version taken (D-129): a fix of one of its pins is offered to it later. In a home
+   * of several floors each floor has its own: the one its build was for (core/floor-build.ts).
+   */
   source?: PlanSource;
+  /**
+   * A home of more than one floor (D-145): the floor the plan's own lists are (its name, level, Home Assistant floor), and the
+   * other floors, each with lists of its own (core/storeys.ts). None: a home of one floor, as every plan before.
+   */
+  storey?: StoreyFacts;
+  storeys?: Storey[];
 }
+
+/**
+ * What a floor of the home is, apart from what stands on it: its id, its name ("Ground floor"), its level (0 the entrance
+ * floor, 1 the one above, -1 a basement: the order they stack in) and the Home Assistant floor it is.
+ */
+export interface StoreyFacts {
+  id: string;
+  name: string;
+  level: number;
+  /** Home Assistant's floor (floor_id): its areas are the ones offered for this floor's rooms. */
+  haFloor?: string;
+}
+
+/**
+ * The parts of a plan each floor has its own of: what stands on it, its walls (thickness, ceiling height), its own home view in
+ * 3D, how far its setup has got, and the AI build it came from (core/storeys.ts).
+ */
+export type StoreyPart =
+  | 'wall'
+  | 'view'
+  | 'rooms'
+  | 'openings'
+  | 'furniture'
+  | 'lights'
+  | 'sensors'
+  | 'sensorSkip'
+  | 'devices'
+  | 'onboarding'
+  | 'docArea'
+  | 'docBalcony'
+  | 'scaleBy'
+  | 'source';
+
+/** A floor of the home other than the one the plan's own lists are: its facts and its own lists. */
+export type Storey = StoreyFacts & Pick<Plan, StoreyPart>;
 
 /** Where an AI-built home came from: the build, and the round of it the home was taken after (0: before any round). */
 export interface PlanSource {
@@ -623,6 +672,14 @@ export interface PlanSource {
   round: number;
   /** The home's rooms and walls as it came into the editor (core/ai-fix.ts): what the user changed since is told by them. */
   prints?: ContentPrints;
+  /**
+   * A floor of a home of several built by AI (core/floor-build.ts): how far, in metres, the floor stands from where its build
+   * put it, lined up over the floor next to it. What goes to the build and comes from it is moved by it. None: not lined up
+   * yet (a home of one floor never is).
+   */
+  shift?: Vector;
+  /** Turned, radians counterclockwise round the build's origin, before the shift: its drawing was turned (core/floor-build.ts). */
+  turn?: number;
 }
 
 /** Short prints of a home's contents: each room's (furniture, lights, finishes) by its id, and the walls and openings. */
@@ -677,6 +734,14 @@ export interface GlassRail {
   top: number;
 }
 
+/** A piece of a staircase's footprint and how high the staircase's underside is over it (stairs.ts stairSlices). */
+export interface StairSlice {
+  /** The piece on the plan: one step of a flight, or a landing. */
+  ring: Point[];
+  /** Its underside over the floor, metres: a wall under the staircase goes up to here and no higher. */
+  top: number;
+}
+
 /** The walls built from the room outlines (geometry.ts buildPlan2d). */
 export interface WallPlan {
   /** The whole building on the plan, walls included. */
@@ -694,6 +759,8 @@ export interface WallPlan {
   step: number;
   /** How high the walls go: the plan's ceiling, metres (geometry.ts ceilingOf). */
   height: number;
+  /** The plan's staircases cut into steps and landings (plan-scene.ts planWalls): the 3D draws the walls under them up to their underside. */
+  stairs?: StairSlice[];
 }
 
 /** Edge j of a room: the room and the edge's index (the edge runs from corner j to corner j + 1). */
@@ -1083,9 +1150,25 @@ export interface HassDeviceEntry {
 export interface HassAreaEntry {
   area_id: string;
   name: string;
+  /** The floor the area is on (HA's floor registry), if any. */
+  floor_id?: string | null;
   /** The area's own sensors, set in HA's area settings. */
   temperature_entity_id?: string | null;
   humidity_entity_id?: string | null;
+}
+
+/** A floor registry entry (hass.floors[floor_id]): its name and level (0 ground, 1 above, −1 a basement; may be unset). */
+export interface HassFloorEntry {
+  floor_id: string;
+  name: string;
+  level?: number | null;
+}
+
+/** A floor of the home in Home Assistant, as the editor lists them (HaLayer.floors): the top one first. */
+export interface HaFloor {
+  floor_id: string;
+  name: string;
+  level: number | null;
 }
 
 /** A WebSocket message to Home Assistant: its type and its own fields. */
@@ -1099,6 +1182,8 @@ export interface Hass {
   states: Record<string, HassEntityState>;
   /** The registries; missing until HA has loaded them. */
   areas?: Record<string, HassAreaEntry>;
+  /** HA's floors (since 2024.4), by id. */
+  floors?: Record<string, HassFloorEntry>;
   entities?: Record<string, HassEntityEntry>;
   devices?: Record<string, HassDeviceEntry>;
   callWS(message: HassMessage): Promise<unknown>;
@@ -1126,6 +1211,8 @@ export interface Hass {
 export interface HaArea {
   area_id: string;
   name: string;
+  /** The Home Assistant floor the area is on (live HA only). */
+  floor_id?: string | null;
   temperature_entity_id?: string | null;
   humidity_entity_id?: string | null;
 }
@@ -1283,6 +1370,8 @@ export interface HaLayer {
   /** Live only: HA handed a new hass object. */
   update?(hass: Hass): void;
   areas(): HaArea[];
+  /** Live only: Home Assistant's floors, the top one first (none in HA, or demo data: an empty list). */
+  floors?(): HaFloor[];
   lights(): HaLamp[];
   switches(): HaSwitch[];
   sensors(): HaSensor[];

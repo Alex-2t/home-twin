@@ -1,7 +1,8 @@
 // The room screen's lamp dimmer: which lamps have one and how bright they are (lampDim).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lampDim} from './overview.ts';
+import {accusative, lampDim} from './overview.ts';
+import {setLang} from '../i18n/i18n.ts';
 import type {HassAttributes} from '../core/types.ts';
 
 const light = (state: string, attributes: HassAttributes) => ({state, attributes});
@@ -25,4 +26,16 @@ test('a lamp that is only on or off has no dimmer', () => {
   // a switch.* relay has no color modes at all
   assert.equal(lampDim(light('on', {})), null);
   assert.equal(lampDim(null), null);
+});
+
+test('"Air out the {0}" in Russian: the noun and the adjectives before it take the case, what follows stays', () => {
+  setLang('ru', {page: false});
+  try {
+    assert.equal(accusative('спальня'), 'спальню'); // allow-cyrillic: Russian grammar samples
+    assert.equal(accusative('основная спальня'), 'основную спальню'); // allow-cyrillic: Russian grammar samples
+    assert.equal(accusative('холл второго этажа'), 'холл второго этажа'); // allow-cyrillic: Russian grammar samples
+    assert.equal(accusative('комната мии'), 'комнату мии'); // allow-cyrillic: Russian grammar samples
+  } finally {
+    setLang('en', {page: false});
+  }
 });

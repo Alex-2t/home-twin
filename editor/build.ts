@@ -84,6 +84,20 @@ writeGenTypes(
     'export declare const SOFT_PIECES: Record<string, SoftPieceData>;\n',
 );
 
+// The start screen's "Build with AI" card: a home the AI build made, as its picture of what comes out (assets/ai/built-home.webp).
+fs.writeFileSync(
+  'src/gen/ai-start.gen.js',
+  'export const AI_BUILT_PICTURE=' +
+    JSON.stringify(
+      'data:image/webp;base64,' + fs.readFileSync('assets/ai/built-home.webp').toString('base64'),
+    ) +
+    ';\n',
+);
+writeGenTypes(
+  'ai-start',
+  "/** A home the AI build made, as a WebP data URL: the start screen's picture of what the build gives. */\nexport declare const AI_BUILT_PICTURE: string;\n",
+);
+
 // Demo (D-033 sensors, D-048 devices, D-049 favorites, “Statistics”, weather) — in the apartment module, shared parts in demo/kit.ts
 const demoArg = process.argv.find(a => a.startsWith('--demo='));
 const demoName = demoArg?.slice(7) || (fs.existsSync('demo/own.ts') ? 'own' : 'typical');
@@ -171,7 +185,11 @@ async function writeShowcase(examples: ExampleHome[]): Promise<void> {
     const renderHash = crypto.createHash('sha256').update(renderBytes).digest('hex').slice(0, 8);
     const renderName = `${example.id}-${renderHash}.webp`;
     fs.writeFileSync(`dist/showcase/${renderName}`, renderBytes);
-    const facts = homeFacts(example.DEMO.rooms ?? []);
+    // a house of several floors: the rooms of every floor (D-145)
+    const facts = homeFacts([
+      ...(example.DEMO.rooms ?? []),
+      ...(example.DEMO.storeys ?? []).flatMap(storey => storey.rooms),
+    ]);
     homes.push({
       id: example.id,
       name: inEveryLanguage(info.name),

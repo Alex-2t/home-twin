@@ -37,6 +37,15 @@ test("the server's list: files beside it, the AI-built mark kept", () => {
   );
 });
 
+test('a published home of several floors says so on its card; one floor, or a count not to believe, says nothing', () => {
+  const [two] = parseGalleryIndex([{...good, floors: 2}], BASE);
+  assert.equal(factsLine(two), '62 m² · 2 rooms · two floors');
+  const [three] = parseGalleryIndex([{...good, floors: 3}], BASE);
+  assert.equal(three.note, '3 floors');
+  for (const floors of [1, 0, 2.5, 40, '2'])
+    assert.equal(parseGalleryIndex([{...good, floors}], BASE)[0].note, undefined, String(floors));
+});
+
 test('an entry that is not well formed, or names a file elsewhere, is left out; a list that is not one gives nothing', () => {
   const bad = [
     {...good, id: '../x'},

@@ -17,6 +17,7 @@ import {
   lArms,
   hexOf,
 } from '../../core/catalog.ts';
+import {drawThumbnails} from '../../core/furniture3d.ts';
 import {isHex, cssHex, shadeHex, snapColor} from '../../core/color.ts';
 import {GRID, axes, corners, localXY, snapToWall, inFoot, stackOf} from '../../core/layout.ts';
 import {WALL, ceilingOf, pointIn} from '../../core/geometry.ts';
@@ -42,7 +43,7 @@ import {
   surfaceSwatch,
   surfacesOfKind,
 } from '../../core/materials.ts';
-import {$, el, esc, popoverAt, section} from '../ui.ts';
+import {$, el, esc, pictureTip, popoverAt, section} from '../ui.ts';
 import {icon} from '../icons.ts';
 import {dimLabel, drawRun, furnitureDrawOrder, pal} from '../draw.ts';
 import type {Ring, RunGeo, RunHandles} from '../../core/runs.ts';
@@ -61,6 +62,8 @@ import type {PopoverItem} from '../ui.ts';
 import type {Editor, FurnitureMode, PlanBox, Selection} from '../editor-types.ts';
 import {cleanRugSpec} from '../../core/rug-pattern-spec.ts';
 import {moved} from '../nudge.ts';
+import {stairsShapeLine} from '../stairs-ui.ts';
+import {isStairs} from '../../core/catalog.ts';
 
 // How long a finger is held still on a thing before the "what is here" menu opens, ms (a phone's own long press).
 const HOLD_MS = 500;
@@ -858,7 +861,20 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     const holder = el(`<div></div>`);
     side.appendChild(holder);
     const size = (c: CatalogEntry): string => `${Math.round(c.w * 100)}×${Math.round(c.d * 100)}`;
+    // The pictures are drawn once, the first time the catalog is shown, a few at a time (drawThumbnails): the catalog opens at
+    // once and each picture comes into its card as it is drawn, in whichever catalog is shown by then.
+    function drawCatalogPictures(): void {
+      if (ed.thumbs) return;
+      const pictures: Record<string, string> = {};
+      ed.thumbs = pictures;
+      drawThumbnails((id, picture) => {
+        pictures[id] = picture;
+        const card = $('side-body').querySelector(`.item[data-id="${CSS.escape(id)}"] img`);
+        if (card instanceof HTMLImageElement) card.src = picture;
+      });
+    }
     function renderCatalog(): void {
+      drawCatalogPictures();
       holder.innerHTML = '';
       const q = query.trim().toLowerCase();
       const own = byId('custom')!; // the catalog's custom item
@@ -947,21 +963,46 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   // Real materials (D-143): what the item's own colour is drawn in — its own surface, or "Auto" (the one its colour or its kind
   // means). Each swatch is the surface in the item's colour. Soft furniture offers fabrics and leathers, the rest woods,
   // stones, metal and leathers. A wood or a stone chosen takes its own colour, to be tinted from there with the colours.
-  const materialChoices = (c: CatalogEntry): string[] =>
+  // Two rows of kinds, so twenty swatches never make one long row: woods, then metal and leathers after a gap; stones below.
+  // Soft furniture: fabrics, leathers below.
+  const materialRows = (c: CatalogEntry): string[][][] =>
     c.colors?.includes('linen')
-      ? [...surfacesOfKind('fabric'), ...surfacesOfKind('leather')]
+      ? [[surfacesOfKind('fabric')], [surfacesOfKind('leather')]]
       : [
-          ...surfacesOfKind('wood'),
-          ...surfacesOfKind('stone'),
-          ...surfacesOfKind('metal'),
-          ...surfacesOfKind('leather'),
+          [surfacesOfKind('wood'), surfacesOfKind('metal'), surfacesOfKind('leather')],
+          [surfacesOfKind('stone')],
         ];
+  // The swatch on hover, large, with its name (ui.ts pictureTip): what the material is, read without a click.
+  const PREVIEW_PX = 112;
+  const materialPreview = (key: string, tint: string): Node => {
+    const picture = surfaceSwatch(key, tint, PREVIEW_PX);
+    const look = picture ? `background-image:url(${picture})` : `background:${tint}`;
+    return el(
+      `<span class="mat-tip"><span class="mat-tip-pic" style="${look}"></span><b>${esc(t(SURFACES[key].label))}</b></span>`,
+    );
+  };
   const materialSwatch = (key: string, tint: string, on: boolean): HTMLElement => {
     const picture = surfaceSwatch(key, tint);
     const look = picture ? `background-image:url(${picture});background-size:cover` : `background:${tint}`;
-    return el(
-      `<button class="sw tex ${on ? 'on' : ''}" title="${esc(t(SURFACES[key].label))}" style="${look}"></button>`,
+    const swatch = el(
+      `<button class="sw tex ${on ? 'on' : ''}" aria-label="${esc(t(SURFACES[key].label))}" style="${look}"></button>`,
     );
+    pictureTip(swatch, () => materialPreview(key, tint));
+    return swatch;
+  };
+  // The rows of swatches beside "Auto": each row its kinds, a gap between two kinds.
+  const swatchRows = (rows: string[][][], swatch: (key: string) => HTMLElement): HTMLElement => {
+    const box = el(`<div class="mat-rows"></div>`);
+    for (const kinds of rows) {
+      const row = el(`<div class="mat-row"></div>`);
+      for (const keys of kinds) {
+        const group = el(`<span class="mat-group"></span>`);
+        for (const key of keys) group.append(swatch(key));
+        if (keys.length) row.append(group);
+      }
+      box.append(row);
+    }
+    return box;
   };
   function materialLine(f: FurnitureItem, c: CatalogEntry): HTMLElement {
     const line = el(`<div class="line opts mats"><small>${t('Material')}</small></div>`);
@@ -974,7 +1015,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     };
     line.append(auto);
     const tint = cssHex(hexOf(f.color || c.color));
-    for (const key of materialChoices(c)) {
+    const swatchOf = (key: string): HTMLElement => {
       const swatch = materialSwatch(key, tint, key === own);
       swatch.onclick = () => {
         if (key === own) return;
@@ -982,8 +1023,9 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         if (SURFACES[key].kind === 'wood' || SURFACES[key].kind === 'stone') f.color = surfaceOwnColor(key);
         ed.commit();
       };
-      line.append(swatch);
-    }
+      return swatch;
+    };
+    line.append(swatchRows(materialRows(c), swatchOf));
     return line;
   }
   // the worktop's material: one for the whole kitchen, as its colour
@@ -1004,11 +1046,12 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     auto.onclick = () => own && setTex(null);
     line.append(auto);
     const tint = isHex(f.top) ? f.top : cssHex(TOPS[isWorktop(f.top) ? f.top : 'stone'][1]);
-    for (const key of [...surfacesOfKind('stone'), ...surfacesOfKind('wood')]) {
+    const swatchOf = (key: string): HTMLElement => {
       const swatch = materialSwatch(key, own ? tint : surfaceOwnColor(key), key === own);
       swatch.onclick = () => key !== own && setTex(key);
-      line.append(swatch);
-    }
+      return swatch;
+    };
+    line.append(swatchRows([[surfacesOfKind('stone')], [surfacesOfKind('wood')]], swatchOf));
     return line;
   }
   // A pattern of the item's two colors (a rug's tiles, stripes, patches…) as chips, its own look first as "Plain"; a pattern the
@@ -1172,14 +1215,15 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       );
     if (c.pats) lines.push(patternLine(f, c.pats));
     if (c.color2) {
-      // a rug's second color: its border, or with a pattern the pattern's second color
+      // a rug's second color: its border, or with a pattern the pattern's second color; a bed's: its bedding
       const patterned = hasOwnPattern(f) || !!c.pats?.some(([key]) => key === f.pat);
-      const bl = el(
-        `<div class="line opts"><small>${t(patterned ? 'Second color' : 'Border')}</small></div>`,
-      );
+      const label = f.model === 'bed' ? t('Bedding') : t(patterned ? 'Second color' : 'Border');
+      const bl = el(`<div class="line opts"><small>${esc(label)}</small></div>`);
       bl.append(...swatches(f, c, 'color2'));
       lines.push(bl);
     }
+    // a staircase's shape: straight, L, U (stairs-ui.ts)
+    if (isStairs(f)) lines.push(stairsShapeLine(ed, f));
     if (c.vars) {
       const vl = el(`<div class="line opts"></div>`);
       // variants of one object — as chips, like for a strip; a variant the model no longer has reads as its first

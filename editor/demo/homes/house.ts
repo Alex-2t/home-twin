@@ -1,15 +1,27 @@
-// Typical home 10 (D-030): a German two-story detached house with a basement, ground floor only —
-// the editor is single-floor. Street to the north: hallway with the staircase, guest WC, study, kitchen and the utility room next to the
+// Typical home 10 (D-030): a German two-story detached house with a basement; its two floors are drawn (D-145), the basement not.
+// Ground floor, street to the north: hallway with the staircase, guest WC, study, kitchen and the utility room next to the
 // attached garage; the living and dining rooms face the garden to the south. About 97 m² indoors.
+// Upper floor over the house (not over the garage): the staircase comes up into a gallery landing with a reading nook at the
+// street window; the primary bedroom with its walk-in dressing room and the kids' room face the garden, the guest room and home
+// office takes the east side, the family bathroom and a shower room the north-west. About 80 m² indoors.
 // Design concept (made up, nobody's house): green and walnut. The art deco wallpaper of the “green” style on the living room's media wall,
 // deep green plaster in the study (a small library) and behind the dining room's sideboard, green zellige and green marble; walnut is the
 // one wood (the TV wall's bookcases, the dining set, the kitchen fronts, the study's bookcases); warm sand and linen textiles, terracotta
 // accents (armchairs, the study's sofa bed, pots, a runner, a bike); dark herringbone floors. A wood stove warms the living room's
-// reading corner; pendants hang over the dining table; the emerald car stands in the garage.
+// reading corner; pendants hang over the dining table; the emerald car stands in the garage. Upstairs the same: walnut beds and
+// wardrobes, sand and linen, a deep green headboard wall in the primary bedroom, sage in the kids' room.
 // A door between two rooms sits 1 cm off the wall middle towards the room its leaf swings into. The wall face is 5 cm inside a room's
 // outline, so items stand with their backs 5 cm in.
-import {door, win, F, haLight, sensorKit, deviceKit, stats, WEATHER, worktop} from '../kit.ts';
-import type {DemoHomeSource, DemoLight, DemoPlan, DemoPlanLight, DemoRoom, RoomFinish} from '../kit.ts';
+import {door, win, F, haLight, sensorKit, deviceKit, stats, WEATHER, worktop, wallSensors} from '../kit.ts';
+import type {
+  DemoHomeSource,
+  DemoLight,
+  DemoPlan,
+  DemoPlanLight,
+  DemoRoom,
+  DemoStorey,
+  RoomFinish,
+} from '../kit.ts';
 import type {DemoHaData, FurnitureItem, LooseOpening} from '../../src/core/types.ts';
 
 const FV = (v: string, ...a: Parameters<typeof F>): FurnitureItem => ({...F(...a), v}); // an item in a catalog variant
@@ -250,14 +262,14 @@ const FURNITURE: FurnitureItem[] = [
   F('u10', 'laundryBasket', 9.9, 9.25, 0, 0.45, 0.35, 0.6, 'linen'),
   FV('folded', 'u11', 'ironingBoard', 10.3, 8.65, 270, 0.38, 0.08, 1.35, 'grey'),
   // hallway: the oak staircase, a walnut sliding wardrobe, a walnut shoe cabinet by the front door with books and a vase on it under an arched
-  // mirror, a picture on the guest WC wall, a sand runner
-  FV('solid', 'st1', 'stairs', 5.1, 6.3, 180, 0.9, 2.7, 2.6, 'oak'),
-  FV('sliding', 'h1', 'wardrobe', 3.05, 6.95, 90, 1.2, 0.6, 2.4, 'walnut'),
+  // mirror, a sand runner; the guest WC's wall keeps the hallway's air readings (the only wall the staircase, the wardrobe and the
+  // doors leave free)
+  FV('solid', 'st1', 'stairs', 5.1, 6.3, 180, 0.9, 2.7, 2.82, 'oak'),
+  FV('sliding', 'h1', 'wardrobe', 3.05, 6.85, 90, 1, 0.6, 2.4, 'walnut'),
   F('h2', 'shoeCabinet', 4.2, 9.15, 90, 0.8, 0.3, 1, 'walnut'),
   Z(1.2, FV('arch', 'h3', 'wallMirror', 4.065, 9.15, 90, 0.55, 0.03, 1, 'walnut')),
   Z(1, FV('books', 'h4', 'decor', 4.2, 8.95, 90, 0.24, 0.18, 0.12, 'terracotta')),
   Z(1, FV('vase', 'h5', 'decor', 4.2, 9.35, 0, 0.15, 0.15, 0.4, 'white')),
-  Z(1.35, FV('art', 'h6', 'picture', 3.65, 7.635, 0, 0.6, 0.03, 0.8, 'walnut')),
   F('h7', 'rug', 3.95, 6.3, 90, 2.5, 0.8, 0.012, 'sand'),
   // guest WC (green marble): a wall-hung toilet, a small basin with a round walnut mirror, a black towel rail, a snake plant
   FV('wall', 'w1', 'toilet', 3.3, 9.275, 0, 0.38, 0.55, 0.8, 'white'),
@@ -468,10 +480,300 @@ const PLACED: DemoPlanLight[] = [
   },
 ];
 
+// ---------- the upper floor (D-145) ----------
+// The staircase (st1, its foot by the front door) comes up at the south end of its opening, x 4.65–5.55, y 4.95–7.65: the
+// landing is open over it, with a balustrade along its three other sides, and goes on south in front of the top step to the
+// primary bedroom's and the kids' room's doors.
+const UP_ROOMS: DemoRoom[] = [
+  {
+    id: 'bedroom',
+    short: 'Bedroom',
+    polygon: [
+      [0, 0],
+      [4.5, 0],
+      [4.5, 4.4],
+      [0, 4.4],
+    ],
+  },
+  {
+    id: 'kids',
+    short: "Kids' room",
+    polygon: [
+      [4.6, 0],
+      [10.4, 0],
+      [10.4, 3.1],
+      [4.6, 3.1],
+    ],
+  },
+  {
+    id: 'guest',
+    short: 'Guest room',
+    polygon: [
+      [7, 3.2],
+      [10.4, 3.2],
+      [10.4, 9.6],
+      [7, 9.6],
+    ],
+  },
+  {
+    id: 'dressing',
+    short: 'Dressing room',
+    polygon: [
+      [0, 4.5],
+      [2.6, 4.5],
+      [2.6, 6.6],
+      [0, 6.6],
+    ],
+  },
+  {
+    id: 'bathroom',
+    short: 'Bathroom',
+    polygon: [
+      [0, 6.7],
+      [2.6, 6.7],
+      [2.6, 9.6],
+      [0, 9.6],
+    ],
+  },
+  {
+    id: 'shower',
+    short: 'Shower room',
+    polygon: [
+      [2.7, 7.9],
+      [4.2, 7.9],
+      [4.2, 9.6],
+      [2.7, 9.6],
+    ],
+  },
+  {
+    id: 'landing',
+    short: 'Landing',
+    polygon: [
+      [2.7, 4.5],
+      [4.6, 4.5],
+      [4.6, 3.2],
+      [6.9, 3.2],
+      [6.9, 9.6],
+      [4.3, 9.6],
+      [4.3, 7.8],
+      [2.7, 7.8],
+    ],
+  },
+];
+// the primary bedroom's headboard wall (east, edge 1) deep green plaster; the kids' room sage; the bathrooms tiled by the style
+const UP_FINISH: Partial<Record<string, RoomFinish>> = {
+  bedroom: {wf: [null, {k: 'plaster', tint: GREEN}, null, null]},
+  kids: {wall: 'paintWarm', wallTint: '#c9d3c1'},
+};
+
+const UP_OPENINGS: LooseOpening[] = [
+  door([4.54, 3.35], [4.54, 4.2]), // landing ↔ bedroom
+  door([5.6, 3.14], [6.45, 3.14]), // landing ↔ kids' room
+  door([6.96, 5.1], [6.96, 5.95]), // landing ↔ guest room
+  door([0.9, 4.46], [1.7, 4.46]), // bedroom ↔ dressing room
+  door([2.64, 6.85], [2.64, 7.65]), // landing ↔ bathroom
+  door([3.3, 7.86], [4.05, 7.86]), // landing ↔ shower room
+  win([1, 0], [3.4, 0], 0.5, 2.3), // bedroom, to the garden
+  win([0, 1.4], [0, 2.8], 0.9, 2.3),
+  win([5.6, 0], [7, 0], 0.9, 2.3), // kids' room
+  win([8.4, 0], [9.8, 0], 0.9, 2.3),
+  win([10.4, 1], [10.4, 2.2], 0.9, 2.3),
+  win([10.4, 4.6], [10.4, 6], 0.9, 2.3), // guest room
+  win([7.8, 9.6], [9.4, 9.6], 0.9, 2.3),
+  win([0, 5.2], [0, 5.9], 1.3, 2.1), // dressing room
+  win([0.8, 9.6], [1.8, 9.6], 1.3, 2.1), // bathroom, over the tub
+  win([3.1, 9.6], [3.7, 9.6], 1.4, 2.1), // shower room
+  win([5, 9.6], [6.4, 9.6], 0.5, 2.3), // landing, the reading nook's street window
+];
+
+const UP_FURNITURE: FurnitureItem[] = [
+  // primary bedroom: a walnut bed with a wooden headboard on the deep green east wall with a picture above it, walnut nightstands with
+  // table lamps, a sand rug, a walnut bench at its foot; a walnut dresser with a round mirror, a vase and books; a linen reading chair
+  // and a floor lamp in the garden corner, sand curtains, a fiddle-leaf fig
+  FV('wood', 'm1', 'bed', 3.375, 1.7, 270, 1.8, 2.15, 1.1, 'walnut'),
+  F('m2', 'nightstand', 4.24, 0.42, 270, 0.5, 0.42, 0.55, 'walnut'),
+  F('m3', 'nightstand', 4.24, 2.98, 270, 0.5, 0.42, 0.55, 'walnut'),
+  Z(1.35, FV('art', 'm4', 'picture', 4.435, 1.7, 270, 1.4, 0.03, 0.7, 'oak')),
+  F('m5', 'rug', 3.05, 1.7, 90, 2.8, 2.4, 0.012, 'sand'),
+  F('m6', 'bench', 2.05, 1.7, 90, 1.4, 0.42, 0.45, 'walnut'),
+  F('m7', 'dresser', 3.05, 4.125, 0, 1, 0.45, 0.8, 'walnut'),
+  Z(1.2, FV('round', 'm8', 'wallMirror', 3.05, 4.335, 0, 0.7, 0.03, 0.7, 'walnut')),
+  Z(0.8, FV('vase', 'm9', 'decor', 2.7, 4.1, 0, 0.16, 0.16, 0.45, 'white')),
+  Z(0.8, FV('books', 'm10', 'decor', 3.35, 4.1, 0, 0.3, 0.22, 0.16, 'terracotta')),
+  F('m11', 'loungeChair', 0.5, 0.6, 90, 0.8, 0.8, 0.78, 'linen'),
+  F('m12', 'lampRoundFloor', 0.3, 1.2, 0, 0.35, 0.35, 1.55, 'linen'),
+  FV('open', 'm13', 'curtains', 2.2, 0.12, 180, 2.8, 0.14, 2.45, 'sand'),
+  FV('open', 'm14', 'curtains', 0.12, 2.15, 90, 1.5, 0.14, 2.45, 'sand'),
+  FV('ficus', 'm15', 'pottedPlant', 0.4, 3.95, 0, 0.55, 0.55, 1.7, 'terracotta'),
+  // dressing room: a walnut wardrobe run along the east wall, an open wardrobe along the north wall, a sand pouf, a standing mirror
+  FV('sliding', 'r1', 'wardrobeRun', 2.25, 5.55, 270, 1.9, 0.6, 2.4, 'walnut'),
+  F('r2', 'openWardrobe', 0.95, 6.3, 0, 1.6, 0.5, 2.1, 'walnut'),
+  F('r3', 'ottoman', 1.2, 5.75, 0, 0.45, 0.45, 0.4, 'sand'),
+  F('r4', 'floorMirror', 0.2, 4.95, 90, 0.5, 0.3, 1.7, 'walnut'),
+  // family bathroom (green marble): a tub along the north wall under the window, a walk-in shower with a black frame, a wall-hung
+  // walnut vanity with a round mirror, a wall-hung toilet, a black towel warmer, a linen mat, a snake plant
+  F('b1', 'bath', 0.9, 9.175, 0, 1.7, 0.75, 0.58, 'white'),
+  FV('rect', 'b2', 'walkIn', 0.65, 7.2, 180, 1.2, 0.9, 2, 'black'),
+  FV('wall', 'b3', 'vanity', 0.3, 8.2, 90, 0.9, 0.5, 0.85, 'walnut'),
+  Z(1.15, FV('round', 'b4', 'wallMirror', 0.065, 8.2, 90, 0.6, 0.03, 0.6, 'walnut')),
+  FV('wall', 'b5', 'toilet', 2.275, 8.3, 270, 0.38, 0.55, 0.8, 'white'),
+  FV('ladder', 'b6', 'towelRail', 2.5, 9.05, 270, 0.5, 0.1, 0.9, 'black'),
+  F('b7', 'rug', 1.2, 8.45, 0, 0.9, 0.5, 0.012, 'linen'),
+  FV('snake', 'b8', 'pottedPlant', 2.3, 9.35, 0, 0.3, 0.3, 0.7, 'terracotta'),
+  // shower room: a shower in the corner under the window, a wall-hung toilet, a small basin with a round mirror
+  F('w1', 'shower', 3.15, 9.15, 0, 0.8, 0.8, 2, 'chrome'),
+  FV('wall', 'w2', 'toilet', 3.875, 9.2, 270, 0.38, 0.55, 0.8, 'white'),
+  FV('wall', 'w3', 'basin', 2.925, 8.2, 90, 0.45, 0.35, 0.85),
+  Z(1.2, FV('round', 'w4', 'wallMirror', 2.765, 8.2, 90, 0.4, 0.03, 0.4, 'walnut')),
+  // kids' room (sage): a walnut bed along the west wall with a poster over it, a white desk under the garden window with a sage
+  // chair and a desk lamp, a sage wardrobe and white toy storage along the north wall with walnut shelves above, a round sand rug
+  // with a small table and a pouf, linen roller blinds
+  F('c1', 'bed', 5.125, 2.05, 0, 0.95, 2, 0.9, 'walnut'),
+  Z(1.25, FV('poster', 'c2', 'picture', 4.665, 2.05, 90, 0.6, 0.03, 0.8, 'oak')),
+  F('c3', 'desk', 6.3, 0.35, 180, 1.1, 0.6, 0.72, 'white'),
+  F('c4', 'chairDesk', 6.3, 0.95, 180, 0.55, 0.55, 0.95, 'terracotta'),
+  F('c5', 'wardrobeRun', 7.3, 2.775, 0, 1.2, 0.55, 2.1, 'sage'),
+  FV('neutral', 'c6', 'toyStorage', 8.7, 2.83, 0, 1, 0.44, 0.56, 'white'),
+  Z(1.15, F('c7', 'wallShelf', 8.7, 2.94, 0, 1, 0.22, 0.03, 'walnut')),
+  Z(1.5, F('c8', 'wallShelf', 8.7, 2.94, 0, 1, 0.22, 0.03, 'walnut')),
+  Z(1.53, FV('snake', 'c9', 'pottedPlant', 9.05, 2.94, 0, 0.25, 0.25, 0.35, 'white')),
+  Z(1.18, FV('books', 'c10', 'decor', 8.45, 2.94, 0, 0.3, 0.18, 0.16, 'terracotta')),
+  FV('round', 'c11', 'rug', 8.9, 1.45, 0, 1.6, 1.6, 0.012, 'sand'),
+  F('c12', 'kidsTable', 8.9, 1.45, 0, 0.6, 0.6, 0.5, 'white'),
+  F('c13', 'ottoman', 9.65, 1.45, 0, 0.45, 0.45, 0.35, 'terracotta'),
+  Z(0.86, FV('roller', 'c14', 'blind', 6.3, 0.08, 180, 1.5, 0.06, 1.5, 'linen')),
+  Z(0.86, FV('roller', 'c15', 'blind', 9.1, 0.08, 180, 1.5, 0.06, 1.5, 'linen')),
+  // guest room and home office: a walnut double bed on the east wall with a picture over it, walnut nightstands, a linen rug; a
+  // walnut desk at the south wall with a monitor and a black chair, a walnut bookcase, a walnut sliding wardrobe on the west wall;
+  // a terracotta armchair and a floor lamp at the street window, olive curtains, a monstera
+  FV('wood', 'g1', 'bed', 9.325, 7.5, 270, 1.6, 2.05, 1.05, 'walnut'),
+  F('g2', 'nightstand', 10.14, 6.45, 270, 0.45, 0.42, 0.55, 'walnut'),
+  F('g3', 'nightstand', 10.14, 8.55, 270, 0.45, 0.42, 0.55, 'walnut'),
+  Z(1.35, FV('art', 'g4', 'picture', 10.335, 7.5, 270, 1.2, 0.03, 0.7, 'oak')),
+  F('g5', 'rug', 8.95, 7.5, 90, 2.6, 2.2, 0.012, 'linen'),
+  F('g6', 'desk', 8.7, 3.6, 180, 1.4, 0.7, 0.75, 'walnut'),
+  FV('stand', 'g7', 'monitor', 8.7, 3.42, 180, 0.6, 0.2, 0.42),
+  F('g8', 'chairDesk', 8.7, 4.3, 180, 0.6, 0.6, 1, 'black'),
+  F('g9', 'shelf', 7.225, 4.05, 90, 1.2, 0.35, 2, 'walnut'),
+  FV('sliding', 'g10', 'wardrobe', 7.35, 7.95, 90, 2, 0.6, 2.3, 'walnut'),
+  F('g11', 'loungeChair', 8.55, 9.0, 0, 0.8, 0.8, 0.78, 'terracotta'),
+  F('g12', 'lampRoundFloor', 9.45, 9.3, 0, 0.35, 0.35, 1.55, 'sand'),
+  FV('open', 'g13', 'curtains', 8.6, 9.48, 0, 2, 0.14, 2.45, 'olive'),
+  FV('open', 'g14', 'curtains', 10.28, 5.3, 270, 1.8, 0.14, 2.45, 'olive'),
+  FV('monstera', 'g15', 'pottedPlant', 10, 3.65, 0, 0.6, 0.6, 0.95, 'sand'),
+  Z(0.75, FV('books', 'g16', 'decor', 9.2, 3.5, 180, 0.3, 0.22, 0.14, 'sand')),
+  // landing: a balustrade of white spindles with an oak handrail round the staircase's opening (open at its top step); a reading nook at
+  // the street window with a sand window bench, a walnut bookcase and a floor lamp on a round linen rug; a walnut console with a vase under
+  // a picture by the bathroom; a sand runner, a fiddle-leaf fig in front of the guest room
+  FV('spindles', 'n1', 'balustrade', 4.62, 6.3, 90, 2.7, 0.05, 0.95, 'oak'),
+  FV('spindles', 'n2', 'balustrade', 5.58, 6.3, 90, 2.7, 0.05, 0.95, 'oak'),
+  FV('spindles', 'n3', 'balustrade', 5.1, 7.68, 0, 1, 0.05, 0.95, 'oak'),
+  F('n4', 'bench', 5.7, 9.34, 0, 1.4, 0.42, 0.45, 'sand'),
+  F('n5', 'shelf', 6.675, 8.6, 270, 1.4, 0.35, 2, 'walnut'),
+  F('n6', 'lampRoundFloor', 4.6, 9.3, 0, 0.35, 0.35, 1.55, 'linen'),
+  FV('round', 'n7', 'rug', 5.6, 8.65, 0, 1.4, 1.4, 0.012, 'linen'),
+  F('n8', 'console', 2.88, 5.5, 90, 1, 0.26, 0.8, 'walnut'),
+  Z(0.8, FV('vase', 'n9', 'decor', 2.88, 5.2, 0, 0.16, 0.16, 0.45, 'terracotta')),
+  Z(1.3, FV('art', 'n10', 'picture', 2.765, 5.5, 90, 0.8, 0.03, 0.6, 'oak')),
+  F('n11', 'rug', 3.65, 6.2, 90, 2.4, 0.8, 0.012, 'sand'),
+  FV('ficus', 'n12', 'pottedPlant', 6.55, 4.25, 0, 0.5, 0.5, 1.6, 'terracotta'),
+];
+
+const UP_LIGHTS: DemoLight[] = [
+  {id: 'landing_spots', name: 'Landing spots', room: 'landing', kind: 'ceiling'},
+  {id: 'landing_reading', name: 'Reading floor lamp', room: 'landing', kind: 'accent'},
+  {id: 'bedroom_main', name: 'Bedroom ceiling light', room: 'bedroom', kind: 'ceiling'},
+  {id: 'bedroom_bedside', name: 'Bedside lamps', room: 'bedroom', kind: 'accent', color: '#ffd9a0'},
+  {id: 'bedroom_reading', name: 'Bedroom reading floor lamp', room: 'bedroom', kind: 'accent'},
+  {id: 'dressing_main', name: 'Dressing room light', room: 'dressing', kind: 'ceiling'},
+  {id: 'bathroom_main', name: 'Bathroom light', room: 'bathroom', kind: 'ceiling'},
+  {id: 'bathroom_mirror', name: 'Mirror light', room: 'bathroom', kind: 'accent'},
+  {id: 'shower_main', name: 'Shower room light', room: 'shower', kind: 'ceiling'},
+  {id: 'kids_main', name: "Kids' room ceiling light", room: 'kids', kind: 'ceiling'},
+  {id: 'kids_desk', name: 'Desk lamp', room: 'kids', kind: 'accent'},
+  {id: 'guest_main', name: 'Guest room ceiling light', room: 'guest', kind: 'ceiling'},
+  {id: 'guest_desk', name: 'Office desk lamp', room: 'guest', kind: 'accent'},
+  {id: 'guest_reading', name: 'Guest room reading floor lamp', room: 'guest', kind: 'accent'},
+];
+// table lamps 42 cm over the top they stand on (a 55 cm nightstand: 0.97 m, a 72–75 cm desk: 1.14–1.17 m), floor lamps in their
+// shades, the bathroom's light over the mirror
+const UP_PLACED: DemoPlanLight[] = [
+  {
+    id: 'landing_spots',
+    placed: true,
+    room: 'landing',
+    form: 'spots',
+    h: 2.58,
+    points: [
+      [3.65, 5.3],
+      [3.65, 6.9],
+      [5.75, 3.85],
+      [6.25, 6.3],
+      [5.6, 8.7],
+    ],
+  },
+  {
+    id: 'landing_reading',
+    placed: true,
+    room: 'landing',
+    form: 'lamp',
+    opt: 'floor',
+    h: 1.45,
+    points: [[4.6, 9.3]],
+  },
+  {id: 'bedroom_main', placed: true, room: 'bedroom', points: [[2.3, 2.2]]},
+  {
+    id: 'bedroom_bedside',
+    placed: true,
+    room: 'bedroom',
+    form: 'lamp',
+    opt: 'table',
+    h: 0.97,
+    points: [
+      [4.24, 0.42],
+      [4.24, 2.98],
+    ],
+  },
+  {
+    id: 'bedroom_reading',
+    placed: true,
+    room: 'bedroom',
+    form: 'lamp',
+    opt: 'floor',
+    h: 1.45,
+    points: [[0.3, 1.2]],
+  },
+  {id: 'dressing_main', placed: true, room: 'dressing', points: [[1.3, 5.55]]},
+  {id: 'bathroom_main', placed: true, room: 'bathroom', points: [[1.3, 8.15]]},
+  {id: 'bathroom_mirror', placed: true, room: 'bathroom', form: 'wall', h: 1.85, points: [[0.07, 8.2]]},
+  {id: 'shower_main', placed: true, room: 'shower', points: [[3.45, 8.7]]},
+  {id: 'kids_main', placed: true, room: 'kids', points: [[7.5, 1.5]]},
+  {id: 'kids_desk', placed: true, room: 'kids', form: 'lamp', opt: 'table', h: 1.14, points: [[6.7, 0.25]]},
+  {id: 'guest_main', placed: true, room: 'guest', points: [[8.7, 6.4]]},
+  {
+    id: 'guest_desk',
+    placed: true,
+    room: 'guest',
+    form: 'lamp',
+    opt: 'table',
+    h: 1.17,
+    points: [[9.25, 3.45]],
+  },
+  {
+    id: 'guest_reading',
+    placed: true,
+    room: 'guest',
+    form: 'lamp',
+    opt: 'floor',
+    h: 1.45,
+    points: [[9.45, 9.3]],
+  },
+];
+
 export default async function (): Promise<DemoHomeSource> {
   const HA: DemoHaData = {
-    areas: Object.fromEntries(ROOMS.map(r => [r.id, r.short])),
-    lights: LIGHTS.map(haLight),
+    areas: Object.fromEntries([...ROOMS, ...UP_ROOMS].map(r => [r.id, r.short])),
+    lights: [...LIGHTS, ...UP_LIGHTS].map(haLight),
   };
   // Sensors: wall thermostats of the underfloor heating (temperature, humidity) in the living, dining room and kitchen; a CO2 monitor
   // in the study; boiler flow and outdoor temperature are “not room air”; the smart meter, PV inverter and wallbox; a NAS in the network cabinet
@@ -499,6 +801,29 @@ export default async function (): Promise<DemoHomeSource> {
   add('kitchen', 'dishwasher', 'Dishwasher Energy', 'energy', 'kWh', 590.3, {daily: 0.9, shape: 'evening'});
   add('utility', 'nas', 'NAS CPU temperature', 'temperature', '°C', 47, {cat: 'diagnostic'});
   add('study', 'study_air', 'Study air monitor Battery', 'battery', '%', 58, {cat: 'diagnostic'});
+  // upstairs: an air monitor in each bedroom, the bathroom's thermostat reads the humidity too
+  add('bedroom', 'bedroom_air', 'Bedroom air monitor Temperature', 'temperature', '°C', 19.4);
+  add('bedroom', 'bedroom_air', 'Bedroom air monitor Humidity', 'humidity', '%', 49);
+  add('bedroom', 'bedroom_air', 'Bedroom air monitor CO2', 'carbon_dioxide', 'ppm', 820);
+  add('kids', 'kids_air', "Kids' room air monitor Temperature", 'temperature', '°C', 20.6);
+  add('kids', 'kids_air', "Kids' room air monitor Humidity", 'humidity', '%', 45);
+  add('kids', 'kids_air', "Kids' room air monitor CO2", 'carbon_dioxide', 'ppm', 690);
+  add('guest', 'guest_air', 'Guest room air monitor Temperature', 'temperature', '°C', 20.1);
+  add('guest', 'guest_air', 'Guest room air monitor Humidity', 'humidity', '%', 44);
+  add('bathroom', 'bathroom_sensor', 'Bathroom sensor Temperature', 'temperature', '°C', 22.6);
+  add('bathroom', 'bathroom_sensor', 'Bathroom sensor Humidity', 'humidity', '%', 63);
+  // the rooms between: a temperature and humidity sensor in the hallway, the guest WC, the utility room, on the landing and in the
+  // shower room, so every room but the garage and the dressing room shows its air on the wall
+  add('hall', 'hall_sensor', 'Hallway sensor Temperature', 'temperature', '°C', 19.8);
+  add('hall', 'hall_sensor', 'Hallway sensor Humidity', 'humidity', '%', 46);
+  add('wc', 'wc_sensor', 'Guest WC sensor Temperature', 'temperature', '°C', 20.4);
+  add('wc', 'wc_sensor', 'Guest WC sensor Humidity', 'humidity', '%', 55);
+  add('utility', 'utility_sensor', 'Utility room sensor Temperature', 'temperature', '°C', 19.3);
+  add('utility', 'utility_sensor', 'Utility room sensor Humidity', 'humidity', '%', 59);
+  add('landing', 'landing_sensor', 'Landing sensor Temperature', 'temperature', '°C', 20.5);
+  add('landing', 'landing_sensor', 'Landing sensor Humidity', 'humidity', '%', 44);
+  add('shower', 'shower_sensor', 'Shower room sensor Temperature', 'temperature', '°C', 22.1);
+  add('shower', 'shower_sensor', 'Shower room sensor Humidity', 'humidity', '%', 66);
   Object.assign(HA, {sensors: S.sensors, states: S.states});
   // Devices: underfloor heating thermostats (heating only, no air conditioning); roller shutters on the windows; the garage door
   // (a cover of class garage); contacts on the front door and some windows; a video doorbell and a driveway camera; leak sensors, the water main
@@ -526,7 +851,14 @@ export default async function (): Promise<DemoHomeSource> {
     state: 'closed',
     attributes: {device_class: 'garage', current_position: 0, supported_features: 15},
   };
+  K.thermostat('bedroom_heating', 'Bedroom heating', 'bedroom', 19, 19.4);
+  K.thermostat('kids_heating', "Kids' room heating", 'kids', 20.5, 20.6);
+  K.thermostat('bathroom_heating', 'Bathroom heating', 'bathroom', 23, 22.6);
+  K.cover('bedroom_shutter', 'Bedroom shutter', 'bedroom', 'blind', 100);
+  K.cover('kids_shutter', "Kids' room shutter", 'kids', 'blind', 100);
+  K.cover('guest_shutter', 'Guest room shutter', 'guest', 'blind', 60);
   K.contact('front_door', 'Front door', 'hall', 'door', false);
+  K.contact('bathroom_window', 'Bathroom window', 'bathroom', 'window', true);
   K.contact('kitchen_window', 'Kitchen window', 'kitchen', 'window', true);
   K.contact('study_window', 'Study window', 'study', 'window', false);
   K.contact('utility_window', 'Utility room window', 'utility', 'window', false);
@@ -551,6 +883,24 @@ export default async function (): Promise<DemoHomeSource> {
     'camera.driveway': {hours: 4, drops: 5},
   });
   HA.weather = WEATHER;
+  // two floors (D-145): the ground floor is the plan's own lists, the upper floor one of its storeys
+  const upper: DemoStorey = {
+    id: 'upper',
+    name: 'Upper floor',
+    level: 1,
+    rooms: UP_ROOMS.map(r => ({id: r.id, name: r.short, polygon: r.polygon, ...UP_FINISH[r.id]})),
+    openings: UP_OPENINGS,
+    furniture: UP_FURNITURE,
+    lights: UP_PLACED,
+    // each room's readings on its walls, as the editor suggests them
+    sensors: wallSensors(
+      UP_ROOMS.map(r => ({id: r.id, name: r.short})),
+      S,
+      'u',
+    ),
+    sensorSkip: [],
+    devices: [],
+  };
   const DEMO: DemoPlan = {
     version: 1,
     units: 'm',
@@ -558,6 +908,13 @@ export default async function (): Promise<DemoHomeSource> {
     openings: OPENINGS,
     furniture: FURNITURE,
     lights: PLACED,
+    sensors: wallSensors(
+      ROOMS.map(r => ({id: r.id, name: r.short})),
+      S,
+      's',
+    ),
+    storey: {id: 'main', name: 'Ground floor', level: 0},
+    storeys: [upper],
   };
   return {HA, DEMO, DEMO_UNDERLAY: null};
 }

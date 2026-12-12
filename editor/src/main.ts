@@ -6,7 +6,7 @@ import {DEMO_NAME, DEMO, HA, DEMO_UNDERLAY} from './gen/demo.gen.js';
 import {EXAMPLES} from './gen/examples.gen.js';
 import {hashRouter} from './editor/route.ts';
 import {linkWindows} from './editor/link.ts';
-import {openAiFromAddress, openAiBuild, aiService, aiStartCard} from './editor/ai-build.ts';
+import {openAiFromAddress, openAiBuild, aiService, aiStartCard, offerFloorBuilds} from './editor/ai-build.ts';
 import {watchFixes} from './editor/ai-fix.ts';
 import {offerFixWithAi} from './editor/ai-after.ts';
 import {keepPlanOnAccount} from './editor/account-plan.ts';
@@ -58,6 +58,8 @@ linkWindows(ha, ed);
 aiService().then(ok => {
   if (!ok) return;
   ed.flows.offerAi(card => aiStartCard(ed, card));
+  // a floor of a home of several built with AI on its own (D-145)
+  offerFloorBuilds(ed);
   // Forward back to the AI build's page (?ai=new, ?build=<id>): it opens again
   ed.flows.onAiAddress(page => {
     openAiBuild(ed, {id: page === 'upload' ? null : page.build, fromAddress: true});

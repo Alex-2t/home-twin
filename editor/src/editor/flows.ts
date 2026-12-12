@@ -1,11 +1,32 @@
 // Start screen, the “upload plan → align → trace” wizard, the “⋯” menu.
-import {t, num} from '../i18n/i18n.ts';
-import {emptyPlan, rotatePlan, scalePlan} from '../core/plan.ts';
+import {makeFloors, pickedFloorNames, storeySwitcher, suggestedFloors} from './storeys-ui.ts';
+import type {FloorPick} from './storeys-ui.ts';
+import {
+  allRooms,
+  anyRooms,
+  boxOf,
+  cardFloor,
+  fitOver,
+  hasStoreys,
+  shownStorey,
+  storeyAsPlan,
+  storeyNext,
+  storeyOutline,
+  storeyRooms,
+  storeysOf,
+  withStoreyShown,
+} from '../core/storeys.ts';
+import type {Box} from '../core/storeys.ts';
+import {placeAfter, placeOf} from '../core/floor-build.ts';
+import {t, num, getLang} from '../i18n/i18n.ts';
+import {localizePublishedPlan} from '../i18n/demo-names.ts';
+import {emptyPlan, movePlan, rotatePlan, scalePlan} from '../core/plan.ts';
 import {$, el, esc, find} from './ui.ts';
+import {floorGlyph} from './floor-glyph.ts';
 import {icon} from './icons.ts';
-import {pointIn, area, WALL} from '../core/geometry.ts';
+import {pointIn, area, offset, OUTER, WALL} from '../core/geometry.ts';
 import {pal, dimLabel} from './draw.ts';
-import {DRAW_RECT} from './modes/rooms.ts';
+import {drawRect} from './modes/rooms.ts';
 import {tiltOf, fitPhoto} from './underlay.ts';
 import {readPlan} from '../core/plan-file.ts';
 import {NewerPlanError, newerPlanText} from '../core/plan-format.ts';
@@ -23,10 +44,18 @@ import {openRepo, starAskOnce} from './star-ask.ts';
 import type {ExampleInfo} from './example-info.ts';
 import type {GalleryHome, GalleryView} from './gallery.ts';
 import type {HeldFocus} from './keyboard.ts';
-import type {Outline, Plan, PlanInput, Point, Room, UnderlayPlace} from '../core/types.ts';
+import type {Outline, Plan, PlanInput, Point, Room, UnderlayPlace, Vector} from '../core/types.ts';
 import type {Underlay} from './underlay.ts';
 import type {AiPage, Route, RoutePage, Router} from './route.ts';
-import type {BannerItem, CanvasPoint, Editor, EditorFlows, ModeId, PathStep} from './editor-types.ts';
+import type {
+  BannerButton,
+  BannerItem,
+  CanvasPoint,
+  Editor,
+  EditorFlows,
+  ModeId,
+  PathStep,
+} from './editor-types.ts';
 
 /** An example's plan photo (the designer interiors): its image and the two "pixel → metres" pairs that place it. */
 interface ExamplePhoto {
@@ -204,7 +233,7 @@ export function createFlows(
     const plan = ed.plan;
     // in Home Assistant the plan is what its dashboard shows: the heading says so once there is a dashboard and a room on it
     // (it said so before either existed)
-    const onBoard = !!ed.ha?.board?.exists() && plan.rooms.length > 0;
+    const onBoard = !!ed.ha?.board?.exists() && anyRooms(plan);
     find($('start'), '.start-label[data-for=plan]').textContent = onBoard
       ? t('On your dashboard')
       : t('Your plan');
@@ -213,14 +242,19 @@ export function createFlows(
     find(card, '.cont-name').textContent = name;
     card.title = name;
     const picture = find(card, '.cont-pic');
-    const hasRooms = plan.rooms.length > 0;
+    // a home of several floors (D-145): its entrance floor drawn (or the floor with rooms nearest to it), the rooms of every
+    // floor counted, and how many floors it has said after them
+    const hasRooms = anyRooms(plan);
     if (hasRooms) {
       picture.innerHTML = '<canvas></canvas>';
-      drawPlan(find<HTMLCanvasElement>(picture, 'canvas'), plan);
+      const drawn = hasStoreys(plan) ? storeyAsPlan(plan, cardFloor(plan)) : plan;
+      drawPlan(find<HTMLCanvasElement>(picture, 'canvas'), drawn);
     } else picture.innerHTML = icon('house', 24);
     const facts: string[] = [];
-    if (hasRooms) facts.push(factsLine(homeFacts(plan.rooms)));
+    if (hasRooms) facts.push(factsLine(homeFacts(allRooms(plan))));
     else facts.push(t('No rooms yet'));
+    if (hasStoreys(plan))
+      facts.push(t('{0, plural, one {# floor} other {# floors}}', storeysOf(plan).length));
     const changedAt = ed.history.lastAt();
     const factsBox = find(card, '.cont-facts');
     factsBox.textContent = facts.join(' · ');
@@ -417,6 +451,14 @@ export function createFlows(
   };
   f.pickUnderlay = () => {
     fresh = false;
+    storeyPlan = false;
+    $('file-plan').click();
+  };
+  // the plan of a new floor of a home of several (D-145): placed over the floor under it, then its area, then its outline
+  let storeyPlan = false;
+  f.pickStoreyPlan = () => {
+    fresh = false;
+    storeyPlan = true;
     $('file-plan').click();
   };
   $('file-plan').onchange = async e => {
@@ -463,9 +505,298 @@ export function createFlows(
         ed.draw();
       }
     }
+    // a new floor's plan: in the middle of the floor under it, so the two line up as near as they can before the outline
+    if (storeyPlan) centreOverFloorBelow();
     ed.amend();
-    if (fresh) f.askArea();
+    // a new plan: how many floors and the floor area, in one dialog (D-145); a new floor's plan: its area
+    if (fresh) f.askArea({floors: true});
+    else if (storeyPlan && !ed.plan.rooms.length) startStoreyPlan();
     else f.calibrate();
+    storeyPlan = false;
+  };
+  // A floor's own plan is in place. Over a floor already drawn its size is not asked: its first rectangle takes the size and
+  // place of that floor's outline (ed.fitFloor). With no floor drawn yet its area is asked, as the first floor's was.
+  const startStoreyPlan = (): void => {
+    if (floorNextBox()) afterCalibration();
+    else f.askArea();
+  };
+  /** The box round the floor next to the one shown (under it, or over a basement), or none while that floor has no rooms. */
+  const floorNextBox = (): Box | null => {
+    const next = storeyNext(ed.plan, shownStorey(ed.plan).id);
+    return next ? boxOf(storeyRooms(ed.plan, next.id)) : null;
+  };
+  // ---------- a floor of a home of several put over the floor next to it (D-145) ----------
+  // The photo of a floor's plan has no size of its own, and nothing says where on it the house stands. Its first rectangle
+  // says both: with the proportions of the floor next to it, the floor (its photo too) takes that floor's size and place; with
+  // other proportions it is a floor of another shape: its area is asked and the owner drags it into place.
+  // The plan and its photo scaled round `centre`, then moved.
+  const placeFloor = (centre: Point, scale: number, move: Vector): void => {
+    scalePlan(ed.plan, centre, scale);
+    movePlan(ed.plan, move);
+    if (ed.underlay.ready) {
+      ed.underlay.turn(centre, 0, scale);
+      ed.underlay.moveBy(move[0], move[1]);
+      ed.underlay.save();
+    }
+  };
+  // The photo is the sheet the floor next to it was traced from, placed as it was there: its scale is that floor's already.
+  let sameSheet = false;
+  ed.fitFloor = () => {
+    const plan = ed.plan;
+    const fromSheet = sameSheet;
+    sameSheet = false;
+    if (!ed.underlay.ready || plan.docArea || (plan.scaleBy && !fromSheet)) return false;
+    const next = storeyNext(plan, shownStorey(plan).id);
+    const nextBox = floorNextBox();
+    const ownBox = boxOf(plan.rooms);
+    if (!next || !nextBox || !ownBox) return false;
+    const fit = fitOver(ownBox, nextBox);
+    // a floor of another shape: its size from its area (the same sheet has it already), then dragged into place
+    const ownShape = (): void => {
+      if (fromSheet) f.moveFloor();
+      else f.askArea({after: () => f.moveFloor()});
+    };
+    if (!fit) {
+      if (fromSheet) plan.scaleBy = 'floor';
+      setTimeout(ownShape);
+      return fromSheet;
+    }
+    const centre: Point = [(ownBox.x0 + ownBox.x1) / 2, (ownBox.y0 + ownBox.y1) / 2];
+    ed.history.captureExtra();
+    placeFloor(centre, fit.scale, fit.move);
+    // the rectangle drawn by hand is a little off the outline: its corners go right onto the box of the floor next to it
+    if (plan.rooms.length === 1) {
+      const middle: Point = [(nextBox.x0 + nextBox.x1) / 2, (nextBox.y0 + nextBox.y1) / 2];
+      plan.rooms[0].polygon = plan.rooms[0].polygon.map(([x, y]) => [
+        x < middle[0] ? nextBox.x0 : nextBox.x1,
+        y < middle[1] ? nextBox.y0 : nextBox.y1,
+      ]);
+    }
+    plan.scaleBy = 'floor';
+    ed.fit();
+    // said after the step that follows the rectangle has shown its own text; "Got it" brings that text back
+    setTimeout(() =>
+      ed.banner(t('Lined up with {0}.', next.name), [
+        [
+          t('It has another shape'),
+          () => {
+            ed.banner();
+            ed.history.captureExtra();
+            // back to where it was drawn, at the size it had there
+            movePlan(ed.plan, [-fit.move[0], -fit.move[1]]);
+            scalePlan(ed.plan, centre, 1 / fit.scale);
+            if (ed.underlay.ready) {
+              ed.underlay.moveBy(-fit.move[0], -fit.move[1]);
+              ed.underlay.turn(centre, 0, 1 / fit.scale);
+              ed.underlay.save();
+            }
+            delete ed.plan.scaleBy;
+            ed.commit();
+            ed.fit();
+            ownShape();
+          },
+        ],
+        [t('Got it'), () => ed.banner(), true],
+      ]),
+    );
+    return true;
+  };
+  // How near, on the screen, a dragged floor's edge comes to the other floor's before it docks onto it.
+  const DOCK_PX = 14;
+  // At most this many steps are undone to get back to before a floor's outline.
+  const REDRAW_UNDO_MOST = 8;
+  // The floor's outline drawn again: everything since it was drawn (an area, a fit, a move) undone step by step, on this
+  // floor only, then its outline step again with the plan photo as it was before the outline.
+  const redrawOutline = (): void => {
+    const floor = shownStorey(ed.plan).id;
+    for (let step = 0; step < REDRAW_UNDO_MOST && ed.plan.rooms.length; step++) {
+      ed.undo();
+      if (shownStorey(ed.plan).id !== floor) {
+        ed.redo();
+        break;
+      }
+    }
+    if (ed.plan.rooms.length) return;
+    ed.path.go('rect');
+    ed.fit();
+  };
+  // "Move this floor" (the floor's menu, and by itself for a floor of another shape): a drag moves the floor shown with its
+  // photo; its corners catch the corners of the floor next to it, drawn dashed. Enter or "Done" keeps it, Esc puts it back.
+  f.moveFloor = () => {
+    const underlay = ed.underlay;
+    const photo = underlay.ready;
+    if (!ed.plan.rooms.length) return;
+    ed.setMain('plan');
+    ed.setMode('rooms');
+    ed.setTool('select');
+    ed.sel = {};
+    ed.mode.refresh?.();
+    ed.history.captureExtra();
+    // a and b: the photo's placement (a ready photo has them); false without a photo
+    const start = {
+      rooms: structuredClone(ed.plan.rooms),
+      furniture: structuredClone(ed.plan.furniture),
+      lights: structuredClone(ed.plan.lights),
+      a: photo && [...underlay.a!],
+      b: photo && [...underlay.b!],
+    };
+    const next = storeyNext(ed.plan, shownStorey(ed.plan).id);
+    const nextRooms = next ? storeyRooms(ed.plan, next.id) : [];
+    const targets = nextRooms.flatMap(room => room.polygon);
+    const corners = start.rooms.flatMap(room => room.polygon);
+    // The floors' outlines, the inside of their outer walls and their outside: the moved floor's edges dock onto the other
+    // floor's, inside onto inside and outside onto outside, so their walls stand one over the other (the owner, 2026-12-11).
+    const facesOf = (rooms: Plan['rooms']): Point[][] => {
+      const inside = storeyOutline(rooms);
+      return inside ? [inside, offset(inside, OUTER)] : [[], []];
+    };
+    const ownFaces = facesOf(start.rooms);
+    const nextFaces = facesOf(nextRooms);
+    // pairs of points that dock: every corner of a room onto every corner there, each outline face onto the same face there
+    const pairs: [Point[], Point[]][] = [
+      [corners, targets],
+      [ownFaces[0], nextFaces[0]],
+      [ownFaces[1], nextFaces[1]],
+    ];
+    // both floors are seen while one is moved: the view is changed only when a part of either is off the screen
+    const seen = ([x, y]: CanvasPoint): boolean => {
+      const canvas = ed.v.cv.getBoundingClientRect();
+      return x >= 0 && y >= 0 && x <= canvas.width && y <= canvas.height;
+    };
+    if (![...corners, ...targets].every(point => seen(ed.v.S(point)))) ed.fit([...corners, ...targets]);
+    let moved: Vector = [0, 0];
+    let drag: {from: Point; moved0: Vector} | null = null;
+    // the move that puts one of the floor's corners on a line with a corner of the floor next to it, each axis by itself
+    const caught = (move: Vector, free: boolean): Vector => {
+      ed.guides = [];
+      if (free) return move;
+      const tolerance = ed.v.tol(DOCK_PX);
+      const along = (axis: 0 | 1): number => {
+        let best = tolerance;
+        let shift = 0;
+        let line: number | null = null;
+        for (const [own, there] of pairs) {
+          for (const corner of own) {
+            for (const target of there) {
+              const off = target[axis] - (corner[axis] + move[axis]);
+              if (Math.abs(off) < best) {
+                best = Math.abs(off);
+                shift = off;
+                line = target[axis];
+              }
+            }
+          }
+        }
+        if (line !== null) ed.guides.push(axis === 0 ? {x: line} : {y: line});
+        return move[axis] + shift;
+      };
+      return [along(0), along(1)];
+    };
+    const apply = (move: Vector): void => {
+      moved = move;
+      ed.plan.rooms = structuredClone(start.rooms);
+      ed.plan.furniture = structuredClone(start.furniture);
+      ed.plan.lights = structuredClone(start.lights);
+      movePlan(ed.plan, move);
+      if (photo) {
+        underlay.a = [...(start.a as Point)];
+        underlay.b = [...(start.b as Point)];
+        underlay.moveBy(move[0], move[1]);
+      }
+      ed.update();
+    };
+    const finish = (keep: boolean): void => {
+      if (!keep) apply([0, 0]);
+      removeEventListener('keydown', onKey);
+      ed.capture = null;
+      ed.guides = [];
+      ed.banner();
+      ed.v.cv.style.cursor = '';
+      if (photo) underlay.save();
+      if (keep && (moved[0] || moved[1])) {
+        // a floor built by AI keeps where it stands against where its build put it (core/floor-build.ts)
+        const source = ed.plan.source;
+        if (source?.shift) ed.plan.source = {...source, ...placeAfter(placeOf(source), {move: moved})};
+        ed.commit();
+      } else ed.draw();
+    };
+    // A floor whose outline was just drawn (its setup is at the rooms): "Redraw" undoes the outline and what followed it (an
+    // area, a fit) and goes back to drawing it (the owner, 2026-12-11: a square drawn by mistake, and no way back from here).
+    const redraw: BannerButton[] =
+      start.rooms.length === 1 && ed.path.cur() === 'split'
+        ? [
+            [
+              t('Redraw'),
+              () => {
+                finish(false);
+                redrawOutline();
+              },
+            ],
+          ]
+        : [];
+    ed.banner(
+      next
+        ? t('Drag this floor into place. The dashed line is {0}.', next.name)
+        : t('Drag this floor into place.'),
+      [...redraw, [t('Done'), () => finish(true), true]],
+    );
+    const capture: NonNullable<Editor['capture']> = {
+      dragCursor: () => 'grabbing',
+      down(point) {
+        drag = {from: point, moved0: moved};
+      },
+      move(point, e) {
+        ed.v.cv.style.cursor = drag ? 'grabbing' : 'grab';
+        if (!drag) return;
+        const raw: Vector = [
+          drag.moved0[0] + point[0] - drag.from[0],
+          drag.moved0[1] + point[1] - drag.from[1],
+        ];
+        apply(caught(raw, e.shiftKey));
+      },
+      up() {
+        drag = null;
+        ed.guides = [];
+        ed.draw();
+      },
+      cancel: () => finish(false),
+      done: () => finish(true),
+    };
+    ed.capture = capture;
+    // Enter keeps the move; the tool ended some other way (an undo) takes the key off
+    function onKey(e: KeyboardEvent): void {
+      if (ed.capture !== capture) {
+        removeEventListener('keydown', onKey);
+        return;
+      }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      finish(true);
+    }
+    addEventListener('keydown', onKey);
+    ed.draw();
+  };
+  // A floor's plan that is on the sheet the floor next to it was traced from: that photo again, placed as it is there.
+  f.useSheetOf = async storey => {
+    const found = await ed.photoOf?.(storey);
+    const place = found?.place as {a?: Point; b?: Point} | undefined;
+    if (!found || !place?.a || !place.b) return false;
+    const {a, b} = place;
+    await ed.underlay.set(found.src, {
+      place: () => {
+        ed.underlay.a = [...a];
+        ed.underlay.b = [...b];
+      },
+    });
+    ed.underlay.opacity = 0.7;
+    ed.underlay.visible = true;
+    ed.underlay.save();
+    ed.mode.refresh?.();
+    ed.amend();
+    sameSheet = true;
+    ed.fit();
+    afterCalibration();
+    return true;
   };
   find($('start'), '[data-a=scratch]').onclick = async () => {
     await keepPrev();
@@ -479,13 +810,28 @@ export function createFlows(
     ]);
     ed.setMode('rooms');
     ed.setTool('rect');
-    // area first: without it a rectangle drawn “by eye” came out any size at all (17 m² for a whole apartment)
-    f.askArea();
+    // how many floors (D-145) and the area: without it a rectangle drawn “by eye” came out any size at all (17 m² for a
+    // whole apartment)
+    f.askArea({floors: true});
+  };
+  // The photo of a new floor's plan moved so its middle is over the middle of the floor under it (D-145).
+  const centreOverFloorBelow = (): void => {
+    const below = storeyNext(ed.plan, shownStorey(ed.plan).id);
+    const rooms = below ? storeyRooms(ed.plan, below.id) : [];
+    if (!rooms.length) return;
+    const points = rooms.flatMap(room => room.polygon);
+    const xs = points.map(point => point[0]);
+    const ys = points.map(point => point[1]);
+    const middle: Point = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+    const [cx, cy] = ed.underlay.center();
+    ed.underlay.moveBy(middle[0] - cx, middle[1] - cy);
+    ed.underlay.save();
+    ed.fit();
   };
   // a step without a button: it ends by itself once the rectangle is drawn
   const scratchStep = (): void => {
     ed.setTool('rect');
-    ed.step(DRAW_RECT, [], ed.aim.photo);
+    ed.step(drawRect(ed.plan), [], ed.aim.photo);
   };
   // ---------- examples (D-062): a click opens the home with its demo HA data ----------
   // The start screen shows one even row of them (D-111) with their 3D renders (D-113), the main choices above stay first;
@@ -495,7 +841,8 @@ export function createFlows(
   // an example as a card of the start screen and the gallery: its name, render, area and rooms
   function exampleHome(x: RoomedExample): GalleryHome {
     const info = exampleInfo(x);
-    const facts = homeFacts(x.plan.rooms);
+    // a house of several floors: the rooms of every floor (D-145)
+    const facts = homeFacts(allRooms(x.plan));
     return {
       id: x.id,
       name: t(info.name),
@@ -624,7 +971,8 @@ export function createFlows(
       if (!galleryBox.contains(document.activeElement)) galleryBox.focus({preventScroll: true});
       return;
     }
-    // a new project of its own in this browser
+    // a new project of its own in this browser, its names in the page's language as an example's are
+    plan = localizePublishedPlan(plan, getLang());
     delete plan.id;
     plan.name = home.name;
     rememberPublished(plan);
@@ -672,9 +1020,21 @@ export function createFlows(
       // An example opens as a finished home, in Preview: its air conditioners, curtains and sensors from the demo data are put
       // in the model the way the Devices step would. Otherwise the panel has the remote but the model has no unit, so no airflow,
       // and the curtains do not move. Its own HA data are loaded (pickExample reloads for another example's).
+      // A house of several floors (D-145): each floor's devices go into that floor (the units upstairs were left out, only the
+      // floor shown was looked at), and the floor shown is shown again.
       if (home.example && ed.ha?.demo) {
         const ha = ed.ha;
-        autoPlace(ed.plan, ha.devices?.() || [], entity => ha.entity(entity));
+        const devices = ha.devices?.() || [];
+        const place = (floor: Plan): void => void autoPlace(floor, devices, entity => ha.entity(entity));
+        if (hasStoreys(ed.plan)) {
+          const shown = shownStorey(ed.plan).id;
+          let next = ed.plan;
+          for (const floor of storeysOf(next)) {
+            next = withStoreyShown(next, floor.id);
+            place(next);
+          }
+          ed.setPlan(withStoreyShown(next, shown), {fit: false});
+        } else place(ed.plan);
       }
       ed.setMode('rooms');
       ed.setTool('select');
@@ -767,7 +1127,7 @@ export function createFlows(
     return p.rooms.length > 0 && openedPublished().includes(fingerprint(p));
   }
   const isPlaything = (p: Pick<Plan, 'rooms'>): boolean => isDemo(p) || isPublished(p);
-  const worth = (): boolean => (ed.plan.rooms.length > 0 || ed.underlay.ready) && !isPlaything(ed.plan);
+  const worth = (): boolean => (anyRooms(ed.plan) || ed.underlay.ready) && !isPlaything(ed.plan);
   // a ready photo is placed: a and b are there
   const photoOf = (u: Underlay): UnderlayPlace | null =>
     u.ready ? {a: [...u.a!], b: [...u.b!], opacity: u.opacity, visible: u.visible} : null;
@@ -826,7 +1186,7 @@ export function createFlows(
   }
   f.swapPrev = swapPrev;
   f.hasPrev = () => !!readPrev()?.plan;
-  f.isYours = p => p.rooms.length > 0 && !isPlaything(p);
+  f.isYours = p => anyRooms(p) && !isPlaything(p);
   find($('start'), '[data-a=prev]').onclick = () => swapPrev();
   // the mode and wizard step — as this plan had last time (at startup and after “Restore previous plan”)
   f.resume = () => {
@@ -847,18 +1207,93 @@ export function createFlows(
   // the size comes from them right away, the step stays the same. Without a photo “Don't know” means draw by eye (sizes show at the cursor). Whether a balcony counts in the documented area differs from country to country — a checkbox,
   // ticked by default (D-112), the last choice is remembered.
   const BALC = 'home-twin-editor:docBalcony';
-  f.askArea = ({fromBack = false} = {}) => {
+  f.askArea = ({fromBack = false, floors = false, after} = {}) => {
     const has = ed.plan.rooms.length > 0;
     const photo = ed.underlay.ready;
+    // a new home: how many floors it has is asked here too (D-145), one floor picked unless Home Assistant has more
+    const asksFloors = floors && !has && !hasStoreys(ed.plan);
+    const suggested = suggestedFloors(ed);
+    const pick: FloorPick = {count: suggested.count, basement: suggested.basement};
+    // a home of several floors: the area of the floor being drawn, not the whole home's
+    const severalNow = (): boolean => (asksFloors ? pick.count > 1 || pick.basement : hasStoreys(ed.plan));
+    // the floor drawn first is the ground one: the last but the basement in the names, which go from the top down
+    const floorNow = (): string =>
+      asksFloors ? pickedFloorNames(ed, pick)[pick.count - 1] : shownStorey(ed.plan).name;
+    const title = (): string => (severalNow() ? t('Floor area: {0}', floorNow()) : t('Floor area'));
+    // floors still to draw besides this one: their areas are asked when they are started (storeys-ui.ts startFloor)
+    const othersToDraw = (): boolean =>
+      asksFloors
+        ? pick.count > 1 || pick.basement
+        : (ed.plan.storeys ?? []).some(storey => storey.rooms.length === 0);
+    const lead = (): string => {
+      if (severalNow() && othersToDraw())
+        return t("Only this floor. We'll ask about the other floors when we get to them.");
+      return severalNow()
+        ? t(
+            "Only this floor, not the whole home. We'll set the scale by it; you can refine it later using a wall length.",
+          )
+        : t(
+            "We'll estimate the scale from the documented floor area. You can refine it later using a wall length.",
+          );
+    };
+    // Home Assistant's floor under the ground: said to be the basement, unless its name says so itself
+    const basementLabel = (name: string): string =>
+      name.trim().toLowerCase() === t('Basement').toLowerCase() ? name : `${t('Basement')}: ${name}`;
+    // Each choice of floors: the home drawn small with that many floors (and the basement when it is ticked), the floor drawn
+    // first filled: the ground floor, the one the area below is asked for.
+    const tile = (count: number): string => {
+      const basement = pick.basement ? 1 : 0;
+      return `${floorGlyph(count + basement, count - 1, basement, 36)}<span class="storey-n">${count}</span>`;
+    };
+    // A basement can be ticked for a house (two floors or more), and is ticked already when Home Assistant has a floor
+    // under the ground; a flat of one floor is not asked about one.
+    const basementRow = `<label class="area-balc area-basement"${suggested.haBasement || pick.count > 1 ? '' : ' hidden'}><input type="checkbox"${pick.basement ? ' checked' : ''}>${esc(suggested.haBasement ? basementLabel(suggested.haBasement) : t('Basement'))}</label>`;
+    const floorsRow = asksFloors
+      ? `<div class="area-floors"><b class="area-title">${esc(t('How many floors?'))}</b>
+      <div class="storey-count" role="group" aria-label="${esc(t('Floors'))}">${[1, 2, 3, 4]
+        .map(
+          count =>
+            `<button type="button" data-n="${count}" aria-pressed="${count === pick.count}" aria-label="${esc(t('{0, plural, one {# floor} other {# floors}}', count))}">${tile(count)}</button>`,
+        )
+        .join('')}</div>${basementRow}</div>`
+      : '';
     const box = el(`<div class="keys area-ask"><form class="keys-box glass area-box">
-      <b>${esc(t('Floor area'))}</b><p>${esc(t("We'll estimate the scale from the documented floor area. You can refine it later using a wall length."))}</p>
-      <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="62" aria-label="${esc(t('Floor area'))}" aria-describedby="area-error"><span>${esc(t(' m²').trim())}</span></label>
+      ${floorsRow}<b class="area-title area-main">${esc(title())}</b><p class="area-lead">${esc(lead())}</p>
+      <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="62" aria-label="${esc(title())}" aria-describedby="area-error"><span>${esc(t(' m²').trim())}</span></label>
       <p id="area-error" class="field-error" role="alert" hidden>${esc(t('Enter an area from 5 to 5000 m², for example 62.5.'))}</p>
       <label class="area-balc"><input type="checkbox">${esc(t('Balcony is included in the area'))}</label>
       <div class="area-btns"><button type="button" class="soft" data-a="wall">${esc(photo ? t("Don't know — use a wall") : t("Don't know — draw by eye"))}</button><button class="primary">${esc(t('Next'))}</button></div></form></div>`);
     document.body.append(box);
     const inp = find<HTMLInputElement>(box, '.area-in input');
-    const bal = find<HTMLInputElement>(box, '.area-balc input');
+    const bal = find<HTMLInputElement>(box, '.area-balc:not(.area-basement) input');
+    // another count of floors: the area asked is the ground floor's from two floors on, and says so at once; the tiles drawn
+    // again (the basement is in every one of them), the basement offered from two floors on
+    const basementBox = box.querySelector<HTMLElement>('.area-basement');
+    const floorsPicked = (): void => {
+      for (const button of box.querySelectorAll<HTMLButtonElement>('.storey-count [data-n]')) {
+        const count = Number(button.dataset.n);
+        button.setAttribute('aria-pressed', String(count === pick.count));
+        button.innerHTML = tile(count);
+      }
+      if (basementBox) basementBox.hidden = !suggested.haBasement && pick.count < 2 && !pick.basement;
+      find(box, '.area-main').textContent = title();
+      find(box, '.area-lead').textContent = lead();
+      inp.setAttribute('aria-label', title());
+    };
+    for (const button of box.querySelectorAll<HTMLButtonElement>('.storey-count [data-n]')) {
+      button.onclick = () => {
+        pick.count = Number(button.dataset.n);
+        floorsPicked();
+        inp.focus();
+      };
+    }
+    const basement = box.querySelector<HTMLInputElement>('.area-basement input');
+    if (basement) {
+      basement.onchange = () => {
+        pick.basement = basement.checked;
+        floorsPicked();
+      };
+    }
     const form = find<HTMLFormElement>(box, 'form');
     if (ed.plan.docArea) inp.value = num(ed.plan.docArea);
     // ticked unless the plan or the last choice says otherwise: most documented areas the users bring include the balcony
@@ -875,12 +1310,17 @@ export function createFlows(
       held.release();
       box.remove();
     };
+    // the dialog goes on with the setup: the floors picked are made first, the area is then the ground floor's
+    const goOn = (): void => {
+      closeBox();
+      if (asksFloors) makeFloors(ed, pick);
+    };
     setTimeout(() => {
       inp.focus();
       inp.select();
     });
     const wall = (): void => {
-      closeBox();
+      goOn();
       if (!photo) {
         if (!has) scratchStep();
         return;
@@ -892,7 +1332,10 @@ export function createFlows(
     box.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        has || fromBack ? closeBox() : wall();
+        if (has || fromBack) {
+          closeBox();
+          after?.();
+        } else wall();
       }
     });
     inp.oninput = () => {
@@ -909,16 +1352,18 @@ export function createFlows(
         inp.focus();
         return;
       }
-      closeBox();
+      goOn();
       ed.plan.docArea = v;
       ed.plan.docBalcony = bal.checked;
       localStorage.setItem(BALC, bal.checked ? '1' : '0');
       delete ed.plan.scaleBy;
       // rooms are not named yet — after naming, the size is refined without the balcony
       if (has) {
-        ed.fitArea?.('rooms', {tell: true, commit: false});
+        // `after` goes on by itself (a floor then moved into place): nothing is told in between
+        ed.fitArea?.('rooms', {tell: !after, commit: false});
         if (OUTLINE_STEPS.includes(ed.path.cur())) ed.plan.scaleBy = 'rect';
         ed.commit();
+        after?.();
         return;
       }
       ed.commit();
@@ -949,7 +1394,8 @@ export function createFlows(
   ed.fitArea = (by, {commit = true, tell = false} = {}) => {
     const p = ed.plan;
     const A = p.docArea;
-    if (!A || p.scaleBy === 'wall' || (p.scaleBy === 'rooms' && by === 'rect')) return 0;
+    if (!A || p.scaleBy === 'wall' || p.scaleBy === 'floor' || (p.scaleBy === 'rooms' && by === 'rect'))
+      return 0;
     const rs = p.rooms.filter(
       r =>
         !r.solid && (p.docBalcony || !OUT.test((r.name || '') + ' ' + (r.area ? ed.areaName(r.area) : ''))),
@@ -1281,7 +1727,7 @@ export function createFlows(
   function afterCalibration(): void {
     ed.setTool('rect');
     ed.step(
-      `${DRAW_RECT}<small>${t('Photo at an angle? Turn it by the circle above the photo.')}</small>`,
+      `${drawRect(ed.plan)}<small>${t('Photo at an angle? Turn it by the circle above the photo.')}</small>`,
       [],
       ed.aim.photo,
       {id: 'rect'},
@@ -1380,8 +1826,13 @@ export function createFlows(
       ed.banner();
       ed.v.cv.style.cursor = '';
       if (photo) ul.save();
-      if (Math.abs(th) > 1e-6) ed.commit();
-      else ed.draw();
+      if (Math.abs(th) > 1e-6) {
+        // a floor built by AI keeps where it stands against where its build put it (core/floor-build.ts)
+        const source = ed.plan.source;
+        if (keep && source?.shift)
+          ed.plan.source = {...source, ...placeAfter(placeOf(source), {turn: th, pivot})};
+        ed.commit();
+      } else ed.draw();
     };
     ed.banner(t('Drag to rotate the plan with the photo. Click to finish, Esc to cancel.'));
     const near = (p: Point, q: Point, r: number): boolean =>
@@ -1638,6 +2089,11 @@ export function createFlows(
       ed.path.resume();
     },
     prev: () => swapPrev(),
+    floor: () => {
+      hideStart();
+      ed.setLook(false);
+      ed.floors?.askAdd();
+    },
     versions: () => ed.showVersions(),
     board: () => f.addBoard(),
     star: () => openRepo(),
@@ -1653,6 +2109,15 @@ export function createFlows(
       }),
   );
   syncPrev();
+  // The floors of a home of several (D-145): the switcher at the right of the plan, drawn again whenever the plan changes.
+  const floors = storeySwitcher(ed);
+  ed.floors = floors;
+  const updateBefore = ed.update;
+  ed.update = () => {
+    updateBefore();
+    floors.render();
+  };
+  floors.render();
   // The whole home on a dashboard (D-059, in HA only): the Home Twin dashboard with the card, in the sidebar; there already — go there.
   // The menu item says which of the two it will do. Until the dashboard exists, Preview also has the button in plain sight
   // (styles.css shows it in Preview only); once it is made, only the menu has it (the owner).

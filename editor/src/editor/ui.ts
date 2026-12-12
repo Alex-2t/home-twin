@@ -159,11 +159,13 @@ export function banner(text?: string | null, buttons: BannerItem[] = []): void {
 // (shown until the next touch). One per page, above the element, or below it if there is no room.
 let tipEl: HTMLElement | null = null;
 let tipT: ReturnType<typeof setTimeout> | number = 0;
-function tipShow(target: HTMLElement, text: string): void {
+function tipShow(target: HTMLElement, content: string | Node): void {
   tipEl ??= document.body.appendChild(el(`<div class="tip glass"></div>`));
   // The one tooltip of the page: made once, never replaced.
   const tipBox = tipEl;
-  tipBox.textContent = text;
+  if (typeof content === 'string') tipBox.textContent = content;
+  else tipBox.replaceChildren(content);
+  tipBox.classList.toggle('rich', typeof content !== 'string');
   tipBox.classList.add('on');
   const r = target.getBoundingClientRect();
   const w = tipBox.offsetWidth;
@@ -199,6 +201,22 @@ export function tipsOnFocus(): void {
     else tipHide();
   });
   addEventListener('focusout', tipHide);
+}
+/** The tooltip shows this soon after the mouse comes over a picture tooltip's control; at once when one is showing already. */
+const PICTURE_TIP_MS = 60;
+/**
+ * A tooltip that shows more than words (a material's swatch large, with its name): with a mouse only, almost at once, and
+ * from one control to the next with no wait, so a row of small swatches can be read by passing over it.
+ */
+export function pictureTip(target: HTMLElement, content: () => Node): void {
+  target.addEventListener('pointerenter', e => {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(tipT);
+    const showing = !!tipEl?.classList.contains('on');
+    tipT = setTimeout(() => tipShow(target, content()), showing ? 0 : PICTURE_TIP_MS);
+  });
+  target.addEventListener('pointerleave', tipHide);
+  target.addEventListener('pointerdown', tipHide);
 }
 /** text: the tooltip, or a function giving it as it is now (a button whose meaning changes, as “Save view” / “View saved”). */
 export function tip(target: HTMLElement, text: string | (() => string), info?: HTMLElement | null): void {

@@ -108,6 +108,15 @@ export interface ReviewOptions {
    * with each name (editor/ai-name-links.ts).
    */
   linkNames?: HaArea[] | null;
+  /** A floor of a sheet of several, each built on its own: the floors in the head, this one marked, a tap goes to another. */
+  floors?: FloorsPick | null;
+}
+
+/** The floors of a sheet of several in the review's head: their labels, the lowest first, which one this is, and the way to another. */
+export interface FloorsPick {
+  labels: string[];
+  index: number;
+  onPick: (index: number) => void;
 }
 
 /**
@@ -241,6 +250,7 @@ export function openReview(
     note = null,
     haAreas = false,
     linkNames = null,
+    floors = null,
   }: ReviewOptions,
 ): {close(): void; setReports(reports: ReportView[]): void} {
   let reports = reportsAtStart;
@@ -311,6 +321,7 @@ export function openReview(
         <button class="ib" data-act="back" title="${esc(t('Back to the build'))}">${icon('left', 17)}</button>
         <span class="logo">${icon('sparkles', 14)}</span>
         <span class="aib-bar-text"><b>${esc(rooms ? t('Check the rooms') : plan ? t('Check the plan') : t('Check your home'))}</b></span>
+        ${floorBarHtml(floors)}
       </div>
       <div class="aib-tools glass">
         <button class="ib" data-tool="look" title="${esc(t('Look around (V)'))}">${icon('pointer', 17)}</button>
@@ -1378,6 +1389,12 @@ export function openReview(
   // ---------- input ----------
 
   box.addEventListener('click', e => {
+    const floor = targetOf(e).closest<HTMLElement>('[data-floor]');
+    if (floor && floors) {
+      const index = Number(floor.dataset.floor);
+      if (index !== floors.index) floors.onPick(index);
+      return;
+    }
     const unplacedRow = targetOf(e).closest<HTMLElement>('.aib-unplaced');
     if (unplacedRow) return toggleUnplaced(Number(unplacedRow.dataset.u));
     const target = targetOf(e).closest<HTMLElement>('[data-act],[data-tool],[data-view],.aib-note');
@@ -1725,4 +1742,14 @@ export function openReview(
   renderPast();
   loop();
   return {close, setReports};
+}
+
+/** The floor switch in the review's head: a button per floor, this one marked; none for a build of one floor. */
+function floorBarHtml(floors: FloorsPick | null): string {
+  if (!floors) return '';
+  const buttons = floors.labels.map(
+    (label, index) =>
+      `<button class="${index === floors.index ? 'on' : ''}" data-floor="${index}">${esc(label)}</button>`,
+  );
+  return `<nav class="aib-floor-bar">${buttons.join('')}</nav>`;
 }

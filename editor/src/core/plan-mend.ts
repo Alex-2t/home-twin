@@ -366,6 +366,7 @@ export class PlanMender {
       this.dropField(sensor, 'sensors', 'k', x => isNumber(x) && x > 0 && x <= SENSOR_SIZE_MAX);
       this.dropField(sensor, 'sensors', 'sc', x => isNumber(x) && x > 0);
       this.dropField(sensor, 'sensors', 'c', isHex);
+      this.dropField(sensor, 'sensors', 'bg', isHex);
       this.dropField(sensor, 'sensors', 'label', x => typeof x === 'string');
       this.dropField(sensor, 'sensors', 'under', x => typeof x === 'string');
       return true;

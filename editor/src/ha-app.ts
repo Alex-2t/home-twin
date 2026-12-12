@@ -3,7 +3,7 @@
 import './i18n/boot.ts';
 import {boot} from './boot.ts';
 import {liveHA, hassPlans, hassPhotos} from './editor/ha-live.ts';
-import {browserPhotos} from './editor/underlay.ts';
+import {browserPhotos, browserPhotosFor, storeyPhotos} from './editor/underlay.ts';
 import {t, setFormats} from './i18n/i18n.ts';
 import {haRouter, parsePanelAi} from './editor/route.ts';
 import {buildOf, reloadPanel, showEditorUpdateNotice, watchBuild} from './frontend-build.ts';
@@ -64,7 +64,10 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
   };
   const status = (): void => ed?.syncSave?.();
   const plans = hassPlans(hass, {onConflict: ask, onStatus: status, onOutdated: showUpdated});
-  const photos = hassPhotos(hass, {local: browserPhotos, onStatus: status});
+  // one photo store per floor of the home (D-145), the one in use switched with the floor shown
+  const photos = storeyPhotos(storey =>
+    hassPhotos(hass, {local: storey ? browserPhotosFor(storey) : browserPhotos, onStatus: status, storey}),
+  );
   // the page in the panel's path (/home-twin/lights …, D-066): HA sets route on the panel, ha-panel.ts passes it on
   const router = haRouter(panel);
   ed = await boot({ha, plans, photos, router, onNewerPlan: showUpdated});

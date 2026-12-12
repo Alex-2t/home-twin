@@ -6,34 +6,52 @@
 // “Customize panel”) are saved by administrators only; for others those buttons are hidden.
 // Compact (card.js decides: an ordinary dashboard while the Home Twin dashboard exists) — the 3D as a still live picture, the room strip
 // and “Now”; a tap on the model, a room or ⤢ opens the whole home there, a room — with ?room=, which the whole card opens.
+import {cardFloor, floorNamed, withStoreyShown} from './core/storeys.ts';
 import {createView} from './core/scene.ts';
 import {migrate} from './core/plan.ts';
 import {syncRuns} from './core/runs.ts';
 import {syncFurnStrips} from './core/fixtures.ts';
 import {liveScene} from './core/devices.ts';
 import {ceilingOf, validate} from './core/geometry.ts';
-import {tryPlanWalls, planFurniture, planSpots, drawableRooms} from './core/plan-scene.ts';
+import {
+  tryPlanWalls,
+  wallsKey,
+  planFurniture,
+  planSpots,
+  roomReadings,
+  drawableRooms,
+  lowerStoreys,
+  lowerStoreysKey,
+} from './core/plan-scene.ts';
+import type {WallsInput} from './core/plan-scene.ts';
 import {loadKenney} from './core/furniture3d.ts';
 import {MODELS} from './gen/models.gen.js';
 import {SURFACE_PICTURES} from './gen/surfaces.gen.js';
-import {registerSurfaces, setRealMaterials} from './core/materials.ts';
+import {registerSurfaces} from './core/materials.ts';
 import {registerSoftPieces} from './core/soft.ts';
 import {SOFT_PIECES} from './gen/soft.gen.js';
-import {readQuality} from './core/quality.ts';
+import {controlPicture, startPicture} from './core/picture.ts';
+import type {AutoStep} from './core/picture.ts';
 import {liveHA} from './editor/ha-live.ts';
+import {autoStepText} from './editor/picture-panel.ts';
 import {haBacklights, haPlanLights, mergePlanLights} from './editor/ha.ts';
 import {createLook} from './editor/look.ts';
 import {NOT_ADMIN_CSS} from './look/roles.ts';
 import {t} from './i18n/i18n.ts';
 import {readMode, saveMode, nextMode, isNight, onModeChange} from './core/daynight.ts';
 import type {SceneView} from './core/scene.ts';
+import type {RoomView} from './core/sensors.ts';
 import type {Hass, HassMessage, Plan, PlanInput} from './core/types.ts';
 import type {LookEditor} from './editor/editor-types.ts';
 
-/** The card's settings in the dashboard's YAML: compact: false — never compact; height — px (a number) or any CSS length. */
+/**
+ * The card's settings in the dashboard's YAML: compact: false — never compact; height — px (a number) or any CSS length;
+ * floor — the floor a home of several opens on (its name, or its Home Assistant floor), the entrance floor without it.
+ */
 export interface CardConfig {
   compact?: boolean;
   height?: number | string;
+  floor?: string;
 }
 
 /** The <home-twin-card> element (card.ts) as the card's 3D and panel use it. */
@@ -65,7 +83,7 @@ type SubscribePlan = (
 ) => Promise<() => void>;
 
 /** What a drawn part of the scene was last drawn from (JSON): the home view, the lights, the walls, the room mask. */
-type DrawnKeys = Partial<Record<'view' | 'lights' | 'walls' | 'mask', string>>;
+type DrawnKeys = Partial<Record<'view' | 'lights' | 'walls' | 'mask' | 'below', string>>;
 
 let models: Promise<void> | null = null; // furniture models: loaded once per page for every card
 const esc = (s: unknown): string => {
@@ -87,7 +105,11 @@ ha-card{position:relative;display:block;height:100%;overflow:hidden;isolation:is
 .empty button{margin-top:8px;padding:8px 16px;border:0;border-radius:18px;font:inherit;font-weight:500;cursor:pointer;color:var(--text-primary-color,#fff);background:var(--primary-color,#03a9f4)}
 .open{position:absolute;top:10px;right:10px;z-index:7;width:36px;height:36px;padding:0;border:0;border-radius:12px;display:none;place-items:center;cursor:pointer;
   color:var(--primary-text-color);background:color-mix(in srgb,var(--card-background-color,#1c1c1c) 72%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-.open:hover{background:var(--card-background-color,#1c1c1c)}:host([compact]) .open{display:grid}`;
+.open:hover{background:var(--card-background-color,#1c1c1c)}:host([compact]) .open{display:grid}
+.pic-note{position:absolute;left:50%;bottom:14px;z-index:8;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100% - 28px);
+  padding:8px 8px 8px 14px;border-radius:14px;font-size:13px;color:var(--primary-text-color);background:var(--card-background-color,#1c1c1c);box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.pic-note[hidden]{display:none}.pic-note button{flex:none;padding:6px 12px;border:0;border-radius:10px;font:inherit;font-weight:500;cursor:pointer;
+  color:var(--primary-color,#03a9f4);background:color-mix(in srgb,var(--primary-color,#03a9f4) 14%,transparent)}`;
 const EXPAND =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
 // inside the panel (look.ts): it is as tall as the card, not as the browser window; settings buttons — administrators only (look/roles.ts)
@@ -102,12 +124,16 @@ const COMPACT = `:host(.compact) .main{padding:0!important}:host(.compact) .work
 :host(.compact) .view-controls,:host(.compact) .workspace::before,:host(.compact) .workspace::after{display:none!important}
 :host(.compact) .notifications,:host(.compact) .note-gear,:host(.compact) .note-settings{display:none!important}`;
 
+// How long the note that Auto made the picture lighter stays over the card (ms).
+const PICTURE_NOTE_MS = 12000;
+
 export async function createCard(card: CardHost, hass0: Hass, config0: CardConfig): Promise<CardApp> {
   let hass = hass0;
   let config = config0;
   const root = card.shadowRoot || card.attachShadow({mode: 'open'});
   root.innerHTML = `<style>${CSS}</style><ha-card><div class="view"></div><div class="empty" hidden></div>
-    <button class="open" type="button" title="${esc(t('Open|verb'))}" aria-label="${esc(t('Open|verb'))}">${EXPAND}</button></ha-card>`;
+    <button class="open" type="button" title="${esc(t('Open|verb'))}" aria-label="${esc(t('Open|verb'))}">${EXPAND}</button>
+    <div class="pic-note" role="status" hidden><span></span><button type="button"></button></div></ha-card>`;
   // the markup just above has them all
   const box = root.querySelector<HTMLElement>('ha-card')!;
   const emptyEl = root.querySelector<HTMLElement>('.empty')!;
@@ -115,10 +141,38 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   const ha = liveHA(hass);
   registerSurfaces(SURFACE_PICTURES);
   registerSoftPieces(SOFT_PIECES);
-  setRealMaterials(readQuality() === 'realistic');
+  // the 3D picture's settings of this browser (core/picture.ts): the same as the editor's here
+  const pictureStart = startPicture();
   models ??= loadKenney(MODELS);
   await models;
-  const view = createView(viewEl);
+  const view = createView(viewEl, {smoothing: pictureStart.details.smoothing});
+  // Auto stepped down: a short note over the card with Undo, gone by itself after a while
+  const pictureNote = root.querySelector<HTMLElement>('.pic-note')!; // in the markup above
+  let pictureNoteTimer = 0;
+  const notePictureStep = (step: AutoStep): void => {
+    pictureNote.querySelector('span')!.textContent = autoStepText(step);
+    const undo = pictureNote.querySelector('button')!;
+    undo.textContent = t('Undo');
+    undo.onclick = () => {
+      picture.undoAutoStep(step);
+      pictureNote.hidden = true;
+    };
+    pictureNote.hidden = false;
+    clearTimeout(pictureNoteTimer);
+    pictureNoteTimer = window.setTimeout(() => {
+      pictureNote.hidden = true;
+    }, PICTURE_NOTE_MS);
+  };
+  // a change of materials draws the home again (its floors and furniture are built anew)
+  const picture = controlPicture(
+    view,
+    pictureStart,
+    () => {
+      keys.walls = '';
+      sync();
+    },
+    notePictureStep,
+  );
   const dark = (): boolean => !!hass.themes?.darkMode;
   const sunDown = (): boolean => hass.states['sun.sun']?.state === 'below_horizon';
   // day / night (D-068): auto — by the sun (night after sunset, day after sunrise), or always day, always night; the mode is shared with the
@@ -136,6 +190,8 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   view.setTheme(themeDark);
   view.setNight(night);
 
+  // Preview's room screen: the room the view was flown to, its readings on a wall seen from there (sensors.ts RoomView)
+  let roomView: RoomView | null = null;
   // what look.ts expects from the editor
   const ed: LookEditor = {
     plan: migrate({}),
@@ -144,6 +200,11 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     areaName: id => ha.areas().find(a => a.area_id === id)?.name || id,
     sensorCtx: () => ({sensors: ha.sensors?.() || [], areas: ha.areas(), state: e => ha.state?.(e) ?? null}),
     history: {save: p => save(p)},
+    setRoomView: view => {
+      roomView = view;
+      live();
+    },
+    roomReadings: (room, cam) => roomReadings(ed.plan, ed.sensorCtx(), room, view.homeCam?.(), cam),
     night: () => night,
     dayMode: () => dayMode,
     toggleNight: () => {
@@ -152,6 +213,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       showNight();
     },
     themeName: () => (themeDark ? 'dark' : 'light'),
+    picture,
   };
   const look = createLook(ed, box);
   const lookRoot = box.querySelector('#look')?.shadowRoot;
@@ -239,8 +301,19 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   let mine: number | null = null;
   let framed = false;
   // as the editor loads it: HA lamps reconciled with the plan's (editor/app.ts: setPlan)
+  // The floor the card shows of a home of several (D-145): its owner's pick, kept as the plan comes again.
+  let shownFloor: string | null = null;
+  ed.showStorey = id => {
+    shownFloor = id;
+    // another floor is seen whole, from its own fit
+    view.reframe();
+    setPlan(ed.plan);
+  };
   function setPlan(p: PlanInput | null): void {
-    ed.plan = migrate(p || {});
+    const read = migrate(p || {});
+    // the viewer's pick, else the floor the card is set to, else the entrance floor (or the nearest one with rooms): never the
+    // floor the editor happened to be on
+    ed.plan = withStoreyShown(read, shownFloor ?? floorNamed(read, config.floor) ?? cardFloor(read));
     ed.plan.lights = mergePlanLights(
       ed.plan.lights,
       haPlanLights(ha),
@@ -276,7 +349,14 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       keys.lights = lk;
       view.setLights(placed, plan.rooms, ceiling);
     }
-    const wk = JSON.stringify([plan.rooms, plan.openings, plan.wall]);
+    // the floors under the one shown (D-145), before its walls: they fit the whole house
+    const bk = lowerStoreysKey(plan);
+    if (bk !== keys.below) {
+      keys.below = bk;
+      view.setBelow(lowerStoreys(plan));
+      keys.walls = '';
+    }
+    const wk = wallsKey(plan);
     if (wk !== keys.walls) {
       keys.walls = wk;
       if (ok) buildWalls({...plan, rooms});
@@ -289,7 +369,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   }
   // The walls, as the editor builds them (editor/app.ts): if they fail to build, the card keeps the ones it has (tryPlanWalls
   // says why in the console), instead of stopping everything after them (the lights' room mask).
-  function buildWalls(drawn: Pick<Plan, 'rooms' | 'openings' | 'wall'>): void {
+  function buildWalls(drawn: WallsInput): void {
     const walls = tryPlanWalls(drawn);
     if (walls) view.set(walls.g, drawn.rooms, walls.ops, null);
     else keys.walls = '';
@@ -299,7 +379,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     const plan = ed.plan;
     const l = liveScene(plan, ha);
     view.setFurniture(planFurniture(plan, l));
-    view.setSensors(planSpots(plan, ed.sensorCtx(), {cam: view.homeCam?.()}));
+    view.setSensors(planSpots(plan, ed.sensorCtx(), {cam: view.homeCam?.(), roomView}));
     view.setClimate?.(l.climate);
     view.setContacts?.(l.contacts);
     view.setVacuums?.(l.vacuums);
@@ -403,7 +483,14 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       }
     },
     config(c) {
+      const floorBefore = config.floor;
       config = c || {};
+      // the card set to another floor shows it at once
+      if (config.floor !== floorBefore && ed.plan) {
+        shownFloor = null;
+        view.reframe();
+        setPlan(ed.plan);
+      }
       applyConfig();
       setCompact(!!card.compact);
     },

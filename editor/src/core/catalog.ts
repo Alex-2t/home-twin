@@ -5,7 +5,7 @@
 // tags: other search words; \u00ad in a name marks where to hyphenate a long word on the card. Kitchen modules are 60 cm wide with the plinth and countertop of “Base cabinets”: placed in a row they read as one kitchen.
 // colors: which colors the item comes in (the first in the list need not be the default, that one is in color); none means wood and white/graphite.
 // Besides these swatches an item can have any custom #rrggbb (color.ts). color2: the item takes a second color from the same swatches
-// (a rug's border, f.color2); not set — a darker shade of the main one. pats: patterns of the two colours ([key, label], f.pat; none —
+// (a rug's border, a bed's bedding, f.color2); not set — a darker shade of the main one (a bed: a muted tone off it). pats: patterns of the two colours ([key, label], f.pat; none —
 // its own look, "Plain" in the panel).
 // foot: L-shaped on the plan (corner cabinet, corner sofa): an arm along the back of depth back and along the left side (mirrored: the right) of width side;
 // u: U-shaped (both side arms). run: along walls (built-in wardrobe, kitchen cabinets): stretches along the walls and around corners, its shape comes from the walls (runs.ts);
@@ -14,7 +14,8 @@
 // under the window), a number is up to which height
 // it goes under the tabletop (a chair seat, armchair armrests; the backrest stays outside).
 // vars: the third element is a number (how much deeper it extends forward: an unfolded sofa bed) or {w,d,h}, the dimensions of this variant.
-// free: stands on its own, away from the walls (a car): tall, yet in 3D it does not hide with its back to the camera like a wardrobe by a facade.
+// free: stands on its own, away from the walls (a car), or is seen through (a staircase): tall, yet in 3D it does not hide with its back to
+// the camera like a wardrobe by a facade.
 // At a window any item centers on it; fit: when placed, takes the window width + fit m (curtains); soft: conflicts with nothing (curtains hang in front of furniture).
 import {t, N} from '../i18n/i18n.ts';
 import {isHex, hexNum} from './color.ts';
@@ -232,6 +233,7 @@ export const CATALOG: CatalogEntry[] = [
     cat: N('Hallway'),
     name: N('Staircase'),
     kind: 'gen',
+    free: true,
     w: 0.9,
     d: 3.2,
     h: 2.6,
@@ -244,7 +246,70 @@ export const CATALOG: CatalogEntry[] = [
     ],
     tags: N('stairs staircase steps flight banister handrail second floor'),
     min: [0.6, 1.2, 0.6],
-    max: [1.6, 6, 3],
+    max: [1.6, 6, 4.8],
+  },
+  // The staircase's other shapes (D-145): picked in its panel ("Shape"), never offered in the catalog on their own.
+  {
+    id: 'stairsL',
+    hidden: true,
+    cat: N('Hallway'),
+    name: N('L-shaped staircase'),
+    kind: 'gen',
+    free: true,
+    w: 2.0,
+    d: 2.6,
+    h: 2.6,
+    color: 'oak',
+    colors: [...WOOD, 'black'],
+    mirror: true,
+    foot: {back: 0.9, side: 0.9},
+    vars: [
+      ['solid', N('Solid steps')],
+      ['open', N('Open steps')],
+    ],
+    min: [1.4, 1.4, 0.6],
+    max: [3.2, 5, 4.8],
+  },
+  {
+    id: 'stairsU',
+    hidden: true,
+    cat: N('Hallway'),
+    name: N('U-shaped staircase'),
+    kind: 'gen',
+    free: true,
+    w: 1.9,
+    d: 2.4,
+    h: 2.6,
+    color: 'oak',
+    colors: [...WOOD, 'black'],
+    mirror: true,
+    vars: [
+      ['solid', N('Solid steps')],
+      ['open', N('Open steps')],
+    ],
+    min: [1.4, 1.6, 0.6],
+    max: [3.2, 5, 4.8],
+  },
+  // A railing round a stairwell or along a gallery (D-145): see-through, so the stairs show through it; the color is the handrail's.
+  {
+    id: 'balustrade',
+    cat: N('Hallway'),
+    name: N('Stair railing'),
+    kind: 'gen',
+    w: 1.2,
+    d: 0.05,
+    h: 0.95,
+    color: 'oak',
+    colors: [...WOOD, 'black'],
+    free: true,
+    vars: [
+      ['spindles', N('White spindles')],
+      ['glass', N('Glass panels')],
+      ['bars', N('Steel bars')],
+    ],
+    tags: N('stair railing balustrade banister handrail stairwell landing gallery'),
+    min: [0.3, 0.03, 0.8],
+    max: [6, 0.15, 1.2],
   },
   {
     id: 'coatStand',
@@ -731,6 +796,8 @@ export const CATALOG: CatalogEntry[] = [
     h: 1.05,
     color: 'oak',
     colors: [...WOOD, 'beige', ...FABRIC],
+    // its bedding: the throw over the duvet (not set: a muted tone off the bed's own colour)
+    color2: true,
     vars: [
       ['upholstered', N('Upholstered headboard')],
       ['wood', N('Wooden headboard')],
@@ -2389,3 +2456,9 @@ export const extOf = (f: Pick<FurnitureItem, 'model' | 'v'>): number | VariantSi
   return v?.[2] || 0;
 }; // how far it is unfolded (sofa bed)
 export const KENNEY = CATALOG.filter(c => c.kind === 'kenney').map(c => c.id);
+
+/** The staircase's shapes, by model (D-145): one straight flight, an L (a quarter turn), a U (a half turn). */
+export const STAIR_MODELS = ['stairs', 'stairsL', 'stairsU'] as const;
+/** A staircase of any shape: it goes up through the floor over it, which has an opening there. */
+export const isStairs = (item: Pick<FurnitureItem, 'model'>): boolean =>
+  (STAIR_MODELS as readonly string[]).includes(item.model);

@@ -7,6 +7,7 @@ import {applyFix, contentPrints, fixOffer, roomView, untouchedChoice} from '../c
 import type {FixChoice, FixOffer} from '../core/ai-fix.ts';
 import {syncFurnStrips} from '../core/fixtures.ts';
 import {closeOuterOpen, migrate} from '../core/plan.ts';
+import {fromBuild, placeOf} from '../core/floor-build.ts';
 import {readPlan} from '../core/plan-file.ts';
 import {PLAN_VERSION} from '../core/plan-format.ts';
 import {t} from '../i18n/i18n.ts';
@@ -45,9 +46,19 @@ export function editorPrints(plan: Plan): ContentPrints {
   return contentPrints(copy);
 }
 
-/** The home in the editor is the build's at this round: it remembers that, with its prints, in the current history step. */
+/**
+ * The home in the editor is the build's at this round: it remembers that, with its prints, in the current history step. A
+ * floor of a home of several keeps where it was lined up (source.shift, core/floor-build.ts).
+ */
 export function markSource(ed: Editor, build: string, round: number): void {
-  ed.plan.source = {build, round, prints: editorPrints(ed.plan)};
+  const same = ed.plan.source?.build === build ? ed.plan.source : undefined;
+  ed.plan.source = {
+    build,
+    round,
+    prints: editorPrints(ed.plan),
+    ...(same?.shift ? {shift: same.shift} : {}),
+    ...(same?.turn ? {turn: same.turn} : {}),
+  };
   ed.amend();
 }
 
@@ -101,7 +112,8 @@ export function watchFixes(ed: Editor, {api = ''}: {api?: string} = {}): void {
       cache: 'no-store',
     });
     if (!response.ok) throw new Error(response.statusText);
-    return migrate(readPlan(await response.text()));
+    // a floor of a home of several: where it stands in the home (core/floor-build.ts)
+    return fromBuild(migrate(readPlan(await response.text())), placeOf(source));
   }
 
   async function openFix(source: PlanSource, target: number): Promise<void> {
@@ -130,7 +142,12 @@ export function watchFixes(ed: Editor, {api = ''}: {api?: string} = {}): void {
   /** Takes the chosen parts of the fix as one history step; the home is the build's at the fix's round from now on. */
   function take(source: PlanSource, target: number, fixed: Plan, choice: FixChoice, offer: FixOffer): void {
     const next = applyFix(ed.plan, fixed, choice);
-    next.source = {build: source.build, round: target};
+    next.source = {
+      build: source.build,
+      round: target,
+      ...(source.shift ? {shift: source.shift} : {}),
+      ...(source.turn ? {turn: source.turn} : {}),
+    };
     ed.applyPlan(next);
     markSource(ed, source.build, target);
     const taken = offer.rooms.filter(room => choice.rooms.includes(room.room)).map(room => room.name);

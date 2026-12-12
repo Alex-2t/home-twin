@@ -81,6 +81,8 @@ export interface Underlay {
   straighten(z1: Point, z2: Point): number;
   set(src: string, o?: {place?: (img: HTMLImageElement) => void; save?: boolean}): Promise<void>;
   clear(): Promise<void>;
+  /** No photo shown, the store left as it is: another floor's photo is loaded next (D-145). */
+  forget(): void;
   /** Keeps the placement in the store. */
   save(): boolean;
   /** Loads the stored photo; false: none, or its placement is broken. */
@@ -90,35 +92,96 @@ export interface Underlay {
 
 // A photo store: load() → {src, place} | null; put(src) — a new image; place({a, b, opacity, visible}) — where it sits
 // (often: while dragging); clear() — no photo. In this browser: the image in IndexedDB (it is large), its placement in localStorage (where()).
-export const browserPhotos: PhotoStore & {where(): unknown} = {
-  // unknown: whatever this browser's storage holds; load() checks it
-  where() {
-    try {
-      return JSON.parse(localStorage.getItem(KEY) || 'null');
-    } catch {
-      return null;
+export function browserPhotosFor(storey: string | null): PhotoStore & {where(): unknown} {
+  // the home's first floor keeps the keys of a home of one floor; another floor (D-145) has its own
+  const placeKey = storey ? `${KEY}:${storey}` : KEY;
+  const imageKey = storey ? `underlay:${storey}` : 'underlay';
+  const store: PhotoStore & {where(): unknown} = {
+    // unknown: whatever this browser's storage holds; load() checks it
+    where() {
+      try {
+        return JSON.parse(localStorage.getItem(placeKey) || 'null');
+      } catch {
+        return null;
+      }
+    },
+    async load() {
+      const place = store.where();
+      const src = place && (await idb('get', imageKey).catch(() => null));
+      // put() below keeps the image's data URL under this key.
+      return src ? {src: src as string, place} : null;
+    },
+    put: src => idb('put', imageKey, src).catch(() => {}),
+    place(s) {
+      try {
+        localStorage.setItem(placeKey, JSON.stringify(s));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    clear() {
+      localStorage.removeItem(placeKey);
+      return idb('del', imageKey).catch(() => {});
+    },
+  };
+  return store;
+}
+export const browserPhotos = browserPhotosFor(null);
+
+/**
+ * The plan photos of a home of several floors (D-145): one store per floor (made by `make`, the first floor's with null),
+ * the one in use switched with the floor shown. flush and state speak for all of them.
+ */
+export interface StoreyPhotos extends PhotoStore {
+  use(storey: string | null): void;
+  /** A floor taken away: its photo goes too. */
+  drop(storey: string | null): Promise<unknown>;
+  /** Another floor's photo read, the floor in use left as it is. */
+  peek(storey: string | null): Promise<{src: string; place: unknown} | null>;
+  flush(): Promise<void> | undefined;
+  state(): 'offline' | 'saved';
+}
+export function storeyPhotos(
+  make: (
+    storey: string | null,
+  ) => PhotoStore & {flush?(): Promise<void> | undefined; state?(): 'offline' | 'saved'},
+): StoreyPhotos {
+  const stores = new Map<string | null, ReturnType<typeof make>>();
+  let current: string | null = null;
+  const store = (): ReturnType<typeof make> => {
+    let found = stores.get(current);
+    if (!found) {
+      found = make(current);
+      stores.set(current, found);
     }
-  },
-  async load() {
-    const place = browserPhotos.where();
-    const src = place && (await idb('get', 'underlay').catch(() => null));
-    // put() below keeps the image's data URL under this key.
-    return src ? {src: src as string, place} : null;
-  },
-  put: src => idb('put', 'underlay', src).catch(() => {}),
-  place(s) {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(s));
-      return true;
-    } catch {
-      return false;
-    }
-  },
-  clear() {
-    localStorage.removeItem(KEY);
-    return idb('del', 'underlay').catch(() => {});
-  },
-};
+    return found;
+  };
+  return {
+    use(storey) {
+      current = storey;
+    },
+    drop(storey) {
+      const found = stores.get(storey) ?? make(storey);
+      stores.delete(storey);
+      return Promise.resolve(found.clear());
+    },
+    peek(storey) {
+      const found = stores.get(storey) ?? make(storey);
+      stores.set(storey, found);
+      return found.load();
+    },
+    load: () => store().load(),
+    put: src => store().put(src),
+    place: place => store().place(place),
+    clear: () => store().clear(),
+    flush() {
+      const waits = [...stores.values()].map(each => each.flush?.()).filter(wait => wait !== undefined);
+      return waits.length ? Promise.all(waits).then(() => {}) : undefined;
+    },
+    state: () => ([...stores.values()].some(each => each.state?.() === 'offline') ? 'offline' : 'saved'),
+  };
+}
 
 // A new photo bigger than needed is shrunk before it is placed: the plan shows at most 2400 px of it anyway (inkMask),
 // and Home Assistant takes up to 16 MB in one request. Smaller ones stay as they are.
@@ -450,6 +513,15 @@ export function createUnderlay(onChange?: (() => void) | null, store: PhotoStore
       u.a = null;
       u.ink = {};
       await store.clear();
+      onChange?.();
+    },
+    forget() {
+      u.img = null;
+      u.src = null;
+      u.a = null;
+      u.b = null;
+      u.ink = {};
+      u._thumb = null;
       onChange?.();
     },
     save() {

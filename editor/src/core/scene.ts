@@ -1,9 +1,10 @@
 // 3D view: walls, floor and glass from buildPlan2d, furniture and lights. Walls are rebuilt in full when rooms are edited.
 // Floor, wall shading, soft light and Neutral tone mapping — D-028 (the render used to match the walls-from-json sketch, D-006).
 import * as THREE from 'three';
+import pc from 'polygon-clipping';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {WALL, pointIn} from './geometry.ts';
+import {STOREY_SLAB, WALL, pointIn, underStairs} from './geometry.ts';
 import {outline as itemOutline} from './layout.ts';
 import {trimBoxes} from './trim.ts';
 import {formFor, lineForm, shadeOf, housingOf} from './fixtures.ts';
@@ -25,7 +26,7 @@ import {
   vacuumMap,
 } from './vacuum-route.ts';
 import type {RouteStep, VacuumMap} from './vacuum-route.ts';
-import {LABEL, itemH} from './sensors.ts';
+import {LABEL, WELL_SEEN, facing, itemH} from './sensors.ts';
 import {t, locale} from '../i18n/i18n.ts';
 import {onSurfaceLoad, realMaterials, setSurfaceAnisotropy} from './materials.ts';
 import {RectAreaLightUniformsLib} from 'three/addons/lights/RectAreaLightUniformsLib.js';
@@ -47,7 +48,13 @@ import {
   withAO,
 } from './surfaces.ts';
 import {floorPieces} from './pieces.ts';
-import {MOTION_RESOLUTION, MotionResolution, ShadowSchedule} from './render-budget.ts';
+import {
+  MOTION_RESOLUTION,
+  MotionResolution,
+  ShadowSchedule,
+  SlowFrameWatch,
+  sharpRatioFor,
+} from './render-budget.ts';
 import type {LightDevice} from './card/lighting.ts';
 import type {Item3d} from './furniture3d.ts';
 import type {
@@ -74,6 +81,8 @@ export interface SensorLabelItem {
   lvl?: number;
   k?: number;
   c?: string;
+  /** The plate behind it, '#rrggbb'; none: the digits right on the wall. */
+  bg?: string;
 }
 
 /**
@@ -112,6 +121,8 @@ export interface ContactSpot {
 }
 
 /** An angle to look from: round the vertical and down from it (radians); how much of the room it shows. */
+/** Where a room's readings would be with its view seen from toCamera (scene focus): each label's point on the wall, normal, height. */
+export type RoomReadingsAt = (toCamera: Vector) => Array<Pick<SensorSpot, 'c' | 'n' | 'y'>>;
 export interface ViewAngle {
   theta: number;
   phi: number;
@@ -176,7 +187,24 @@ export interface SceneView {
   /** The next walls fit the whole plan again. */
   reframe(): void;
   /** Shows an outline (plan metres) in the middle of the view, from the angle that sees most of it; none: the whole model. */
-  focus(poly: Outline | null | undefined, options?: {pad?: number}): ViewAngle | undefined;
+  /**
+   * Flies to a room's outline (none: the whole home). readings: where the room's readings would be with a view seen from a
+   * direction on the plan, towards the camera (plan-scene.ts roomReadings).
+   */
+  focus(
+    poly: Outline | null | undefined,
+    options?: {pad?: number; readings?: RoomReadingsAt},
+  ): ViewAngle | undefined;
+  /**
+   * The floors under the one shown, of a home of several (D-145): each a closed block of its outer walls, windows and slab,
+   * at its height under it; none: a home of one floor. Before set: the next walls fit the whole house.
+   */
+  setBelow(list: LowerStorey[]): void;
+  /**
+   * The rooms of the floors drawn whole under the one shown whose lamps are on (`floor|room`): at night their floors glow
+   * warm, as a lit room does (their lamps are not drawn: the light the 3D view has is the floor shown's).
+   */
+  setBelowLit(rooms: string[]): void;
   /** The walls, the floors and the glass; null: an empty scene. */
   set(plan2d: null): void;
   set(plan2d: WallPlan, rooms: Room[], openings: PlacedOpening[], selected?: string | null): void;
@@ -198,6 +226,10 @@ export interface SceneView {
   lightCount(): number;
   /** How long the last shading map took, ms. */
   aoMs(): number;
+  /** The picture's details that change while the view runs (quality.ts); smoothing is set when the view is made. */
+  setPicture(picture: {lampLight: boolean; sharp: boolean}): void;
+  /** Called each time the frames come too slowly while the user turns the view (render-budget.ts SlowFrameWatch). */
+  onSlowFrames(listener: () => void): void;
   /** Highlights a room's floor. */
   select(id: string | null | undefined): void;
   pick(clientX: number, clientY: number): PickHit | null;
@@ -210,6 +242,35 @@ export interface SceneView {
    * filmed), drawn once and handed over at once: every wall and tall thing shown, as inside a room.
    */
   eyeShot(eye: EyeView): HTMLCanvasElement;
+}
+
+/** A floor under the one shown (plan-scene.ts lowerStoreys): its walls, its openings, how far under it its floor is (m, < 0). */
+export interface LowerStorey {
+  walls: WallPlan;
+  openings: PlacedOpening[];
+  y: number;
+  /** Its staircases: drawn in it, each through an opening in its ceiling. */
+  stairs: Item3d[];
+  /** Right under the floor shown: its staircases come up through that floor, which is open over them. */
+  under: boolean;
+  /**
+   * The whole home seen at once (plan-scene.ts lowerStoreys): the floor drawn as the one shown is, its rooms' floors, its
+   * walls and its furniture, instead of a quiet block; seen into from the side, its facades hiding from the camera.
+   */
+  whole?: {
+    id: string;
+    rooms: Room[];
+    items: Item3d[];
+    /**
+     * Side by side (WholeHomeLayout `apart`): moved aside along x on the ground, its name on the ground before it, and the
+     * floor shown's before that one (plan metres).
+     */
+    apart?: {
+      dx: number;
+      label: {name: string; x: number; y: number};
+      shownLabel: {name: string; x: number; y: number};
+    };
+  };
 }
 
 /**
@@ -328,6 +389,15 @@ const trimMat = new THREE.MeshStandardMaterial({color: 0xf3f1ec, roughness: 0.5}
 const facadeMat = withAO(new THREE.MeshStandardMaterial({color: 0xece8e0, roughness: 0.95}), AOU, true);
 const capMat = new THREE.MeshStandardMaterial({color: 0x4a4f57, roughness: 0.8});
 const slabMat = new THREE.MeshStandardMaterial({color: 0xb7b1a7, roughness: 0.9});
+// The floors under the one shown (D-145): plain outer walls a shade quieter than the floor shown, windows as dark panes.
+const belowWallMat = new THREE.MeshStandardMaterial({color: 0xdcd7ce, roughness: 0.95});
+const belowGlassMat = new THREE.MeshStandardMaterial({
+  color: 0x56626e,
+  roughness: 0.25,
+  metalness: 0.1,
+  side: THREE.DoubleSide,
+});
+
 // Daylight: sky (h), sun (s), reflections (e). The sun is high (SUN.up m above the center, SUN.back m to the side) and follows
 // the camera: it shines from over the viewer's left shoulder (SUN.turn), so visible walls are lit at any rotation instead of sinking into gray
 // shadow. SOFT is the shadow edge blur.
@@ -423,6 +493,21 @@ function prism(mp: MultiPolygon, bottom: number, top: number): THREE.ExtrudeGeom
   return g;
 }
 
+/** An outline as a closed ring (its first corner again at the end), as polygon-clipping takes rings. */
+const closed = (ring: Outline): [number, number][] => [
+  ...ring.map(([x, y]): [number, number] => [x, y]),
+  [ring[0][0], ring[0][1]],
+];
+/** A shape on the plan without the stairwells (D-145); the shape itself when there are none, or when the cut fails. */
+function cutWells(mp: MultiPolygon, wells: Outline[]): MultiPolygon {
+  if (!wells.length || !mp.length) return mp;
+  try {
+    return pc.difference(mp as pc.MultiPolygon, ...wells.map(well => [closed(well)])) as MultiPolygon;
+  } catch {
+    return mp;
+  }
+}
+
 // The renderer's pixel ratio at rest (sharper costs more than it shows), and while the camera moves on a slow GPU (D-115).
 const FULL_PIXEL_RATIO_CAP = 1.65;
 const MOVING_PIXEL_RATIO = 1;
@@ -440,6 +525,20 @@ const GTAO = {
   screenSpaceRadius: false,
 };
 const GTAO_STRENGTH = 1;
+/**
+ * The occlusion is worked out at this share of the frame's width and height: all of it. At half the size each of its pixels
+ * spans four of the picture's, and along an edge (a throw's hem on a duvet, a lampshade's rim, a pillow's side) the shade of
+ * what lies behind came onto the edge in a dotted line (the owner, 2026-12-11). It costs no frame rate (it is not drawn while
+ * the view moves, OCCLUSION_SETTLE_MS) but video memory: about 16 bytes a pixel, some 60 MB more than at half the size.
+ */
+const OCCLUSION_SCALE = 1;
+/**
+ * How many more times the occlusion is smoothed after GTAOPass's own smoothing. Its shade comes out in a fine regular stipple
+ * (its sampling pattern), and one smoothing left it as grain on chairs, cushions and vases (the owner, 2026-12-11: "looks
+ * awful"); more samples or a wider smoothing did not take it away, the same smoothing run again does. Each run is one pass
+ * over the occlusion's quarter of the pixels.
+ */
+const OCCLUSION_SMOOTHING_PASSES = 3;
 /** Its smoothing: wide enough that a wall's corner shades evenly, not in a speckle. */
 const GTAO_DENOISE = {
   lumaPhi: 10,
@@ -463,6 +562,7 @@ interface OcclusionInternals {
   gtaoMaterial: THREE.ShaderMaterial;
   pdMaterial: THREE.ShaderMaterial;
   blendMaterial: THREE.ShaderMaterial;
+  gtaoRenderTarget: THREE.WebGLRenderTarget;
   pdRenderTarget: THREE.WebGLRenderTarget;
 }
 
@@ -520,21 +620,99 @@ function setOcclusionCamera(occlusion: GTAOPass, perspective: boolean): void {
   }
 }
 
-export function createView(host: HTMLElement): SceneView {
+/**
+ * How many frames the occlusion is averaged over once the view is still. Its stipple (GTAOPass's noise) moves to another place
+ * each still frame and the frames are averaged, so the grain goes without blurring the shade; the frames are drawn only after
+ * the view stops, and a change of the view or the home starts them again. Once they are drawn the average is kept: a frame
+ * drawn for an animation alone (airflow) reuses it and works out no occlusion.
+ */
+const OCCLUSION_STILL_FRAMES = 8;
+/**
+ * While the view moves the frames are drawn without the occlusion (the owner, 2026-12-11: the moving view may look worse, the
+ * still one as good as it can be): it is a second drawing of the whole home and its passes every frame. It comes back this
+ * long (ms) after the camera last moved visibly, with the sharp frame (MOTION_RESOLUTION.settleMs).
+ */
+const OCCLUSION_SETTLE_MS = MOTION_RESOLUTION.settleMs;
+// How far from the camera (m) a turn of it is judged by: a turn moves a point this far away by its angle times this.
+const OCCLUSION_TURN_REACH_M = 20;
+
+// The still frames' noise shifts follow the golden ratio: spread evenly, never the same twice.
+const GOLDEN_RATIO_FRACTION = 0.6180339887;
+
+// The line of GTAOPass's shaders (the occlusion and its smoothing) that reads their noise; shifted by htNoiseShift.
+const NOISE_READ = 'vec4 noiseTexel = textureLod(tNoise, noiseUv, 0.0);';
+
+/** GTAOPass's noise read shifted by the returned vector: a shader of another three.js version keeps its own (no averaging gain). */
+function shiftableOcclusionNoise(pass: OcclusionInternals): THREE.Vector2 {
+  const shift = new THREE.Vector2();
+  for (const material of [pass.gtaoMaterial, pass.pdMaterial]) {
+    if (!material.fragmentShader.includes(NOISE_READ)) continue;
+    material.fragmentShader =
+      'uniform vec2 htNoiseShift;\n' +
+      material.fragmentShader.replace(
+        NOISE_READ,
+        'vec4 noiseTexel = textureLod(tNoise, noiseUv + htNoiseShift, 0.0);',
+      );
+    material.uniforms.htNoiseShift = {value: shift};
+    material.needsUpdate = true;
+  }
+  return shift;
+}
+
+// The line of GTAOPass's blend that multiplies the occlusion's colour over the picture; the average keeps only its red.
+const BLEND_COLOUR = 'mix(vec3(1.), texel.rgb, intensity)';
+
+/** The blend reads the occlusion from its one channel (the average's): a blend of another three.js version is left as it is. */
+function greyOcclusionBlend(blend: THREE.ShaderMaterial): void {
+  if (!blend.fragmentShader.includes(BLEND_COLOUR)) return;
+  blend.fragmentShader = blend.fragmentShader.replace(
+    BLEND_COLOUR,
+    'mix(vec3(1.), vec3(texel.r), intensity)',
+  );
+  blend.needsUpdate = true;
+}
+
+/** Averages the occlusion of the still frames: the new frame mixed into the average so far by its weight. */
+const averageMaterial = (): THREE.ShaderMaterial =>
+  new THREE.ShaderMaterial({
+    uniforms: {tNew: {value: null}, tAverage: {value: null}, weight: {value: 1}},
+    vertexShader:
+      'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:
+      'uniform sampler2D tNew;uniform sampler2D tAverage;uniform float weight;varying vec2 vUv;' +
+      'void main(){gl_FragColor=mix(texture2D(tAverage,vUv),texture2D(tNew,vUv),weight);}',
+    depthTest: false,
+    depthWrite: false,
+  });
+
+/** How the view is made (quality.ts): smoothed edges are part of the GPU context, set once when the view is made. */
+export interface ViewOptions {
+  smoothing?: boolean;
+}
+
+export function createView(host: HTMLElement, options: ViewOptions = {}): SceneView {
   let dirty = 2;
   // The sun's shadow map is drawn only after a change, not for a frame that only moves the camera (D-115).
   const shadows = new ShadowSchedule();
   // frames on demand (see loop): 2 — this frame and the next; a change through the view also redraws the shadow map
+  // every change through the view: the still occlusion frames start again (drawScene)
+  let sceneVersion = 0;
   const redraw = (): void => {
     dirty = 2;
+    sceneVersion += 1;
     shadows.markChanged();
   };
   const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const reducedMotion = () => !!motion?.matches;
   const DEG0 = THREE.MathUtils.degToRad;
   RectAreaLightUniformsLib.init();
-  const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
-  const fullPixelRatio = Math.min(devicePixelRatio, FULL_PIXEL_RATIO_CAP);
+  const renderer = new THREE.WebGLRenderer({antialias: options.smoothing ?? true, alpha: true});
+  // the device's ratio, capped (one CSS pixel per pixel when the picture is not sharp, quality.ts); the frame at rest is drawn
+  // with it unless the canvas is too big for the pixel budget (fitSharpRatio)
+  const deviceRatioFor = (sharp: boolean): number =>
+    Math.min(devicePixelRatio, sharp ? FULL_PIXEL_RATIO_CAP : 1);
+  let deviceRatio = deviceRatioFor(true);
+  let fullPixelRatio = deviceRatio;
   renderer.setPixelRatio(fullPixelRatio);
   const resolution = new MotionResolution({
     fullRatio: fullPixelRatio,
@@ -562,15 +740,34 @@ export function createView(host: HTMLElement): SceneView {
   hideFromOcclusion(occlusion, scene);
   const occlusionParts = occlusion as unknown as OcclusionInternals;
   occlusionParts.blendMaterial.uniforms.intensity.value = GTAO_STRENGTH;
+  greyOcclusionBlend(occlusionParts.blendMaterial);
+  // the still view's occlusion averaged (OCCLUSION_STILL_FRAMES): the noise's shift, the average in two buffers taking turns
+  const occlusionNoiseShift = shiftableOcclusionNoise(occlusionParts);
+  const occlusionAverage = averageMaterial();
+  // one channel: the occlusion is grey
+  let averageTarget = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType,
+    format: THREE.RedFormat,
+    depthBuffer: false,
+  });
+  let averageSpare = averageTarget.clone();
+  // how many still frames are in the average, and what they were drawn for: the home, the size, the camera and where it stood
+  let stillFrames = 0;
+  let stillKey = '';
+  const stillPosition = new THREE.Vector3();
+  const stillQuaternion = new THREE.Quaternion();
   // The camera the occlusion is worked out for: its type is part of its shaders.
   let occlusionPerspective = false;
   setOcclusionCamera(occlusion, occlusionPerspective);
   // the quality the light was last set for: daylight differs between them (applyAmb)
   let lightedRealistic = realMaterials();
-  function drawScene(view: THREE.Camera): void {
+  // viewMoving: the camera moved visibly a moment ago (OCCLUSION_SETTLE_MS): the frame is drawn without the occlusion
+  function drawScene(view: THREE.Camera, viewMoving = false): void {
     if (lightedRealistic !== realMaterials()) applyAmb();
-    if (!realMaterials()) {
+    if (!realMaterials() || viewMoving) {
       renderer.render(scene, view);
+      // the still frames start again once the view stops
+      stillKey = '';
       return;
     }
     // the solid things first, the occlusion over them, then what is seen through (sheer curtains, glass, a lamp's glow) on
@@ -590,16 +787,30 @@ export function createView(host: HTMLElement): SceneView {
     }
     occlusion.camera = view;
     const size = renderer.getDrawingBufferSize(occlusionSize);
-    if (size.x !== occlusion.width || size.y !== occlusion.height) occlusion.setSize(size.x, size.y);
-    // the depths, normals and occlusion worked out (output Off draws nothing), then multiplied over the screen
-    occlusion.render(
-      renderer,
-      null as unknown as THREE.WebGLRenderTarget,
-      null as unknown as THREE.WebGLRenderTarget,
-      0,
-      false,
-    );
-    occlusionParts.blendMaterial.uniforms.tDiffuse.value = occlusionParts.pdRenderTarget.texture;
+    const occlusionWidth = Math.max(1, Math.round(size.x * OCCLUSION_SCALE));
+    const occlusionHeight = Math.max(1, Math.round(size.y * OCCLUSION_SCALE));
+    if (occlusionWidth !== occlusion.width || occlusionHeight !== occlusion.height)
+      occlusion.setSize(occlusionWidth, occlusionHeight);
+    // the same home, size and camera as the still frames before, standing within half a pixel of where they were drawn (the
+    // last tiny steps of damping move it by less): one more still frame, its noise elsewhere
+    const key = `${sceneVersion}|${occlusionWidth}x${occlusionHeight}|${view.uuid}|${(view as THREE.OrthographicCamera).projectionMatrix.elements.join()}`;
+    if (key !== stillKey || !standsStill(view)) {
+      stillFrames = 0;
+      stillKey = key;
+      stillPosition.copy(view.position);
+      stillQuaternion.copy(view.quaternion);
+    }
+    if (stillFrames < OCCLUSION_STILL_FRAMES) {
+      occlusionNoiseShift.set(
+        (stillFrames * GOLDEN_RATIO_FRACTION) % 1,
+        (stillFrames * GOLDEN_RATIO_FRACTION * GOLDEN_RATIO_FRACTION) % 1,
+      );
+      averageOcclusion(occlusionWidth, occlusionHeight);
+      stillFrames += 1;
+      // not averaged enough yet: one more frame
+      if (stillFrames < OCCLUSION_STILL_FRAMES) dirty = Math.max(dirty, 1);
+    }
+    occlusionParts.blendMaterial.uniforms.tDiffuse.value = averageTarget.texture;
     occlusionParts._renderPass(renderer, occlusionParts.blendMaterial, null);
     // the see-through things over the picture, on the solid things' depths
     const late = new Set<THREE.Material>();
@@ -615,6 +826,46 @@ export function createView(host: HTMLElement): SceneView {
     renderer.render(scene, view);
     renderer.autoClear = autoClear;
     showMaterials(solid);
+  }
+  /** Whether the camera stands within half a pixel of where the still frames were drawn from. */
+  function standsStill(view: THREE.Camera): boolean {
+    const ortho = view as THREE.OrthographicCamera;
+    const worldPerPixel = ortho.isOrthographicCamera
+      ? (ortho.right - ortho.left) / ortho.zoom / (renderer.domElement.clientWidth || 1)
+      : 0;
+    const turned =
+      2 * Math.acos(Math.min(1, Math.abs(view.quaternion.dot(stillQuaternion)))) * OCCLUSION_TURN_REACH_M;
+    return view.position.distanceTo(stillPosition) + turned <= worldPerPixel / 2;
+  }
+  /** One still frame's occlusion worked out, smoothed and mixed into the average of the still frames before it. */
+  function averageOcclusion(width: number, height: number): void {
+    // the depths, normals and occlusion worked out (output Off draws nothing)
+    occlusion.render(
+      renderer,
+      null as unknown as THREE.WebGLRenderTarget,
+      null as unknown as THREE.WebGLRenderTarget,
+      0,
+      false,
+    );
+    // smoothed again, back and forth between the smoothed buffer and the raw one (the raw one is not needed any more)
+    let smoothed = occlusionParts.pdRenderTarget;
+    let spare = occlusionParts.gtaoRenderTarget;
+    for (let pass = 0; pass < OCCLUSION_SMOOTHING_PASSES; pass++) {
+      occlusionParts.pdMaterial.uniforms.tDiffuse.value = smoothed.texture;
+      occlusionParts._renderPass(renderer, occlusionParts.pdMaterial, spare);
+      [smoothed, spare] = [spare, smoothed];
+    }
+    // GTAOPass smooths its raw buffer the next frame
+    occlusionParts.pdMaterial.uniforms.tDiffuse.value = occlusionParts.gtaoRenderTarget.texture;
+    if (averageTarget.width !== width || averageTarget.height !== height) {
+      averageTarget.setSize(width, height);
+      averageSpare.setSize(width, height);
+    }
+    occlusionAverage.uniforms.tNew.value = smoothed.texture;
+    occlusionAverage.uniforms.tAverage.value = averageTarget.texture;
+    occlusionAverage.uniforms.weight.value = 1 / (stillFrames + 1);
+    occlusionParts._renderPass(renderer, occlusionAverage, averageSpare);
+    [averageTarget, averageSpare] = [averageSpare, averageTarget];
   }
   /** Hides the materials of the shown meshes and sprites that pass the test, for one render; showMaterials brings them back. */
   /** The curtains and blinds shown (furniture that moves open and shut): drawn over the occlusion (drawnLate). */
@@ -715,7 +966,8 @@ export function createView(host: HTMLElement): SceneView {
   scene.environmentIntensity = DAY.e;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({opacity: 0.22}));
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.235;
+  const GROUND_Y = -0.235;
+  ground.position.y = GROUND_Y;
   ground.receiveShadow = true;
   scene.add(ground);
   // The background is a studio, not a void (D-032): a soft gradient towards the window edges, under the model a light platform with a 1 m grid (like the plan's
@@ -770,7 +1022,8 @@ export function createView(host: HTMLElement): SceneView {
     }),
   );
   stage.rotation.x = -Math.PI / 2;
-  stage.position.y = -0.238;
+  const STAGE_Y = -0.238;
+  stage.position.y = STAGE_Y;
   stage.renderOrder = -1;
   stage.raycast = () => {};
   scene.add(stage);
@@ -961,6 +1214,252 @@ export function createView(host: HTMLElement): SceneView {
     const strength = night ? 0 : WINDOW_DAYLIGHT * amb;
     for (const light of windowLightGroup.children) (light as THREE.RectAreaLight).intensity = strength;
   }
+  // The floors under the one shown (D-145): quiet blocks, never picked, lit but casting and taking no shadow (the sun's shadow
+  // camera covers the floor shown). The ground goes down under the lowest.
+  const below = new THREE.Group();
+  scene.add(below);
+  // the staircases coming up from the floor right under the one shown: its floor is open over them (set)
+  let wellsUp: Outline[] = [];
+  // What the view fits: the floor shown, and of the floors under it only their top (BELOW_IN_FIT): the house is seen going
+  // on down while the floor shown stays large, however many floors are under it.
+  const BELOW_IN_FIT = 1.5;
+  const modelBox = (shown: THREE.Group): THREE.Box3 => {
+    const box = new THREE.Box3().setFromObject(shown);
+    if (below.children.length) {
+      box.union(new THREE.Box3().setFromObject(below));
+      // the whole home seen at once fits every floor
+      if (!wholeBelow) box.min.y = Math.max(box.min.y, -STOREY_SLAB - BELOW_IN_FIT);
+    }
+    return box;
+  };
+  // The whole home seen at once (LowerStorey.whole): the floors under the one shown open, their facades and their tall
+  // furniture hiding from the camera as the floor shown's do (the loop below), and the view fitting all of them.
+  let belowSides: {grp: THREE.Group; out: THREE.Vector3}[] = [];
+  let belowItems: THREE.Object3D[] = [];
+  let wholeBelow = false;
+  // the floors of those floors' rooms (`floor|room`), and which of them are lit (setBelowLit)
+  const belowFloors = new Map<string, THREE.MeshStandardMaterial>();
+  let belowLit = new Set<string>();
+  // how bright a lit room's floor glows at night, and in what light: warm, as the lamps' own
+  const BELOW_GLOW = 0.45;
+  const BELOW_GLOW_COLOR = 0xffc68e;
+  function applyBelowGlow(): void {
+    for (const [key, material] of belowFloors) {
+      material.emissive.setHex(BELOW_GLOW_COLOR);
+      material.emissiveIntensity = night && belowLit.has(key) ? BELOW_GLOW : 0;
+    }
+    redraw();
+  }
+  // A floor's name lying on the ground before it (the whole home side by side): flat text, light on the dark ground and dark
+  // on the light one (setTheme), never picked.
+  const groundLabels: THREE.MeshBasicMaterial[] = [];
+  const LABEL_HEIGHT_METRES = 0.6;
+  function groundLabel({name, x, y}: {name: string; x: number; y: number}): THREE.Mesh {
+    const canvas = document.createElement('canvas');
+    const px = 96;
+    const context = canvas.getContext('2d')!;
+    const font = `600 ${px}px Inter, system-ui, -apple-system, Segoe UI, sans-serif`;
+    context.font = font;
+    canvas.width = Math.ceil(context.measureText(name).width) + px;
+    canvas.height = Math.ceil(px * 1.4);
+    context.font = font;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = '#ffffff';
+    context.fillText(name, canvas.width / 2, canvas.height / 2);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = aniso;
+    const material = new THREE.MeshBasicMaterial({map: texture, transparent: true, depthWrite: false});
+    groundLabels.push(material);
+    paintGroundLabels();
+    const height = LABEL_HEIGHT_METRES * (canvas.height / px);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry((height * canvas.width) / canvas.height, height),
+      material,
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.01, -y);
+    mesh.raycast = () => {};
+    mesh.userData.own = true;
+    return mesh;
+  }
+  function paintGroundLabels(): void {
+    for (const material of groundLabels) {
+      material.color.setHex(dark ? 0xe9ecf2 : 0x2a2f3a);
+      material.opacity = dark ? 0.88 : 0.8;
+    }
+  }
+  function setBelowLit(rooms: string[]): void {
+    belowLit = new Set(rooms);
+    applyBelowGlow();
+  }
+  /** The floors drawn whole under the shown one (LowerStorey.whole), by id: their group and rooms, for a room's glow. */
+  const wholeFloors = new Map<string, {group: THREE.Group; rooms: Room[]; covered: boolean}>();
+  function setBelow(list: LowerStorey[]): void {
+    below.traverse(o => {
+      if (isMesh(o)) {
+        o.geometry.dispose();
+        if (o.userData.own) (o.material as THREE.Material).dispose();
+      }
+    });
+    for (const material of groundLabels) {
+      material.map?.dispose();
+      material.dispose();
+    }
+    groundLabels.length = 0;
+    // a glow in a floor drawn under the shown one goes with it
+    dropRoomFx();
+    wholeFloors.clear();
+    below.clear();
+    wellsUp = [];
+    belowSides = [];
+    belowItems = [];
+    belowFloors.clear();
+    wholeBelow = list.some(storey => storey.whole);
+    let lowest = 0;
+    for (const storey of list) {
+      const group = new THREE.Group();
+      group.position.y = storey.y;
+      if (storey.whole) {
+        const apart = storey.whole.apart;
+        if (apart) {
+          // aside, on the ground, its name before it (and the floor shown's, once)
+          group.position.x = apart.dx;
+          below.add(groundLabel(apart.label));
+          if (storey.under) below.add(groundLabel(apart.shownLabel));
+        }
+        dressedStorey(group, storey, storey.whole);
+        // stacked, a floor lies under the ones over it: its rooms are hidden from above
+        wholeFloors.set(storey.whole.id, {group, rooms: storey.whole.rooms, covered: !apart});
+        if (storey.under) wellsUp = storey.stairs.map(item => itemOutline(item).pts);
+        below.add(group);
+        lowest = Math.min(lowest, storey.y);
+        continue;
+      }
+      const add = (
+        g: THREE.BufferGeometry | null,
+        m: THREE.Material | THREE.Material[],
+      ): THREE.Mesh | null => {
+        if (!g) return null;
+        const mesh = new THREE.Mesh(g, m);
+        mesh.raycast = () => {};
+        group.add(mesh);
+        return mesh;
+      };
+      const walls = storey.walls;
+      const wells = storey.stairs.map(item => itemOutline(item).pts);
+      add(prism(walls.footprint, -STOREY_SLAB, 0), slabMat);
+      for (const side of walls.sides)
+        for (const band of side.bands) add(prism(band.mp, band.bottom, band.top), belowWallMat);
+      // its ceiling, up to the slab of the floor over it (the same material: where they meet nothing flickers), open over its
+      // staircases
+      add(prism(cutWells(walls.footprint, wells), walls.height, walls.height + STOREY_SLAB), slabMat);
+      for (const item of storey.stairs) {
+        const stairs = makeObject(item);
+        stairs.position.set(item.x, 0, -item.y);
+        stairs.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
+        stairs.traverse(o => {
+          o.raycast = () => {};
+        });
+        group.add(stairs);
+      }
+      if (storey.under) wellsUp = wells;
+      storey.openings.forEach((o, i) => {
+        if (!walls.openingSide[i] || (o.kind !== 'window' && !o.glass)) return;
+        const length = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
+        const bottom = o.bottom!;
+        const top = o.top!;
+        const pane = add(new THREE.PlaneGeometry(length, top - bottom), belowGlassMat)!;
+        pane.position.set((o.a[0] + o.b[0]) / 2, (bottom + top) / 2, -(o.a[1] + o.b[1]) / 2);
+        pane.rotation.y = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]);
+      });
+      below.add(group);
+      lowest = Math.min(lowest, storey.y);
+    }
+    ground.position.y = GROUND_Y + lowest;
+    stage.position.y = STAGE_Y + lowest;
+    applyBelowGlow();
+  }
+  /**
+   * A floor under the one shown, drawn whole (the whole home seen at once): its rooms' floors as the floor shown has them,
+   * its walls and facades, its windows' glass, its staircases and furniture; no ceiling, so it is seen into from above.
+   * Never picked: the floor shown is the one to work on.
+   */
+  function dressedStorey(
+    group: THREE.Group,
+    storey: LowerStorey,
+    whole: NonNullable<LowerStorey['whole']>,
+  ): void {
+    const add = (
+      g: THREE.BufferGeometry | null,
+      m: THREE.Material | THREE.Material[],
+      parent: THREE.Object3D = group,
+    ): THREE.Mesh | null => {
+      if (!g) return null;
+      const mesh = new THREE.Mesh(g, m);
+      mesh.raycast = () => {};
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
+    const walls = storey.walls;
+    for (const r of whole.rooms) {
+      if (r.solid) continue;
+      const {k: kind, tint, ...pattern} = roomFloor(r);
+      const K = FLOOR_KINDS[kind];
+      const g = new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y))));
+      g.rotateX(-Math.PI / 2);
+      floorUV(g, r.polygon, floorRepeat(kind, pattern));
+      const m = new THREE.MeshStandardMaterial({
+        map: floorTexture(kind, aniso, tint, pattern),
+        roughness: K.rough,
+      });
+      const mesh = add(g, m)!;
+      mesh.position.y = 0.002;
+      mesh.userData.own = true;
+      belowFloors.set(`${whole.id}|${r.id}`, m);
+    }
+    add(prism(walls.footprint, -STOREY_SLAB, 0), slabMat);
+    for (const b of underStairs(walls.interior, walls.stairs ?? []))
+      add(prism(b.mp, b.bottom, b.top), [b.last ? capMat : wallMat, wallMat]);
+    for (const b of walls.rails || []) add(prism(b.mp, b.bottom, b.top), [capMat, facadeMat]);
+    for (const s of walls.sides) {
+      const grp = new THREE.Group();
+      group.add(grp);
+      belowSides.push({grp, out: OUT[s.id]});
+      for (const b of s.bands)
+        add(prism(b.mp, b.bottom, b.top), [b.last ? capMat : facadeMat, facadeMat], grp);
+    }
+    storey.openings.forEach((o, i) => {
+      if (o.kind !== 'window' && !o.glass) return;
+      const length = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
+      const bottom = o.bottom!;
+      const top = o.top!;
+      const side = walls.openingSide[i];
+      const parent = (side && belowSides[walls.sides.findIndex(each => each.id === side)]?.grp) || group;
+      const pane = add(new THREE.PlaneGeometry(length, top - bottom), glassMat, parent)!;
+      pane.position.set((o.a[0] + o.b[0]) / 2, (bottom + top) / 2, -(o.a[1] + o.b[1]) / 2);
+      pane.rotation.y = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]);
+    });
+    for (const item of [...storey.stairs, ...whole.items]) {
+      const object = makeObject(item);
+      // placed as the floor shown places its furniture (placeItem): a built-in run in plan coordinates, hiding piece by piece
+      if (item.geo) {
+        object.userData.tall = false;
+      } else {
+        object.position.set(item.x, 0, -item.y);
+        object.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
+        object.userData.tall = zOf(item) + item.h > 1.5 && !byId(item.model)?.free;
+      }
+      object.traverse(o => {
+        o.raycast = () => {};
+        if (isMesh(o)) o.castShadow = o.receiveShadow = true;
+      });
+      group.add(object);
+      belowItems.push(object);
+    }
+  }
   function set(
     plan2d: WallPlan | null,
     rooms?: Room[],
@@ -1019,7 +1518,10 @@ export function createView(host: HTMLElement): SceneView {
       // the room's floor: its key, colour and pattern (D-089)
       const {k: kind, tint, ...pattern} = roomFloor(r);
       const K = FLOOR_KINDS[kind];
-      const g = new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y))));
+      // open where a staircase comes up from the floor under it (D-145)
+      const g = wellsUp.length
+        ? new THREE.ShapeGeometry(toShapes(cutWells([[closed(r.polygon)]], wellsUp)))
+        : new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y))));
       g.rotateX(-Math.PI / 2);
       floorUV(g, r.polygon, floorRepeat(kind, pattern));
       const m = withAO(
@@ -1038,8 +1540,9 @@ export function createView(host: HTMLElement): SceneView {
       floors.set(r.id, mesh);
       addFloorPieces(r, mesh, r.id === selected);
     }
-    add(prism(plan2d.footprint, -0.22, 0), [slabMat, slabMat], model);
-    for (const b of plan2d.interior) {
+    add(prism(cutWells(plan2d.footprint, wellsUp), -STOREY_SLAB, 0), [slabMat, slabMat], model);
+    // the walls under a staircase go up to its underside, not through its steps
+    for (const b of underStairs(plan2d.interior, plan2d.stairs ?? [])) {
       const m = add(prism(b.mp, b.bottom, b.top), [b.last ? capMat : wallMat, wallMat], model);
       if (m) occluders.push(m);
     }
@@ -1136,7 +1639,7 @@ export function createView(host: HTMLElement): SceneView {
     for (const o of labels.values()) if (o.sp) o.side = sideOfLabel(o.sp);
     for (const m of fixtures.children)
       if (m.userData.probe) m.userData.side = fixtureSide(m, ...(m.userData.probe as FixtureProbe)); // the lights may come before the walls
-    const box = new THREE.Box3().setFromObject(model);
+    const box = modelBox(model);
     const c = box.getCenter(new THREE.Vector3());
     sunAt.copy(c);
     sun.target.position.copy(c);
@@ -1163,7 +1666,7 @@ export function createView(host: HTMLElement): SceneView {
     // Until the camera has been moved by hand, the view fits the whole plan.
     if (!framed || !userMoved) {
       framed = true;
-      if (saved) applyView(saved);
+      if (saved && !wholeBelow) applyView(saved);
       else frame(box);
     }
   }
@@ -1603,6 +2106,9 @@ export function createView(host: HTMLElement): SceneView {
   // strip segment or a new lamp no longer recompiles shaders. A lamp keeps its own objects (key “lamp:index”): the room
   // mask bound to the objects stays correct even while dragging.
   const pool: Record<string, PoolLight[]> = {PointLight: [], RectAreaLight: [], SpotLight: []};
+  // The lamps light the rooms (quality.ts); off, their sources are left out of the shaders and the lamps only glow. Switching
+  // recompiles the materials once, as a new source would.
+  let lampLight = true;
   const SPARE: Record<string, number> = {PointLight: 2, RectAreaLight: 3, SpotLight: 2};
   function adopt(list: Array<{fresh: PoolLight; key: string}>): PoolLight[] {
     const all = Object.values(pool).flat();
@@ -1631,6 +2137,7 @@ export function createView(host: HTMLElement): SceneView {
             : type === 'SpotLight'
               ? new THREE.SpotLight(0xffffff, 0)
               : new THREE.RectAreaLight(0xffffff, 0, 1, 0.03);
+        l.visible = lampLight;
         pool[type].push(l);
         scene.add(l);
         if (isSpotLight(l)) scene.add(l.target);
@@ -2229,6 +2736,7 @@ export function createView(host: HTMLElement): SceneView {
   function setNight(n: boolean): void {
     night = n;
     applyAmb();
+    applyBelowGlow();
     // the open doors' paint: light at night, as the readings' in a dark room
     for (const o of opens.values()) paintContact(o);
   }
@@ -2259,13 +2767,29 @@ export function createView(host: HTMLElement): SceneView {
     const d = o.data;
     const base = (o.sp || d).base || '#f0ece5';
     o.pb = base;
-    const P = o.dim || lumOf(base) < 0.25 ? INK.light : INK.dark;
+    // a plate of the sensor's own (PlanSensor.bg): the ink is read against it, not against the wall
+    const plate = d.items.find(it => it.bg)?.bg;
+    const P = plate
+      ? lumOf(plate) < 0.5
+        ? INK.light
+        : INK.dark
+      : o.dim || lumOf(base) < 0.25
+        ? INK.light
+        : INK.dark;
     const cv = o.cv;
     // a canvas always has a 2D context
     const g = cv.getContext('2d')!;
     cv.width = Math.round(d.size.w * LPX);
     cv.height = Math.round(d.size.h * LPX);
     g.clearRect(0, 0, cv.width, cv.height);
+    if (plate) {
+      g.globalAlpha = 0.85;
+      g.fillStyle = plate;
+      g.beginPath();
+      g.roundRect(0, 0, cv.width, cv.height, cv.height * 0.16);
+      g.fill();
+      g.globalAlpha = 1;
+    }
     g.textAlign = 'center';
     let x = LABEL.pad;
     d.items.forEach((it, i) => {
@@ -2369,6 +2893,7 @@ export function createView(host: HTMLElement): SceneView {
   function setTheme(d: boolean): void {
     dark = d;
     bg();
+    paintGroundLabels();
     ground.material.opacity = d ? 0.4 : 0.22;
   }
   function select(id: string | null | undefined): void {
@@ -2429,7 +2954,8 @@ export function createView(host: HTMLElement): SceneView {
   }
   // “Home”: smoothly to the saved view; with none, to the old angle with the whole model
   function goHome(): void {
-    if (!saved) {
+    // the whole home at once is fitted whole, not taken to the home view saved for one floor
+    if (!saved || wholeBelow) {
       focus(null);
       return;
     }
@@ -2538,7 +3064,7 @@ export function createView(host: HTMLElement): SceneView {
       outline = null;
     }
     for (const g of glows.values()) {
-      scene.remove(g.glow.group);
+      g.glow.group.removeFromParent();
       g.glow.group.traverse(o => {
         if (isMesh(o)) {
           o.geometry.dispose();
@@ -2565,14 +3091,32 @@ export function createView(host: HTMLElement): SceneView {
     );
     scene.add(outline);
   }
+  // A room of the whole home (D-145) comes as "floor|room": one of a floor drawn under the shown one glows in that floor's
+  // group (at its height, or aside), one of the shown floor as the floor's own rooms do.
+  function glowRoom(id: string): {room: Room; parent: THREE.Object3D; covered: boolean} | null {
+    const bar = id.indexOf('|');
+    const storey = bar < 0 ? null : wholeFloors.get(id.slice(0, bar));
+    const roomId = bar < 0 ? id : id.slice(bar + 1);
+    const room = (storey ? storey.rooms : roomsNow).find(each => each.id === roomId);
+    if (!room || room.solid) return null;
+    return {room, parent: storey ? storey.group : scene, covered: !!storey?.covered};
+  }
   function setGlow(ids: string[] = [], {pulse = false} = {}): void {
     const want = new Set(ids);
     for (const id of want)
       if (!glows.has(id)) {
-        const r = roomsNow.find(x => x.id === id);
-        if (!r || r.solid) continue;
-        const glow = createRoomGlow({id: r.id, polygon: r.polygon, center: centerOf(r.polygon)});
-        scene.add(glow.group);
+        const found = glowRoom(id);
+        if (!found) continue;
+        const {room, parent, covered} = found;
+        const glow = createRoomGlow({id: room.id, polygon: room.polygon, center: centerOf(room.polygon)});
+        // a room of a floor under the shown one, stacked, often lies wholly under it: its glow shows through the floors over it
+        if (covered)
+          glow.group.traverse(o => {
+            if (!isMesh(o)) return;
+            (o.material as THREE.Material).depthTest = false;
+            o.renderOrder = 10;
+          });
+        parent.add(glow.group);
         glows.set(id, {glow, amount: 0, target: 0});
       }
     for (const [id, g] of glows) g.target = want.has(id) ? 1 : 0;
@@ -2602,7 +3146,29 @@ export function createView(host: HTMLElement): SceneView {
     }
     return moving;
   }
-  function bestView(poly: Outline): ViewAngle {
+  // A room's readings need a wall its view sees, free of tall furniture and openings; seen from a side where every such wall is
+  // near and cut low, none shows (the owner's ask, 2026-12-11: every sensor seen in every room; family-house's hall, Leo's
+  // room, its guest WC). Of the angles that show the floor about as well, one that shows the readings wins.
+  const READINGS_SEEN = 0.5;
+  function bestView(poly: Outline, readings?: RoomReadingsAt): ViewAngle {
+    // the share of the room's labels a view sees: facing it, and no wall between them and the camera (a label in a corner of a
+    // narrow hall hides behind the side wall of a view a little from the side: family-house's hall)
+    const readingsSeen = (theta: number, d: THREE.Vector3, objs: THREE.Object3D[]): number => {
+      const toCamera: Vector = [Math.sin(theta), -Math.cos(theta)];
+      const spots = readings?.(toCamera) ?? [];
+      if (!spots.length) return 0;
+      const seen = spots.filter(spot => {
+        if (facing(spot, toCamera) <= WELL_SEEN) return false;
+        const at = new THREE.Vector3(
+          spot.c[0] + spot.n[0] * 0.03,
+          spot.y ?? LABEL.y,
+          -(spot.c[1] + spot.n[1] * 0.03),
+        );
+        ray.set(at, d);
+        return !ray.intersectObjects(objs, false).length;
+      });
+      return seen.length / spots.length;
+    };
     const xs = poly.map(q => q[0]);
     const ys = poly.map(q => q[1]);
     const x0 = Math.min(...xs) + 0.15;
@@ -2636,16 +3202,21 @@ export function createView(host: HTMLElement): SceneView {
           ray.set(p, d);
           if (!ray.intersectObjects(objs, false).length) vis++;
         }
-        const score = vis / pts.length - 0.04 * Math.min(i, 8 - i) - (tilt !== 58 ? 0.05 : 0);
+        const seen = readingsSeen(theta, d, objs);
+        const score =
+          vis / pts.length - 0.04 * Math.min(i, 8 - i) - (tilt !== 58 ? 0.05 : 0) + READINGS_SEEN * seen;
         if (!best || score > best.score + 1e-9) best = {theta, phi, score, vis: vis / pts.length};
       }
     // all 16 angles were scored, the first one sets it
     return best!;
   }
   // pad is the margin around the room: 2.2 in the editor (neighbors visible), 1.25 in Preview, tight, as in the 3d_floor card
-  function focus(poly: Outline | null | undefined, {pad = 2.2} = {}): ViewAngle | undefined {
+  function focus(
+    poly: Outline | null | undefined,
+    {pad = 2.2, readings}: {pad?: number; readings?: RoomReadingsAt} = {},
+  ): ViewAngle | undefined {
     if (!model) return;
-    const whole = new THREE.Box3().setFromObject(model);
+    const whole = modelBox(model);
     let box = whole;
     if (poly?.length) {
       box = new THREE.Box3();
@@ -2656,7 +3227,9 @@ export function createView(host: HTMLElement): SceneView {
     }
     const c = box.getCenter(new THREE.Vector3());
     c.y = poly ? 0.6 : 0.8;
-    const view: ViewAngle = poly?.length ? bestView(poly) : {theta: home.theta, phi: home.phi, score: 1};
+    const view: ViewAngle = poly?.length
+      ? bestView(poly, readings)
+      : {theta: home.theta, phi: home.phi, score: 1};
     const {theta, phi} = view;
     const cam = camera.clone();
     const tgt = c.clone();
@@ -3130,6 +3703,7 @@ export function createView(host: HTMLElement): SceneView {
     const offY = (B * hh) / h;
     Object.assign(camera, {left: -hw - off, right: hw - off, top: hh - offY, bottom: -hh - offY, zoom: 1});
     camera.updateProjectionMatrix();
+    fitSharpRatio(w, h);
     renderer.setSize(w, h);
     redraw();
     backdrop.material.uniforms.asp.value = aspect;
@@ -3142,6 +3716,15 @@ export function createView(host: HTMLElement): SceneView {
       });
   }
   let sizeCheck = 0;
+  // The pixel ratio at rest for a canvas of w × h CSS pixels: the device's, or fewer pixels per CSS pixel for a canvas bigger
+  // than the pixel budget (sharpRatioFor).
+  function fitSharpRatio(w: number, h: number): void {
+    const sharpRatio = sharpRatioFor(deviceRatio, w, h);
+    if (sharpRatio === fullPixelRatio) return;
+    fullPixelRatio = sharpRatio;
+    resolution.setRatios(fullPixelRatio, Math.min(fullPixelRatio, MOVING_PIXEL_RATIO));
+    setPixelRatio(fullPixelRatio);
+  }
   // Panels cover L pixels on the left, R on the right and B at the bottom (the bottom one is Preview's on a narrow screen): the model fits into
   // the middle of the free part.
   const setInsets = (l: number, r = 0, b = 0): void => {
@@ -3228,9 +3811,21 @@ export function createView(host: HTMLElement): SceneView {
   // → true when the ratio changed (the frame has to be drawn).
   let drewLastLoop = false;
   let lastLoopAt = 0;
+  let lastVisibleMoveAt = -Infinity;
+  // Frames too slow for the picture while the user turns the view: the listeners are told (quality.ts Auto steps down).
+  const slowFrames = new SlowFrameWatch();
+  const slowListeners: Array<() => void> = [];
+  function watchSlowFrames(moving: boolean, sinceDrawnMs: number | null): void {
+    if (!grab || !moving || sinceDrawnMs === null || document.hidden) return;
+    if (!slowFrames.add(sinceDrawnMs)) return;
+    for (const listener of slowListeners) listener();
+  }
   function fitPixelRatio(now: number): boolean {
     const sinceDrawnMs = drewLastLoop ? now - lastLoopAt : null;
-    const ratio = resolution.ratioFor(now, cameraVisiblyMoved(), sinceDrawnMs);
+    const moving = cameraVisiblyMoved();
+    if (moving) lastVisibleMoveAt = now;
+    watchSlowFrames(moving, sinceDrawnMs);
+    const ratio = resolution.ratioFor(now, moving, sinceDrawnMs);
     if (ratio === renderer.getPixelRatio()) return false;
     setPixelRatio(ratio);
     return true;
@@ -3277,12 +3872,18 @@ export function createView(host: HTMLElement): SceneView {
         showForView(m, sides.find(s => s.id === m.userData.side)?.grp.visible !== false);
     // Tall furniture with its back to the camera hides like a facade: otherwise a wardrobe by an exterior wall blocks the room.
     const faces = (t: number): boolean => -(Math.sin(t) * dir.x + Math.cos(t) * dir.z) > -0.5;
-    for (const o of furn.children) {
+    for (const o of [...furn.children, ...belowItems]) {
       if (o.userData.tall) showForView(o, faces(o.rotation.y));
       for (const q of o.userData.parts || []) showForView(q, faces(q.userData.ry));
     }
+    for (const s of belowSides) showForView(s.grp, s.out.dot(dir) > -0.25);
     renderer.shadowMap.needsUpdate = shadows.takeUpdate();
-    drawScene(camera);
+    // a robot vacuum on its way moves a solid thing: the still frames' occlusion no longer fits
+    if (driving) sceneVersion += 1;
+    const viewMoving = now - lastVisibleMoveAt < OCCLUSION_SETTLE_MS;
+    drawScene(camera, viewMoving);
+    // the frame after the settling draws the occlusion
+    if (viewMoving) dirty = Math.max(dirty, 1);
     raf = requestAnimationFrame(loop);
   }
   loop();
@@ -3318,6 +3919,21 @@ export function createView(host: HTMLElement): SceneView {
   }
   // The view as it is now, drawn once more and handed over at once: a WebGL canvas keeps its picture only until the frame
   // ends, so the caller copies it straight away (the AI build's pins keep what the owner was looking at, ai-review.ts).
+  // The picture's details that change while the view runs (quality.ts): the lamps lighting the rooms, and the sharp picture.
+  function setPicture(picture: {lampLight: boolean; sharp: boolean}): void {
+    if (picture.lampLight !== lampLight) {
+      lampLight = picture.lampLight;
+      for (const light of Object.values(pool).flat()) light.visible = lampLight;
+    }
+    const sharpRatio = deviceRatioFor(picture.sharp);
+    if (sharpRatio !== deviceRatio) {
+      deviceRatio = sharpRatio;
+      fitSharpRatio(host.clientWidth || 1, host.clientHeight || 1);
+    }
+    // the lighter picture's frames are judged on their own
+    slowFrames.reset();
+    resolution.reset();
+  }
   function snapshot(): HTMLCanvasElement {
     if (renderer.getPixelRatio() !== fullPixelRatio) setPixelRatio(fullPixelRatio);
     renderer.shadowMap.needsUpdate = shadows.takeUpdate();
@@ -3332,10 +3948,11 @@ export function createView(host: HTMLElement): SceneView {
     if (renderer.getPixelRatio() !== fullPixelRatio) setPixelRatio(fullPixelRatio);
     for (const side of sides) showForView(side.grp, true);
     for (const m of fixtures.children) if (m.userData.side && !m.userData.off) showForView(m, true);
-    for (const o of furn.children) {
+    for (const o of [...furn.children, ...belowItems]) {
       if (o.userData.tall) showForView(o, true);
       for (const q of o.userData.parts || []) showForView(q, true);
     }
+    for (const s of belowSides) showForView(s.grp, true);
     const canvas = renderer.domElement;
     eyeCamera.fov = eye.fov;
     eyeCamera.aspect = (canvas.width || 1) / (canvas.height || 1);
@@ -3397,6 +4014,8 @@ export function createView(host: HTMLElement): SceneView {
       tween = null;
     },
     focus,
+    setBelow,
+    setBelowLit,
     set,
     setFurniture,
     setLights,
@@ -3409,6 +4028,10 @@ export function createView(host: HTMLElement): SceneView {
     setNight,
     lightCount: () => devs.reduce((s, d) => s + d.lights.length, 0),
     aoMs: () => aoMs,
+    setPicture,
+    onSlowFrames: (listener: () => void) => {
+      slowListeners.push(listener);
+    },
     ao: AOU,
     lights: {hemi, sun},
     select,
@@ -3433,6 +4056,7 @@ export function createView(host: HTMLElement): SceneView {
     'moved',
     'lightCount',
     'aoMs',
+    'onSlowFrames',
     'pick',
     'project',
     'snapshot',

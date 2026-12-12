@@ -2,10 +2,11 @@
 import {t} from '../i18n/i18n.ts';
 import {WALL, openingCoords, openingOut, pointIn, centroid} from './geometry.ts';
 import {roomWalls, roomAt, uniqueName, swingOf} from './plan.ts';
-import {byId, zOf, lArms, nameOf} from './catalog.ts';
+import {byId, isStairs, zOf, lArms, nameOf} from './catalog.ts';
 import {isRun, runGeo} from './runs.ts';
 import {giveSeenBack} from './seen-lamps.ts';
 import {partBoxes} from './part-bounds.ts';
+import {stairSlices} from './stairs.ts';
 import type {
   CatalogEntry,
   FootRect,
@@ -426,21 +427,36 @@ export function furnitureConflicts(plan: Plan): Map<string, string> {
       ];
       return {top: o.top ?? 2.1, poly};
     });
+  // A staircase blocks a door where it is lower than the door over the door's zone: a cupboard's door under the high end of
+  // the stairs is a real home's, the foot of the stairs in front of a door is not (stairs.ts stairSlices: its underside).
+  const stairsOverDoor = (f: FurnitureItem, door: {top: number; poly: Outline}): boolean =>
+    stairSlices(f).some(slice => slice.top < door.top - 0.02 && overlap(slice.ring, door.poly));
+  // A staircase may span rooms (D-145): it goes over the cupboard under it, and a landing is often a room of its own; it is
+  // in a wall only where it leaves the home's rooms.
+  const inRooms = (f: FurnitureItem): boolean =>
+    footRects(f, 0.02)
+      .flat()
+      .every(v => plan.rooms.some(room => pointIn(v, room.polygon)));
   F.forEach((f, i) => {
     const room = !isRun(f) && roomAt(plan, [f.x, f.y]);
     // a built-in wardrobe's shape follows the wall faces, so it never goes into a wall; no shape means there is no room for it
     if (
       isRun(f)
         ? !C[i].length
-        : !room ||
-          !footRects(f, 0.02)
-            .flat()
-            .every(v => pointIn(v, room.polygon))
+        : isStairs(f)
+          ? !inRooms(f)
+          : !room ||
+            !footRects(f, 0.02)
+              .flat()
+              .every(v => pointIn(v, room.polygon))
     )
       out.set(f.id, t('goes into a wall'));
     else if (soft(f))
       return; // curtains hang in front of furniture and in front of a balcony door
-    else if (doors.some(d => zOf(f) < d.top - 0.02 && ov(C[i], [d.poly]))) out.set(f.id, t('blocks a door'));
+    else if (
+      doors.some(d => (isStairs(f) ? stairsOverDoor(f, d) : zOf(f) < d.top - 0.02 && ov(C[i], [d.poly])))
+    )
+      out.set(f.id, t('blocks a door'));
     else {
       const j = F.findIndex((g, k) => k !== i && !soft(g) && !above(f, g) && !tuck(f, g) && ov(C[i], C[k]));
       if (j >= 0) out.set(f.id, t('overlaps “{0}”', nameOf(F[j])));

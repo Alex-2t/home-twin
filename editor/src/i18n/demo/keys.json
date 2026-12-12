@@ -24,6 +24,10 @@
   "townhouse",
   "bungalow"
  ],
+ "All blinds down": [
+  "family-house",
+  "scandi-townhouse"
+ ],
  "All shutters down": [
   "house"
  ],
@@ -32,6 +36,20 @@
  ],
  "Aqara thermometer Temperature": [
   "family"
+ ],
+ "Away mode": [
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Baby monitor": [
+  "scandi-townhouse"
+ ],
+ "Back door light": [
+  "country-house"
+ ],
+ "Back door lock": [
+  "country-house"
  ],
  "Backyard camera": [
   "bungalow"
@@ -77,10 +95,23 @@
   "altbau",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Bathroom blind": [
+  "family-house"
  ],
  "Bathroom ceiling light": [
   "altbau"
+ ],
+ "Bathroom floor heating": [
+  "scandi-townhouse"
+ ],
+ "Bathroom heating": [
+  "house",
+  "country-house"
  ],
  "Bathroom leak": [
   "euro-two",
@@ -88,10 +119,18 @@
   "family",
   "altbau",
   "loft",
-  "minimal"
+  "minimal",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Bathroom light": [
-  "bungalow"
+  "bungalow",
+  "house",
+  "country-house"
+ ],
+ "Bathroom mirror light": [
+  "family-house"
  ],
  "Bathroom radiator": [
   "altbau"
@@ -104,7 +143,10 @@
   "altbau",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "house",
+  "family-house",
+  "country-house"
  ],
  "Bathroom sensor Temperature": [
   "one-bed",
@@ -114,7 +156,10 @@
   "altbau",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "house",
+  "family-house",
+  "country-house"
  ],
  "Bathroom spots": [
   "one-bed",
@@ -124,15 +169,28 @@
   "large",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Bathroom thermostat Humidity": [
+  "scandi-townhouse"
+ ],
+ "Bathroom thermostat Temperature": [
+  "scandi-townhouse"
  ],
  "Bathroom underfloor heating": [
   "loft",
-  "minimal"
+  "minimal",
+  "family-house"
  ],
  "Bathroom window": [
   "altbau",
-  "loft"
+  "loft",
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Bay curtains": [
   "altbau"
@@ -145,7 +203,10 @@
   "altbau",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "house",
+  "family-house",
+  "scandi-townhouse"
  ],
  "Bedroom AC": [
   "euro-two",
@@ -154,7 +215,10 @@
   "large",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Bedroom air Battery": [
   "altbau",
@@ -176,6 +240,29 @@
   "minimal",
   "japandi"
  ],
+ "Bedroom air monitor Battery": [
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Bedroom air monitor CO2": [
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Bedroom air monitor Humidity": [
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Bedroom air monitor Temperature": [
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
  "Bedroom air Temperature": [
   "large",
   "altbau",
@@ -185,13 +272,16 @@
  ],
  "Bedroom blackout blind": [
   "euro-two",
-  "loft"
+  "loft",
+  "family-house"
  ],
  "Bedroom blind left": [
-  "altbau"
+  "altbau",
+  "country-house"
  ],
  "Bedroom blind right": [
-  "altbau"
+  "altbau",
+  "country-house"
  ],
  "Bedroom ceiling light": [
   "euro-two",
@@ -199,7 +289,10 @@
   "large",
   "altbau",
   "loft",
-  "japandi"
+  "japandi",
+  "house",
+  "family-house",
+  "country-house"
  ],
  "Bedroom cove light": [
   "minimal"
@@ -211,13 +304,30 @@
   "large",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Bedroom heating": [
+  "house"
  ],
  "Bedroom humidifier": [
   "japandi"
  ],
+ "Bedroom pendant": [
+  "scandi-townhouse"
+ ],
  "Bedroom radiator": [
   "altbau"
+ ],
+ "Bedroom reading floor lamp": [
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Bedroom roller blind": [
+  "scandi-townhouse"
  ],
  "Bedroom sensor Battery": [
   "euro-two",
@@ -238,14 +348,21 @@
   "old-two",
   "family"
  ],
+ "Bedroom shutter": [
+  "house"
+ ],
  "Bedroom side blind": [
   "large"
+ ],
+ "Bedroom side roller blind": [
+  "scandi-townhouse"
  ],
  "Bedroom window": [
   "euro-two",
   "family",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house"
  ],
  "Bedside lamp": [
   "large",
@@ -254,7 +371,11 @@
  "Bedside lamps": [
   "one-bed",
   "family",
-  "bungalow"
+  "bungalow",
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Bedside plug Device temperature": [
   "family"
@@ -266,13 +387,44 @@
   "minimal"
  ],
  "Bedtime": [
-  "bungalow"
+  "bungalow",
+  "family-house"
+ ],
+ "Bioethanol fire": [
+  "family-house"
  ],
  "Boiler Flow temperature": [
   "house"
  ],
  "Boiler Modulation": [
   "house"
+ ],
+ "Bookcase lights": [
+  "country-house"
+ ],
+ "Boot rack": [
+  "country-house"
+ ],
+ "Boot room": [
+  "country-house"
+ ],
+ "Boot room heating": [
+  "country-house"
+ ],
+ "Boot room light": [
+  "country-house"
+ ],
+ "Boot room sensor Humidity": [
+  "country-house"
+ ],
+ "Boot room sensor Temperature": [
+  "country-house"
+ ],
+ "Boot room window": [
+  "country-house"
+ ],
+ "Bunk bed reading light": [
+  "family-house"
  ],
  "Ceiling cove": [
   "euro-two",
@@ -281,7 +433,8 @@
  ],
  "Ceiling cove light": [
   "family",
-  "house"
+  "house",
+  "family-house"
  ],
  "Ceiling lamp": [
   "family"
@@ -298,6 +451,12 @@
  "Chest freezer Temperature": [
   "bungalow"
  ],
+ "Chest of drawers table lamp": [
+  "country-house"
+ ],
+ "Chimney breast": [
+  "country-house"
+ ],
  "Closet light": [
   "large",
   "loft",
@@ -313,7 +472,9 @@
  "Console table lamp": [
   "large",
   "altbau",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse"
  ],
  "Console table lamps": [
   "bungalow"
@@ -333,6 +494,9 @@
  "Curtains": [
   "studio"
  ],
+ "Cylinder leak": [
+  "country-house"
+ ],
  "Desk lamp": [
   "family",
   "large",
@@ -341,7 +505,10 @@
   "minimal",
   "japandi",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Dining floor lamp": [
   "altbau"
@@ -358,7 +525,12 @@
   "loft",
   "townhouse",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Dining roller blind": [
+  "scandi-townhouse"
  ],
  "Dining room": [
   "altbau",
@@ -398,7 +570,9 @@
   "japandi",
   "townhouse",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse"
  ],
  "Dishwasher Energy": [
   "studio",
@@ -409,10 +583,16 @@
   "japandi",
   "townhouse",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Dishwasher leak": [
   "loft"
+ ],
+ "Dollhouse": [
+  "family-house"
  ],
  "Doorbell": [
   "bungalow"
@@ -422,12 +602,38 @@
   "minimal",
   "japandi"
  ],
+ "Dresser light": [
+  "country-house"
+ ],
  "Dresser table lamp": [
   "altbau"
  ],
+ "Dressing room": [
+  "house",
+  "country-house"
+ ],
+ "Dressing room light": [
+  "house"
+ ],
+ "Dressing room sensor Humidity": [
+  "country-house"
+ ],
+ "Dressing room sensor Temperature": [
+  "country-house"
+ ],
+ "Dressing room spots": [
+  "country-house"
+ ],
+ "Dressing room window": [
+  "country-house"
+ ],
+ "Dressing table lamp": [
+  "country-house"
+ ],
  "Driveway camera": [
   "bungalow",
-  "house"
+  "house",
+  "country-house"
  ],
  "Dryer": [
   "large"
@@ -435,15 +641,45 @@
  "Dryer Energy": [
   "euro-two",
   "large",
-  "minimal"
+  "minimal",
+  "country-house"
+ ],
+ "En-suite bathroom": [
+  "family-house"
+ ],
+ "En-suite leak": [
+  "family-house"
+ ],
+ "En-suite mirror light": [
+  "family-house"
+ ],
+ "En-suite sensor Humidity": [
+  "family-house"
+ ],
+ "En-suite sensor Temperature": [
+  "family-house"
+ ],
+ "En-suite spots": [
+  "family-house"
+ ],
+ "En-suite underfloor heating": [
+  "family-house"
+ ],
+ "En-suite window": [
+  "family-house"
  ],
  "Entrance camera": [
   "family",
   "large",
   "loft"
  ],
+ "Entrance hall": [
+  "family-house"
+ ],
  "Entrance light": [
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse"
  ],
  "Entry": [
   "bungalow"
@@ -476,6 +712,13 @@
   "one-bed",
   "family"
  ],
+ "Family bathroom": [
+  "family-house"
+ ],
+ "Fireside evening": [
+  "scandi-townhouse",
+  "country-house"
+ ],
  "Firewood rack": [
   "house"
  ],
@@ -492,7 +735,9 @@
   "minimal",
   "townhouse",
   "bungalow",
-  "house"
+  "house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Focus": [
   "loft"
@@ -518,7 +763,8 @@
   "minimal",
   "japandi",
   "townhouse",
-  "bungalow"
+  "bungalow",
+  "scandi-townhouse"
  ],
  "Front door": [
   "studio",
@@ -533,7 +779,10 @@
   "japandi",
   "townhouse",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Front door lock": [
   "euro-two",
@@ -544,10 +793,20 @@
   "japandi",
   "townhouse",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Front door sensor Battery": [
   "townhouse"
+ ],
+ "Gaming PC Energy": [
+  "family-house",
+  "country-house"
+ ],
+ "Gaming PC Power": [
+  "country-house"
  ],
  "Garage": [
   "bungalow",
@@ -579,10 +838,22 @@
   "townhouse"
  ],
  "Garden camera": [
-  "townhouse"
+  "townhouse",
+  "family-house",
+  "country-house"
  ],
  "Garden door": [
-  "townhouse"
+  "townhouse",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Garden door curtains": [
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Garden lights": [
+  "family-house"
  ],
  "Garden socket": [
   "townhouse"
@@ -622,6 +893,15 @@
   "minimal",
   "japandi"
  ],
+ "Goodnight": [
+  "country-house"
+ ],
+ "Ground floor": [
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
  "Guest bathroom": [
   "large"
  ],
@@ -634,27 +914,87 @@
  "Guest bathroom underfloor heating": [
   "large"
  ],
+ "Guest bedside lamps": [
+  "country-house"
+ ],
  "Guest mode": [
   "family"
  ],
  "Guest room": [
-  "bungalow"
+  "bungalow",
+  "house",
+  "country-house"
+ ],
+ "Guest room AC": [
+  "country-house"
+ ],
+ "Guest room air monitor CO2": [
+  "country-house"
+ ],
+ "Guest room air monitor Humidity": [
+  "house",
+  "country-house"
+ ],
+ "Guest room air monitor Temperature": [
+  "house",
+  "country-house"
+ ],
+ "Guest room ceiling light": [
+  "house",
+  "country-house"
+ ],
+ "Guest room curtains": [
+  "country-house"
+ ],
+ "Guest room reading floor lamp": [
+  "house",
+  "country-house"
+ ],
+ "Guest room shutter": [
+  "house"
  ],
  "Guest WC": [
   "loft",
   "minimal",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Guest WC leak": [
+  "family-house",
+  "scandi-townhouse"
  ],
  "Guest WC light": [
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Guest WC sensor Humidity": [
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Guest WC sensor Temperature": [
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Hall bathroom": [
   "bungalow"
  ],
+ "Hall heating": [
+  "country-house"
+ ],
+ "Hall lantern": [
+  "country-house"
+ ],
  "Hall mirror light": [
   "one-bed",
   "old-two",
-  "japandi"
+  "japandi",
+  "scandi-townhouse"
  ],
  "Hall pendant": [
   "townhouse"
@@ -663,14 +1003,32 @@
   "altbau"
  ],
  "Hall sensor Humidity": [
-  "loft"
+  "loft",
+  "family-house"
  ],
  "Hall sensor Temperature": [
-  "loft"
+  "loft",
+  "family-house"
+ ],
+ "Hall skirting strip": [
+  "country-house"
  ],
  "Hall spots": [
   "family",
-  "loft"
+  "loft",
+  "family-house"
+ ],
+ "Hall table lamp": [
+  "country-house"
+ ],
+ "Hall thermostat Humidity": [
+  "country-house"
+ ],
+ "Hall thermostat Temperature": [
+  "country-house"
+ ],
+ "Hall underfloor heating": [
+  "family-house"
  ],
  "Hallway": [
   "studio",
@@ -682,7 +1040,12 @@
   "altbau",
   "townhouse",
   "bungalow",
-  "house"
+  "house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Hallway heating": [
+  "scandi-townhouse"
  ],
  "Hallway lights": [
   "bungalow"
@@ -699,6 +1062,15 @@
  "Hallway night light": [
   "bungalow"
  ],
+ "Hallway sensor Battery": [
+  "scandi-townhouse"
+ ],
+ "Hallway sensor Humidity": [
+  "scandi-townhouse"
+ ],
+ "Hallway sensor Temperature": [
+  "scandi-townhouse"
+ ],
  "Hallway spots": [
   "studio",
   "one-bed",
@@ -706,7 +1078,39 @@
   "old-two",
   "large",
   "japandi",
-  "house"
+  "house",
+  "scandi-townhouse"
+ ],
+ "Handrail": [
+  "family-house"
+ ],
+ "Hearth": [
+  "scandi-townhouse"
+ ],
+ "Heat pump": [
+  "family-house"
+ ],
+ "Heat pump Energy": [
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Heat pump Flow water temperature": [
+  "country-house"
+ ],
+ "Heat pump Hot water temperature": [
+  "scandi-townhouse"
+ ],
+ "Heat pump Outdoor unit temperature": [
+  "scandi-townhouse"
+ ],
+ "Heat pump Power": [
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Heat pump Water flow temperature": [
+  "family-house"
  ],
  "Heating: away": [
   "altbau"
@@ -714,12 +1118,29 @@
  "Holiday mode": [
   "house"
  ],
+ "Home office": [
+  "family-house"
+ ],
+ "Homework": [
+  "family-house"
+ ],
+ "Hot water cylinder": [
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Hot water cylinder Temperature": [
+  "family-house",
+  "country-house"
+ ],
  "Island pendants": [
   "euro-two",
   "large",
   "loft",
   "minimal",
-  "bungalow"
+  "bungalow",
+  "family-house",
+  "scandi-townhouse"
  ],
  "Kettle": [
   "studio",
@@ -739,15 +1160,31 @@
  "Kids' room": [
   "family",
   "large",
-  "bungalow"
+  "bungalow",
+  "house"
  ],
  "Kids' room AC": [
   "family",
   "large"
  ],
+ "Kids' room air monitor CO2": [
+  "house"
+ ],
+ "Kids' room air monitor Humidity": [
+  "house"
+ ],
+ "Kids' room air monitor Temperature": [
+  "house"
+ ],
  "Kids' room blind": [
   "large",
   "bungalow"
+ ],
+ "Kids' room ceiling light": [
+  "house"
+ ],
+ "Kids' room heating": [
+  "house"
  ],
  "Kids' room roller blind": [
   "family"
@@ -770,6 +1207,9 @@
   "large",
   "bungalow"
  ],
+ "Kids' room shutter": [
+  "house"
+ ],
  "Kids' room window": [
   "large",
   "bungalow"
@@ -784,7 +1224,9 @@
   "minimal",
   "japandi",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "country-house"
  ],
  "Kitchen AC": [
   "loft"
@@ -795,8 +1237,21 @@
  "Kitchen air Humidity": [
   "altbau"
  ],
+ "Kitchen air monitor Humidity": [
+  "country-house"
+ ],
+ "Kitchen air monitor PM2.5": [
+  "country-house"
+ ],
+ "Kitchen air monitor Temperature": [
+  "country-house"
+ ],
  "Kitchen air Temperature": [
   "altbau"
+ ],
+ "Kitchen blind": [
+  "family-house",
+  "country-house"
  ],
  "Kitchen blinds": [
   "loft"
@@ -806,7 +1261,9 @@
   "altbau"
  ],
  "Kitchen heating": [
-  "house"
+  "house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Kitchen pendant": [
   "altbau"
@@ -827,7 +1284,8 @@
   "large",
   "altbau",
   "japandi",
-  "townhouse"
+  "townhouse",
+  "scandi-townhouse"
  ],
  "Kitchen sensor Humidity": [
   "one-bed",
@@ -836,7 +1294,8 @@
   "large",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house"
  ],
  "Kitchen sensor Temperature": [
   "one-bed",
@@ -845,13 +1304,15 @@
   "large",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house"
  ],
  "Kitchen shutter": [
   "house"
  ],
  "Kitchen sink leak": [
-  "bungalow"
+  "bungalow",
+  "country-house"
  ],
  "Kitchen spots": [
   "one-bed",
@@ -861,24 +1322,39 @@
   "minimal",
   "japandi",
   "townhouse",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Kitchen table pendant": [
   "old-two"
  ],
+ "Kitchen table pendants": [
+  "country-house"
+ ],
  "Kitchen thermostat Humidity": [
-  "house"
+  "house",
+  "scandi-townhouse"
  ],
  "Kitchen thermostat Temperature": [
-  "house"
+  "house",
+  "scandi-townhouse"
  ],
  "Kitchen track": [
   "studio",
   "loft"
  ],
+ "Kitchen underfloor heating": [
+  "family-house"
+ ],
  "Kitchen window": [
   "altbau",
-  "house"
+  "house",
+  "family-house"
+ ],
+ "Kitchen-dining room": [
+  "scandi-townhouse"
  ],
  "Kitchen-living room": [
   "euro-two",
@@ -886,6 +1362,40 @@
   "loft",
   "minimal",
   "townhouse"
+ ],
+ "Landing": [
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Landing lantern": [
+  "country-house"
+ ],
+ "Landing sensor Humidity": [
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Landing sensor Temperature": [
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Landing skirting strip": [
+  "country-house"
+ ],
+ "Landing spots": [
+  "house",
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Landing table lamp": [
+  "country-house"
+ ],
+ "Landing window": [
+  "family-house",
+  "country-house"
  ],
  "Laundry": [
   "euro-two"
@@ -913,6 +1423,9 @@
  "Leak under the bathtub": [
   "one-bed"
  ],
+ "Leak under the island sink": [
+  "family-house"
+ ],
  "Leak under the sink": [
   "studio",
   "one-bed",
@@ -925,7 +1438,8 @@
   "minimal",
   "japandi",
   "townhouse",
-  "house"
+  "house",
+  "scandi-townhouse"
  ],
  "Leak under the washer": [
   "studio",
@@ -948,6 +1462,33 @@
   "altbau",
   "japandi"
  ],
+ "Leo's ceiling light": [
+  "family-house"
+ ],
+ "Leo's desk lamp": [
+  "family-house"
+ ],
+ "Leo's LED strip": [
+  "family-house"
+ ],
+ "Leo's room": [
+  "family-house"
+ ],
+ "Leo's room AC": [
+  "family-house"
+ ],
+ "Leo's room air CO2": [
+  "family-house"
+ ],
+ "Leo's room air Humidity": [
+  "family-house"
+ ],
+ "Leo's room air Temperature": [
+  "family-house"
+ ],
+ "Leo's room blind": [
+  "family-house"
+ ],
  "Living room": [
   "studio",
   "old-two",
@@ -958,7 +1499,10 @@
   "minimal",
   "japandi",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Living room AC": [
   "euro-two",
@@ -967,19 +1511,22 @@
   "large",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house"
  ],
  "Living room air CO2": [
   "large",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house"
  ],
  "Living room air Humidity": [
   "large",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house"
  ],
  "Living room air PM2.5": [
   "japandi"
@@ -988,7 +1535,14 @@
   "large",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house"
+ ],
+ "Living room blind left": [
+  "country-house"
+ ],
+ "Living room blind right": [
+  "country-house"
  ],
  "Living room blinds": [
   "loft"
@@ -996,6 +1550,9 @@
  "Living room ceiling light": [
   "old-two",
   "house"
+ ],
+ "Living room chandelier": [
+  "country-house"
  ],
  "Living room cove light": [
   "minimal"
@@ -1006,7 +1563,8 @@
   "family",
   "large",
   "minimal",
-  "townhouse"
+  "townhouse",
+  "scandi-townhouse"
  ],
  "Living room curtains 1": [
   "japandi"
@@ -1021,14 +1579,17 @@
   "loft"
  ],
  "Living room heating": [
-  "house"
+  "house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Living room light level": [
   "minimal"
  ],
  "Living room pendant": [
   "studio",
-  "family"
+  "family",
+  "scandi-townhouse"
  ],
  "Living room radiator": [
   "old-two",
@@ -1037,6 +1598,9 @@
  "Living room recessed lights": [
   "bungalow"
  ],
+ "Living room roller blind": [
+  "scandi-townhouse"
+ ],
  "Living room sensor CO2": [
   "euro-two"
  ],
@@ -1044,13 +1608,15 @@
   "euro-two",
   "old-two",
   "family",
-  "altbau"
+  "altbau",
+  "country-house"
  ],
  "Living room sensor Temperature": [
   "euro-two",
   "old-two",
   "family",
-  "altbau"
+  "altbau",
+  "country-house"
  ],
  "Living room shade 1": [
   "bungalow"
@@ -1069,16 +1635,19 @@
  ],
  "Living room spots": [
   "minimal",
-  "townhouse"
+  "townhouse",
+  "family-house"
  ],
  "Living room thermostat": [
   "townhouse"
  ],
  "Living room thermostat Humidity": [
-  "house"
+  "house",
+  "scandi-townhouse"
  ],
  "Living room thermostat Temperature": [
-  "house"
+  "house",
+  "scandi-townhouse"
  ],
  "Living room track": [
   "euro-two",
@@ -1088,6 +1657,16 @@
  "Living room underfloor heating": [
   "loft",
   "minimal"
+ ],
+ "Log basket": [
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Longcase clock": [
+  "country-house"
+ ],
+ "Lullaby": [
+  "scandi-townhouse"
  ],
  "Main bathroom": [
   "large"
@@ -1122,6 +1701,39 @@
  "Media wall Energy": [
   "loft"
  ],
+ "Mia's bedside lamp": [
+  "family-house"
+ ],
+ "Mia's ceiling light": [
+  "family-house"
+ ],
+ "Mia's desk lamp": [
+  "family-house"
+ ],
+ "Mia's fairy lights": [
+  "family-house"
+ ],
+ "Mia's room": [
+  "family-house"
+ ],
+ "Mia's room AC": [
+  "family-house"
+ ],
+ "Mia's room air CO2": [
+  "family-house"
+ ],
+ "Mia's room air Humidity": [
+  "family-house"
+ ],
+ "Mia's room air Temperature": [
+  "family-house"
+ ],
+ "Mia's room blind": [
+  "family-house"
+ ],
+ "Mia's room window": [
+  "family-house"
+ ],
  "Mirror light": [
   "studio",
   "one-bed",
@@ -1133,10 +1745,14 @@
   "loft",
   "minimal",
   "japandi",
-  "bungalow"
+  "bungalow",
+  "house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Morning": [
-  "japandi"
+  "japandi",
+  "scandi-townhouse"
  ],
  "Movie": [
   "one-bed",
@@ -1147,7 +1763,9 @@
   "minimal"
  ],
  "Movie night": [
-  "bungalow"
+  "bungalow",
+  "family-house",
+  "country-house"
  ],
  "NAS CPU temperature": [
   "large",
@@ -1162,18 +1780,116 @@
   "family",
   "large"
  ],
+ "Nursery": [
+  "scandi-townhouse"
+ ],
+ "Nursery blackout blind": [
+  "scandi-townhouse"
+ ],
+ "Nursery ceiling light": [
+  "scandi-townhouse"
+ ],
+ "Nursery curtains": [
+  "scandi-townhouse"
+ ],
+ "Nursery heating": [
+  "scandi-townhouse"
+ ],
+ "Nursery monitor Battery": [
+  "scandi-townhouse"
+ ],
+ "Nursery monitor CO2": [
+  "scandi-townhouse"
+ ],
+ "Nursery monitor Humidity": [
+  "scandi-townhouse"
+ ],
+ "Nursery monitor Light": [
+  "scandi-townhouse"
+ ],
+ "Nursery monitor Noise": [
+  "scandi-townhouse"
+ ],
+ "Nursery monitor Temperature": [
+  "scandi-townhouse"
+ ],
+ "Nursery night light": [
+  "scandi-townhouse"
+ ],
+ "Nursery side roller blind": [
+  "scandi-townhouse"
+ ],
+ "Nursing floor lamp": [
+  "scandi-townhouse"
+ ],
+ "Office": [
+  "scandi-townhouse"
+ ],
+ "Office AC": [
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Office air monitor CO2": [
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Office air monitor Humidity": [
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Office air monitor Temperature": [
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Office air monitor VOC": [
+  "scandi-townhouse"
+ ],
+ "Office blind": [
+  "family-house"
+ ],
+ "Office ceiling light": [
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Office desk lamp": [
+  "house"
+ ],
+ "Office desk plug Energy": [
+  "scandi-townhouse"
+ ],
+ "Office desk plug Power": [
+  "scandi-townhouse"
+ ],
+ "Office floor lamp": [
+  "family-house"
+ ],
+ "Office roller blind": [
+  "scandi-townhouse"
+ ],
+ "Office window": [
+  "scandi-townhouse"
+ ],
  "Outdoor sensor Battery": [
   "townhouse"
  ],
  "Outdoor sensor Humidity": [
   "townhouse",
-  "bungalow"
+  "bungalow",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Outdoor sensor Temperature": [
   "altbau",
   "townhouse",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Oven Energy": [
+  "family-house"
  ],
  "P1 meter Energy import": [
   "townhouse"
@@ -1193,6 +1909,21 @@
  "Panel monitor Power": [
   "bungalow"
  ],
+ "Pantry": [
+  "country-house"
+ ],
+ "Pantry light": [
+  "country-house"
+ ],
+ "Pantry sensor Battery": [
+  "country-house"
+ ],
+ "Pantry sensor Humidity": [
+  "country-house"
+ ],
+ "Pantry sensor Temperature": [
+  "country-house"
+ ],
  "Paper pendant": [
   "japandi"
  ],
@@ -1200,7 +1931,11 @@
   "bungalow"
  ],
  "Patio door": [
-  "bungalow"
+  "bungalow",
+  "family-house"
+ ],
+ "Patio door curtains": [
+  "family-house"
  ],
  "Patio string lights": [
   "bungalow"
@@ -1224,33 +1959,47 @@
   "large",
   "altbau",
   "loft",
-  "house"
+  "house",
+  "country-house"
  ],
  "Plinth strip": [
   "one-bed",
-  "japandi"
+  "japandi",
+  "family-house"
  ],
  "Plug-in floor lamp": [
   "family"
  ],
  "Porch light": [
   "townhouse",
-  "bungalow"
+  "bungalow",
+  "country-house"
+ ],
+ "Primary bath leak": [
+  "country-house"
  ],
  "Primary bath sensor Humidity": [
-  "bungalow"
+  "bungalow",
+  "country-house"
  ],
  "Primary bath sensor Temperature": [
-  "bungalow"
+  "bungalow",
+  "country-house"
  ],
  "Primary bath spots": [
-  "bungalow"
+  "bungalow",
+  "country-house"
+ ],
+ "Primary bath underfloor heating": [
+  "country-house"
  ],
  "Primary bathroom": [
-  "bungalow"
+  "bungalow",
+  "country-house"
  ],
  "Primary bedroom": [
-  "bungalow"
+  "bungalow",
+  "country-house"
  ],
  "Primary bedroom curtains": [
   "bungalow"
@@ -1262,10 +2011,12 @@
   "bungalow"
  ],
  "PV inverter Energy": [
-  "house"
+  "house",
+  "family-house"
  ],
  "PV inverter Power": [
-  "house"
+  "house",
+  "family-house"
  ],
  "Raised bed": [
   "townhouse"
@@ -1285,7 +2036,9 @@
   "minimal",
   "japandi",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "country-house"
  ],
  "Reading lamp": [
   "minimal"
@@ -1313,7 +2066,10 @@
   "japandi",
   "townhouse",
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Room": [
   "one-bed"
@@ -1347,7 +2103,10 @@
   "euro-two",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Second kids' room": [
   "large"
@@ -1377,7 +2136,11 @@
   "japandi"
  ],
  "Shower room": [
-  "studio"
+  "studio",
+  "house"
+ ],
+ "Shower room light": [
+  "house"
  ],
  "Shower room sensor Humidity": [
   "studio"
@@ -1388,44 +2151,93 @@
  "Shower room spots": [
   "studio"
  ],
+ "Side door lock": [
+  "family-house"
+ ],
+ "Side entrance": [
+  "family-house"
+ ],
  "Side table lamp": [
   "euro-two",
-  "japandi"
+  "japandi",
+  "scandi-townhouse"
  ],
  "Sideboard table lamp": [
   "studio",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Sideboard table lamps": [
   "altbau"
  ],
  "Smart meter Energy": [
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Smart meter Power": [
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Snug": [
+  "country-house"
+ ],
+ "Snug air monitor Battery": [
+  "country-house"
+ ],
+ "Snug air monitor CO2": [
+  "country-house"
+ ],
+ "Snug air monitor Humidity": [
+  "country-house"
+ ],
+ "Snug air monitor Temperature": [
+  "country-house"
+ ],
+ "Snug blind": [
+  "country-house"
+ ],
+ "Snug ceiling light": [
+  "country-house"
+ ],
+ "Snug heating": [
+  "country-house"
  ],
  "Sofa table lamp": [
   "old-two",
-  "altbau"
+  "altbau",
+  "family-house"
  ],
  "Solar inverter Energy": [
-  "townhouse"
+  "townhouse",
+  "country-house"
  ],
  "Solar inverter Power": [
-  "townhouse"
+  "townhouse",
+  "country-house"
  ],
  "Stair LED strip": [
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse"
  ],
  "Stair light": [
   "townhouse"
+ ],
+ "Stairwell wall lights": [
+  "scandi-townhouse"
  ],
  "Steel column": [
   "loft"
  ],
  "Stove flue": [
-  "house"
+  "house",
+  "scandi-townhouse"
  ],
  "Study": [
   "loft",
@@ -1490,9 +2302,34 @@
   "japandi",
   "house"
  ],
+ "Supper": [
+  "country-house"
+ ],
  "Table lamp": [
   "family",
-  "townhouse"
+  "townhouse",
+  "country-house"
+ ],
+ "Teen bedside lamp": [
+  "country-house"
+ ],
+ "Teen room": [
+  "country-house"
+ ],
+ "Teen room AC": [
+  "country-house"
+ ],
+ "Teen room air monitor CO2": [
+  "country-house"
+ ],
+ "Teen room air monitor Humidity": [
+  "country-house"
+ ],
+ "Teen room air monitor Temperature": [
+  "country-house"
+ ],
+ "Teen room ceiling light": [
+  "country-house"
  ],
  "Terrace door": [
   "house"
@@ -1532,6 +2369,13 @@
   "minimal",
   "japandi"
  ],
+ "Towel warmer": [
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Tumble dryer Energy": [
+  "family-house"
+ ],
  "TV backlight": [
   "one-bed",
   "euro-two",
@@ -1539,7 +2383,12 @@
   "family",
   "large",
   "loft",
-  "townhouse"
+  "townhouse",
+  "family-house",
+  "country-house"
+ ],
+ "TV backlight strip": [
+  "scandi-townhouse"
  ],
  "TV Energy": [
   "one-bed",
@@ -1547,7 +2396,10 @@
   "family",
   "minimal",
   "townhouse",
-  "bungalow"
+  "bungalow",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "TV plug Device temperature": [
   "studio"
@@ -1556,7 +2408,10 @@
   "minimal"
  ],
  "Under-bed strip": [
-  "japandi"
+  "japandi",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Underfloor heating": [
   "studio",
@@ -1564,14 +2419,33 @@
   "family",
   "japandi"
  ],
+ "Upper floor": [
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
  "Utility room": [
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse"
  ],
  "Utility room light": [
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Utility room sensor Humidity": [
+  "family-house",
+  "scandi-townhouse"
+ ],
+ "Utility room sensor Temperature": [
+  "family-house",
+  "scandi-townhouse"
  ],
  "Utility room window": [
-  "house"
+  "house",
+  "scandi-townhouse"
  ],
  "Vacation mode": [
   "bungalow"
@@ -1579,14 +2453,26 @@
  "Vanity light": [
   "bungalow"
  ],
+ "Vanity mirror light": [
+  "country-house"
+ ],
  "Video doorbell": [
   "townhouse",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Walk-in closet": [
   "large",
   "loft",
   "minimal"
+ ],
+ "Walk-in wardrobe": [
+  "family-house"
+ ],
+ "Walk-in wardrobe light": [
+  "family-house"
  ],
  "Wall sconces": [
   "altbau"
@@ -1602,6 +2488,9 @@
  ],
  "Wallbox Power": [
   "house"
+ ],
+ "Wardrobe cove strip": [
+  "country-house"
  ],
  "Washer Energy": [
   "bungalow"
@@ -1622,17 +2511,29 @@
   "altbau",
   "minimal",
   "japandi",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Washing machine leak": [
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
+ "Washing machine Power": [
+  "scandi-townhouse"
  ],
  "Water heater leak": [
   "bungalow"
  ],
  "Water main valve": [
   "bungalow",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ],
  "Water shut-off valve": [
   "studio",
@@ -1648,17 +2549,27 @@
   "townhouse"
  ],
  "WC leak": [
-  "loft"
+  "loft",
+  "country-house"
  ],
  "WC light": [
   "loft",
   "minimal"
  ],
+ "WC mirror light": [
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
+ ],
  "Window": [
   "studio"
  ],
+ "Window seat floor lamp": [
+  "country-house"
+ ],
  "Wood stove": [
-  "house"
+  "house",
+  "scandi-townhouse"
  ],
  "Workbench strip": [
   "bungalow"
@@ -1674,6 +2585,9 @@
   "loft",
   "japandi",
   "townhouse",
-  "house"
+  "house",
+  "family-house",
+  "scandi-townhouse",
+  "country-house"
  ]
 }

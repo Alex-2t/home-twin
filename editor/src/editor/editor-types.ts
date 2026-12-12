@@ -5,8 +5,10 @@
 // app.ts builds `ed` and hands it to every mode and panel; boot.ts, flows.ts and ha-app.ts add a few members after it is
 // built (optional here, but for the three boot.ts sets before any screen can use them). A member made by another module
 // (the 2D and 3D views, the plan photo, the history, the guided path) has that module's own type.
+import type {WholeHomeLayout} from '../core/plan-scene.ts';
 import type {SceneView} from '../core/scene.ts';
-import type {PlacedSensor} from '../core/sensors.ts';
+import type {PictureControl} from '../core/picture.ts';
+import type {PlacedSensor, RoomView} from '../core/sensors.ts';
 import type {PlanView2d} from './view2d.ts';
 import type {Underlay, UnderlaySnapshot} from './underlay.ts';
 import type {PlanHistory} from './history.ts';
@@ -429,6 +431,12 @@ export interface EditorFlows {
   onAiAddress(open: (page: AiPage) => void): void;
   /** Opens the file picker for a plan photo. */
   pickUnderlay(): void;
+  /** Opens the file picker for the plan of a new floor (D-145): its photo, then its area, then its outline over it. */
+  pickStoreyPlan(): void;
+  /** "Move this floor": a drag moves the floor shown, its photo too, over the floor next to it (D-145). */
+  moveFloor(): void;
+  /** The plan photo of another floor (its id) put under the floor shown, placed as it is there; false: it has none. */
+  useSheetOf(storey: string): Promise<boolean>;
   /** The "back to examples" button follows whether the plan is an example. */
   syncExample(): void;
   /** Keeps the open plan aside before a new one replaces it; false: nothing to keep. */
@@ -442,8 +450,11 @@ export interface EditorFlows {
   isYours(plan: Plan): boolean;
   /** The mode and guided step this plan had last time. */
   resume(): void;
-  /** The area dialog (D-038); fromBack: opened by the outline step's Back, so Esc only closes it. */
-  askArea(o?: {fromBack?: boolean}): void;
+  /**
+   * The area dialog (D-038); fromBack: opened by the outline step's Back, so Esc only closes it; floors: a new home, so how
+   * many floors it has is asked in it too (D-145); after: what follows once the area is taken for a plan with rooms.
+   */
+  askArea(o?: {fromBack?: boolean; floors?: boolean; after?: () => void}): void;
   /** Scale from a wall: two clicks on the photo and a length; step: as a guided step. */
   calibrate(o?: {step?: boolean}): void;
   rotatePlan(): void;
@@ -507,6 +518,29 @@ export interface Editor {
   setPlan(plan: PlanInput, o?: {fit?: boolean}): void;
   /** Restores a version as an edit (⌘Z brings it back); the photo's placement when it is the same photo. */
   applyPlan(plan: PlanInput, photo?: UnderlaySnapshot | null): void;
+  /**
+   * A home of several floors (D-145, core/storeys.ts): another floor shown, its lists the plan's own; the views, the setup's
+   * steps and the tools follow it. An edit (⌘Z shows the floor before again).
+   */
+  showStorey(id: string): void;
+  /**
+   * The whole home seen at once in Preview (D-145): every floor open, the ones under the top floor lowered apart from it
+   * (plan-scene.ts WHOLE_HOME_GAP_METRES). Shown on entering Preview in a home of several floors; picking a floor or leaving
+   * Preview ends it, leaving brings back the floor shown before.
+   */
+  wholeHome?(): boolean;
+  setWholeHome?(on: boolean): void;
+  /** How the whole home stands, stacked or side by side (plan-scene.ts WholeHomeLayout): the viewer's choice, kept in the browser. */
+  wholeLayout?(): WholeHomeLayout;
+  setWholeLayout?(layout: WholeHomeLayout): void;
+  /** What covers the 3D has changed (Preview's floating floor switch came or went): the model is fitted beside it again. */
+  insets3d?(): void;
+  /** The floors changed (a floor added, renamed or taken away): `next` becomes the plan, as an edit. */
+  changeStoreys(next: Plan): void;
+  /** The plan photo kept for the floor this plan shows is the one loaded and saved from now on (D-145). */
+  photosOf(plan: Plan): void;
+  /** The floor switcher (storeys-ui.ts), once flows.ts has made it. */
+  floors?: import('./storeys-ui.ts').StoreyUi;
   /** An edit is done: a history step, the version tick, the views. */
   commit(): void;
   /** Changes the current history step instead of adding one. */
@@ -556,6 +590,10 @@ export interface Editor {
   sortAreas(areas: Iterable<string>): string[];
   sensorCtx(): SensorContext;
   sensorSpots(): PlacedSensor[];
+  /** Preview's room screen: the room the view was flown to and where from, its readings on a wall seen (none: no room's view). */
+  setRoomView?(view: RoomView | null): void;
+  /** Where a room's readings would be with its view seen from cam (plan-scene.ts roomReadings). */
+  roomReadings?(room: string, cam: Vector): PlacedSensor[];
   /** ha-app.ts: how the plan is saved in HA; none: in this browser. */
   remote?(): RemoteSaveState;
   /** The open plan is of a newer format than this editor writes (boot.ts, D-121): it is shown and never saved. */
@@ -568,6 +606,8 @@ export interface Editor {
   v: PlanView2d;
   /** The 3D view. */
   view: SceneView;
+  /** The 3D picture's settings at work (core/picture.ts): set once the view is made; a card or Preview offers them too. */
+  picture?: PictureControl;
   /** How a view is shown now. */
   role(pane: Pane): PaneRole;
   setMain(pane: Pane): void;
@@ -581,6 +621,20 @@ export interface Editor {
   pipHint(on: boolean): void;
   sideOpen(): boolean;
   applySide(): void;
+  /** The floating panels placed again round the plan (the floor switcher changed its size, D-145). */
+  placeFloats?(): void;
+  /**
+   * The AI build's upload for one floor of the home (D-145, core/floor-build.ts): what it builds goes into that floor alone.
+   * Set where the AI build is (its service answers); none elsewhere.
+   */
+  buildFloorWithAi?(floor: string): void;
+  /** The question how to start the floor shown asked again, when it is on the screen (the AI build answered after it). */
+  askFloorStartAgain?(): void;
+  /**
+   * "Back" on the outline step of a floor not set up yet, over a floor already drawn: the setup left and the floor's own
+   * question asked again ("How do you start <floor>?"), so another way can be picked. False: not such a floor.
+   */
+  backToFloorStart?(): boolean;
   toggleSide(): void;
   /** The side panel's title and the count beside it. */
   sideHead(title: string, count?: string): void;
@@ -709,15 +763,22 @@ export interface Editor {
   // the editor's own updates while app.ts builds it run without them, and those ask with `?.`.
   /** boot.ts: the start screen and the plan tools. */
   flows: EditorFlows;
-  /** boot.ts: catalog item thumbnails as data URLs, by catalog id, once the models are loaded. */
+  /** modes/furniture.ts: catalog item thumbnails as data URLs, by catalog id, drawn the first time the catalog is shown. */
   thumbs?: Record<string, string>;
   /** flows.ts: an example from the address is about to replace this plan, so the 3D does not build it. */
   hold?: boolean;
   /** flows.ts: the area dialog, and the start screen with "Continue". */
-  askArea(o?: {fromBack?: boolean}): void;
+  askArea(o?: {fromBack?: boolean; floors?: boolean; after?: () => void}): void;
   showStart(): void;
   /** flows.ts: sizes from the area in the documents (D-038), by the first rectangle or the rooms; the factor, 0: none. */
   fitArea?(by: 'rect' | 'rooms', o?: {commit?: boolean; tell?: boolean}): number;
+  /**
+   * A floor's first rectangle, traced over its photo, put over the floor next to it (D-145): true when the floor took that
+   * floor's size and place, or goes on to be moved there by hand; false when its size comes from its area as usual.
+   */
+  fitFloor?(): boolean;
+  /** The stored plan photo of a floor (null: the first floor), wherever it is kept; none when it has no photo. */
+  photoOf?(storey: string | null): Promise<{src: string; place: unknown} | null>;
 }
 
 // ---------- Preview (look.ts) ----------
@@ -725,10 +786,30 @@ export interface Editor {
 /** What Preview (look.ts createLook) reads of the editor; the dashboard card (card-main.ts) hands it its own. */
 export type LookEditor = Pick<
   Editor,
-  'plan' | 'ha' | 'view' | 'areaName' | 'sensorCtx' | 'night' | 'dayMode' | 'toggleNight' | 'themeName'
+  | 'plan'
+  | 'ha'
+  | 'view'
+  | 'areaName'
+  | 'sensorCtx'
+  | 'night'
+  | 'dayMode'
+  | 'toggleNight'
+  | 'themeName'
+  | 'picture'
+  | 'setRoomView'
+  | 'roomReadings'
 > & {
   /** Saves the plan after Preview changed its scenes or its dashboard layout. */
   history: {save(plan: Plan): void};
+  /** Another floor of a home of several shown (D-145): the editor's own floor, or the card's choice. */
+  showStorey?(id: string): void;
+  /** The whole home seen at once (Editor.wholeHome): where there is no such view (the card), none. */
+  wholeHome?(): boolean;
+  setWholeHome?(on: boolean): void;
+  wholeLayout?(): WholeHomeLayout;
+  setWholeLayout?(layout: WholeHomeLayout): void;
+  /** What covers the 3D has changed (the floating floor switch came or went): the model is fitted beside it again. */
+  insets3d?(): void;
 };
 
 /** Preview's panel (look.ts createLook). */

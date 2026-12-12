@@ -81,3 +81,14 @@ catalog). New old shapes go into `FORMAT_STEPS` instead.
 |---|---|
 | 0 | Files from before versions: no `version`, openings may be given by their ends only. |
 | 1 | Readings live in `plan.sensors`, not on the room (`room.sens`, D-033). The format of the first release. |
+
+Additions within version 1, no step needed (an older plan reads as it did):
+
+- **Floors (D-145, 2026-12-09).** `storey` names the floor the plan's own lists are (`id`, `name`, `level`: 0 the entrance
+  floor, 1 the one above, −1 a basement; `haFloor`: its Home Assistant floor), and `storeys` holds every other floor with lists
+  of its own (`wall`: its wall thickness and ceiling height, `view`: its home view in 3D, `rooms`, `openings`, `furniture`,
+  `lights`, `sensors`, `sensorSkip`, `devices`, `onboarding`, `docArea`, `docBalcony`, `scaleBy`). Without them the plan is a
+  home of one floor. A floor whose first outline took the size and place of the floor next to it has `scaleBy: 'floor'`
+  (2026-12-10): its area no longer resizes it. Each floor has its own `source` too (2026-12-11): the AI build it was built by,
+  and `source.shift` and `source.turn`, how far in metres it stands from where that build put it and how much it is turned (radians, counterclockwise round the build's origin, before the shift): lined up over the floor next to it. Scenes and the panel stay one for the whole home. An editor from before floors shows the floor whose
+  lists are the plan's own and keeps the others as they are.
