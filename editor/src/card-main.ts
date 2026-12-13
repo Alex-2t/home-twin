@@ -79,10 +79,14 @@ export interface CardApp {
   destroy(): void;
 }
 
-/** A plan from home_twin/plan/subscribe: the plan in HA (none yet: null) and its revision. */
+/**
+ * A plan from home_twin/plan/subscribe: the plan in HA (none yet: null) and its revision. previous: the plan has no room (started
+ * over, a new one being drawn), so this is the home kept before it, shown meanwhile.
+ */
 interface PlanMessage {
   plan: PlanInput | null;
   rev: number;
+  previous?: boolean;
 }
 
 /** hass.connection.subscribeMessage for home_twin/plan/subscribe, whose messages are PlanMessage. */
@@ -310,6 +314,8 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   let keys: DrawnKeys = {};
   let rev: number | null = null;
   let mine: number | null = null;
+  // the home kept before is shown (the plan has no room yet): the card's settings are not written into the plan
+  let showingPrevious = false;
   let framed = false;
   // as the editor loads it: HA lamps reconciled with the plan's (editor/app.ts: setPlan)
   // The floor the card shows of a home of several (D-145): its owner's pick, kept as the plan comes again.
@@ -452,7 +458,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   // the panel's own settings (scenes, layout) — into the plan in HA; our own write comes back through the subscription — not reloaded
   let saveT: ReturnType<typeof setTimeout> | number = 0;
   function save(p: Plan): void {
-    if (!hass.user?.is_admin) return;
+    if (!hass.user?.is_admin || showingPrevious) return;
     clearTimeout(saveT);
     saveT = setTimeout(
       () =>
@@ -466,14 +472,21 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       700,
     );
   }
-  // HA hands a card a hass with its connection; home_twin/plan/subscribe sends a PlanMessage
-  const unsubPlan = (hass.connection!.subscribeMessage as SubscribePlan)(
-    m => {
-      if (m.rev === mine && m.rev === rev) return;
-      rev = m.rev;
-      setPlan(m.plan);
-    },
-    {type: 'home_twin/plan/subscribe'},
+  // HA hands a card a hass with its connection; home_twin/plan/subscribe sends a PlanMessage. dashboard: while the plan has no
+  // room, the home kept before it comes instead, so a dashboard never goes empty; an integration not restarted since the
+  // update does not know it yet, and is asked again without it.
+  const connection = hass.connection!;
+  const subscribePlan: SubscribePlan = (onMessage, message) =>
+    (connection.subscribeMessage as SubscribePlan).call(connection, onMessage, message);
+  const onPlan = (m: PlanMessage): void => {
+    const previous = !!m.previous;
+    if (m.rev === mine && m.rev === rev && previous === showingPrevious) return;
+    rev = m.rev;
+    showingPrevious = previous;
+    setPlan(m.plan);
+  };
+  const unsubPlan = subscribePlan(onPlan, {type: 'home_twin/plan/subscribe', dashboard: true}).catch(() =>
+    subscribePlan(onPlan, {type: 'home_twin/plan/subscribe'}),
   );
 
   ha.onState(() => {

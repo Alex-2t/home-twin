@@ -2,7 +2,7 @@
 // Loaded from ha-panel.ts after the HA user's language is set.
 import './i18n/boot.ts';
 import {boot} from './boot.ts';
-import {liveHA, hassPlans, hassPhotos} from './editor/ha-live.ts';
+import {liveHA, hassPlans, hassPhotos, hassPrevious} from './editor/ha-live.ts';
 import {browserPhotos, browserPhotosFor, storeyPhotos} from './editor/underlay.ts';
 import {t, setFormats} from './i18n/i18n.ts';
 import {haRouter, parsePanelAi} from './editor/route.ts';
@@ -68,9 +68,17 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
   const photos = storeyPhotos(storey =>
     hassPhotos(hass, {local: storey ? browserPhotosFor(storey) : browserPhotos, onStatus: status, storey}),
   );
+  // the home kept before a new plan, in HA: what waits to be sent goes first, and after a swap the plan is read again
+  const previous = hassPrevious(hass, {
+    flush: () => Promise.all([plans.flush(), photos.flush()]),
+    reload: async () => {
+      plans.discard();
+      return (await plans.load(null)).plan ?? null;
+    },
+  });
   // the page in the panel's path (/home-twin/lights …, D-066): HA sets route on the panel, ha-panel.ts passes it on
   const router = haRouter(panel);
-  ed = await boot({ha, plans, photos, router, onNewerPlan: showUpdated});
+  ed = await boot({ha, plans, photos, previous, router, onNewerPlan: showUpdated});
   // the “Saved” mark at the top: whether HA has everything. While HA is unreachable its frontend holds requests until it is back,
   // so “no connection” comes from hass.connected
   // the shell has it

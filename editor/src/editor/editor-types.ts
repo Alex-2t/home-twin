@@ -835,3 +835,24 @@ export interface LookPanel {
   /** A room's screen, as a click on its chip. */
   room(id: string): void;
 }
+
+/** The home kept from before the plan was started over or replaced, where HA keeps it: its name (none: unnamed), its rooms. */
+export interface PreviousHome {
+  name: string | null;
+  rooms: number;
+}
+
+/**
+ * Where the home kept before lives outside this browser (ha-live.ts hassPrevious: in HA, so any browser brings it back and
+ * the dashboard shows it while the new plan has no room); absent — this browser only (flows.ts).
+ */
+export interface PreviousStore {
+  /** What is kept, as last read; null: nothing, or not read yet. */
+  known(): PreviousHome | null;
+  /** Reads what is kept; it cannot be read: null. */
+  refresh(): Promise<PreviousHome | null>;
+  /** The plan and its photos as they are kept now, kept as the home before; false: it could not be kept. */
+  keep(): Promise<boolean>;
+  /** The home kept before becomes the plan (keepCurrent: the one it replaces is kept in its place); the plan now, unchecked; null: no swap. */
+  swap(keepCurrent: boolean): Promise<unknown>;
+}

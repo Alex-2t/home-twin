@@ -1,7 +1,7 @@
 // HA layer on a real hass (the Home Twin panel): the same answers as the demo, from HA registries and states.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {liveHA, hassPlans, hassPhotos} from './ha-live.ts';
+import {liveHA, hassPlans, hassPhotos, hassPrevious} from './ha-live.ts';
 import type {LocalPhotos, PhotoTodo, PlanUnsent, UnsentMark} from './ha-live.ts';
 import type {Hass, HassAttributes, HassEntityState, HassMessage, UnderlayPlace} from '../core/types.ts';
 import type {RemoteSaveState} from './editor-types.ts';
@@ -565,4 +565,57 @@ test('a blinked lamp is put back as it was: one without flash is switched over a
   t.mock.timers.tick(5000);
   await Promise.resolve();
   assert.equal(h.states['light.flash'].state, 'off');
+});
+
+test('the home kept before, in HA: kept and swapped after what waits is sent; an integration without it keeps nothing', async () => {
+  const calls: string[] = [];
+  let kept: {name: string | null; rooms: number} | null = null;
+  const hass = {
+    callWS: async (message: HassMessage): Promise<unknown> => {
+      calls.push(message.type);
+      if (message.type === 'home_twin/previous/get') return {previous: kept};
+      if (message.type === 'home_twin/previous/keep') {
+        kept = {name: 'Flat', rooms: 5};
+        return {kept: true};
+      }
+      if (message.type === 'home_twin/previous/swap') {
+        assert.equal(message.keep_current, false);
+        kept = null;
+        return {rev: 7};
+      }
+      throw new Error('unknown');
+    },
+  };
+  const previous = hassPrevious(() => hass, {
+    flush: async () => calls.push('flush'),
+    reload: async () => ({rooms: []}),
+  });
+  assert.equal(await previous.refresh(), null);
+  assert.equal(await previous.keep(), true);
+  assert.deepEqual(previous.known(), {name: 'Flat', rooms: 5});
+  assert.deepEqual(await previous.swap(false), {rooms: []});
+  assert.equal(previous.known(), null);
+  assert.deepEqual(calls, [
+    'home_twin/previous/get',
+    'flush',
+    'home_twin/previous/keep',
+    'home_twin/previous/get',
+    'flush',
+    'home_twin/previous/swap',
+    'home_twin/previous/get',
+  ]);
+  // updated, HA not restarted: the commands are unknown — nothing kept, no swap
+  const old = hassPrevious(() => ({callWS: async () => Promise.reject(new Error('unknown_command'))}), {
+    flush: async () => {},
+    reload: async () => ({}),
+  });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal(await old.refresh(), null);
+    assert.equal(await old.keep(), false);
+    assert.equal(await old.swap(true), null);
+  } finally {
+    console.warn = warn;
+  }
 });

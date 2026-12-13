@@ -333,6 +333,10 @@
         </button>
         <!-- your home's history, under its card: the plan's versions and the builds by AI (versions-panel.ts) -->
         <div class="start-under start-back">
+          <!-- the plan has no room (started over): the home kept before it comes back from here (flows.ts swapPrev) -->
+          <button type="button" class="start-history start-restore" data-a="prev" hidden>
+            <i data-ic="undo" data-s="14"></i>Restore previous plan
+          </button>
           <button type="button" class="start-history" data-a="history">
             <i data-ic="clock" data-s="14"></i>Version history<i data-ic="right" data-s="14"></i>
           </button>

@@ -20,7 +20,7 @@ import type {
 } from '../core/types.ts';
 import {isSwitchBacklight} from '../core/switch-light.ts';
 import type {PhotoStore} from './underlay.ts';
-import type {RemoteSaveState} from './editor-types.ts';
+import type {PreviousHome, PreviousStore, RemoteSaveState} from './editor-types.ts';
 import {rememberOwnCall, holdOwnLamp} from './own-changes.ts';
 
 const HOUR = 3600e3;
@@ -965,5 +965,58 @@ export function hassPhotos(
       }
     },
     state: () => (fails ? 'offline' : 'saved'),
+  };
+}
+
+/** HA's answer to home_twin/previous/get. */
+interface HassPreviousAnswer {
+  previous?: PreviousHome | null;
+}
+
+// The home kept before lives in HA (the integration's home_twin/previous/…): any browser brings it back, and the dashboard shows
+// it while the new plan has no room. What waits to be sent (the plan, its photos) is sent first: HA keeps what it has. An HA
+// whose integration has no such commands yet (updated, not restarted) keeps nothing: the editor keeps the home in the browser.
+// reload: the plan HA has now, read again after a swap (the plan store takes up its revision).
+export function hassPrevious(
+  getHass: () => Pick<Hass, 'callWS'>,
+  {flush, reload}: {flush: () => Promise<unknown>; reload: () => Promise<unknown>},
+): PreviousStore {
+  let known: PreviousHome | null = null;
+  // HA's answers to home_twin/previous/…; not checked
+  const ws = (message: HassMessage): Promise<unknown> => getHass().callWS(message);
+  const refresh = async (): Promise<PreviousHome | null> => {
+    try {
+      const answer = (await ws({type: 'home_twin/previous/get'})) as HassPreviousAnswer;
+      known = answer.previous ?? null;
+    } catch {
+      known = null;
+    }
+    return known;
+  };
+  return {
+    known: () => known,
+    refresh,
+    async keep() {
+      try {
+        await flush();
+        const answer = (await ws({type: 'home_twin/previous/keep'})) as {kept?: boolean};
+        await refresh();
+        return !!answer.kept;
+      } catch (e) {
+        console.warn('Home Twin:', e);
+        return false;
+      }
+    },
+    async swap(keepCurrent) {
+      try {
+        await flush();
+        await ws({type: 'home_twin/previous/swap', keep_current: keepCurrent});
+      } catch (e) {
+        console.warn('Home Twin:', e);
+        return null;
+      }
+      await refresh();
+      return await reload();
+    },
   };
 }

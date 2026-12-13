@@ -5790,6 +5790,10 @@ body[data-look='on']
 .start[data-back] .start-prev {
   display: none;
 }
+/* beside Version history only while the plan has no room: started over, the home before is one press away */
+.start:not([data-empty]) .start-restore {
+  display: none;
+}
 /* the account in the start screen's corner (D-134): quiet, out of the way of the choices */
 .start-account {
   position: absolute;

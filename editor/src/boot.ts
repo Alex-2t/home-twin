@@ -4,6 +4,7 @@
 //   examples — the start screen's examples [{id, plan, underlay}] and example — the one whose HA data are loaded (D-062); absent (in HA) — none
 //   router — the address: the page that is open (editor/route.ts, D-066); absent — not used
 //   gallery — the address of the list of homes the server publishes for the gallery (D-113); absent — the examples alone
+//   previous — where the home kept before a new plan lives (ha-live.ts hassPrevious: in HA); absent — this browser only
 //   plans  — where else the plan is stored: {load(local) → Promise<{plan, rev}>, save(plan)}; absent — browser only
 //   photos — where the plan photo is kept (underlay.ts: browserPhotos — the default, ha-live.ts: hassPhotos)
 //   onApp(ed) — right after the editor is created, before the first plan
@@ -28,7 +29,7 @@ import {showEditorUpdateNotice} from './frontend-build.ts';
 import type {PhotoStore} from './editor/underlay.ts';
 import type {Router} from './editor/route.ts';
 import type {HaLayer, Plan, PlanInput, PlanLight} from './core/types.ts';
-import type {Editor, EditorFlows} from './editor/editor-types.ts';
+import type {Editor, EditorFlows, PreviousStore} from './editor/editor-types.ts';
 
 /** A start screen example (D-062): its id, its plan, its plan photo (null: none) and its 3D render (D-113; null: none). */
 export interface StartExample {
@@ -56,6 +57,7 @@ export interface BootOptions {
   gallery?: string | null;
   plans?: PlanStore | null;
   photos?: PhotoStore;
+  previous?: PreviousStore | null;
   onApp?: ((ed: Editor) => void) | null;
   onNewerPlan?: (() => void) | null;
   dev?: boolean;
@@ -76,6 +78,7 @@ export async function boot({
   gallery = null,
   plans = null,
   photos = undefined,
+  previous = null,
   onApp = null,
   onNewerPlan = null,
   dev = false,
@@ -86,7 +89,7 @@ export async function boot({
   const picture = startPicture();
   const ed = createApp({haLights, ha, photos, picture});
   onApp?.(ed);
-  const flows = createFlows(ed, {examples, example, router, gallery});
+  const flows = createFlows(ed, {examples, example, router, gallery, previous});
   ed.flows = flows;
   registerSurfaces(SURFACE_PICTURES);
   registerSoftPieces(SOFT_PIECES);

@@ -14,6 +14,10 @@ plan as it was is kept in .storage/home_twin.plan.format<N>, so a step of the fo
 The plan photo (D-058) is a file, .storage/home_twin.photo, sent and read over HTTP at /api/home_twin/photo. Its id, type and
 placement on the plan are kept with the plan (home_twin/photo/get, home_twin/photo/place, home_twin/photo/delete).
 
+The home before the plan was started over or replaced (the editor's “Restore previous plan”) is kept in HA too, with its
+photos: home_twin/previous/keep puts the home there, home_twin/previous/swap brings it back (the home it replaces takes its
+place), home_twin/previous/get says what is kept. While the plan has no room, the dashboard shows the home kept there.
+
 The dashboard card (D-059): frontend/card.js is a small file HA loads on every page (add_extra_js_url), so “Home Twin” is in the card
 picker without setup; the 3D itself (frontend/card-app.js) loads only where a card is shown. The card follows the plan with
 home_twin/plan/subscribe: the plan now and after every write.
@@ -29,6 +33,7 @@ needs a restart, as with any integration.
 
 from __future__ import annotations
 
+import copy
 from datetime import datetime, timedelta
 import hashlib
 from http import HTTPStatus
@@ -62,6 +67,8 @@ from .const import (
     PHOTO_URL,
     PLACE_MAX_BYTES,
     PLAN_MAX_BYTES,
+    PREVIOUS_KEY,
+    PREVIOUS_PHOTO_FILE,
     STATIC_URL,
     STORE_BEFORE_FORMAT_KEY,
     STORE_KEY,
@@ -97,6 +104,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ws_photo_get,
         ws_photo_place,
         ws_photo_delete,
+        ws_previous_get,
+        ws_previous_keep,
+        ws_previous_swap,
         ws_frontend_subscribe,
         ws_frontend_update_panel,
     ):
@@ -112,6 +122,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data = await store.async_load() or {}
     # data is what goes to disk: plan, rev and, once a photo has been sent, photo (null — it was removed)
     hass.data[DOMAIN] = d = {"store": store, "data": {**data, "plan": data.get("plan"), "rev": int(data.get("rev", 0))}}
+    # the home kept before the plan was started over or replaced: {plan, photo, storey_photos}, or None
+    d["previous_store"] = Store(hass, STORE_VERSION, PREVIOUS_KEY)
+    d["previous"] = await d["previous_store"].async_load()
     files: FrontendFiles = hass.data[DATA_FILES]
     build = await hass.async_add_executor_job(files.current)
     d["build"] = build.id if build else NO_BUILD
@@ -320,21 +333,45 @@ def ws_plan_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     async_dispatcher_send(hass, SIGNAL_PLAN)
 
 
-@websocket_api.websocket_command({vol.Required("type"): "home_twin/plan/subscribe"})
+@websocket_api.websocket_command(
+    {vol.Required("type"): "home_twin/plan/subscribe", vol.Optional("dashboard", default=False): bool}
+)
 @callback
 def ws_plan_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """The plan and its revision now and after every write (events {plan, rev}) — for the dashboard card. Any signed-in user."""
+    """The plan and its revision now and after every write (events {plan, rev}) — for the dashboard card. Any signed-in user.
+    dashboard: true — while the plan has no room (started over, a new one being drawn), the home kept before it is sent
+    instead, with previous: true: a dashboard made never goes empty."""
     if _loaded(hass, connection, msg) is None:
         return
 
     @callback
     def forward() -> None:
         if (d := hass.data.get(DOMAIN)) is not None:
-            connection.send_message(websocket_api.event_message(msg["id"], {"plan": d["data"]["plan"], "rev": d["data"]["rev"]}))
+            connection.send_message(websocket_api.event_message(msg["id"], _plan_shown(d, msg["dashboard"])))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_PLAN, forward)
     connection.send_result(msg["id"])
     forward()
+
+
+def _rooms_of(plan: Any) -> int:
+    """How many rooms a plan has on all its floors (D-145: the floor shown's are the plan's own, every other floor's are in storeys)."""
+    if not isinstance(plan, dict):
+        return 0
+    lists = [plan.get("rooms")]
+    storeys = plan.get("storeys")
+    if isinstance(storeys, list):
+        lists += [storey.get("rooms") for storey in storeys if isinstance(storey, dict)]
+    return sum(len(rooms) for rooms in lists if isinstance(rooms, list))
+
+
+def _plan_shown(d: dict[str, Any], dashboard: bool) -> dict[str, Any]:
+    """What a subscription is sent: the plan, or on a dashboard, while the plan has no room, the home kept before it."""
+    data = d["data"]
+    previous = d.get("previous")
+    if dashboard and _rooms_of(data["plan"]) == 0 and previous and _rooms_of(previous.get("plan")) > 0:
+        return {"plan": previous["plan"], "rev": data["rev"], "previous": True}
+    return {"plan": data["plan"], "rev": data["rev"]}
 
 
 # ---------- the plan photo ----------
@@ -503,3 +540,137 @@ async def ws_photo_delete(hass: HomeAssistant, connection: websocket_api.ActiveC
     _save(d)
     await hass.async_add_executor_job(lambda: _photo_path(hass, storey).unlink(missing_ok=True))
     connection.send_result(msg["id"], {})
+
+
+# ---------- the home before (the editor's “Restore previous plan”) ----------
+# One home is kept aside: the plan as it was before the editor started over, opened an example or a file, or took a home from
+# the AI build, with its photos (their ids and placements, and copies of their files). It is in HA, not in one browser: any
+# browser can bring it back, and the dashboard shows it while the new plan has no room.
+
+
+def _photo_files(hass: HomeAssistant, base: str) -> dict[str | None, Path]:
+    """The photo files under that name: the first floor's (None) and each other floor's."""
+    folder = Path(hass.config.path(".storage"))
+    found: dict[str | None, Path] = {}
+    for path in folder.glob(base + "*"):
+        rest = path.name[len(base) :]
+        if rest == "":
+            found[None] = path
+        elif rest.startswith(".") and STOREY_ID.match(rest[1:]):
+            found[rest[1:]] = path
+    return found
+
+
+def _photo_file(hass: HomeAssistant, base: str, storey: str | None) -> Path:
+    name = base if storey is None else f"{base}.{storey}"
+    return Path(hass.config.path(".storage", name))
+
+
+def _remove_photos(hass: HomeAssistant, base: str) -> None:
+    for path in _photo_files(hass, base).values():
+        path.unlink(missing_ok=True)
+
+
+def _copy_photos(hass: HomeAssistant, source: str, target: str) -> None:
+    """The photo files under the source name copied to the target name; the target's others removed."""
+    _remove_photos(hass, target)
+    for storey, path in _photo_files(hass, source).items():
+        _write(_photo_file(hass, target, storey), path.read_bytes())
+
+
+def _swap_photos(hass: HomeAssistant) -> None:
+    """The plan's photo files and the home kept before's change places."""
+    current = _photo_files(hass, PHOTO_FILE)
+    previous = _photo_files(hass, PREVIOUS_PHOTO_FILE)
+    aside = {storey: path.with_name(path.name + ".swap") for storey, path in current.items()}
+    for storey, path in current.items():
+        os.replace(path, aside[storey])
+    for storey, path in previous.items():
+        os.replace(path, _photo_file(hass, PHOTO_FILE, storey))
+    for storey, path in aside.items():
+        os.replace(path, _photo_file(hass, PREVIOUS_PHOTO_FILE, storey))
+
+
+def _home_of(data: dict[str, Any]) -> dict[str, Any]:
+    """The plan with its photos, as the home kept before holds it (a copy: a photo's placement is changed in place)."""
+    return copy.deepcopy(
+        {"plan": data["plan"], "photo": data.get("photo"), "storey_photos": data.get("storey_photos", {})}
+    )
+
+
+async def _async_keep_previous(hass: HomeAssistant, d: dict[str, Any], home: dict[str, Any] | None) -> None:
+    d["previous"] = home
+    if home is None:
+        await d["previous_store"].async_remove()
+    else:
+        await d["previous_store"].async_save(home)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "home_twin/previous/get"})
+@callback
+def ws_previous_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The home kept before: {previous: {name, rooms}} (its name, if it has one, and how many rooms), or previous: null."""
+    if (d := _loaded(hass, connection, msg)) is None:
+        return
+    previous = d.get("previous")
+    plan = previous.get("plan") if previous else None
+    if not isinstance(plan, dict):
+        connection.send_result(msg["id"], {"previous": None})
+        return
+    connection.send_result(msg["id"], {"previous": {"name": plan.get("name"), "rooms": _rooms_of(plan)}})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "home_twin/previous/keep"})
+@websocket_api.async_response
+async def ws_previous_keep(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The plan as it is now, with its photos, kept as the home before (the editor is about to start over or replace it).
+    Answers {kept}: false — there is no plan to keep. A plan with no room (a photo alone) does not take the place of a home
+    with rooms: the home stays kept."""
+    if (d := _loaded(hass, connection, msg)) is None:
+        return
+    data = d["data"]
+    if not isinstance(data["plan"], dict):
+        connection.send_result(msg["id"], {"kept": False})
+        return
+    previous = d.get("previous")
+    if _rooms_of(data["plan"]) == 0 and previous and _rooms_of(previous.get("plan")) > 0:
+        connection.send_result(msg["id"], {"kept": True})
+        return
+    home = _home_of(data)
+    await hass.async_add_executor_job(_copy_photos, hass, PHOTO_FILE, PREVIOUS_PHOTO_FILE)
+    await _async_keep_previous(hass, d, home)
+    connection.send_result(msg["id"], {"kept": True})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): "home_twin/previous/swap", vol.Optional("keep_current", default=True): bool}
+)
+@websocket_api.async_response
+async def ws_previous_swap(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The home kept before becomes the plan, with its photos; the plan it replaces is kept in its place (keep_current: false —
+    an empty plan or an example: nothing is kept). Answers {rev}: the plan's new revision."""
+    if (d := _loaded(hass, connection, msg)) is None:
+        return
+    previous = d.get("previous")
+    if not previous or not isinstance(previous.get("plan"), dict):
+        connection.send_error(msg["id"], "no_previous", "no home is kept before this one")
+        return
+    data = d["data"]
+    current = _home_of(data)
+    await hass.async_add_executor_job(_swap_photos, hass)
+    data["plan"] = previous["plan"]
+    # photo kept as None rather than left out: HA has had one, so an editor does not bring one kept in the browser (D-058)
+    data["photo"] = previous.get("photo")
+    data["storey_photos"] = previous.get("storey_photos") or {}
+    data["rev"] += 1
+    _save(d)
+    if msg["keep_current"] and isinstance(current["plan"], dict):
+        await _async_keep_previous(hass, d, current)
+    else:
+        await hass.async_add_executor_job(_remove_photos, hass, PREVIOUS_PHOTO_FILE)
+        await _async_keep_previous(hass, d, None)
+    connection.send_result(msg["id"], {"rev": data["rev"]})
+    async_dispatcher_send(hass, SIGNAL_PLAN)

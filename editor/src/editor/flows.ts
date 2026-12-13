@@ -20,7 +20,7 @@ import type {Box} from '../core/storeys.ts';
 import {placeAfter, placeOf} from '../core/floor-build.ts';
 import {t, num, getLang} from '../i18n/i18n.ts';
 import {localizePublishedPlan} from '../i18n/demo-names.ts';
-import {emptyPlan, movePlan, rotatePlan, scalePlan} from '../core/plan.ts';
+import {emptyPlan, migrate, movePlan, rotatePlan, scalePlan} from '../core/plan.ts';
 import {$, el, esc, find} from './ui.ts';
 import {floorGlyph} from './floor-glyph.ts';
 import {icon} from './icons.ts';
@@ -55,6 +55,7 @@ import type {
   EditorFlows,
   ModeId,
   PathStep,
+  PreviousStore,
 } from './editor-types.ts';
 
 /** An example's plan photo (the designer interiors): its image and the two "pixel → metres" pairs that place it. */
@@ -81,6 +82,8 @@ export interface FlowsOptions {
   router?: Router | null;
   /** The address of the list of homes the server publishes for the gallery (D-113); none: the examples alone. */
   gallery?: string | null;
+  /** Where the home kept before lives (in HA); none: this browser only. */
+  previous?: PreviousStore | null;
 }
 
 /** The previous plan kept aside ('home-twin-editor:prev'): the plan and its photo's placement (null: no photo). */
@@ -143,7 +146,13 @@ function planThumb(plan: Pick<Plan, 'rooms'>): string {
 // router — the address (route.ts, D-066): hashRouter in the standalone editor, haRouter in the HA panel; absent — the address is not used
 export function createFlows(
   ed: Editor,
-  {examples: givenExamples = [], example = null, router = null, gallery = null}: FlowsOptions,
+  {
+    examples: givenExamples = [],
+    example = null,
+    router = null,
+    gallery = null,
+    previous = null,
+  }: FlowsOptions,
 ): EditorFlows {
   // the generated examples' plans always have their rooms
   const examples = givenExamples as RoomedExample[];
@@ -219,6 +228,7 @@ export function createFlows(
     const box = $('start');
     box.hidden = false;
     box.toggleAttribute('data-back', canContinue);
+    box.toggleAttribute('data-empty', !anyRooms(ed.plan));
     const continueCard = find(box, '[data-a=continue]');
     continueCard.hidden = !canContinue;
     if (canContinue) fillContinueCard(continueCard);
@@ -404,7 +414,7 @@ export function createFlows(
       return;
     }
     // your plan's page while an example is open (Back from it): your plan comes back from the backup slot
-    if (!x && isDemo(ed.plan) && readPrev()?.plan) await swapPrev();
+    if (!x && isDemo(ed.plan) && hasPrev()) await swapPrev();
     if (ed.hold) {
       ed.hold = false;
       ed.update();
@@ -1084,6 +1094,9 @@ export function createFlows(
   // ---------- previous plan: a new plan does not erase the old one (start screen, “Open from file…”) ----------
   // Before replacement the plan and photo go into the backup slot; “Restore previous plan” (the ⌂ menu, start screen) swaps them —
   // it can be swapped back too. An empty plan and an untouched example are not saved: nothing to lose, and the real plan in the slot would be overwritten.
+  // In HA the slot is HA's (previous: the plan with the photos of all its floors), so any browser brings it back and the
+  // dashboard shows it while the new plan has no room; a home this browser kept before that (or while HA could not keep one)
+  // is still brought back from here once HA keeps none.
   const PREV = 'home-twin-editor:prev';
   const readPrev = (): PrevSlot | null => {
     try {
@@ -1148,16 +1161,41 @@ export function createFlows(
     return true;
   }
   async function keepPrev(): Promise<boolean> {
-    const ok = worth() && (await putPrev(ed.plan, photoOf(ed.underlay), ed.underlay.src));
+    let ok = false;
+    if (worth()) {
+      ok =
+        (!!previous && (await previous.keep())) ||
+        (await putPrev(ed.plan, photoOf(ed.underlay), ed.underlay.src));
+    }
     syncPrev();
     return ok;
   }
+  const hasPrev = (): boolean => !!previous?.known() || !!readPrev()?.plan;
   f.keepPrev = keepPrev; // a new home from the AI build replaces the plan open now (ai-build.ts)
   function syncPrev(): void {
-    const on = !!readPrev()?.plan;
+    const on = hasPrev();
     document.querySelectorAll<HTMLElement>('[data-a=prev]').forEach(b => (b.hidden = !on));
   }
+  // the home HA keeps becomes the plan, its photos too; the plan open now takes its place
+  async function swapInHa(store: PreviousStore): Promise<void> {
+    const answer = await store.swap(worth());
+    syncPrev();
+    // HA's plan after the swap; not checked beyond its list of rooms, setPlan migrates the rest
+    const plan = answer as PlanInput | null;
+    if (!plan || !Array.isArray(plan.rooms)) return;
+    ed.photosOf(migrate(plan));
+    ed.underlay.forget();
+    await ed.underlay.load();
+    hideStart();
+    ed.banner();
+    ed.setLook?.(false);
+    ed.setTool?.('select');
+    ed.setPlan(plan);
+    f.resume();
+    ed.draw();
+  }
   async function swapPrev(): Promise<void> {
+    if (previous?.known()) return swapInHa(previous);
     const prev = readPrev();
     if (!prev?.plan) return;
     // the image putPrev stored with the slot's photo
@@ -1191,9 +1229,13 @@ export function createFlows(
     syncPrev();
   }
   f.swapPrev = swapPrev;
-  f.hasPrev = () => !!readPrev()?.plan;
+  f.hasPrev = hasPrev;
+  // what HA keeps is read once at the start: the buttons follow
+  void previous?.refresh().then(syncPrev);
   f.isYours = p => anyRooms(p) && !isPlaything(p);
-  find($('start'), '[data-a=prev]').onclick = () => swapPrev();
+  $('start')
+    .querySelectorAll<HTMLElement>('[data-a=prev]')
+    .forEach(button => (button.onclick = () => swapPrev()));
   // the mode and wizard step — as this plan had last time (at startup and after “Restore previous plan”)
   f.resume = () => {
     const w = ed.wizard.get(ed.plan.id);
