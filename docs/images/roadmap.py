@@ -12,12 +12,12 @@ DONE = [
     ("Home Assistant panel", "the plan lives in HA"),
     ("Dashboard card", "the live 3D home"),
     ("AI build", "from a plan and a video"),
+    ("Several floors", "houses, basements, attics"),
 ]
 HERE = ("First release", "open to everyone")
 NEXT = [
     ("More devices in 3D", "new kinds, finer models"),
     ("Scan with your phone", "LiDAR, the home grows live"),
-    ("More than one floor", "houses, basements, attics"),
     ("The outside", "facade, roof, garden"),
     ("Real sun and weather", "light follows the sky"),
     ("The day, replayed", "scrub back through history"),
@@ -97,7 +97,8 @@ def draw(theme_name: str) -> str:
 
     for index, (title, note) in enumerate(points):
         x = xs[index]
-        above = index % 2 == 0
+        # labels alternate above and below the line, counted from the HERE point, which is always above
+        above = (index - here_index) % 2 == 0
         tick_from = LINE_Y - 22 if above else LINE_Y + 22
         if index < here_index:
             parts.append(

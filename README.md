@@ -4,7 +4,7 @@
 
 A live 3D twin of your home for Home Assistant: draw the floor plan, place lights, devices and sensors, and see the home in 3D with live states.
 
-> **Status: beta.** Home Twin 0.3.x works for single-floor homes: the floor-plan editor, the Home Assistant panel and the dashboard card. Expect rough edges, and please report them in [Issues](https://github.com/Alex-2t/home-twin/issues) with your Home Assistant version, browser and a screenshot. What each version brought is in [Releases](https://github.com/Alex-2t/home-twin/releases).
+> **Status: beta.** Home Twin 0.5 works for homes of one floor or several: the floor-plan editor, the Home Assistant panel and the dashboard card. Expect rough edges, and please report them in [Issues](https://github.com/Alex-2t/home-twin/issues) with your Home Assistant version, browser and a screenshot. What each version brought is in [Releases](https://github.com/Alex-2t/home-twin/releases).
 >
 > **Build with AI** is a paid early-access service inside the editor: film one walk through your home, and the rooms, windows, doors and furniture are built for you. The video or photos are uploaded to our server for processing and kept with your account; everything else in Home Twin runs locally in Home Assistant and needs no account. See the [terms](https://twin.sync.md/terms) and [privacy policy](https://twin.sync.md/privacy).
 
@@ -26,6 +26,7 @@ The editor is for administrators; the card is for everyone in the home (only adm
 
 ## What it does
 - **Draw the floor plan** over a photo of your plan or by eye: rooms, walls, windows and doors, with sizes in metres.
+- **Several floors**: each floor drawn over the one below, a staircase (straight, L or U) going up through an opening in the floor above, and the whole home seen stacked or side by side.
 - **Furnish it** from a catalog of furniture, and place the lights, curtains, climate devices and sensors you already have in Home Assistant.
 - **See it live in 3D**: lights go on and off as they do at home, doors and windows open, sensors show their readings in their rooms.
 - **Put it on a dashboard**: a Home Twin dashboard for everyone in the home, or a compact card on any dashboard that opens the whole home on a tap.
@@ -35,21 +36,20 @@ The editor is for administrators; the card is for everyone in the home (only adm
 ## Requirements and limitations
 - Home Assistant 2024.7 or newer, installed as above. The editor is for administrators; the card and the dashboard are for everyone in the home.
 - A browser with WebGL. A phone or tablet is fine for watching the home and using the card; drawing is more comfortable with a mouse.
-- One floor per home for now; two-storey houses, basements and attics are on the roadmap. The outside of the house (facade, roof, plot) is not drawn yet.
+- Several floors are drawn one over another; the AI build reads a plan of several floors floor by floor and takes one floor's video at a time. The outside of the house (facade, roof, plot) is not drawn yet.
 - After the AI build, the lights are placed by you, step by step. The AI builds the rooms, openings and furniture; in Home Assistant it also links the rooms to your areas and puts your curtains and air conditioners on the ones the video showed.
 
 ## Roadmap
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/roadmap-dark.svg">
-  <img alt="Home Twin roadmap: the floor-plan editor, the Home Assistant panel, the dashboard card and the AI build are done; the first release is next; after it come more devices in 3D, a live scan with the phone's LiDAR, more than one floor, the outside, real sun and weather, the day replayed, climate on the plan, people and motion" src="docs/images/roadmap-light.svg">
+  <img alt="Home Twin roadmap: the floor-plan editor, the Home Assistant panel, the dashboard card, the AI build and homes of several floors are done; the first release is next; after it come more devices in 3D, a live scan with the phone's LiDAR, the outside, real sun and weather, the day replayed, climate on the plan, people and motion" src="docs/images/roadmap-light.svg">
 </picture>
 
 After the first release, in no fixed order and without dates:
 
 - **More devices in 3D** — more kinds of devices come alive in the model (a TV, a fan, a purifier, a washing machine, a lock, a camera, a garage door), and the ones there today get finer 3D models.
 - **Scan with your phone** — walk through the home with the phone's camera and LiDAR, and the plan and the 3D home build as you go; walk up to a part that came out poorly and it fills in live.
-- **More than one floor** — two-storey houses, flats on two levels, basements and attics.
 - **The outside** — the facade, the roof and the plot, with outdoor lights, gates and sensors where they really are.
 - **Real sun and weather** — the light follows the real time of day, the home's orientation and the sky.
 - **The day, replayed** — drag a timeline back and watch the lights, doors, motion and temperature play out.
