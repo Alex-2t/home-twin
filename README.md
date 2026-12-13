@@ -64,8 +64,8 @@ Draw the floor plan, or let AI read it, and every light, door, curtain and senso
 ## How it works
 
 ```
- Home Twin panel (administrators)  →  the plan, in Home Assistant  →  the dashboard and cards (everyone)
-   draw, furnish, place devices         .storage, in your backups        live 3D, control, scenes
+Editor (admins)  →  plan in Home Assistant  →  dashboard, cards (everyone)
+draw, furnish        .storage, backed up        live 3D, control, scenes
 ```
 
 Everything runs in your Home Assistant, and every computer and browser sees the same plan. Only **Build with AI** talks to our server, and only when you use it.
