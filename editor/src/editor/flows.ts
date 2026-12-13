@@ -420,6 +420,10 @@ export function createFlows(
       ed.update();
     } // the example in the address is the plan already open (a reload): it stays as it is
     $('start').hidden = true;
+    // the start screen held the focus and made the editor under it inert: a page opened from the address (Back after
+    // “New plan”) lets it go, or nothing in the editor could be pressed
+    startHeld?.release();
+    startHeld = null;
     // the showcase is Preview only, each home in its light (D-116)
     setPage(SHOWCASE ? 'preview' : r.page);
     if (SHOWCASE) ed.showcaseLight();
