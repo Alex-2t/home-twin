@@ -64,6 +64,8 @@ import {cleanRugSpec} from '../../core/rug-pattern-spec.ts';
 import {moved} from '../nudge.ts';
 import {stairsShapeLine} from '../stairs-ui.ts';
 import {isStairs} from '../../core/catalog.ts';
+import {snapKeepingTurn} from '../../core/stairs-place.ts';
+import {searchCatalog} from '../../core/catalog-search.ts';
 
 // How long a finger is held still on a thing before the "what is here" menu opens, ms (a phone's own long press).
 const HOLD_MS = 500;
@@ -238,6 +240,9 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     if (selected && stack.includes(selected)) return {f: selected};
     return stack[0] ? {f: stack[0]} : null;
   }
+  // The items turned by hand (R, the rotate button) in this visit: a drag keeps their turn instead of putting their back to the
+  // nearest wall.
+  const turnedByHand = new Set<string>();
   // to a corner and the middle of a wall — within 12 px on screen (no farther than 25 cm): zoomed in — barely pulls, zoomed out — as before
   // at a window — to its center; curtains from the catalog also take the window width with a margin (fit)
   function place(f: FurnitureItem, p: Point, free: boolean, fit?: boolean): void {
@@ -255,6 +260,16 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       return;
     }
     const snap = Math.min(0.25, v().tol(12));
+    // a staircase, and an item turned by hand, keep their turn and slide flush along the walls (core/stairs-place.ts): turned
+    // with its back to a wall, as other furniture is, a staircase swung across the hall at every wall it came near, and a bed
+    // turned with R turned back at the next drag (the walks of 12.12)
+    if ((isStairs(f) || turnedByHand.has(f.id)) && !free) {
+      const stairs = snapKeepingTurn(plan(), f, p, Math.max(snap, 0.2));
+      f.x = stairs.x;
+      f.y = stairs.y;
+      ed.guides = stairs.walls.map(seg => ({seg}));
+      return;
+    }
     let s = snapToWall(plan(), f, p, free, snap);
     const c = modelOf(f);
     if (fit && c.fit && s.win) {
@@ -557,10 +572,17 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       ed.draw();
       return;
     }
+    // Escape puts the selected item's panel away (the walks of 12.12: it stayed over the plan and took the next click)
+    if (e.key === 'Escape') {
+      m.deselect();
+      ed.draw();
+      return;
+    }
     const f = find(sel().furn);
     if (!f) return;
     if (!e.metaKey && !e.ctrlKey && !isRun(f) && /^[rк]$/.test(e.key.toLowerCase())) {
       f.rot = (f.rot + (e.shiftKey ? -15 : 90) + 360) % 360;
+      turnedByHand.add(f.id);
       ed.commit();
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -882,16 +904,12 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         const i = TOP.indexOf(c.id);
         return i < 0 ? 999 : i;
       };
-      const items = CATALOG.filter(c =>
-        c.hidden || c === own
-          ? false
-          : q
-            ? (c.name + ' ' + c.cat + ' ' + (c.tags || ''))
-                .replace(/\u00ad/g, '')
-                .toLowerCase()
-                .includes(q)
-            : cat === t('All') || c.cat === cat || c.also?.includes(cat),
-      ); // “kitchen” also finds the kitchen cabinets, “oven” — the hob and the tall cabinet
+      const shown = CATALOG.filter(c => !c.hidden && c !== own);
+      // a search: the item named by it first, then by a word of the name, then inside a name, then by its room or tags
+      // (“kitchen” also finds the kitchen cabinets, “oven” — the hob and the tall cabinet)
+      const items = q
+        ? searchCatalog(shown, q)
+        : shown.filter(c => cat === t('All') || c.cat === cat || c.also?.includes(cat));
       if (!q && cat !== t('All')) items.sort((a, b) => rank(a) - rank(b)); // in a category the frequent ones go first
       const grid = el(`<div class="catalog"></div>`);
       holder.appendChild(grid);
@@ -1007,7 +1025,9 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   function materialLine(f: FurnitureItem, c: CatalogEntry): HTMLElement {
     const line = el(`<div class="line opts mats"><small>${t('Material')}</small></div>`);
     const own = isSurface(f.tex) ? f.tex : null;
-    const auto = el(`<button class="chip ${own ? '' : 'on'}">${t('Auto|material')}</button>`);
+    const auto = el(
+      `<button class="chip ${own ? '' : 'on'}" title="${t('Chosen by the kind of item and its color')}">${t('Auto|material')}</button>`,
+    );
     auto.onclick = () => {
       if (!own) return;
       delete f.tex;
@@ -1058,7 +1078,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   // model does not have reads as Plain. A pattern of its own (patSpec, set by the AI build) shows as a chosen "Custom" chip at
   // the end; picking another chip drops it (⌘Z brings it back).
   function patternLine(f: FurnitureItem, patterns: [key: string, name: string][]): HTMLElement {
-    const line = el(`<div class="line opts"></div>`);
+    const line = el(`<div class="line opts"><small>${t('Pattern')}</small></div>`);
     const custom = hasOwnPattern(f);
     const current = custom ? CUSTOM_PATTERN : patterns.some(([key]) => key === f.pat) ? f.pat : undefined;
     const choices: [string | undefined, string][] = [[undefined, t('Plain')], ...patterns];
@@ -1128,6 +1148,35 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     swatchesWaited = false;
     requestAnimationFrame(ctxPanel);
   });
+  // The panel's lines of choices under its first line share one column of labels ("Colour", "Material", "Worktop"…), each
+  // label beside the first row of its choices; a line of choices without a label (variants, patterns) starts at the choices.
+  // The exact size and a warning keep their own full lines.
+  function labelColumn(lines: HTMLElement[]): HTMLElement[] {
+    const [head, ...rest] = lines;
+    const out: HTMLElement[] = [head];
+    let props: HTMLElement | null = null;
+    for (const line of rest) {
+      const choices = line.matches('.line.opts') && !line.querySelector(':scope > small.warn');
+      if (!choices) {
+        props = null;
+        out.push(line);
+        continue;
+      }
+      if (!props) {
+        props = el(`<div class="props"></div>`);
+        out.push(props);
+      }
+      const first = line.firstElementChild;
+      const label = first?.tagName === 'SMALL' ? first : el(`<small></small>`);
+      label.classList.add('prop-l');
+      const value = el(`<div class="prop-v"></div>`);
+      value.append(...[...line.childNodes].filter(n => n !== label));
+      line.classList.add('prop');
+      line.replaceChildren(label, value);
+      props.append(line);
+    }
+    return out;
+  }
   function ctxPanel(): void {
     swatchesWaited = true;
     const f = find(sel().furn);
@@ -1181,10 +1230,10 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       line.prepend(seg);
       if (own.parentNode === line) own.remove();
     }
-    if (c.kind === 'gen' && c.color) line.append(el('<span class="sep"></span>'), ...swatches(f, c, 'color'));
     const rot = el(`<button class="ib" title="${t('Rotate 90° (R)')}">${icon('rotate', 15)}</button>`);
     rot.onclick = () => {
       f.rot = (f.rot + 90) % 360;
+      turnedByHand.add(f.id);
       ed.commit();
     };
     const del = el(`<button class="ib bad" title="${t('Remove (Delete)')}">${icon('trash', 15)}</button>`);
@@ -1206,6 +1255,22 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       line.append(mb);
     }
     const lines = [line];
+    // red on the plan: why, first in its panel (the walks of 12.12: a red wardrobe and bath with no reason in sight); a door it
+    // blocks has its zone drawn red on the plan (draw.ts)
+    const why = ed.conflicts.get(f.id);
+    if (why)
+      lines.push(
+        el(
+          `<div class="line opts conflict-why"><small class="warn">${icon('alert', 13)} ${esc(t('“{0}” {1}', nameOf(f), why))}</small></div>`,
+        ),
+      );
+    // the item's colour on a line of its own, the material right under it: each swatch of the material is drawn in that colour
+    if (c.kind === 'gen' && c.color) {
+      const colour = el(`<div class="line opts"><small>${t('Color')}</small></div>`);
+      colour.append(...swatches(f, c, 'color'));
+      lines.push(colour);
+    }
+    if (c.kind === 'gen' || c.run) lines.push(materialLine(f, c));
     // a model this catalog does not have (a newer editor's, a broken file's): it is a plain box, and says so
     if (c.kind === UNKNOWN_KIND)
       lines.push(
@@ -1225,7 +1290,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     // a staircase's shape: straight, L, U (stairs-ui.ts)
     if (isStairs(f)) lines.push(stairsShapeLine(ed, f));
     if (c.vars) {
-      const vl = el(`<div class="line opts"></div>`);
+      const vl = el(`<div class="line opts"><small>${t('Type|furniture variant')}</small></div>`);
       // variants of one object — as chips, like for a strip; a variant the model no longer has reads as its first
       const stored = c.vars.find(q => q[0] === f.v);
       const cur = stored ? stored[0] : c.vars[0][0];
@@ -1264,7 +1329,6 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       }
       lines.push(vl);
     }
-    if (c.kind === 'gen' || c.run) lines.push(materialLine(f, c));
     // the worktop: one for the whole kitchen — every unit with a worktop in this room gets it; a swatch or a custom colour, a
     // picked colour practically one of the swatches (ΔE < 3) is that swatch
     if (c.tops) {
@@ -1358,9 +1422,12 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       }
     } else line.append(el(`<small>${t('{0}×{1} cm', cm(f.w), cm(f.d))}</small>`));
     line.append(del);
-    ed.showCtx(lines);
+    ed.showCtx(labelColumn(lines));
   }
   m.anchor = () => {
+    // A card in hand: the last item's panel goes away, the click that places the next one is the plan's (the walks of 12.12:
+    // the panel by each new item took the next click, and nothing was placed)
+    if (placing?.click) return null;
     const f = find(sel().furn);
     if (!f) return null;
     if (isRun(f)) {

@@ -719,6 +719,22 @@ body:not([data-mode='rooms']) #rotate-plan {
 .menu > button .ic {
   color: var(--mut);
 }
+/* a menu that only says why it has nothing: the text wraps, nothing lights up under the pointer */
+.menu > button.note {
+  height: auto;
+  max-width: 280px;
+  padding-block: 6px;
+  white-space: normal;
+  text-align: left;
+  cursor: default;
+}
+.menu > button.note:hover {
+  background: none;
+}
+/* a wall button with nothing to offer here: still clickable, to say why */
+.ctx .ib.muted {
+  opacity: 0.45;
+}
 .menu hr {
   border: 0;
   border-top: 1px solid var(--line);
@@ -1561,6 +1577,15 @@ html[data-theme='dark'] .ul-thumb {
 .ctx b {
   padding: 0 8px 0 7px;
   font-weight: 600;
+  /* an item's name on one line: "Walk-in shower" wrapped to three beside the panel's buttons (the walks of 12.12) */
+  white-space: nowrap;
+}
+/* why an item is red, under its name: wraps rather than widening the panel */
+.ctx .conflict-why small.warn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: normal;
 }
 .ctx small {
   color: var(--mut);
@@ -2343,6 +2368,18 @@ html[data-theme='dark'] .ul-thumb {
   text-overflow: ellipsis;
 }
 /* a home of several floors (D-145): the floor the setup is of, a quiet chip before the step's name */
+.banner .path-name.with-floor {
+  display: flex;
+  align-items: center;
+}
+.banner .path-name.with-floor .path-floor {
+  flex: none;
+}
+.banner .path-step {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .banner .path-floor {
   display: inline-block;
   margin-right: 7px;
@@ -2814,6 +2851,131 @@ html[data-theme='dark'] .ul-thumb {
 .keys dd {
   margin: 0;
   color: var(--mut);
+}
+/* "Report a problem" (report-problem.ts): a short line, the words, the pictures as tiles (the screenshot first), the plan's
+   tick and Send; the editor stays readable behind it, as behind the floor's question */
+.keys.report-ask {
+  background: rgba(0, 0, 0, 0.12);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.keys-box.report-box {
+  width: min(440px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px 18px;
+}
+.report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.report-head b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+}
+.report-box p {
+  margin: 0;
+  color: var(--mut);
+  line-height: 1.45;
+}
+.report-box textarea {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--line2);
+  background: var(--panel-solid);
+  color: var(--tx);
+  font: inherit;
+  line-height: 1.45;
+}
+.report-box textarea:focus {
+  outline: none;
+  border-color: var(--acc);
+}
+.report-box.bad textarea {
+  border-color: var(--bad);
+  animation: shake 0.3s;
+}
+.report-pics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.report-thumb {
+  position: relative;
+  width: 84px;
+  height: 56px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--chip);
+}
+.report-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.report-thumb .ib {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+.report-add {
+  display: grid;
+  place-items: center;
+  color: var(--mut);
+  cursor: pointer;
+  border-style: dashed;
+}
+.report-add:hover {
+  color: var(--tx);
+  border-color: var(--acc);
+}
+.report-plan {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.report-plan input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--acc);
+}
+.report-note {
+  margin-top: -6px;
+  color: var(--mut);
+  font-size: 12px;
+}
+.report-box .report-error {
+  color: var(--bad);
+}
+.report-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 0 6px;
+  font-size: 16px;
+  color: var(--tx);
+}
+.report-done svg {
+  color: var(--ok, #3fb37f);
 }
 .start {
   position: fixed;
@@ -3860,19 +4022,46 @@ a.gcard:focus-visible {
   font-size: 12.5px;
   font-weight: 600;
 }
-/* a furniture item's materials: two rows of swatches beside "Auto", the kinds in a row apart */
-.ctx .line.opts.mats {
+/* A furniture item's choices under its first line (furniture.ts labelColumn): one column of labels, each label level with
+   the first row of its choices (a chip's 26px), the choices beside it. */
+.ctx .props {
+  display: grid;
+  /* auto, not 0: the panel never gets narrower than a row of material swatches (they do not wrap), also near the plan's right
+     edge where an absolutely placed panel has little room (the walks of 12.12: swatches ran past the panel) */
+  grid-template-columns: fit-content(96px) minmax(auto, 1fr);
+  column-gap: 10px;
+  row-gap: 6px;
+  padding: 6px 4px 2px 6px;
+  border-top: 1px solid var(--line);
+}
+.ctx .props > .line.prop {
+  display: contents;
+}
+.ctx .props .prop-l {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0;
+  line-height: 1.15;
+  color: var(--mut);
+}
+.ctx .props .prop-v {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+}
+/* a furniture item's materials: "Auto", then two rows of swatches, the kinds in a row apart; the first row level with "Auto" */
+.ctx .props .mats > .prop-v {
   flex-wrap: nowrap;
   align-items: flex-start;
-}
-.ctx .line.opts.mats > small,
-.ctx .line.opts.mats > .chip {
-  margin-top: 1px;
 }
 .mat-rows {
   display: grid;
   gap: 7px;
-  padding: 5px 0 3px 4px;
+  padding: 4px 0 2px 4px;
 }
 .mat-row {
   display: flex;
@@ -5746,6 +5935,50 @@ body.aib-pinning :is(#pane-plan, #pane-3d) canvas {
   background: var(--acc2);
   box-shadow: inset 0 0 0 1px var(--acc);
 }
+/* a floor whose build waits for the owner: a dot after its name */
+.aib-floor-bar button.waits::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+  vertical-align: 1px;
+}
+/* another floor picked on a check or the review: a veil with its name until its own screen opens (the owner, 2026-12-12:
+   not a dark page in between) */
+.aib-switch-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 12, 18, 0.28);
+  backdrop-filter: blur(3px);
+  animation: aib-veil-in 0.15s ease-out;
+}
+.aib-switch-veil > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--panel-solid);
+  box-shadow: var(--sh);
+  color: var(--tx);
+  font-size: 14px;
+  font-weight: 500;
+}
+.aib-switching .aib-floor-bar {
+  position: relative;
+  z-index: 6;
+}
+@keyframes aib-veil-in {
+  from {
+    opacity: 0;
+  }
+}
 .aib-eta {
   margin-left: auto;
   color: var(--mut);
@@ -7369,7 +7602,7 @@ button.aib-big {
 .aib-adding .aib-drops {
   grid-template-columns: minmax(0, 1fr);
 }
-.aib-media-locked :is(.aib-tips, .aib-video-note),
+:is(.aib-media-locked, .aib-media-closed) :is(.aib-tips, .aib-video-note),
 .aib-free .aib-go-cost {
   display: none;
 }
@@ -8801,6 +9034,20 @@ button.pic-reload-btn {
   font-size: 13.5px;
   line-height: 1.4;
 }
+/* a whole home's plan box: floors on separate pictures go one at a time (12.12) */
+.aib-part-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--mut);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.aib-part-note svg {
+  flex: none;
+  margin-top: 2px;
+}
 .aib-get li {
   display: flex;
   gap: 8px;
@@ -8844,10 +9091,10 @@ button.pic-reload-btn {
   gap: 8px;
   padding: 10px;
 }
-.aib-media-locked .aib-part[data-part='media'] {
+:is(.aib-media-locked, .aib-media-closed) .aib-part[data-part='media'] {
   background: transparent;
 }
-.aib-media-locked .aib-part[data-part='media'] .aib-num {
+:is(.aib-media-locked, .aib-media-closed) .aib-part[data-part='media'] .aib-num {
   background: var(--chip);
   color: var(--mut);
 }
@@ -8856,21 +9103,86 @@ button.pic-reload-btn {
   border-color: var(--line);
   cursor: pointer;
 }
-.aib-media-locked .aib-drop[data-kind='media']:is(:hover, .over) {
+:is(.aib-media-locked, .aib-media-closed) .aib-drop[data-kind='media']:is(:hover, .over),
+.aib-plan-closed .aib-drop[data-kind='plan']:is(:hover, .over) {
   border-color: var(--line2);
   background: transparent;
 }
-.aib-media-locked .aib-drop[data-kind='media'] > :is(.aib-drop-ic, .aib-drop-text, .aib-drop-file) {
+:is(.aib-media-locked, .aib-media-closed)
+  .aib-drop[data-kind='media']
+  > :is(.aib-drop-ic, .aib-drop-text, .aib-drop-file) {
   display: none;
 }
-.aib-free-only {
+.aib-free-only,
+.aib-drop-done,
+.aib-plan-lock,
+.aib-lock-closed {
   display: none;
 }
-.aib-media-locked .aib-drop-lock {
+:is(.aib-media-locked, .aib-media-closed) .aib-drop[data-kind='media'] .aib-drop-lock,
+.aib-plan-closed:not(.aib-plan-done) .aib-plan-lock,
+.aib-plan-done .aib-drop-done {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
+}
+/* No package and the free reading used (the owner, 2026-12-12): the boxes closed, "Buy a package first" over them on a
+   hover; the plan read free opens from the plan's box. */
+.aib-media-closed .aib-lock-free,
+.aib-media-closed .aib-drop[data-kind='media'] .aib-drop-lock button {
+  display: none;
+}
+.aib-media-closed .aib-lock-closed {
+  display: block;
+}
+.aib-media-closed .aib-drop[data-kind='media'],
+.aib-plan-closed .aib-drop[data-kind='plan'] {
+  position: relative;
+  border-style: solid;
+  border-color: var(--line);
+  background: transparent;
+}
+.aib-drop[data-closed-tip] {
+  cursor: not-allowed;
+}
+.aib-plan-closed .aib-drop[data-kind='plan'] > :is(.aib-drop-ic, .aib-drop-text, .aib-drop-file) {
+  display: none;
+}
+.aib-plan-done .aib-drop[data-kind='plan'] {
+  cursor: default;
+}
+.aib-plan-done .aib-drop-done .aib-drop-ic {
+  background: var(--acc2);
+  color: var(--acc);
+}
+.aib-drop-done button.primary {
+  margin-left: auto;
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  gap: 6px;
+}
+.aib-drop[data-closed-tip]::after {
+  content: attr(data-closed-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--inv);
+  color: var(--inv-tx);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.aib-drop[data-closed-tip]:is(:hover, .over)::after {
+  opacity: 1;
 }
 .aib-drop-lock .aib-drop-ic {
   background: var(--chip);

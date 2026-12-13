@@ -534,3 +534,35 @@ test('the sun from sun.sun (D-068)', () => {
   assert.equal(liveHA(h).sunDown(), true);
   assert.equal(liveHA({states: {}} as Hass).sunDown(), false, 'no sun.sun — day');
 });
+
+test('a blinked lamp is put back as it was: one without flash is switched over and back, one with it flashes', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const {h, calls} = fakeHass();
+  h.states['light.flash'] = st('off', {supported_features: 8});
+  // HA's answer: the light's new state, as a lamp without `flash` just turns on
+  h.callService = (domain, service, data) => {
+    calls.push([domain, service, data]);
+    const entity = String(data?.entity_id);
+    h.states[entity] = {...h.states[entity], state: service === 'turn_off' ? 'off' : 'on'};
+    return Promise.resolve({context: {id: 'c' + calls.length}});
+  };
+  const ha = liveHA(h);
+  await ha.identify('light.own');
+  assert.deepEqual(calls.at(-1), ['light', 'turn_on', {entity_id: 'light.own'}]);
+  t.mock.timers.tick(5000);
+  await Promise.resolve();
+  assert.deepEqual(calls.at(-1), ['light', 'turn_off', {entity_id: 'light.own'}]);
+  assert.equal(h.states['light.own'].state, 'off');
+
+  await ha.identify('light.k');
+  assert.deepEqual(calls.at(-1), ['light', 'turn_off', {entity_id: 'light.k'}]);
+  t.mock.timers.tick(5000);
+  await Promise.resolve();
+  assert.equal(h.states['light.k'].state, 'on');
+
+  await ha.identify('light.flash');
+  assert.deepEqual(calls.at(-1), ['light', 'turn_on', {entity_id: 'light.flash', flash: 'short'}]);
+  t.mock.timers.tick(5000);
+  await Promise.resolve();
+  assert.equal(h.states['light.flash'].state, 'off');
+});

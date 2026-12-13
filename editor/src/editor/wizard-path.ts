@@ -1,9 +1,9 @@
 // Six stages D-041; states D-042; the card and the path strip D-043, the progress line D-111. Confirmation and deferral are stored in the plan.
 // Next goes forward along the path; the summary lists what is unfinished. “Run setup” returns to the first unfinished step.
-import {hasStoreys, shownStorey, storeyRooms, storeysOf} from '../core/storeys.ts';
+import {hasStoreys, shownStorey, storeyAsPlan, storeysOf} from '../core/storeys.ts';
 import {t, N} from '../i18n/i18n.ts';
 import {icon} from './icons.ts';
-import {lightsSkippedWhenDecided, stepFacts, stepStatus, recordStep} from './wizard-state.ts';
+import {lightsSkippedWhenDecided, setupLeftOn, stepFacts, stepStatus, recordStep} from './wizard-state.ts';
 import {find} from './ui.ts';
 import type {OnboardingStepId} from '../core/types.ts';
 import type {BannerItem, Editor, PathStep, PathStepStatus} from './editor-types.ts';
@@ -317,9 +317,11 @@ export function createPath(ed: Editor): WizardPath {
       b.onclick = () => P.go(k);
       result.append(b);
     }
-    // the next floor with nothing on it yet, of a home of several (D-145)
+    // the next floor of a home of several (D-145) whose setup is still to do: nothing on it yet, or a main step not passed
+    const mainSteps = MAND.map(([step]) => step);
     const nextFloor = storeysOf(ed.plan).find(
-      floor => floor.id !== shownStorey(ed.plan).id && !storeyRooms(ed.plan, floor.id).length,
+      floor =>
+        floor.id !== shownStorey(ed.plan).id && setupLeftOn(storeyAsPlan(ed.plan, floor.id), mainSteps),
     );
     const back = ed.backBtn();
     back.path = true; // the wizard card — with the path strip
@@ -447,7 +449,12 @@ export function createPath(ed: Editor): WizardPath {
       const floor = document.createElement('span');
       floor.className = 'path-floor';
       floor.textContent = shownStorey(ed.plan).name;
-      label.append(floor, name);
+      // the floor's name is kept whole and the step's is shortened (the walks of 12.12: the Russian "Ground floor" cut to its first letters beside "Watch how")
+      const step = document.createElement('span');
+      step.className = 'path-step';
+      step.textContent = name;
+      label.classList.add('with-floor');
+      label.append(floor, step);
       label.title = `${shownStorey(ed.plan).name} · ${name}`;
     } else label.textContent = name;
     box.append(label);

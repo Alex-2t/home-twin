@@ -7,6 +7,7 @@
 import {t} from '../i18n/i18n.ts';
 import {setRoomArea} from '../core/layout.ts';
 import {openingCoords} from '../core/geometry.ts';
+import {isStairs} from '../core/catalog.ts';
 import type {Plan, Point} from '../core/types.ts';
 
 // A window's marker goes half way up its glass; a window without heights (an older file) is taken as the usual one.
@@ -109,6 +110,16 @@ export function unsureWindowSpots(plan: Plan, ids: string[]): UnsureWindowSpot[]
 }
 
 /**
+ * Where the marker of each staircase read too short goes (the build's plan-stairs-short), those still on the plan: its
+ * middle, half way up. Same spots as the windows' markers.
+ */
+export function shortStairsSpots(plan: Plan, ids: string[]): UnsureWindowSpot[] {
+  return plan.furniture
+    .filter(item => ids.includes(item.id) && isStairs(item))
+    .map(item => ({id: item.id, x: item.x, y: item.y, z: item.h / 2}));
+}
+
+/**
  * The plan check's note under its lead: a bathroom the plan still lacks (the build read it again for that, and the video or
  * the owner's areas still show one), to pin; the windows the video did not confirm, marked, to take off where there is
  * none; the areas guessed, to check; the zones that did not stay, to draw again; or none.
@@ -118,12 +129,14 @@ export function planCheckNote(
   zonesLost: string[],
   missing: string[] = [],
   unsureWindows = 0,
+  shortStairs = 0,
 ): string | null {
   const notes: string[] = [];
   if (missing.includes('bathroom'))
     notes.push(t('The plan seems to have no bathroom: put a pin where it is.'));
   if (unsureWindows > 0)
     notes.push(t('Windows marked ? did not show on the video: tap one that is not there to remove it.'));
+  if (shortStairs > 0) notes.push(t('Stairs marked ? may be longer: if so, put a pin on them.'));
   if (guesses.length > 0) notes.push(t('We linked the rooms to your areas as we think: check them.'));
   if (zonesLost.length > 0)
     notes.push(t('Split {0} into two areas again: the room was read anew.', zonesLost.join(', ')));

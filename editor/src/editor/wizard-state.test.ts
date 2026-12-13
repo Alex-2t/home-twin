@@ -7,6 +7,8 @@ import {
   stepReadyToFinish,
   lampWaits,
   lightsSkippedWhenDecided,
+  setupStepOf,
+  setupLeftOn,
 } from './wizard-state.ts';
 import {emptyPlan, migrate} from '../core/plan.ts';
 import {createPath} from './wizard-path.ts';
@@ -303,4 +305,28 @@ test('lights all decided with some skipped: the summary counts the skipped ones;
   assert.equal(lightsSkippedWhenDecided(p), 0, 'a draft is still open');
   p.lights = [lamp({placed: true})];
   assert.equal(lightsSkippedWhenDecided(p), 0, 'nothing skipped: the usual summary');
+});
+
+test("a floor's saved place in the setup names its step", () => {
+  assert.equal(setupStepOf({}), 'split');
+  assert.equal(setupStepOf({open: true, names: false}), 'open');
+  assert.equal(setupStepOf({open: true, names: true}), 'names');
+  assert.equal(setupStepOf({furn: true}), 'furniture');
+  assert.equal(setupStepOf({lights: true, at: 'light.lamp'}), 'lights');
+  assert.equal(setupStepOf({dev: true}), 'devices');
+  assert.equal(setupStepOf({sens: true, viewSkip: true}), 'sensors');
+});
+
+test('a floor still to set up: nothing drawn, or a main step neither done nor put off', () => {
+  const steps = ['split', 'open', 'names'] as const;
+  assert.equal(setupLeftOn(emptyPlan(), steps), true);
+  // drawn by the AI build, its plan steps marked done, the rooms not linked yet
+  const built: Plan = {...emptyPlan(), rooms: [room()], openings: [{id: 'o'} as Plan['openings'][number]]};
+  built.rooms[0].area = undefined;
+  recordStep(built, 'split', 'confirmed');
+  recordStep(built, 'open', 'confirmed');
+  assert.equal(setupLeftOn(built, steps), true);
+  // linking put off: passed
+  recordStep(built, 'names', 'deferred');
+  assert.equal(setupLeftOn(built, steps), false);
 });

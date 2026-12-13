@@ -1,6 +1,7 @@
 // Placement rules for furniture and lights: snapping to walls, overlap checks. No three.js.
 import {t} from '../i18n/i18n.ts';
-import {WALL, openingCoords, openingOut, pointIn, centroid} from './geometry.ts';
+import pc from 'polygon-clipping';
+import {WALL, area, openingCoords, openingOut, pointIn, centroid, poly} from './geometry.ts';
 import {roomWalls, roomAt, uniqueName, swingOf} from './plan.ts';
 import {byId, isStairs, zOf, lArms, nameOf} from './catalog.ts';
 import {isRun, runGeo} from './runs.ts';
@@ -9,10 +10,12 @@ import {partBoxes} from './part-bounds.ts';
 import {stairSlices} from './stairs.ts';
 import type {
   CatalogEntry,
+  ClipPolygon,
   FootRect,
   FurnitureItem,
   ItemOutline,
   LightSnap,
+  MultiPolygon,
   Outline,
   PlacedOpening,
   Plan,
@@ -398,18 +401,23 @@ export function stackOf(plan: Plan, f: FurnitureItem): FurnitureItem[] {
     ),
   ].sort((a, b) => zOf(a) - zOf(b));
 }
-export function furnitureConflicts(plan: Plan): Map<string, string> {
-  // a built-in wardrobe: rectangles along each wall (by the main face; at a column the rectangle goes into it, which is not an error)
-  const out = new Map<string, string>();
-  const F = plan.furniture;
-  const C = F.map((f): Outline[] =>
-    isRun(f) ? runGeo(plan, f)?.sides.map((side: {quad: Outline}) => side.quad) || [] : footRects(f, 0.01),
-  );
-  const ov = (A: Outline[], B: Outline[]): boolean => A.some(a => B.some(b => overlap(a, b)));
-  const soft = (f: FurnitureItem): boolean => !!entryOf(f)?.soft;
-  // The door zone: on the side the leaf opens to, as deep as the door width (the leaf sweeps it); on the other side and for an opening
-  // without a door, 30 cm. Something hung above the top of the door (an air conditioner over the door) does not block it.
-  const doors = plan.openings
+// The door zone: on the side the leaf opens to, as deep as the door width (the leaf sweeps it); on the other side and for an opening
+// without a door, 30 cm. Something hung above the top of the door (an air conditioner over the door) does not block it.
+/** A door's zone (doorZones): the whole of it, and its two halves, the side its leaf swings to and the other, each with a
+ * point a little into the room on that side. */
+interface DoorZone {
+  top: number;
+  poly: Outline;
+  sides: {poly: Outline; probe: Point}[];
+  /** The door's line as a thin box: what is right over the door. */
+  line: Outline;
+}
+/** How far either side of a door's line its thin box goes, m. */
+const DOOR_LINE_HALF = 0.02;
+/** How far into the room on each side of a door its probe point goes, m: past the door's line, in the room beyond it. */
+const DOOR_SIDE_PROBE = 0.15;
+function doorZones(plan: Plan): DoorZone[] {
+  return plan.openings
     .map(o => openingCoords(plan.rooms, o))
     .filter((o): o is PlacedOpening => !!o && o.kind === 'door')
     .map(o => {
@@ -425,12 +433,91 @@ export function furnitureConflicts(plan: Plan): Map<string, string> {
         [o.b[0] - inn[0] * b, o.b[1] - inn[1] * b],
         [o.a[0] - inn[0] * b, o.a[1] - inn[1] * b],
       ];
-      return {top: o.top ?? 2.1, poly};
+      const mid: Point = [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2];
+      const side = (by: number): {poly: Outline; probe: Point} => ({
+        poly: [
+          o.a,
+          o.b,
+          [o.b[0] + inn[0] * by, o.b[1] + inn[1] * by],
+          [o.a[0] + inn[0] * by, o.a[1] + inn[1] * by],
+        ],
+        probe: [
+          mid[0] + Math.sign(by) * inn[0] * DOOR_SIDE_PROBE,
+          mid[1] + Math.sign(by) * inn[1] * DOOR_SIDE_PROBE,
+        ],
+      });
+      const line = [side(DOOR_LINE_HALF).poly, side(-DOOR_LINE_HALF).poly];
+      return {
+        top: o.top ?? 2.1,
+        poly,
+        sides: [side(f), side(-b)],
+        line: [line[0][3], line[0][2], line[1][2], line[1][3]],
+      };
     });
-  // A staircase blocks a door where it is lower than the door over the door's zone: a cupboard's door under the high end of
-  // the stairs is a real home's, the foot of the stairs in front of a door is not (stairs.ts stairSlices: its underside).
-  const stairsOverDoor = (f: FurnitureItem, door: {top: number; poly: Outline}): boolean =>
-    stairSlices(f).some(slice => slice.top < door.top - 0.02 && overlap(slice.ring, door.poly));
+}
+
+/** A room at least this share of which a staircase is over is a cupboard under it. */
+const UNDER_STAIRS_SHARE = 0.5;
+/** The area of a shape polygon-clipping gave: its outer rings less their holes. */
+const clipArea = (shape: MultiPolygon): number =>
+  shape.reduce(
+    (sum, polygon) =>
+      sum + polygon.reduce((part, ring, i) => part + (i ? -1 : 1) * Math.abs(area(ring as Outline)), 0),
+    0,
+  );
+/** Whether a room lies mostly under a staircase: a cupboard under the stairs, whose door opens under the steps. */
+function isCupboardUnder(room: Room, f: FurnitureItem): boolean {
+  const whole = Math.abs(area(room.polygon));
+  if (!whole) return false;
+  const steps = pc.union(...(footRects(f).map(rect => poly(rect)) as [ClipPolygon, ...ClipPolygon[]]));
+  return clipArea(pc.intersection(poly(room.polygon), steps)) >= UNDER_STAIRS_SHARE * whole;
+}
+/**
+ * Whether a staircase blocks a door: lower than the door over the door's zone (stairs.ts stairSlices: its underside). A
+ * cupboard's door under the high end of the stairs is a real home's, the foot of the stairs in front of a door is not. A
+ * door into a cupboard under these very stairs is as high as the steps over it let it (the 3D cuts the wall, and its trim,
+ * there: geometry.ts underStairs), and its side in the cupboard is not looked at: one stoops into it (2026-12-12, a plan's
+ * cupboard under the stairs had its door blocked by the steps over it).
+ */
+function stairsBlock(plan: Plan, f: FurnitureItem, door: DoorZone): boolean {
+  const slices = stairSlices(f);
+  if (!slices.some(slice => slice.top < door.top - 0.02 && overlap(slice.ring, door.poly))) return false;
+  const sides = door.sides.filter(side => {
+    const room = roomAt(plan, side.probe);
+    return !room || room.solid || !isCupboardUnder(room, f);
+  });
+  const over = slices.filter(slice => overlap(slice.ring, door.line)).map(slice => slice.top);
+  const top = sides.length < door.sides.length ? Math.min(door.top, ...over) : door.top;
+  return slices.some(slice => slice.top < top - 0.02 && sides.some(side => overlap(slice.ring, side.poly)));
+}
+
+/**
+ * The zones of the doors an item blocks (furnitureConflicts' rule): drawn on the plan so the door it blocks is seen. A
+ * staircase blocks one where it is lower than the door (stairsBlock).
+ */
+export function blockedDoorZones(plan: Plan, f: FurnitureItem): Outline[] {
+  if (entryOf(f)?.soft) return [];
+  const rects = isRun(f)
+    ? runGeo(plan, f)?.sides.map((side: {quad: Outline}) => side.quad) || []
+    : footRects(f, 0.01);
+  return doorZones(plan)
+    .filter(door =>
+      isStairs(f)
+        ? stairsBlock(plan, f, door)
+        : zOf(f) < door.top - 0.02 && rects.some(rect => overlap(rect, door.poly)),
+    )
+    .map(door => door.poly);
+}
+
+export function furnitureConflicts(plan: Plan): Map<string, string> {
+  // a built-in wardrobe: rectangles along each wall (by the main face; at a column the rectangle goes into it, which is not an error)
+  const out = new Map<string, string>();
+  const F = plan.furniture;
+  const C = F.map((f): Outline[] =>
+    isRun(f) ? runGeo(plan, f)?.sides.map((side: {quad: Outline}) => side.quad) || [] : footRects(f, 0.01),
+  );
+  const ov = (A: Outline[], B: Outline[]): boolean => A.some(a => B.some(b => overlap(a, b)));
+  const soft = (f: FurnitureItem): boolean => !!entryOf(f)?.soft;
   // A staircase may span rooms (D-145): it goes over the cupboard under it, and a landing is often a room of its own; it is
   // in a wall only where it leaves the home's rooms.
   const inRooms = (f: FurnitureItem): boolean =>
@@ -453,10 +540,7 @@ export function furnitureConflicts(plan: Plan): Map<string, string> {
       out.set(f.id, t('goes into a wall'));
     else if (soft(f))
       return; // curtains hang in front of furniture and in front of a balcony door
-    else if (
-      doors.some(d => (isStairs(f) ? stairsOverDoor(f, d) : zOf(f) < d.top - 0.02 && ov(C[i], [d.poly])))
-    )
-      out.set(f.id, t('blocks a door'));
+    else if (blockedDoorZones(plan, f).length) out.set(f.id, t('blocks a door'));
     else {
       const j = F.findIndex((g, k) => k !== i && !soft(g) && !above(f, g) && !tuck(f, g) && ov(C[i], C[k]));
       if (j >= 0) out.set(f.id, t('overlaps “{0}”', nameOf(F[j])));

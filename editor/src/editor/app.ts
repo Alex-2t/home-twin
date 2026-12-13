@@ -29,6 +29,7 @@ import {
   anyRooms,
   hasStoreys,
   lightOnStorey,
+  areaOnStorey,
   shownStorey,
   storeyAsPlan,
   storeyNext,
@@ -43,7 +44,8 @@ import {icon, fillIcons} from './icons.ts';
 import {roomsMode, drawRect} from './modes/rooms.ts';
 import {furnitureMode} from './modes/furniture.ts';
 import {lightsMode} from './modes/lights.ts';
-import {$, el, esc, ask, banner, find, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
+import {$, el, esc, ask, banner, find, popover, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
+import type {PopoverItem} from './ui.ts';
 import {
   watchInputKind,
   keyboardInUse,
@@ -72,6 +74,7 @@ import {liveScene, shareStackedCovers} from '../core/devices.ts';
 import {
   lowerStoreys,
   lowerStoreysKey,
+  litRoomsBelow,
   planWalls,
   wallsKey,
   planFurniture,
@@ -445,9 +448,18 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       },
     };
   }
+  // A step's plan photo placement is put back once the step's floor is shown (restore below): the floors of one sheet share
+  // the photo, and put back before, one floor's placement went into the other floor's (12.12 evening: Undo after a floor
+  // switch swapped the two floors' places on the sheet).
+  let photoBack: UnderlaySnapshot | null = null;
   ed.history = createHistory(undefined, {
-    capture: () => ed.underlay?.snapshot(),
-    restore: s => ed.underlay.restore(s),
+    capture: () => {
+      const snapshot = ed.underlay?.snapshot();
+      return snapshot ? {...snapshot, floor: shownStorey(ed.plan).id} : snapshot;
+    },
+    restore: snapshot => {
+      photoBack = snapshot ?? null;
+    },
     store: idbStore,
   });
   // Version history (versions.ts, the dialog — versions-panel.ts): mark — a snapshot now ('step' — a step passed, 'before' — before
@@ -498,11 +510,16 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // Lamps “from Home Assistant”: the list comes from HA (for now — demo data), the plan stores only their place.
   // The placement is kept even for entities that are not in the HA list right now.
   // On a home of several floors a floor is offered its own lamps (core/storeys.ts lightOnStorey).
+  // a Home Assistant area's floor, where Home Assistant knows it (core/storeys.ts areaOnStorey)
+  const areaFloor = (area: string): string | null | undefined =>
+    ha.areas().find(each => each.area_id === area)?.floor_id;
   const mergeLights = (saved: PlanLight[], plan: Plan = ed.plan): PlanLight[] => {
-    const here = haLights().filter(lamp => lightOnStorey(plan, lamp));
+    const here = haLights().filter(lamp => lightOnStorey(plan, lamp, areaFloor));
     const merged = mergePlanLights(saved, here, ha.switches?.() || [], haBacklights(ha));
     // a lamp offered before the floor's rooms were linked, now another floor's: off this floor's list unless placed here
-    return hasStoreys(plan) ? merged.filter(lamp => lamp.placed || lightOnStorey(plan, lamp)) : merged;
+    return hasStoreys(plan)
+      ? merged.filter(lamp => lamp.placed || lightOnStorey(plan, lamp, areaFloor))
+      : merged;
   };
   // A home of several floors: which lamps a floor is offered follows its rooms' areas and whether the other floors are drawn,
   // so the list is merged again when they change (a room linked in the names step).
@@ -619,11 +636,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     // the step shown was the floor before's: this floor's own step if its setup is under way, else none
     if (floorChanged) ed.banner();
   };
-  // the floor's own plan photo under the plan, or none until one is uploaded for it
-  const showStoreyPhoto = (plan: Plan): void => {
+  // the floor's own plan photo under the plan, or none until one is uploaded for it; `placed`: where an undone step had it
+  const showStoreyPhoto = (plan: Plan, placed: UnderlaySnapshot | null = null): void => {
     ed.photosOf(plan);
     ed.underlay.forget();
     ed.underlay.load().then(() => {
+      if (placed?.floor === shownStorey(plan).id) ed.underlay.restore(placed);
       ed.draw();
       ed.mode.refresh?.();
     });
@@ -649,6 +667,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     for (const k of ['scenes', 'panel'] as const) carryOver(k, ed.plan, p);
     // undo or redo across a change of floor (D-145) shows the floor that step was on, with its plan photo
     const floorChanged = shownStorey(p).id !== shownStorey(ed.plan).id;
+    const placed = photoBack;
+    photoBack = null;
     ed.history.save(p);
     ed.plan = p;
     ed.sel = was && p.lights?.some(l => l.id === was && l.placed) ? {light: was} : {};
@@ -656,11 +676,18 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.view.reframe();
       Object.values(ed.modes).forEach(md => md.reset?.());
       keys.walls = keys.lights = keys.mask = '';
-      showStoreyPhoto(p);
-    }
+      showStoreyPhoto(p, placed);
+    } else if (placed && (placed.floor ?? shownStorey(p).id) === shownStorey(p).id)
+      ed.underlay.restore(placed);
     ed.update();
     ed.mode.refresh?.();
-    if (floorChanged) ed.applySide?.();
+    if (floorChanged) {
+      ed.applySide?.();
+      // said, or the next edit lands on a floor the user did not pick (12.12 evening: a wall bent on the floor below)
+      ed.banner(t('Switched to {0}: that step was there.', shownStorey(p).name), [
+        [t('Got it'), () => ed.banner(), true],
+      ]);
+    }
   };
   ed.undo = () => {
     ed.cancelDrag?.();
@@ -720,7 +747,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (ha.ready && !ha.ready()) return false;
     const list = ha.areas();
     let ch = false;
-    for (const r of ed.plan.rooms) {
+    // every floor's rooms (D-145): another floor's links decide which areas are not on the floor shown
+    const otherFloorsRooms = (ed.plan.storeys ?? []).flatMap(storey => storey.rooms);
+    const allRooms = [...ed.plan.rooms, ...otherFloorsRooms];
+    for (const r of allRooms) {
       if (!r.area && list.some(a => a.area_id === r.id)) {
         r.area = r.id;
         ch = true;
@@ -735,7 +765,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         ch = true;
       }
     }
-    for (const r of ed.plan.rooms)
+    for (const r of allRooms)
       if (r.zone?.area && !list.some(x => x.area_id === r.zone!.area)) {
         r.zone.area = null;
         ch = true;
@@ -751,6 +781,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.draw();
   });
   ed.areaOnPlan = a => areaOnPlan(ed.plan, a);
+  ed.areaHere = a => areaOnStorey(ed.plan, a, areaFloor);
   ed.lampWaits = L => lampWaits(ed.plan, L); // wizard-state.ts
   // lists by area (lights, devices, sensors): first the plan rooms in their order, then “No area”,
   // at the end — areas that are not on the plan
@@ -847,17 +878,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         }
         // the whole home: which rooms of the floors under the top one have a lamp on (HA's state, else the plan's)
         if (whole) {
-          const lit: string[] = [];
-          for (const facts of storeysOf(plan)) {
-            if (facts.id === shownStorey(plan).id) continue;
-            for (const lamp of storeyAsPlan(plan, facts.id).lights) {
-              if (!lamp.placed || !lamp.room) continue;
-              // as Preview's panel reads a lamp (look.ts lampState): HA's state where it has the lamp, else the plan's
-              const state = lamp.entity ? ha.entity?.(lamp.entity) : null;
-              const on = state ? state.state === 'on' : lamp.on !== false;
-              if (on) lit.push(`${facts.id}|${lamp.room}`);
-            }
-          }
+          // as Preview's panel reads a lamp (look.ts lampState): HA's state where it has the lamp, else the plan's
+          const lit = litRoomsBelow(plan, lamp => {
+            const state = lamp.entity ? ha.entity?.(lamp.entity) : null;
+            return state ? state.state === 'on' : lamp.on !== false;
+          });
           const lk = JSON.stringify(lit);
           if (lk !== keys.belowLit) {
             keys.belowLit = lk;
@@ -901,6 +926,18 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.status();
     });
   };
+  // Every item the furniture check finds, listed over the badge: a pick selects that item.
+  function listConflicts(pill: HTMLElement): void {
+    const items: PopoverItem[] = [...ed.conflicts].map(([id, why]) => {
+      const item = ed.plan.furniture.find(f => f.id === id);
+      const name = item ? nameOf(item) : '';
+      return ['alert', t('“{0}” {1}', name, why), () => ed.select('furn', id)];
+    });
+    popover(pill, items, 'start');
+    // the badge is at the bottom of the plan: the list opens over it
+    const list = document.querySelector<HTMLElement>('.menu.pop');
+    if (list) list.style.top = Math.max(8, pill.getBoundingClientRect().top - list.offsetHeight - 6) + 'px';
+  }
   // The badge at the bottom of the plan — only when there is something to say. A click selects the culprit.
   ed.status = () => {
     const pill = $('pill');
@@ -928,10 +965,17 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       const more = ed.conflicts.size - 1;
       warn = true;
       text = more ? t('“{0}” {1} · {2} more', nm, why, more) : t('“{0}” {1}', nm, why);
-      go = () => ed.select('furn', id);
+      // one: a click selects it; several: a click lists them all, each selected from the list (the walks of 12.12: "· 2 more"
+      // could not be opened)
+      go = more ? () => listConflicts(pill) : () => ed.select('furn', id);
     } else if (ed.mode.id === 'rooms' && ed.hidden) {
       warn = true;
-      text = t("Openings that don't fit the wall: {0}", ed.hidden);
+      // one is named, its kind and its room, as it is drawn nowhere to be found (the walks of 12.12)
+      const lost = ed.hidden === 1 ? ed.plan.openings.find(o => !openingCoords(ed.plan.rooms, o)) : null;
+      const lostRoom = lost && roomById(ed.plan, lost.at.room)?.name;
+      text = lostRoom
+        ? t('{0} of “{1}” no longer fits its wall', lost.kind === 'door' ? t('Door') : t('Window'), lostRoom)
+        : t("Openings that don't fit the wall: {0}", ed.hidden);
       // they are drawn nowhere, so nothing else selects them: a click takes them out, one step to undo
       tip = t('Click to remove them. ⌘Z brings them back.');
       go = () => {
@@ -1103,6 +1147,15 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       if (cardOnLeft(card)) sr = Math.max(sr, card.left + card.width + 8 - shift);
       else sl = Math.min(sl, card.left - 8 - shift);
     }
+    // the steady panel (the lights step) docks at the edge itself, the floors' stack going under it (placeFloorStack)
+    const edgeRight = sl;
+    // the floors' stack (D-145) is a column of its own at the right edge: the panel stays left of it (the walks of 12.12: the
+    // stack covered the item's swatches)
+    const floorsStack = $('storeys');
+    if (!floorsStack.hidden && innerWidth > 640) {
+      const stackBox = floorsStack.getBoundingClientRect();
+      if (stackBox.width) sl = Math.min(sl, stackBox.left - cr.left - 8);
+    }
     // a collapsed left panel — the header under the logo: also at the top
     const bounds = (x: number): [number, number] => {
       const across = (id: string): DOMRect | null => {
@@ -1139,10 +1192,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (!ed.mode.ctxSteady?.()) steadyFitKey = '';
     else if (!ctxOff) {
       const panelSide = steadyPanelSide();
-      const dockX = panelSide === 'left' ? sr + w / 2 : sl - w / 2;
+      const dockX = panelSide === 'left' ? sr + w / 2 : edgeRight - w / 2;
       const [mt] = bounds(dockX);
       putCtx(dockX, mt, true);
       refitForSteadyPanel(panelSide, w);
+      // the floors' stack goes under the panel (placeFloorStack); placeFloats itself places this panel, so only the stack
+      placeFloorStack(stackRight);
       return;
     }
     if (!ctxOff && ctxHold) {
@@ -1421,11 +1476,19 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       if (!hasStoreys(ed.plan)) return;
       wholeFrom = shownStorey(ed.plan).id;
       wholeHome = true;
-      // the top floor is the one shown, every floor under it open
-      const top = storeysOf(ed.plan)[0];
+      // the top floor with rooms is the one shown, every floor under it open (one added and not drawn yet would be empty)
+      const floors = storeysOf(ed.plan);
+      const top = floors.find(floor => storeyRooms(ed.plan, floor.id).length > 0) ?? floors[0];
       if (top.id !== wholeFrom) ed.showStorey(top.id);
     } else {
       wholeHome = false;
+      // the floor shown before the whole home, again
+      if (
+        wholeFrom &&
+        wholeFrom !== shownStorey(ed.plan).id &&
+        storeysOf(ed.plan).some(s => s.id === wholeFrom)
+      )
+        ed.showStorey(wholeFrom);
     }
     keys.below = '';
     ed.view.reframe();
@@ -1761,7 +1824,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const key = side + ':' + Math.round(width / 40);
     if (key === steadyFitKey) return;
     steadyFitKey = key;
-    if (ed.v.fitted) requestAnimationFrame(() => ed.fit());
+    requestAnimationFrame(refitIfCovered);
   }
   /** Whether the docked card stands on the left half of the work area (its own place); moved by the user, it may be on the right. */
   function cardOnLeft(card: ClipBox): boolean {
@@ -1778,7 +1841,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // The floors' stack (D-145, storeys-ui.ts): at the right edge of the plan (left of a 3D docked beside it), in the middle of
   // the height between the top bar and the 3D window under it; on a short screen the window came up over the stack's lower
   // buttons. Too tall for that space, it starts under the top bar.
+  // the stack's distance from the right edge as placeFloats last set it (a 3D docked beside the plan, the Preview panel)
+  let stackRight = 0;
   function placeFloorStack(right: number): void {
+    stackRight = right;
     const stack = document.getElementById('storeys');
     if (!stack || stack.hidden) return;
     const H = work.clientHeight;
@@ -1788,8 +1854,20 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const pipTop = pipPane && !pipPane.hidden ? pipPane.getBoundingClientRect().top - workTop : H;
     const bottom = Math.min(pipTop, H) - 12;
     const height = stack.offsetHeight;
-    const centred = (top + bottom) / 2 - height / 2;
-    const y = Math.max(top, Math.min(centred, bottom - height));
+    // the lights step's steady panel docked at the right edge: the stack goes under it, in the same column (the walks of
+    // 12.12: the stack covered the panel's shapes)
+    const ctxBox = $('ctx');
+    const steadyRight = ed.mode.ctxSteady?.() && !ctxBox.hidden && steadyPanelSide() === 'right';
+    const under = steadyRight ? ctxBox.getBoundingClientRect().bottom - workTop + 12 : top;
+    // no room for it between the panel and the 3D window under it: beside the window, its top level with the window's
+    if (steadyRight && pipPane && !pipPane.hidden && under + height > bottom) {
+      stack.style.right = right + pipPane.offsetWidth + 24 + 'px';
+      stack.style.top = Math.round(Math.max(top, pipTop)) + 'px';
+      stack.style.transform = 'none';
+      return;
+    }
+    const centred = (Math.max(top, under) + bottom) / 2 - height / 2;
+    const y = Math.max(top, under, Math.min(centred, bottom - height));
     stack.style.right = right + 12 + 'px';
     stack.style.top = Math.round(Math.max(top, y)) + 'px';
     stack.style.transform = 'none';
@@ -1928,7 +2006,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const cardKey = cardBox ? [cardBox.left, cardBox.top, cardBox.width, cardBox.height].join() : '';
     if (cardKey !== dockedKey) {
       dockedKey = cardKey;
-      if (ed.v.fitted) ed.fit();
+      refitIfCovered();
     }
     placeCtx();
     const bn = $('banner');
@@ -2127,6 +2205,45 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.view.setInsets(ui.main === '3d' && floatingOpen() ? side.offsetWidth + 24 : 0, 0);
   }
   ed.insets3d = insets3d;
+  // Whether something covers the plan: it reaches past the canvas or under the top or bottom bar, or one of the panels over
+  // it (the left panel, the floors' stack, the step card, the steady panel, the small 3D window) lies over it. A plan in the
+  // small window is always fitted again with it.
+  function planCovered(): boolean {
+    if (!big(ed.role('plan'))) return true;
+    const below = storeyNext(ed.plan, shownStorey(ed.plan).id);
+    const own = below ? [...ed.plan.rooms, ...storeyRooms(ed.plan, below.id)] : ed.plan.rooms;
+    const points = own.flatMap(room => room.polygon);
+    if (!points.length) return false;
+    const canvas = ed.v.cv.getBoundingClientRect();
+    const onScreen = points.map(point => ed.v.S(point));
+    // the outer walls lie outside the room outlines (as in ed.fit)
+    const walls = 0.35 * ed.v.sc;
+    const box = {
+      left: canvas.left + Math.min(...onScreen.map(point => point[0])) - walls,
+      right: canvas.left + Math.max(...onScreen.map(point => point[0])) + walls,
+      top: canvas.top + Math.min(...onScreen.map(point => point[1])) - walls,
+      bottom: canvas.top + Math.max(...onScreen.map(point => point[1])) + walls,
+    };
+    const narrow = innerWidth <= 760;
+    if (box.left < canvas.left || box.right > canvas.right) return true;
+    if (box.top < canvas.top + (narrow ? 176 : 60) || box.bottom > canvas.bottom - (narrow ? 110 : 64))
+      return true;
+    const over: Array<HTMLElement | null> = [$('banner'), document.getElementById('storeys')];
+    if (!narrow && floatingOpen()) over.push(side);
+    if (ed.mode.ctxSteady?.()) over.push($('ctx'));
+    if (pipMode() === 'win') over.push(document.querySelector<HTMLElement>('.pane.pip'));
+    return over.some(element => {
+      if (!element || element.hidden || !element.offsetWidth) return false;
+      const rect = element.getBoundingClientRect();
+      return rect.left < box.right && rect.right > box.left && rect.top < box.bottom && rect.bottom > box.top;
+    });
+  }
+  // A panel came, went or changed its size: a plan still at its automatic fit is fitted again only when the panel now covers
+  // it. The view moves only when the user moves it (the walks of 12.12: the plan jumped at each catalog, step card or step
+  // change, and a drop aimed at one room landed in the next).
+  function refitIfCovered(): void {
+    if (ed.v.fitted && planCovered()) ed.fit();
+  }
   // The whole plan (or only points — “zoom to the room”) — into the part of the screen not covered by panels.
   // o.card — fit taking the step hint into account: there is no room for it beside the area — leave room at the bottom; o.pad — margins
   ed.fit = (points, o = {}) => {
@@ -2505,6 +2622,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.capture?.spinEnd?.();
   });
 
+  // The pointer is over the plan (Space pans it then, whatever has the focus: the keydown below).
+  let pointerOnPlan = false;
+  ed.v.cv.addEventListener('pointerenter', () => {
+    pointerOnPlan = true;
+  });
+  ed.v.cv.addEventListener('pointerleave', () => {
+    pointerOnPlan = false;
+  });
   // A pressed button (or list row) gives the focus up, so Space and the editor's keys go on working for the mouse user.
   addEventListener('pointerup', e => {
     const b = (e.target as Element).closest?.<HTMLElement>('button,.row'); // a pointer is released over an element (or the document)
@@ -2589,7 +2714,34 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       nudgeByKey(e, target);
       return;
     }
-    if (!editorKeyAllowed(keyTargetOf(target), e.key)) return;
+    // Space with the pointer over the plan pans it, also when a button kept the focus (the step card gives it to its own
+    // buttons as it is drawn again): the walks of 12.12, Space did nothing there and the drag moved a whole room instead.
+    // The button gives the focus up before Space's key-up would press it.
+    const spaceOverPlan = e.code === 'Space' && pointerOnPlan && !!target.closest?.('button,.row');
+    if (spaceOverPlan) (target as HTMLElement).blur();
+    // Tab turns the split line while the pointer is on the plan, wherever the focus was left (the walks of 12.12: after Escape
+    // or a cut the focus sat on a button, and Tab walked the toolbar instead, so it took one to three presses)
+    const turnCut =
+      e.key === 'Tab' &&
+      !e.shiftKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      pointerOnPlan &&
+      !look &&
+      ed.tool === 'split' &&
+      !!ed.mode.flipCut &&
+      keyTargetOf(target) !== 'field' &&
+      keyTargetOf(target) !== 'popup';
+    if (turnCut) {
+      e.preventDefault();
+      if (target !== cv) (target as HTMLElement).blur?.();
+      ed.mode.flipCut!();
+      return;
+    }
+    // ⌘Z and ⌘⇧Z also from a button of the step card or a note (it is no dialog): "Switched to {0}" took the focus after
+    // one Undo, and the next ⌘Z did nothing
+    const undoInBanner = (e.metaKey || e.ctrlKey) && /^[zяyн]$/i.test(e.key) && !!target.closest?.('#banner');
+    if (!spaceOverPlan && !undoInBanner && !editorKeyAllowed(keyTargetOf(target), e.key)) return;
     // Delete removes what is selected: on a list row that is not the selected one it would remove something else
     if ((e.key === 'Delete' || e.key === 'Backspace') && target.closest?.('.row:not(.sel)')) return;
     if (look) {
@@ -2694,10 +2846,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       const f = roleFit;
       roleFit = null;
       f();
-    } else if (first || ed.v.fitted) ed.fit();
+    } else if (first) ed.fit();
     else {
       ed.v.ox = ed.v.w / 2 - c![0] * ed.v.sc;
       ed.v.oy = ed.v.h / 2 + c![1] * ed.v.sc;
+      refitIfCovered();
     }
     ed.draw();
   }).observe(cv);
@@ -2742,14 +2895,20 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.sel = {};
       ed.mode.refresh?.();
     }
-    // a home of several floors opens in Preview as the whole home at once; leaving Preview gives back the floor shown before
+    // A home of several floors opens in Preview on the floor shown, and the editor comes back on the floor seen last in
+    // Preview (the walks of 12.12: Preview from the basement opened the top floor, leaving it went to another floor); from the
+    // whole home side by side, on the floor shown before it.
     if (!v && wholeHome) {
       wholeHome = false;
       keys.below = '';
-      if (wholeFrom && wholeFrom !== shownStorey(ed.plan).id) ed.showStorey(wholeFrom);
+      if (
+        wholeFrom &&
+        wholeFrom !== shownStorey(ed.plan).id &&
+        storeysOf(ed.plan).some(s => s.id === wholeFrom)
+      )
+        ed.showStorey(wholeFrom);
     }
     look = v;
-    if (v && hasStoreys(ed.plan)) ed.setWholeHome?.(true);
     document.body.dataset.look = v ? 'on' : '';
     syncNight();
     document
@@ -2827,11 +2986,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const now = ed.view.moved?.() ? '' : t('The 3D view now shows the default view.') + ' ';
     return {
       short: now + t('Rotate the model with the mouse and click “Save view”.'),
-      full:
-        now +
-        t(
-          'Rotate the model with the mouse the way you want it on your Home Assistant dashboard, and click “Save view”.',
-        ),
+      // the line above says the view was reset: the text under it does not say it again (the walks of 12.12)
+      full: t(
+        'Rotate the model with the mouse the way you want it on your Home Assistant dashboard, and click “Save view”.',
+      ),
     };
   };
   // “Save view” at 3D — only in “Sensors” (at other times it is unclear what it is for — the owner); in the whole mode, not only

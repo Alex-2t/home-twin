@@ -69,14 +69,15 @@ function underCeiling(item: FurnitureItem, ceiling: number): boolean {
 const reachesUsualCeiling = (entry: CatalogEntry): boolean =>
   entry.kind !== 'kenney' && (entry.lift ?? 0) + entry.h >= WALL.height - REACHES_CEILING_METRES;
 
+/** How high a staircase rises (D-145): through the ceiling and the slab, to the floor over it. */
+export const stairsRise = (plan: Partial<Pick<Plan, 'wall'>>): number =>
+  round3(ceilingOf(plan) + STOREY_SLAB);
+
 /**
  * A new item (from the catalog, or a curtain or an air conditioner placed for Home Assistant) fitted under the plan's own
  * ceiling: a model made to reach the usual ceiling (curtains) reaches this one, anything over it comes under it. Without a
  * ceiling of its own the item is left as it is.
  */
-/** How high a staircase rises (D-145): through the ceiling and the slab, to the floor over it. */
-export const stairsRise = (plan: Partial<Pick<Plan, 'wall'>>): number =>
-  round3(ceilingOf(plan) + STOREY_SLAB);
 
 export function fitNewItem(item: FurnitureItem, plan: Partial<Pick<Plan, 'wall'>>): FurnitureItem {
   // a staircase goes up to the next floor, whatever the ceiling

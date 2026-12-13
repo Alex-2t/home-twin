@@ -93,6 +93,45 @@ test('real changes become notifications with the room as the source', () => {
   ]);
 });
 
+test("the editor's own change (a lamp it blinks) is no event, its state is still kept", () => {
+  const first = run(null, base).snapshot;
+  const blinked = {state: 'on', context: {id: 'blink-1', user_id: 'u1'}};
+  const result = homeEvents(
+    first,
+    reader({...base, 'light.hall': blinked, 'switch.kitchen': 'on'}),
+    catalog,
+    {
+      settleMs: 0,
+      now: 0,
+      own: contextId => contextId === 'blink-1',
+    },
+  );
+  assert.deepEqual(
+    result.notes.map(note => note.title),
+    ['Main light: on'],
+  );
+  assert.equal(result.snapshot['light.hall'], 'on');
+});
+
+test("a replayed lamp's rows made by the editor (a blink not yet written back) are left out", () => {
+  const item: EventItem = {
+    key: 'light.hall',
+    entity: 'light.hall',
+    kind: 'light',
+    name: 'Hall light',
+    room: 'Hallway',
+    icon: 'bulb',
+  };
+  const series = {
+    'light.hall': [
+      {s: 'on', t: 0},
+      {s: 'off', t: 60_000},
+    ],
+  };
+  assert.equal(replayEvents(series, [item]).length, 1);
+  assert.deepEqual(replayEvents(series, [item], {own: (_entity, at) => at === 60_000}), []);
+});
+
 test('moving covers wait for the end position; unavailable is not an event', () => {
   const first = run(null, base).snapshot;
   let result = run(first, {...base, 'cover.curtains': 'closing', 'switch.kitchen': 'unavailable'});

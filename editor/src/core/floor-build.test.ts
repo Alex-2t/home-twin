@@ -9,6 +9,7 @@ import {
   floorOfBuild,
   floorSource,
   fromBuild,
+  homeBuiltBy,
   placeAfter,
   placeOf,
   placedSpot,
@@ -81,6 +82,17 @@ test('a build is a floor’s only in a home of several, by the floor’s own sou
   assert.equal(floorOfBuild(oneFloor, 'b-1'), null, 'a home of one floor: the build is the whole home');
 });
 
+test('a home is the free reading’s when one of its floors came from it, or from one floor of its sheet', () => {
+  const {plan} = house();
+  assert.equal(homeBuiltBy(plan, 'home-a'), false, 'no floor came from a build');
+  plan.source = {build: 'home-a-f2', round: 0};
+  const groundShown = withStoreyShown(plan, 'main');
+  assert.equal(homeBuiltBy(groundShown, 'home-a'), true, 'the sheet’s floor, the other floor shown');
+  assert.equal(homeBuiltBy(groundShown, 'home-a-f1'), true, 'another floor of the same sheet');
+  assert.equal(homeBuiltBy(groundShown, 'home-b'), false);
+  assert.equal(homeBuiltBy(groundShown, null), false);
+});
+
 test('the build’s plan goes into its floor alone: the other floor and what the home shares stay as they were', () => {
   const {plan, upper} = house();
   plan.source = {build: 'b-1', round: 0, shift: [1, 2]};
@@ -137,8 +149,15 @@ test('a staircase on both floors lines them up when the outlines still overlap n
   const ground = migrate({...emptyPlan(), rooms: [room('g1', 0, 0, 10, 8)]});
   ground.furniture = [stairs('st', 2, 4)];
   const upper = migrate({...emptyPlan(), rooms: [room('u1', 20, 20, 29.6, 28)]});
-  upper.furniture = [stairs('st2', 22.3, 24)];
-  assert.deepEqual(alignOver(upper, ground), {shift: [-20.3, -20], turn: 0});
+  upper.furniture = [stairs('st2', 21.8, 24)];
+  assert.deepEqual(alignOver(upper, ground), {shift: [-19.8, -20], turn: 0});
+  // a staircase drawn cut short on one floor: its middle would push the floor 0.3 m past the walls under it
+  upper.furniture = [stairs('st2', 22.3, 24.3)];
+  assert.deepEqual(
+    alignOver(upper, ground),
+    {shift: [-20, -20], turn: 0},
+    'the stairs choose only between the sides lined up one way and the other',
+  );
   const far = migrate({...emptyPlan(), rooms: [room('u1', 20, 20, 30, 28)]});
   far.furniture = [stairs('st3', 28, 21)];
   assert.deepEqual(
@@ -146,6 +165,25 @@ test('a staircase on both floors lines them up when the outlines still overlap n
     {shift: [-20, -20], turn: 0},
     'stairs that would push it off the floor under it are not',
   );
+});
+
+test('a floor with no staircase read is moved so the staircase from below comes up inside its hall', () => {
+  const ground = migrate({...emptyPlan(), rooms: [room('g1', 0, 0, 10, 8)]});
+  ground.furniture = [stairs('st', 4, 4)];
+  // the upper floor, 7 × 6, smaller than the ground floor: a bedroom, a narrow hall, a bedroom
+  const upper = migrate({
+    ...emptyPlan(),
+    rooms: [
+      room('Bedroom', 20, 20, 22.9, 26),
+      room('Hallway', 23, 20, 24.4, 26),
+      room('Study', 24.5, 20, 27, 26),
+    ],
+  });
+  // lined up by the middle, the stairwell would cut the wall between the bedroom and the hall
+  assert.deepEqual(alignOver(upper, ground), {shift: [-19.7, -19], turn: 0});
+  // no hall on the floor: lined up by its outline as before
+  upper.rooms[1].name = 'Bedroom';
+  assert.deepEqual(alignOver(upper, ground), {shift: [-18.5, -19], turn: 0});
 });
 
 test('a floor drawn turned a quarter is turned back over the floor under it; a square one is never turned', () => {

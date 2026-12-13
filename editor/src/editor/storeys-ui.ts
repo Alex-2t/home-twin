@@ -26,12 +26,13 @@ import {
   withStoreyShown,
 } from '../core/storeys.ts';
 import type {FloorNaming} from '../core/floor-build.ts';
-import type {HaFloor, Plan, StoreyFacts} from '../core/types.ts';
+import type {HaFloor, Plan, StoreyFacts, WizardProgress} from '../core/types.ts';
 import type {BannerButton, Editor} from './editor-types.ts';
 import {floorGlyph} from './floor-glyph.ts';
 import {icon} from './icons.ts';
 import {holdFocus} from './keyboard.ts';
 import {el, esc, find} from './ui.ts';
+import {setupStepOf} from './wizard-state.ts';
 
 /** A floor's usual name by its level, where Home Assistant names none. English counts floors from the ground one up. */
 const LEVEL_NAMES: Record<number, string> = {
@@ -73,9 +74,21 @@ export function sheetFloorNaming(ed: Editor): FloorNaming {
   return (level, label) => {
     const ha = haFloorAt(floors, level);
     if (ha) return {name: ha.name, haFloor: ha.floor_id};
-    if (label.trim()) return {name: label.trim()};
+    if (label.trim()) return {name: sheetLabel(label)};
     return levelName(level, floors);
   };
+}
+
+/**
+ * A floor's label as written on a sheet, for its name: one in capitals ("FLOOR 1", "GROUND FLOOR") as a name is written
+ * ("Floor 1", "Ground floor"); any other kept as it is (Clarkston on staging, 2026-12-12: "FLOOR 1" on every screen).
+ */
+export function sheetLabel(label: string): string {
+  const trimmed = label.trim();
+  const shouting = trimmed !== trimmed.toLowerCase() && trimmed === trimmed.toUpperCase();
+  if (!shouting) return trimmed;
+  const lower = trimmed.toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
 /** A floor's short label on its button: its name, cut to fit. */
@@ -131,8 +144,10 @@ export interface StoreyUi {
   render(): void;
   /** Opens "Add a floor". */
   askAdd(): void;
-  /** Shows a floor and starts its setup when nothing is on it yet (the setup's "Next floor"). */
+  /** Shows a floor and goes on with its setup: its start when nothing is on it yet, else its first step not passed (the setup's "Next floor"). */
   setUp(id: string): void;
+  /** Back from the AI build's page on a floor still empty: how to start it is asked again. */
+  askIfEmpty(): void;
 }
 
 /** The floor switcher and its dialogs (see the top of the file); render() draws it again after the floors changed. */
@@ -192,9 +207,28 @@ export function storeySwitcher(ed: Editor): StoreyUi {
     if (!id) return;
     if (id === shownStorey(ed.plan).id) return openMenu(button, id);
     closeMenu();
+    const setupBefore = ed.wizard.get(ed.plan.id);
     ed.showStorey(id);
     offerNext();
+    goOnWithSetup(setupBefore);
   });
+
+  /**
+   * The guided setup goes on over a change of floor (the owner, 2026-12-12: the step's card and its hint were on one floor
+   * only, and on the other it was unclear how to go on). Each floor keeps its own place in the setup (D-145); a floor with
+   * rooms and no place of its own takes the step the floor before was on. Its step is then shown, in its mode.
+   */
+  function goOnWithSetup(before: WizardProgress | null): void {
+    if (!before || !ed.plan.rooms.length || ed.modes.rooms.linkingOnly()) return;
+    // this floor's own step is already on the card
+    if (ed.stepNow()) return;
+    const own = ed.wizard.get(ed.plan.id);
+    const progress = own ?? before;
+    if (progress.fin) return ed.path.finale();
+    if (progress.askDev) return ed.path.askDevices();
+    if (progress.ask) return ed.path.ask();
+    ed.path.go(setupStepOf(progress));
+  }
 
   /** On a floor with nothing on it yet: the setup starts on it (its outline, from the floor below when there is one). */
   function offerNext(): void {
@@ -476,7 +510,11 @@ export function storeySwitcher(ed: Editor): StoreyUi {
     setUp(id) {
       closeMenu();
       ed.showStorey(id);
-      offerNext();
+      if (ed.plan.rooms.length) ed.path.resume();
+      else offerNext();
+    },
+    askIfEmpty() {
+      if (hasStoreys(ed.plan)) offerNext();
     },
   };
 }

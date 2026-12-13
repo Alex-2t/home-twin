@@ -16,6 +16,8 @@ import {
   emptyPlan,
   linkedEdges,
   moveEdges,
+  holdOpenings,
+  openingPlaces,
   snapshot,
   setEdgeLength,
   addRoom,
@@ -127,6 +129,46 @@ test('a shared wall moves in both rooms', () => {
   moveEdges(edges, snapshot(p), [1, 0], 0.5);
   assert.equal(a.polygon[1][0], 3.5);
   assert.equal(p.rooms[1].polygon[0][0], 3.6);
+});
+test("a facade drag takes the next room's part of the same outer wall; a plain one does not", () => {
+  const p = two();
+  const a = p.rooms[0];
+  assert.deepEqual(linkedEdges(p, a, 0), []);
+  const facade = linkedEdges(p, a, 0, {facade: true});
+  assert.deepEqual(
+    facade.map(([r, j]) => [r.id, j]),
+    [['b', 0]],
+  );
+  // a wall between the rooms is not a facade: its other room's face is linked as before, nothing more
+  assert.deepEqual(
+    linkedEdges(p, a, 1, {facade: true}).map(([r, j]) => [r.id, j]),
+    [['b', 3]],
+  );
+});
+test('a wall drag leaves a door on another wall where it was (the walks of 12.12)', () => {
+  const p = two();
+  // the door measured from the corner the drag moves: a's right wall starts at the bottom corner
+  p.openings[0].at = {room: 'a', edge: 1, s0: 1, s1: 1.8, d: 0.05};
+  const before = openingCoords(p.rooms, p.openings[0])!;
+  const a = p.rooms[0];
+  const edges: EdgeRef[] = [[a, 0], ...linkedEdges(p, a, 0, {facade: true})];
+  const orig = snapshot(p);
+  const places = openingPlaces(p);
+  moveEdges(edges, orig, [0, -1], 0.6);
+  holdOpenings(p, orig, places, edges);
+  const after = openingCoords(p.rooms, p.openings[0])!;
+  for (const [now, was] of [
+    [after.a, before.a],
+    [after.b, before.b],
+  ])
+    assert.ok(Math.hypot(now[0] - was[0], now[1] - was[1]) < 1e-6, `${now} stays at ${was}`);
+  // the dragged wall's own openings go with it
+  p.openings[0].at = {room: 'a', edge: 0, s0: 1, s1: 2, d: 0.05};
+  const onWall = openingPlaces(p);
+  const orig2 = snapshot(p);
+  moveEdges(edges, orig2, [0, -1], 0.3);
+  holdOpenings(p, orig2, onWall, edges);
+  assert.deepEqual(p.openings[0].at, {room: 'a', edge: 0, s0: 1, s1: 2, d: 0.05});
 });
 test('edge length keeps the right angle', () => {
   const p = two();

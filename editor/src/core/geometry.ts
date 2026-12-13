@@ -10,6 +10,7 @@ import type {
   OpeningAt,
   Outline,
   PlanProblem,
+  Prism,
   Point,
   Room,
   Segment,
@@ -882,37 +883,58 @@ export function wallsAt(g: WallPlan, h = 1.2): MultiPolygon {
   return parts.length ? unionAll(parts) : [];
 }
 
-/** A slice's ring closed, as polygon-clipping takes it. */
-const sliceRing = (slice: StairSlice): ClipPolygon => [
-  [...slice.ring.map(([x, y]): [number, number] => [x, y]), [slice.ring[0][0], slice.ring[0][1]]],
-];
-
 /**
  * Wall bands with the walls under a staircase cut down to its underside (D-145): a cupboard under the stairs has its walls up
  * to the steps over it, as a real one has, not through them. Each piece under a step or a landing goes up to the staircase's
- * underside there; the rest of a band stays as it is. The bands themselves when there is no staircase.
+ * underside there; the rest of a band stays as it is. The bands themselves when there is no staircase. The same for the trim
+ * (a cupboard door's casing under the steps): any prism, a wall band's `last` kept true where it is cut.
  */
-export function underStairs(bands: WallBand[], slices: StairSlice[]): WallBand[] {
+export function underStairs<B extends Prism & {last?: boolean}>(bands: B[], slices: StairSlice[]): B[] {
   if (!slices.length) return bands;
-  const rings = slices.map(sliceRing);
-  const footprint = unionAll(rings);
-  const out: WallBand[] = [];
+  // rounded to the millimetre (snap): a skirting board's face a hair off a step's side (-0.2955000000000001 against -0.2955)
+  // broke polygon-clipping, and the whole 3D with it (12.12 evening, a staircase 285 cm deep in Hereford's hall)
+  const rings = slices.map(slice => poly(slice.ring));
+  let footprint: MultiPolygon;
+  try {
+    footprint = unionAll(rings);
+  } catch {
+    return bands;
+  }
+  const out: B[] = [];
   for (const band of bands) {
     if (!band.mp.length) continue;
-    // the part under the staircases, small: each step is cut from it, not from the whole band
-    const inside = pc.intersection(band.mp, footprint);
-    if (!inside.length) {
+    const mp = snapShape(band.mp);
+    // one band that still cannot be cut stays whole: through a step, rather than no 3D at all
+    try {
+      // the part under the staircases, small: each step is cut from it, not from the whole band
+      const inside = pc.intersection(mp, footprint);
+      if (!inside.length) {
+        out.push(band);
+        continue;
+      }
+      const pieces: B[] = [];
+      const away = solid(pc.difference(mp, footprint));
+      if (away.length) pieces.push({...band, mp: away});
+      slices.forEach((slice, i) => {
+        const top = Math.min(band.top, slice.top);
+        if (top - band.bottom < 1e-4) return;
+        const under = solid(pc.intersection(inside, rings[i]));
+        if (!under.length) return;
+        const cut = {...band, mp: under, top};
+        pieces.push('last' in band ? {...cut, last: top < band.top || !!band.last} : cut);
+      });
+      out.push(...pieces);
+    } catch {
       out.push(band);
-      continue;
     }
-    const away = solid(pc.difference(band.mp, footprint));
-    if (away.length) out.push({...band, mp: away});
-    slices.forEach((slice, i) => {
-      const top = Math.min(band.top, slice.top);
-      if (top - band.bottom < 1e-4) return;
-      const under = solid(pc.intersection(inside, rings[i]));
-      if (under.length) out.push({mp: under, bottom: band.bottom, top, last: top < band.top || band.last});
-    });
   }
   return out;
+}
+/** A shape rounded to the millimetre, as `poly` rounds an outline: rings with no corner repeated, closed. */
+function snapShape(mp: MultiPolygon): MultiPolygon {
+  return mp
+    .map(polygon =>
+      polygon.map(ring => poly(ring.slice(0, -1) as Outline)[0]).filter(ring => ring.length >= 4),
+    )
+    .filter(polygon => polygon.length > 0);
 }

@@ -27,7 +27,6 @@ import {
   withStoreyShown,
 } from '../core/storeys.ts';
 import CARD_CSS from '../look/card.css';
-import type {WholeHomeLayout} from '../core/plan-scene.ts';
 import {icon} from '../look/icons.ts';
 import {pictureContent} from './picture-panel.ts';
 import {buttonsThatFit, tileButtons} from '../look/tile-buttons.ts';
@@ -336,8 +335,8 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .floor-float .floor-tab{display:flex;align-items:center;gap:7px;text-align:left;padding:9px 13px;border-radius:11px;font-size:13.5px}
 .floor-float .floor-tab.on{background:var(--ink);color:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .floor-float .whole-layout{justify-content:center;gap:4px;padding:5px 0 0;border-top:1px solid var(--line);border-radius:0;background:transparent}
-.floor-float .layout-tab{height:30px;width:38px}.floor-float .layout-tab.on{background:var(--fill);box-shadow:none}
-.floor-float:not(.whole-on) .whole-layout{display:none}
+.floor-float .layout-tab{display:flex;align-items:center;justify-content:center;height:32px;width:auto;flex:1;gap:7px;padding:0 12px;font-size:13px;font-weight:500}.floor-float .layout-tab.on{background:var(--ink);color:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.layout-tab span{display:none}.floor-float .layout-tab span{display:inline}
 .floor-tab .floor-glyph{display:none;flex:none}.floor-float .floor-tab .floor-glyph{display:block;opacity:.9}.floor-tab span{flex:1}.floor-float .floor-lit{margin-left:2px}.floor-row:not(.floor-float) .floor-tab{position:relative}.floor-row:not(.floor-float) .floor-lit{position:absolute;top:4px;right:4px;width:5px;height:5px;box-shadow:none}
 @container twin (height<600px) or (aspect-ratio<=1/1) or (width<540px){.floor-float{display:none!important}}
 @container twin (height>=600px) and (aspect-ratio>1/1) and (width>=540px){.sidebar .floor-row{display:none!important}}
@@ -345,7 +344,7 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .whole-layout{flex:none;display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fill)}
 .layout-tab{all:unset;display:grid;place-items:center;width:28px;border-radius:8px;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
 .layout-tab svg{width:17px;height:17px}.layout-tab:hover{color:var(--ink)}
-.layout-tab.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25);cursor:default}
+.layout-tab.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .layout-tab:focus-visible{outline:2px solid var(--accent,#7c5cd6);outline-offset:1px}
 .floor-tab{all:unset;flex:1 0 auto;text-align:center;padding:6px 9px;border-radius:8px;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
 .floor-tab:hover{color:var(--ink)}.floor-tab.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25);cursor:default}
@@ -386,26 +385,11 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .fav-panel .tile,.room-fav .tile{--tile-accent:var(--green)}.fav-panel .tile.light,.room-fav .tile.light{--tile-accent:rgb(var(--color-yellow,197,148,75))}
 .fav-panel .tile.unavailable,.room-fav .tile.unavailable{opacity:.55}`; // there may be several robots — each gets its own row
 // statistics room colors — the 3d_floor card palette (--room-*, checked for color blindness) in plan room order, plus four
-// The whole home's two layouts (plan-scene.ts WholeHomeLayout), beside the floor switch: two slabs one over the other,
-// two side by side.
-const SVG = (paths: string): string =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-const WHOLE_LAYOUTS: {id: WholeHomeLayout; name: () => string; svg: string}[] = [
-  {
-    id: 'stacked',
-    name: () => t('Stacked'),
-    svg: SVG(
-      '<path d="m12 4 9 4.5-9 4.5-9-4.5Z"/><path d="m3 13.5 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/>',
-    ),
-  },
-  {
-    id: 'apart',
-    name: () => t('Side by side'),
-    svg: SVG(
-      '<rect x="2.5" y="7" width="8" height="10" rx="1.5"/><rect x="13.5" y="7" width="8" height="10" rx="1.5"/>',
-    ),
-  },
-];
+// The whole home under the floor switch: its floors side by side (plan-scene.ts WholeHomeLayout `apart`), two slabs beside
+// each other. The whole home stacked looked the same as its top floor from above (the owner, 2026-12-12: "two identical
+// buttons"), so the switch offers the floors and this alone.
+const SIDE_BY_SIDE_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="8" height="10" rx="1.5"/><rect x="13.5" y="7" width="8" height="10" rx="1.5"/></svg>';
 
 const OVERVIEW = [
   '.overview-heading',
@@ -2299,8 +2283,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       return floorGlyph(place.count, place.at, place.belowGround, 16);
     };
     const whole = !!ed.wholeHome?.();
-    // where the panel has its own switch of the whole home and the floors (the editor's Preview), the corner has none:
-    // the same choice twice, and on a phone the corner's row ran out of room; the card keeps its corner buttons
+    // where the panel has its own switch of the whole home and the floors (the editor's Preview, the card), the corner has
+    // none: the same choice twice, and on a phone the corner's row ran out of room (the walks of 12.12: two switches on the
+    // card, in opposite orders); a view without the whole home keeps its corner buttons
     const floors =
       hasStoreys(ed.plan) && !ed.setWholeHome
         ? `<div class="floor-btns" role="tablist" aria-label="${escape(t('Floors'))}">${storeysOf(ed.plan)
@@ -2353,7 +2338,6 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const storeys = storeysOf(ed.plan);
     const belowGround = storeys.filter(floor => floor.level < 0).length;
     const tabs = [
-      ...(ed.setWholeHome ? [{id: 'whole', name: t('Whole home'), at: 'all' as const}] : []),
       // the floating column lists the floors as they stand, the top one first; the panel's row reads from the ground up
       ...(column ? storeys : [...storeys].reverse()).map(storey => ({
         id: storey.id,
@@ -2364,18 +2348,15 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     // a floor where a light is on carries a dot, as the card's floor buttons do
     const floors = tabs
       .map(floor => {
-        const lit = floor.at !== 'all' && floorLit(floor.id);
+        const lit = floorLit(floor.id);
         const title = lit ? ` title="${escape(`${floor.name} · ${t('Lights on')}`)}"` : '';
         return `<button class="floor-tab${floor.id === shown ? ' on' : ''}" role="tab" aria-selected="${floor.id === shown}" data-action="floor" data-floor="${escape(floor.id)}"${title}>${floorGlyph(storeys.length, floor.at, belowGround, 18)}<span>${escape(floor.name)}</span>${lit ? '<i class="floor-lit" aria-hidden="true"></i>' : ''}</button>`;
       })
       .join('');
-    const layout = ed.setWholeLayout ? ed.wholeLayout?.() : undefined;
-    const layouts = layout
-      ? WHOLE_LAYOUTS.map(each => {
-          const on = whole && each.id === layout;
-          const name = escape(each.name());
-          return `<button class="layout-tab${on ? ' on' : ''}" aria-pressed="${on}" data-action="whole-layout" data-layout="${each.id}" title="${name}" aria-label="${name}">${each.svg}</button>`;
-        }).join('')
+    // the whole home's floors side by side, on and off: off, the floor shown before it again
+    const sideBySide = escape(t('All floors side by side'));
+    const layouts = ed.setWholeLayout
+      ? `<button class="layout-tab${whole ? ' on' : ''}" aria-pressed="${whole}" data-action="whole-layout" title="${sideBySide}" aria-label="${sideBySide}">${SIDE_BY_SIDE_SVG}<span>${escape(t('Side by side'))}</span></button>`
       : '';
     return (
       `<div class="floor-switch" role="tablist" aria-label="${escape(t('Floors'))}">${floors}</div>` +
@@ -2652,14 +2633,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     } else if (a === 'home') goHome();
     else if (a === 'floor') {
       const floor = b.dataset.floor;
-      if (floor === 'whole') {
-        // the whole home at once, from the overview
-        if (!ed.wholeHome?.()) {
-          goHome();
-          ed.setWholeHome?.(true);
-          render();
-        }
-      } else if (floor && (ed.wholeHome?.() || floor !== shownStorey(ed.plan).id)) {
+      if (floor && (ed.wholeHome?.() || floor !== shownStorey(ed.plan).id)) {
         // another floor: the whole of it, from the overview
         goHome();
         ed.setWholeHome?.(false);
@@ -2668,13 +2642,13 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         render();
       }
     } else if (a === 'whole-layout') {
-      const layout = b.dataset.layout === 'apart' ? 'apart' : 'stacked';
-      if (!ed.wholeHome?.() || layout !== ed.wholeLayout?.()) {
-        goHome();
-        ed.setWholeLayout?.(layout);
+      goHome();
+      if (ed.wholeHome?.()) ed.setWholeHome?.(false);
+      else {
+        ed.setWholeLayout?.('apart');
         ed.setWholeHome?.(true);
-        render();
       }
+      render();
     } else if (a === 'night') {
       ed.toggleNight?.();
       render();

@@ -6,7 +6,15 @@
 // “Customize panel”) are saved by administrators only; for others those buttons are hidden.
 // Compact (card.js decides: an ordinary dashboard while the Home Twin dashboard exists) — the 3D as a still live picture, the room strip
 // and “Now”; a tap on the model, a room or ⤢ opens the whole home there, a room — with ?room=, which the whole card opens.
-import {cardFloor, floorNamed, withStoreyShown} from './core/storeys.ts';
+import {
+  cardFloor,
+  floorNamed,
+  hasStoreys,
+  shownStorey,
+  storeyRooms,
+  storeysOf,
+  withStoreyShown,
+} from './core/storeys.ts';
 import {createView} from './core/scene.ts';
 import {migrate} from './core/plan.ts';
 import {syncRuns} from './core/runs.ts';
@@ -22,8 +30,9 @@ import {
   drawableRooms,
   lowerStoreys,
   lowerStoreysKey,
+  litRoomsBelow,
 } from './core/plan-scene.ts';
-import type {WallsInput} from './core/plan-scene.ts';
+import type {WallsInput, WholeHomeLayout} from './core/plan-scene.ts';
 import {loadKenney} from './core/furniture3d.ts';
 import {MODELS} from './gen/models.gen.js';
 import {SURFACE_PICTURES} from './gen/surfaces.gen.js';
@@ -83,7 +92,7 @@ type SubscribePlan = (
 ) => Promise<() => void>;
 
 /** What a drawn part of the scene was last drawn from (JSON): the home view, the lights, the walls, the room mask. */
-type DrawnKeys = Partial<Record<'view' | 'lights' | 'walls' | 'mask' | 'below', string>>;
+type DrawnKeys = Partial<Record<'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit', string>>;
 
 let models: Promise<void> | null = null; // furniture models: loaded once per page for every card
 const esc = (s: unknown): string => {
@@ -234,6 +243,8 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     const i = look.insets();
     view.setInsets(0, i.right, i.bottom);
   };
+  // the floating floor switch came or went: the model fits beside it again
+  ed.insets3d = fit;
 
   // ---------- compact, and the way to the whole home ----------
   let compact = false;
@@ -309,6 +320,33 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     view.reframe();
     setPlan(ed.plan);
   };
+  // The whole home at once, its floors side by side (look.ts "Side by side"), as in the editor's Preview (the walks of 12.12:
+  // the card had no such choice). On: the top floor shown, every floor under it laid beside it; off: the floor shown before.
+  // Given these, the panel shows one floor switch, as Preview does (look.ts: the corner's buttons were a second one).
+  let wholeHome = false;
+  let wholeFrom: string | null = null;
+  let wholeLayout: WholeHomeLayout = 'apart';
+  ed.wholeHome = () => wholeHome && hasStoreys(ed.plan);
+  ed.wholeLayout = () => wholeLayout;
+  ed.setWholeLayout = layout => {
+    if (layout === wholeLayout) return;
+    wholeLayout = layout;
+    view.reframe();
+    setPlan(ed.plan);
+  };
+  ed.setWholeHome = on => {
+    if (on === wholeHome) return;
+    if (on && !hasStoreys(ed.plan)) return;
+    const floors = storeysOf(ed.plan);
+    if (on) {
+      wholeFrom = shownStorey(ed.plan).id;
+      // the top floor with rooms: one added and not drawn yet would show an empty home
+      shownFloor = (floors.find(floor => storeyRooms(ed.plan, floor.id).length > 0) ?? floors[0]).id;
+    } else if (wholeFrom && floors.some(floor => floor.id === wholeFrom)) shownFloor = wholeFrom;
+    wholeHome = on;
+    view.reframe();
+    setPlan(ed.plan);
+  };
   function setPlan(p: PlanInput | null): void {
     const read = migrate(p || {});
     // the viewer's pick, else the floor the card is set to, else the entrance floor (or the nearest one with rooms): never the
@@ -350,12 +388,15 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       view.setLights(placed, plan.rooms, ceiling);
     }
     // the floors under the one shown (D-145), before its walls: they fit the whole house
-    const bk = lowerStoreysKey(plan);
+    const whole = ed.wholeHome?.() ? wholeLayout : null;
+    const bk = lowerStoreysKey(plan, whole);
     if (bk !== keys.below) {
       keys.below = bk;
-      view.setBelow(lowerStoreys(plan));
+      keys.belowLit = '';
+      view.setBelow(lowerStoreys(plan, whole));
       keys.walls = '';
     }
+    if (whole) litBelow();
     const wk = wallsKey(plan);
     if (wk !== keys.walls) {
       keys.walls = wk;
@@ -373,6 +414,17 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     const walls = tryPlanWalls(drawn);
     if (walls) view.set(walls.g, drawn.rooms, walls.ops, null);
     else keys.walls = '';
+  }
+  // the whole home: the rooms of the floors under the top one with a lamp on, as the editor's Preview lights them
+  function litBelow(): void {
+    const lit = litRoomsBelow(ed.plan, lamp => {
+      const state = lamp.entity ? ha.entity?.(lamp.entity) : null;
+      return state ? state.state === 'on' : lamp.on !== false;
+    });
+    const lk = JSON.stringify(lit);
+    if (lk === keys.belowLit) return;
+    keys.belowLit = lk;
+    view.setBelowLit?.(lit);
   }
   // what changes with HA states: curtains and doors open, air conditioners blow, readings on the walls
   function live(): void {
@@ -426,6 +478,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
 
   ha.onState(() => {
     live();
+    if (ed.wholeHome?.()) litBelow();
     if (showNight()) look.refresh();
   });
   onModeChange(m => {

@@ -57,6 +57,22 @@ test('offered: a build stopped on a plan of several floors only until this brows
   );
 });
 
+test('offered: a sheet split into a build for each floor is not, its floors are', () => {
+  const sheet = `home-${Date.UTC(2026, 11, 12).toString(36)}`;
+  const floors = {count: 2, labels: ['Ground Floor', 'First Floor']};
+  const floorBuilds = [
+    {id: `${sheet}-f1`, label: 'Ground Floor'},
+    {id: `${sheet}-f2`, label: 'First Floor'},
+  ];
+  const builds = [
+    {id: sheet, finished: false, severalFloors: floors, floorBuilds},
+    {id: `${sheet}-f1`, finished: false},
+    {id: `${sheet}-f2`, finished: false},
+  ];
+  const offered = offeredBuilds(builds, new Set());
+  assert.deepEqual(offered.map(build => build.id).sort(), [`${sheet}-f1`, `${sheet}-f2`]);
+});
+
 test('a build on the start screen is told apart by when it was started and how many rooms it has', () => {
   const today = new Date();
   today.setHours(15, 42, 0, 0);

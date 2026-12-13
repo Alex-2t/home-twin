@@ -10,7 +10,8 @@ import {isStairs} from './catalog.ts';
 import {furnitureConflicts} from './layout.ts';
 import {migrate} from './plan.ts';
 import {planWalls} from './plan-scene.ts';
-import {underStairs} from './geometry.ts';
+import {openingCoords, underStairs} from './geometry.ts';
+import {trimBoxes} from './trim.ts';
 import {storeyAsPlan, storeysOf} from './storeys.ts';
 import type {FurnitureItem, MultiPolygon, Plan, Room, StairSlice, WallBand} from './types.ts';
 
@@ -119,6 +120,35 @@ test('a staircase blocks a door only where it is lower than the door', () => {
     furniture: plan.furniture.map(f => ({...f, y: 1.65})),
   };
   assert.equal(furnitureConflicts(low).get('st'), 'blocks a door');
+});
+
+test('a door into the cupboard under the stairs is as high as the steps over it: blocked only on the hall side', () => {
+  // the staircase a little wider than the cupboard, its side over the hall by 6 cm: lower than 2.1 m over the door's line
+  const plan = cupboardUnderStairs('stairs', 1.06, 3.2);
+  const side: Plan = {
+    ...plan,
+    openings: [{id: 'd1', kind: 'door', at: {room: 'cupboard', edge: 1, s0: 0.05, s1: 0.6, d: 0}}],
+  };
+  assert.equal(furnitureConflicts(side).get('st'), undefined);
+  // its door in the wall across the stairs: the hall side is under them too, lower than the door can be
+  const across: Plan = {
+    ...plan,
+    openings: [{id: 'd2', kind: 'door', at: {room: 'cupboard', edge: 0, s0: 0.1, s1: 0.8, d: 0}}],
+  };
+  assert.equal(furnitureConflicts(across).get('st'), 'blocks a door');
+});
+
+test("a cupboard door's trim under the stairs goes up to their underside, as its walls do", () => {
+  const plan = cupboardUnderStairs('stairs', 1.06, 3.2);
+  plan.openings = [{id: 'd1', kind: 'door', at: {room: 'cupboard', edge: 1, s0: 0.05, s1: 0.6, d: 0}}];
+  const {g} = planWalls(plan);
+  const slices = g.stairs ?? [];
+  const placed = migrate(plan).openings.map(opening => openingCoords(plan.rooms, opening));
+  const trims = trimBoxes(plan.rooms, placed, g.height)
+    .filter(box => box.opening === 0)
+    .map(box => ({...box, last: false}));
+  assert.ok(wallsThroughStairs(trims, slices).length > 0, 'the casing as built goes through the steps');
+  assert.deepEqual(wallsThroughStairs(underStairs(trims, slices), slices), []);
 });
 
 test('no wall goes through a staircase on any floor of the demo homes', async () => {

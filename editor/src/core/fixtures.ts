@@ -80,7 +80,8 @@ export const FORMS: Array<{id: LightForm; name: string; tip: string}> = [
   {id: 'line', name: t('Linear'), tip: t('Linear light or track on the ceiling')},
   {id: 'strip', name: t('Strip'), tip: t('LED strip along the walls')},
   {id: 'wall', name: t('Wall lamp'), tip: t('Sconce, mirror or picture light')},
-  {id: 'lamp', name: t('Floor lamp'), tip: t('Floor lamp, table lamp, night light')},
+  // a floor lamp or a table lamp (opt): named for both, as the guess often makes it a table lamp (walks of 12.12)
+  {id: 'lamp', name: t('Lamp'), tip: t('Floor lamp, table lamp, night light')},
 ];
 export const lineForm = (f: LightForm | null | undefined): boolean => f === 'line' || f === 'strip';
 // old plans without a form: a high point is a ceiling light, a low one a sconce; a strip is a strip
@@ -225,8 +226,9 @@ const K = {
   pair: re(
     'кроват|bed(?!room)|пара|pair|двойн|bett|paar|doppel|lit|paire|double|dubbel|cama|par|doble|letto|coppia|doppi|łóżk|para|podwójn|dupl|床|双',
   ),
+  // under the wall cabinets (“Under-cabinet lights”): a strip, put under them by furnGuess (walk of 12.12: a ceiling light)
   strip: re(
-    'лент|strip|подсветк|карниз|cove|штор|curtain|ниш|niche|backlight|streifen|led-band|lichtband|leiste|indirekt|voute|vorhang|gardine|nische|ruban|bande led|indirect|corniche|rideau|ledstrip|lichtstrip|gordijn|nis|tira|cinta|cortina|nicho|striscia|indirett|tenda|nicchia|taśm|pasek|podświetl|listw|karnisz|zasłon|wnęk|fita|indiret|sanca|灯带|灯条|氛围灯',
+    'под ?шкаф|подшкаф|under[- ]?cabinet|unterbau|sous[- ]meuble|bajo mueble|sottopensile|pod szafk|sob armário|лент|strip|подсветк|карниз|cove|штор|curtain|ниш|niche|backlight|streifen|led-band|lichtband|leiste|indirekt|voute|vorhang|gardine|nische|ruban|bande led|indirect|corniche|rideau|ledstrip|lichtstrip|gordijn|nis|tira|cinta|cortina|nicho|striscia|indirett|tenda|nicchia|taśm|pasek|podświetl|listw|karnisz|zasłon|wnęk|fita|indiret|sanca|灯带|灯条|氛围灯',
   ),
   floor: re(
     'пол(?:а|у)?(?![а-яё])|плинтус|floor|plinth|skirting|кроват|bed(?!room)|ступен|stair|boden|sockel|fußleiste|stufe|treppe|bett|sol|plinthe|marche|escalier|lit|vloer|plint|trap|suelo|zócalo|escal|cama|pavimento|battiscopa|gradin|scal|letto|podłog|cokół|schod|łóżk|chão|piso|rodapé|degrau|escada|地脚|踢脚|楼梯|床底',
@@ -888,7 +890,7 @@ export function furnStrip(
 // (the owner: “it runs along the floor under the kitchen units”); without such furniture, as before, on the wall
 const KF: Record<string, RegExp> = {
   under: re(
-    'столешниц|рабоч|под шкаф|верхн|worktop|counter|under ?cabinet|arbeitsplatte|unterbau|oberschrank|plan de travail|sous meuble|werkblad|onderbouw|encimera|bajo mueble|piano di lavoro|sottopensile|blat|pod szafk|bancada|sob armário|橱柜|台面',
+    'столешниц|рабоч|под ?шкаф|подшкаф|верхн|worktop|counter|under[- ]?cabinet|arbeitsplatte|unterbau|oberschrank|plan de travail|sous meuble|werkblad|onderbouw|encimera|bajo mueble|piano di lavoro|sottopensile|blat|pod szafk|bancada|sob armário|橱柜|台面',
   ),
   plinth: re('цокол|plinth|kick|toe|sockel|socle|plint|sokkel|zócalo|zoccolo|cokół|rodapé|踢脚'),
   bed: re('кроват|bed(?!room)|bett|lit|cama|letto|łóżk|床'),
@@ -1141,6 +1143,9 @@ function standSpot(
   const s = [L.name, L.entity].filter(Boolean).join(' ');
   const fs = furnIn(plan, cell, f => STANDS.includes(f.model));
   if (!fs.length) return null;
+  // a bedside lamp of a room with a bed and nothing beside it to stand on: by the bed (bedSideSpots), not on a dresser at its foot
+  const besideBed = fs.some(f => f.model === 'nightstand' || f.model === 'sideTable');
+  if (KF.bed.test(s) && !besideBed && furnIn(plan, cell, f => BEDS.includes(f.model)).length) return null;
   const first = KF.bed.test(s)
     ? ['nightstand']
     : K.desk.test(s)
@@ -1154,6 +1159,39 @@ function standSpot(
   const dz = small ? 0 : f.d / 2 - 0.15;
   return {p: P3([f.x - ax[0] * dx - fz[0] * dz, f.y - ax[1] * dx - fz[1] * dz]), h: R3(zOf(f) + f.h + 0.42)};
 }
+// The side of a bed a lamp's name says (“Bedside lamp left”); none said: the left first, as a single sconce by a bed (bedWall).
+const SIDE_LEFT = re('left|лев|links|gauche|izquierd|sinistr|lew|esquerd|左');
+const SIDE_RIGHT = re('right|прав|rechts|droit|derech|destr|praw|direit|右');
+// How far past the bed's side and out from its headboard a lamp beside it stands, metres.
+const BESIDE_BED = 0.25;
+const OFF_HEADBOARD = 0.3;
+/**
+ * Where a bedside lamp stands in a room with a bed and no nightstand: beside the bed's head, on the side its name says first,
+ * inside the cell and off other furniture. No bed, or no room beside it: none. (The walks of 12.12: with no nightstand the
+ * bedside lamps went by the window, 1.5 m from the bed, or to its foot.)
+ */
+function bedSideSpots(plan: LightPlan, cell: LampCell, L: Pick<PlanLight, 'name' | 'entity'>): Point[] {
+  const bed = biggest(furnIn(plan, cell, f => BEDS.includes(f.model)));
+  if (!bed) return [];
+  const [ax, fz] = axes(bed);
+  const others = (plan.furniture || [])
+    .filter(g => g !== bed && !byId(g.model)?.soft && zOf(g) < 1.2)
+    .flatMap(g => rectsOf(plan, g));
+  const inside = offset(cell.poly, -0.15);
+  const name = [L.name, L.entity].filter(Boolean).join(' ');
+  const sides = SIDE_RIGHT.test(name) && !SIDE_LEFT.test(name) ? [1, -1] : [-1, 1];
+  const out = bed.w / 2 + BESIDE_BED;
+  const back = bed.d / 2 - OFF_HEADBOARD;
+  return sides
+    .map((side): Point => [
+      bed.x + ax[0] * side * out - fz[0] * back,
+      bed.y + ax[1] * side * out - fz[1] * back,
+    ])
+    .filter(point => pointIn(point, inside) && !others.some(rect => pointIn(point, rect)))
+    .map(P3);
+}
+const isBedLamp = (L: Pick<PlanLight, 'name' | 'entity'>): boolean =>
+  KF.bed.test([L.name, L.entity].filter(Boolean).join(' '));
 // A mirror light: on the wall above a mirror or mirror cabinet, else above a washbasin or sink cabinet. None: null.
 const MIRRORS = ['wallMirror', 'mirrorCabinet', 'vanity', 'basin', 'dressingTable'];
 function mirrorSpot(plan: LightPlan, cell: LampCell): {p: Point; h: number} | null {
@@ -1224,11 +1262,13 @@ function otherSpots(
     return [2, 3, 4, 5, 6].flatMap(n => ceilingLayout(free, n));
   }
   if (form === 'wall') return [2, 3, 4, 5, 6].flatMap(n => wallLayout(plan, cell, n));
+  // a bedside lamp: the bed's other side too (its name's side first)
+  const besideBed = form === 'lamp' && isBedLamp(light) ? bedSideSpots(plan, cell, light) : [];
   if (form === 'lamp' && light.opt === 'table') {
     // another stand first (the other nightstand), then side by side on the same one
     const stands = furnIn(plan, cell, f => STANDS.includes(f.model));
     const tops = stands.map((f): Point => [f.x, f.y]);
-    return [...tops, ...shifted(APART)];
+    return [...tops, ...besideBed, ...shifted(APART)];
   }
   // a floor lamp: along the room's walls, away from furniture (as lampSpot picks its first spot)
   const ring = offset(cell.poly, -0.45).filter(point => pointIn(point, cell.poly));
@@ -1236,7 +1276,8 @@ function otherSpots(
     .filter(f => !byId(f.model)?.soft && zOf(f) < 1.2)
     .flatMap(f => rectsOf(plan, f).map(q => offset(q, 0.12)));
   const freeRing = ring.filter(point => !busy.some(q => pointIn(point, q)));
-  return [...shifted(APART + 0.1), ...freeRing].sort((a, b) => len(a, from) - len(b, from));
+  const nearby = [...shifted(APART + 0.1), ...freeRing].sort((a, b) => len(a, from) - len(b, from));
+  return [...besideBed, ...nearby];
 }
 
 /** The light's one point, moved off the lights already in the cell when it stands on one of them. */
@@ -1302,9 +1343,15 @@ export function placeForm(
   } else if (form === 'lamp') {
     L.h = LAMP[L.opt ?? '']?.h ?? LAMP.floor.h;
     const st = L.opt === 'table' && standSpot(plan, cell, L);
+    // a bedside lamp with no nightstand to stand on: a floor lamp beside the bed's head (a table lamp would hang in the air)
+    const besideBed = st || !isBedLamp(L) ? undefined : bedSideSpots(plan, cell, L)[0];
     if (st) {
       L.h = st.h;
       L.points = [st.p];
+    } else if (besideBed) {
+      L.opt = 'floor';
+      L.h = LAMP.floor.h;
+      L.points = [besideBed];
     } else L.points = [seatSpot(plan, cell) || lampSpot(plan, cell)];
   }
   delete L.skip;

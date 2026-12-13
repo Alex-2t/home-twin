@@ -15,9 +15,10 @@
 //   GET  <api>/api/builds/<id>/photo | shot | frame/<room>   the plan photo; the home in 3D; a frame of a room
 //   POST <api>/api/builds/<id>/pin-photo?kind=view|photo   a pin's picture (its bytes) → {file}
 //   GET  <api>/api/builds/<id>/owner/<file>       a pin's picture (the owner's, or one the build put on its question)
-//   GET  <api>/api/builds/<id>/plan-frame | plan-guesses | plan-zones-lost | plan-missing | plan-windows-unsure
-//                                                 the plan check's: where the plan lies on the photo, the areas guessed,
-//                                                 the zones lost, the rooms missing, the windows the video did not confirm
+//   GET  <api>/api/builds/<id>/plan-frame | plan-guesses | plan-zones-lost | plan-missing | plan-windows-unsure |
+//        plan-stairs-short                        the plan check's: where the plan lies on the photo, the areas guessed,
+//                                                 the zones lost, the rooms missing, the windows the video did not confirm,
+//                                                 the staircases read too short
 //   GET  <api>/api/builds/<id>/video-questions    the build's questions for the owner, put on the home as pins
 //   POST <api>/api/builds/<id>/looking            {at}: the owner is at work on the answer on the way
 //   POST <api>/api/builds/<id>/draft              {at: 'plan' | 'final', pins, text}: the pins not sent yet, as they stand
@@ -52,6 +53,7 @@ import {
   floorOfBuild,
   floorSource,
   fromBuild,
+  homeBuiltBy,
   isAsBuilt,
   placeOf,
   placedFloor,
@@ -62,7 +64,7 @@ import {
   withSheetFloors,
 } from '../core/floor-build.ts';
 import type {FloorPlace, SheetFloorBuild} from '../core/floor-build.ts';
-import {sheetFloorNaming} from './storeys-ui.ts';
+import {sheetFloorNaming, sheetLabel} from './storeys-ui.ts';
 import {
   lightOnStorey,
   shownStorey,
@@ -256,6 +258,11 @@ interface BuildStatus {
   floorBuilds?: SheetFloorBuild[] | null;
   /** This build is one floor of a sheet of several. */
   floorOf?: FloorOf | null;
+  /**
+   * The sheet came with a video of the whole house: each floor is read as its plan alone and then asks for its own floor's
+   * video (on the sheet's build and on a floor's build until its video is added).
+   */
+  videoAfterPlan?: boolean;
   /** Its home was opened. */
   finished?: boolean;
   /** Seconds left. */
@@ -369,11 +376,18 @@ function sameFiles(a: ChosenFiles, b: ChosenFiles): boolean {
 
 /** Whether the rooms are chosen: a video, photos, or both. */
 /** The owner's Home Assistant areas, as the build is told them (D-136): each its id and name. */
-const haAreas = (ed: Editor, floor: string | null = null): UploadArea[] =>
-  (floor ? storeyAreas(withStoreyShown(ed.plan, floor), ed.ha.areas()) : ed.ha.areas()).map(area => ({
-    id: area.area_id,
-    name: area.name,
-  }));
+const haAreas = (ed: Editor, floor: string | null = null): UploadArea[] => {
+  const floors = ed.ha.floors?.() ?? [];
+  const areas = floor ? storeyAreas(withStoreyShown(ed.plan, floor), ed.ha.areas()) : ed.ha.areas();
+  return areas.map(area => {
+    // its Home Assistant floor: a sheet of several floors gives each floor's build its own floor's areas
+    const haFloor = floors.find(each => each.floor_id === area.floor_id);
+    const floorOf = haFloor
+      ? {floor: {name: haFloor.name, ...(haFloor.level === null ? {} : {level: haFloor.level})}}
+      : {};
+    return {id: area.area_id, name: area.name, ...floorOf};
+  });
+};
 // The owner's lights as the Lights step lists them (a group whose lamps are listed and a wall switch's backlight are left out, as ha.ts haPlanLights does),
 // with their devices (D-137).
 const haLights = (ed: Editor, floor: string | null = null): UploadLight[] => {
@@ -798,11 +812,19 @@ export function buildStartedAt(id: string | undefined): number | null {
  * browser never showed its home. Builds whose time is not known keep the service's order, after the others.
  */
 export function offeredBuilds<
-  Status extends {id?: string; finished?: boolean; severalFloors?: PlanFloors | null},
+  Status extends {
+    id?: string;
+    finished?: boolean;
+    severalFloors?: PlanFloors | null;
+    floorBuilds?: unknown[] | null;
+  },
 >(builds: Status[], seen: Set<string>): Status[] {
   // A build stopped on a plan of several floors goes no further: offered, like a finished one, only until it was shown here.
   const ended = (build: Status): boolean => !!build.finished || !!build.severalFloors;
-  const offered = builds.filter(build => !ended(build) || !seen.has(build.id || ''));
+  // A sheet split into a build for each floor is not offered: its floors are, each its own build (the sheet's card said
+  // "We build one floor for now" while its floors were being built).
+  const split = (build: Status): boolean => !!build.floorBuilds?.length;
+  const offered = builds.filter(build => !split(build) && (!ended(build) || !seen.has(build.id || '')));
   const timed = offered.filter(build => buildStartedAt(build.id) !== null);
   const untimed = offered.filter(build => buildStartedAt(build.id) === null);
   timed.sort((a, b) => (buildStartedAt(b.id) || 0) - (buildStartedAt(a.id) || 0));
@@ -1629,6 +1651,15 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   let answeredAt = 0;
   // The finished home opens by itself once; after "back" the owner opens it from its card.
   let shownFinal = false;
+  // Which build the polls are for: a poll begun for another build (the owner went to another floor while it waited for an
+  // answer) stops at its next step, so it never shows one floor's build under another's head.
+  let pollGen = 0;
+  // Another floor picked on a check or the review (switchBuild, smooth): the screen stays, marked as loading, until the
+  // floor's own check or review takes its place; no dark progress page in between (the owner, 2026-12-12).
+  let switching = false;
+  // A floor of a sheet that came with a video of the whole house, whose own video is asked for next: its upload opens by
+  // itself once its plan is ready (the service finishes it a moment after the check).
+  let videoNext: string | null = null;
   // The plan as read: its outline and what it holds, once the plan call is done.
   let planRead: PlanRead | null = null;
   // At the rooms check (after the video): the plan with the rooms linked as the build matched them.
@@ -1646,8 +1677,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     missing: string[];
     /** The windows the video did not confirm (the build's plan-windows-unsure): marked, a tap takes one off. */
     unsureWindows: string[];
+    /** The staircases read too short for their floor (the build's plan-stairs-short): marked, for a pin if so. */
+    shortStairs: string[];
   } | null = null;
-  let planCheck: {close(): void} | null = null;
+  let planCheck: {close(): void; showFloor(index: number): void} | null = null;
   // The rooms check after the video, open on the review's screen (the editor's "Link rooms" step), and the build it opened for
   // by itself: once per wait at the room names, as the plan check.
   let roomsCheck: {close(): void} | null = null;
@@ -1754,7 +1787,12 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       taken = placedFloor(plan, place);
     }
     // a staircase read on this floor's plan goes to the floor it rises from (stairsToFloorBelow)
-    ed.setPlan(stairsToFloorBelow(withFloorBuilt(ed.plan, taken, floor), floor), {fit: false});
+    const built = stairsToFloorBelow(withFloorBuilt(ed.plan, taken, floor), floor);
+    // The setup's marks are the editor's, not the build's: the floor's own kept, its plan steps done (the build drew them).
+    // Taken from the build, they were wiped, and the floor's summary showed Rooms, Windows & doors "In progress" (walk 12.12).
+    built.onboarding = {steps: {...ed.plan.onboarding?.steps}};
+    for (const step of ['rect', 'split', 'open'] as const) recordStep(built, step, 'confirmed');
+    ed.setPlan(built, {fit: false});
   }
 
   // ---------- the address and the editor underneath ----------
@@ -2120,8 +2158,18 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (!accountKnown) return 'wait';
     if (!offer || accountTrouble) return null;
     if (!account) return 'sign-in';
-    if (account.balance.empty) return !addingTo && account.freePlan === 'available' ? 'free' : 'package';
+    if (account.balance.empty)
+      return !addingTo && (account.freePlan === 'available' || !!freeFloorOf()) ? 'free' : 'package';
     return null;
+  }
+  // Another floor of the home the account's free reading built is read free too, a few (the service counts them): the free
+  // reading's build, on a floor's own upload; none once the service said no more.
+  let freeFloorsRefused = false;
+  function freeFloorOf(): string | null {
+    const freeBuild = account?.freeBuild;
+    if (!freeBuild || freeFloorsRefused || !askedFloorName() || account?.freePlan === 'available')
+      return null;
+    return homeBuiltBy(ed.plan, freeBuild) ? freeBuild : null;
   }
 
   // The page's words for a free reading of the plan: its button and its time; else a build's.
@@ -2182,6 +2230,20 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     files.hidden = want === 'wait';
     gate.hidden = want === null || want === 'wait' || want === 'free';
     upload?.classList.toggle('aib-media-locked', !addingTo && (want === 'free' || want === 'sign-in'));
+    // No package and no free reading to start: the boxes are closed, the package's card under them; the plan read free, if
+    // there is one, opens from the plan's box.
+    const closed = want === 'package';
+    // the plan read free is another build's on a floor's own upload (12.12: a basement's page offered the other floors')
+    const freeHere = !!account?.freeBuild && !askedFloorName();
+    upload?.classList.toggle('aib-media-closed', closed);
+    upload?.classList.toggle('aib-plan-closed', closed && !addingTo);
+    upload?.classList.toggle('aib-plan-done', closed && !addingTo && freeHere);
+    for (const box of root.querySelectorAll<HTMLElement>('.aib-drop')) {
+      const shut = closed && !(box.dataset.kind === 'plan' && freeHere);
+      if (shut) box.dataset.closedTip = t('Buy a package first');
+      else delete box.dataset.closedTip;
+      box.setAttribute('aria-disabled', String(shut));
+    }
     renderFreeWords(want === 'free');
     renderPrices();
     const lockedBuy = root.querySelector<HTMLButtonElement>('.aib-drop-lock [data-act=buy]');
@@ -2438,8 +2500,12 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   async function poll(): Promise<void> {
     clearTimeout(timer);
     if (closed || !buildId || locked) return;
+    const gen = pollGen;
+    // another build followed since this poll began: what it learnt is not this build's
+    const stale = (): boolean => gen !== pollGen || closed;
     try {
       const s = statusIn((await getJson('')) as BuildStatus);
+      if (stale()) return;
       const onTheWay = answered === 'plan' || answered === 'rooms';
       const asked =
         !!answered && s.waiting === answered && !(onTheWay && Date.now() - answeredAt > ANSWER_TAKEN_MS);
@@ -2452,9 +2518,25 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         goToFloors(status.floorBuilds);
         return;
       }
+      // Another floor picked on a check or the review: its own check or review takes the screen's place (each closes what
+      // was open); anything else, the progress page.
+      if (switching) {
+        switching = false;
+        const opensItself =
+          status.waiting === 'plan' || status.waiting === 'rooms' || status.waiting === 'final';
+        if (opensItself) screen = 'progress';
+        else showProgress();
+      }
+      // The floor whose own video is asked for next: its upload, once its plan is ready to go on from.
+      if (videoNext === buildId && screen === 'progress' && status.free?.state === 'ready') {
+        videoNext = null;
+        showUpload(buildId);
+      }
       noteSpending(status);
       if (status.has?.plan && !planRead) await loadPlanRead();
+      if (stale()) return;
       if (status.waiting === 'rooms' && !namesPlan) await loadNamesPlan();
+      if (stale()) return;
       if (status.waiting !== 'rooms') {
         namesPlan = null;
         roomsCheckFor = '';
@@ -2467,14 +2549,17 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       // The rooms after the video: the editor's "Link rooms" step opens by itself, once per wait.
       if (status.waiting === 'rooms' && namesPlan && screen === 'progress' && roomsCheckFor !== buildId) {
         await startRoomsCheck();
+        if (stale()) return;
       }
       if (status.waiting === 'plan' && !checkPlan) await loadCheckPlan();
+      if (stale()) return;
       // Read again until the plan is shown again, or the build goes past it (it may go on with no new plan to show).
       const pastPlan = status.steps?.some(step => step.name === 'split' && step.state !== 'todo');
       const wasRereading = planRereading;
       if (status.waiting === 'plan' || pastPlan || status.error || status.finished) planRereading = false;
       // Gone on with a plan not shown again (the corrections are used up): the small plan is the new one.
       if (wasRereading && !planRereading && status.waiting !== 'plan') await loadPlanRead();
+      if (stale()) return;
       if (status.waiting !== 'plan') {
         checkPlan = null;
         // Asked again (the build started again after it stopped there): the check opens by itself, as the first time.
@@ -2493,6 +2578,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         planCheckFor !== checkPlan.text
       ) {
         await startPlanCheck();
+        if (stale()) return;
       }
       if (status.waiting !== 'final') shownFinal = false;
       review?.setReports(status.reports || []);
@@ -2500,7 +2586,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       // with what came of each pin.
       if (afterReview && screen === 'progress' && afterRoundDone(status)) {
         await takeAfterRound();
-        if (!closed) startReview();
+        if (stale()) return;
+        startReview();
       }
       // The developer's fix of a pin is being made while the owner is in the review (D-129): the progress shows it, and the
       // review opens again with the fixed home.
@@ -2512,10 +2599,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       } else if (screen === 'progress') renderProgress();
     } catch (e) {
       // Not shown to this browser: the page says why and waits for the owner to sign in (lockOut).
-      if (locked) return;
+      if (locked || stale()) return;
       status = {...(status || {steps: [], rooms: [], has: {}}), error: messageOf(e)};
-      if (screen === 'progress') renderProgress();
+      if (switching) {
+        switching = false;
+        showProgress();
+      } else if (screen === 'progress') renderProgress();
     }
+    if (stale()) return;
     timer = setTimeout(poll, POLL_MS);
   }
 
@@ -2546,14 +2637,16 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // small plan of "The plan is read" is this one too.
   async function loadCheckPlan(): Promise<void> {
     try {
-      const [planRes, frameRes, guessesRes, zonesLostRes, missingRes, unsureRes] = await Promise.all([
-        fetch(`${base()}/plan?format=${PLAN_VERSION}`, {cache: 'no-store'}),
-        fetch(`${base()}/plan-frame`, {cache: 'no-store'}),
-        fetch(`${base()}/plan-guesses`, {cache: 'no-store'}),
-        fetch(`${base()}/plan-zones-lost`, {cache: 'no-store'}),
-        fetch(`${base()}/plan-missing`, {cache: 'no-store'}),
-        fetch(`${base()}/plan-windows-unsure`, {cache: 'no-store'}),
-      ]);
+      const [planRes, frameRes, guessesRes, zonesLostRes, missingRes, unsureRes, stairsRes] =
+        await Promise.all([
+          fetch(`${base()}/plan?format=${PLAN_VERSION}`, {cache: 'no-store'}),
+          fetch(`${base()}/plan-frame`, {cache: 'no-store'}),
+          fetch(`${base()}/plan-guesses`, {cache: 'no-store'}),
+          fetch(`${base()}/plan-zones-lost`, {cache: 'no-store'}),
+          fetch(`${base()}/plan-missing`, {cache: 'no-store'}),
+          fetch(`${base()}/plan-windows-unsure`, {cache: 'no-store'}),
+          fetch(`${base()}/plan-stairs-short`, {cache: 'no-store'}),
+        ]);
       if (!planRes.ok || !frameRes.ok) return;
       const frame = readPlanFrame(await frameRes.json());
       if (!frame) return;
@@ -2567,7 +2660,9 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       const missing = missingRes.ok ? readZonesLost(await missingRes.json().catch(() => null)) : [];
       // The windows the video did not confirm: none from a build before them, or when the video showed every window.
       const unsureWindows = unsureRes.ok ? readUnsureWindows(await unsureRes.json().catch(() => null)) : [];
-      checkPlan = {plan, text, frame, guesses, zonesLost, missing, unsureWindows};
+      // The staircases read too short for the floor they climb: none, most times.
+      const shortStairs = stairsRes.ok ? readUnsureWindows(await stairsRes.json().catch(() => null)) : [];
+      checkPlan = {plan, text, frame, guesses, zonesLost, missing, unsureWindows, shortStairs};
       planRead = {
         svg: planSvg(plan),
         rooms: plan.rooms.filter(room => !room.solid).length,
@@ -2609,12 +2704,30 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // The floor the upload is for (D-145): its name, while it is still a floor of the home; none for a whole home.
   const askedFloorName = (): string | null =>
     storeysOf(ed.plan).find(floor => floor.id === floorAsked)?.name ?? null;
+  // The floor a video goes to: the floor this upload is for, or the floor of the build it is added to; none for a whole
+  // home. A floor's build takes the whole video as that floor's, so the page asks for that floor alone (the owner,
+  // 2026-12-12: one floor's video at a time, said plainly).
+  function videoFloorName(adding: string | null): string | null {
+    if (!adding) return askedFloorName();
+    const floorId = floorOfBuild(ed.plan, adding);
+    const homeFloor = storeysOf(ed.plan).find(floor => floor.id === floorId);
+    if (homeFloor) return homeFloor.name;
+    const sheetFloor = buildId === adding ? status?.floorOf : null;
+    return sheetFloor?.label ?? null;
+  }
   function uploadTitle(adding: string | null): string {
-    if (adding) return t('Add your video');
+    if (adding) {
+      const floor = videoFloorName(adding);
+      return floor ? t('Add a video of {0}', floor) : t('Add your video');
+    }
     const floor = askedFloorName();
     return floor ? t('{0} in 3D, built by AI', floor) : t('Your home in 3D, built by AI');
   }
   function uploadLead(adding: string | null): string {
+    if (adding && videoFloorName(adding))
+      return t(
+        'Your plan is ready. Film one walk through this floor alone: we put in its furniture where it stands.',
+      );
     if (adding)
       return t(
         'Your plan is ready. Film one walk through your home: we put in your furniture where it stands.',
@@ -2631,8 +2744,22 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   function lockedMediaHtml(): string {
     return `<span class="aib-drop-lock aib-free-only">
           <span class="aib-drop-ic">${icon('lock', 18)}</span>
-          <span class="aib-drop-text"><b>${esc(t('One video of your home'))}</b><small>${esc(t('After your plan, or now with a package'))}</small></span>
+          <span class="aib-drop-text"><b>${esc(t('One video of your home'))}</b><small class="aib-lock-free">${esc(t('After your plan, or now with a package'))}</small><small class="aib-lock-closed">${esc(t('A video comes with a package'))}</small></span>
           <button type="button" class="soft" data-act="buy"></button>
+        </span>`;
+  }
+
+  // The plan box once the account's free reading is used and there is no package (the owner, 2026-12-12): no plan to
+  // drop (nothing could start with it), but the plan already read, free, a click away; without one, a closed box.
+  function closedPlanHtml(): string {
+    return `<span class="aib-drop-done">
+          <span class="aib-drop-ic">${icon('check', 18)}</span>
+          <span class="aib-drop-text"><b>${esc(t('Your plan is ready'))}</b><small>${esc(t('Your plan waits for you.'))}</small></span>
+          <button type="button" class="primary" data-act="free-continue">${esc(t('Continue'))}${icon('right', 15)}</button>
+        </span>
+        <span class="aib-drop-lock aib-plan-lock">
+          <span class="aib-drop-ic">${icon('lock', 18)}</span>
+          <span class="aib-drop-text"><b>${esc(t('Floor plan'))}</b><small>${esc(t('Buy a package first'))}</small></span>
         </span>`;
   }
 
@@ -2648,6 +2775,12 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     chosen = noFiles();
     chosenSeconds = null;
     uploadEstimate = null;
+    // A floor's video or photos: that floor's rooms alone.
+    const forFloor = !!videoFloorName(adding);
+    const mediaTitle = forFloor ? t('Video or photos of this floor') : t('Video or photos of your home');
+    const mediaNote = forFloor
+      ? t('Only this floor: one walk through its rooms, or photos of each room')
+      : t('One walk through every room, or photos of each room');
     const drop = (
       kind: string,
       ic: string,
@@ -2681,7 +2814,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
                 <li>${esc(t('Doors and windows'))}</li>
                 <li>${esc(t('You check it, then it opens in the editor'))}</li>
               </ul>
-              ${drop('plan', 'image', t('Floor plan'), t('A photo, a scan, a PDF or a sketch with room names'), PLAN_ACCEPT, false)}
+              ${drop('plan', 'image', t('Floor plan'), t('A photo, a scan, a PDF or a sketch with room names'), PLAN_ACCEPT, false, closedPlanHtml())}
+              ${askedFloorName() ? '' : `<p class="aib-part-note">${icon('info', 13)}<span>${esc(t('Floors on separate pictures? Start with one, add the rest later with “Add a floor”.'))}</span></p>`}
             </section>
             <section class="aib-part" data-part="media">
               <header class="aib-part-head"><i class="aib-num">${adding ? '' : '2'}</i><b>${esc(t('Your furniture'))}</b><em class="aib-price aib-price-media"></em></header>
@@ -2690,7 +2824,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
                 <li>${esc(t('Colours and materials as in your video'))}</li>
                 <li>${esc(t('Your home in 3D, changed with pins'))}</li>
               </ul>
-              ${drop('media', 'video', t('Video or photos of your home'), t('One walk through every room, or photos of each room'), 'video/*,image/*,.heic,.heif,.mov', true, lockedMediaHtml())}
+              ${drop('media', 'video', mediaTitle, mediaNote, 'video/*,image/*,.heic,.heif,.mov', true, lockedMediaHtml())}
             </section>
           </div>
           <ul class="aib-tips" data-for="video" aria-label="${esc(t('How to film'))}">
@@ -2916,8 +3050,22 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     };
     // The media box locked while only the free reading can start: a click on it is the package's button, never the files.
     const lockedNow = (): boolean => root.querySelector('.aib-upload.aib-media-locked') !== null;
+    // closed without a package (renderGate): a click opens no files; the plan read free opens from its button
+    const closedNow = (kind: string | undefined): boolean =>
+      root.querySelector(kind === 'plan' ? '.aib-upload.aib-plan-closed' : '.aib-upload.aib-media-closed') !==
+      null;
+    planLabel.addEventListener('click', e => {
+      if (!closedNow('plan')) return;
+      e.preventDefault();
+      const freeBuild = account?.freeBuild;
+      if (freeBuild && (e.target as HTMLElement).closest('[data-act=free-continue]')) switchBuild(freeBuild);
+    });
     const mediaLabel = find(root, '.aib-drop[data-kind=media]');
     mediaLabel.addEventListener('click', e => {
+      if (closedNow('media')) {
+        e.preventDefault();
+        return;
+      }
       if (!lockedNow()) return;
       e.preventDefault();
       buy(find<HTMLButtonElement>(mediaLabel, '.aib-drop-lock [data-act=buy]'));
@@ -2935,6 +3083,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       label.addEventListener('drop', e => {
         e.preventDefault();
         label.classList.remove('over');
+        if (closedNow(kind)) return sayWrongFile(t('Buy a package first'));
         if (kind === 'media' && lockedNow()) return sayWrongFile(t('A video comes with a package'));
         // A drop carries its data.
         setFiles(kind, [...e.dataTransfer!.files]);
@@ -2995,12 +3144,19 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     let buildStarted: string;
     // The free reading of the plan sends the plan alone; more for a build, its video or photos alone.
     const free = uploadGate() === 'free';
+    const freeFloor = free ? freeFloorOf() : null;
     const adding = addingTo;
     try {
       // There is a plan, or a video or photos to add: the button is on only then (syncStart).
       const request = {
         api,
-        ...(free ? {use: 'free-plan' as const} : adding ? {use: 'more' as const, build: adding} : {}),
+        ...(freeFloor
+          ? {use: 'free-floor' as const, build: freeFloor}
+          : free
+            ? {use: 'free-plan' as const}
+            : adding
+              ? {use: 'more' as const, build: adding}
+              : {}),
         plan: adding ? null : files.plan,
         videos: free ? [] : files.videos,
         photos: free ? [] : files.photos,
@@ -3026,7 +3182,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         return;
       }
       // The free reading was taken meanwhile (another tab), or today's ran out: the page shows the package instead.
-      if (failure.code === 'FREE_PLAN_USED' || failure.code === 'FREE_PLANS_DAY_FULL') {
+      // So with the home's free floors (all read, or the home not the free reading's).
+      const floorsRefused = failure.code === 'FREE_FLOORS_USED' || failure.code === 'NOT_FREE_HOME';
+      if (floorsRefused) freeFloorsRefused = true;
+      if (failure.code === 'FREE_PLAN_USED' || failure.code === 'FREE_PLANS_DAY_FULL' || floorsRefused) {
         sending.hidden = true;
         stopped();
         await refreshAccount();
@@ -3055,6 +3214,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     }
     quietSetup();
     forgetPlanCheck();
+    // A floor of a sheet that came with a video of the whole house: the next floor still asking for its own video is asked
+    // now (this floor's build goes on meanwhile, a tap away in the floor switch); with none, this build is followed.
+    const sheetFloor = adding && status?.videoAfterPlan ? status.floorOf : null;
+    const nextFloor = sheetFloor ? await floorAskingForVideo(sheetFloor) : null;
+    if (nextFloor && nextFloor !== buildStarted) {
+      askVideoOf(nextFloor);
+      return;
+    }
     buildId = buildStarted;
     follow(buildId);
     setAddress({build: buildId});
@@ -3140,7 +3307,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       const floor = targetOf(e).closest<HTMLElement>('[data-floor]');
       if (!floor || !status?.floorOf) return;
       const index = Number(floor.dataset.floor);
-      if (index !== status.floorOf.index) goToFloor(index - status.floorOf.index);
+      if (index !== status.floorOf.index) switchBuild(floorBuildId(status.floorOf.parent, index));
     });
     renderProgress();
   }
@@ -3288,11 +3455,15 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       const labels = (s.severalFloors.boxes ?? []).map(
         (box, index) => box.label || t('Floor {0}', index + 1),
       );
+      // The sheet came with a video of the whole house: each floor asks for its own once its plan is checked.
+      const then = s.videoAfterPlan
+        ? `<small>${esc(t('Then a video of each floor, one at a time.'))}</small>`
+        : '';
       return {
         key: 'floors-split',
         html: `<div class="aib-card">
           <span class="aib-card-ic"><i class="spin"></i></span>
-          <span class="aib-card-text"><b>${esc(t('Each floor is read on its own'))}</b><small>${esc(labels.join(' · '))}</small></span></div>`,
+          <span class="aib-card-text"><b>${esc(t('Each floor is read on its own'))}</b><small>${esc(labels.join(' · '))}</small>${then}</span></div>`,
       };
     }
     if (s.severalFloors) {
@@ -3432,29 +3603,38 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // for the finished home. While the check is open, the owner's taps and keys tell the build they are at work on it.
   async function startPlanCheck(): Promise<void> {
     if (!checkPlan || !buildId) return;
-    const {text, frame, guesses, zonesLost, missing, unsureWindows} = checkPlan;
+    const gen = pollGen;
+    const {text, frame, guesses, zonesLost, missing, unsureWindows, shortStairs} = checkPlan;
     planCheckFor = text;
     if (planLoadedFor !== text) {
       const plan = planWithGuesses(fromService(checkPlan.plan), guesses);
       try {
         await takeHome(plan);
+        if (gen !== pollGen) return;
         if (photoUnder !== buildId) {
           await putPlanPhoto(frame);
           photoUnder = buildId;
         }
       } catch (e) {
+        if (gen !== pollGen) return;
         status = {...shown(), error: messageOf(e)};
         renderProgress();
         return;
       }
+      if (gen !== pollGen) return;
       planLoadedFor = text;
       planNotes = loadPlanNotes(text);
     }
     closeSignIn();
     closePlanCheck();
+    closeRoomsCheck();
+    closeReview();
     screen = 'plan';
     root.innerHTML = '';
     cover(false);
+    // A staircase read on a floor over another goes to the floor it rises from (stairsToFloorBelow): its "?" and the line
+    // about it stay off this floor (walk2 on staging, 2026-12-12: the line shown upstairs with no "?" to find).
+    const stairsHere = shortStairs.filter(id => ed.plan.furniture.some(item => item.id === id));
     const review = openReview(ed, {
       floors: floorsPick(),
       host: root,
@@ -3471,9 +3651,11 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       pastRounds: shown().planRounds ?? [],
       plan: {
         again: planSentBack > 0,
-        note: planCheckNote(guesses, zonesLost, missing, unsureWindows.length),
+        note: planCheckNote(guesses, zonesLost, missing, unsureWindows.length, stairsHere.length),
         unsureWindows,
+        shortStairs: stairsHere,
         ...(shown().free ? {free: {roundsLeft: shown().free?.roundsLeft ?? 0}} : {}),
+        ...(shown().videoAfterPlan ? {videoAfter: true} : {}),
       },
       haAreas: inHa,
     });
@@ -3486,6 +3668,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         removeEventListener('keydown', looking, true);
         review.close();
       },
+      showFloor: review.showFloor,
     };
   }
 
@@ -3540,6 +3723,9 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     } catch (e) {
       if (!buildMovedOn(e)) throw e;
     }
+    // A free reading said right: the plan in the editor is the plan (the service only finishes its picture), so no minute
+    // on the progress page (the owner, 2026-12-12): on to the next floor still to check, else into the editor.
+    if (!count && shown().free) return afterFreePlanChecked();
     closePlanCheck();
     checkPlan = null;
     planNotes = {pins: [], text: ''};
@@ -3597,6 +3783,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     closeSignIn();
     closePlanCheck();
     closeRoomsCheck();
+    closeReview();
     screen = 'rooms';
     root.innerHTML = '';
     cover(false);
@@ -3900,6 +4087,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
 
   function renderProgress(): void {
     if (screen !== 'progress') return;
+    // a floor picked on a check whose build did not open a check of its own: its progress page now
+    if (!root.querySelector('.aib-progress')) return showProgress();
     const s = status;
     // Not shown to this browser: only the way in, without the stages and the link that would say nothing.
     find(root, '.aib-screen').classList.toggle('aib-locked', !!locked);
@@ -3919,6 +4108,15 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       else if (price) morePrice.innerHTML = price;
       else morePrice.textContent = offer ? t('With a package') : '';
       morePrice.hidden = !morePrice.textContent;
+    }
+    // A floor's build goes on with a video of that floor alone (D-145): said where the video is offered.
+    const moreNote = root.querySelector<HTMLElement>('.aib-step-more small');
+    if (moreNote) {
+      const forFloor = !!builtFloor() || !!s?.floorOf;
+      const note = forFloor
+        ? t('A video of this floor alone: this build goes on to its furniture')
+        : t('Add one video: this build goes on to your furniture');
+      if (moreNote.textContent !== note) moreNote.textContent = note;
     }
     find(root, '.aib-title').textContent = progressTitle(s);
     renderFloorBar();
@@ -4005,18 +4203,26 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     switchBuild(builds[0].id);
   }
 
-  // The page follows another build: the floor next to this one on the same sheet.
-  function switchBuild(id: string): void {
+  // The page follows another build: the floor next to this one on the same sheet. Smooth (a floor picked on a check or the
+  // review): the screen stays, marked as loading by the review, until the floor's own check or review opens.
+  function switchBuild(id: string, smooth = false): void {
     clearTimeout(timer);
+    pollGen += 1;
     follow(id);
     buildId = id;
     // a reload opens this floor's build, not the sheet's again
     setAddress({build: id});
     status = null;
+    // the answer given was the other build's: this one's own checks open as asked
+    answered = null;
     planRead = null;
     checkPlan = null;
+    namesPlan = null;
+    roomsCheckFor = '';
+    shownFinal = false;
     forgetPlanCheck();
-    showProgress();
+    switching = smooth && (screen === 'plan' || screen === 'rooms' || screen === 'review');
+    if (!switching) showProgress();
     void poll();
   }
 
@@ -4033,7 +4239,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   function nextFloorLabel(): string | null {
     const floorOf = status?.floorOf;
     if (!floorOf) return null;
-    return floorOf.labels[floorOf.index + 1] ?? null;
+    const label = floorOf.labels[floorOf.index + 1];
+    return label ? sheetLabel(label) : null;
   }
 
   function nextFloorButton(): string {
@@ -4046,7 +4253,12 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   function floorsPick(): FloorsPick | null {
     const floorOf = status?.floorOf;
     if (!floorOf) return null;
-    return {labels: floorOf.labels, index: floorOf.index, onPick: index => goToFloor(index - floorOf.index)};
+    // the floor picked by its place on the sheet, whatever the page shows now
+    return {
+      labels: floorOf.labels.map(sheetLabel),
+      index: floorOf.index,
+      onPick: index => switchBuild(floorBuildId(floorOf.parent, index), true),
+    };
   }
 
   // The floors of this build's sheet in the head, this one marked: a tap follows that floor's build.
@@ -4056,15 +4268,39 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const floorOf = status?.floorOf;
     bar.hidden = !floorOf;
     if (!floorOf) return;
+    void markWaitingFloors(bar, floorOf);
     const key = `${floorOf.parent}:${floorOf.index}`;
     if (bar.dataset.key === key) return;
     bar.dataset.key = key;
     bar.innerHTML = floorOf.labels
       .map(
         (label, index) =>
-          `<button class="${index === floorOf.index ? 'on' : ''}" data-floor="${index}">${esc(label)}</button>`,
+          `<button class="${index === floorOf.index ? 'on' : ''}" data-floor="${index}">${esc(sheetLabel(label))}</button>`,
       )
       .join('');
+  }
+
+  // Another floor of the sheet whose build waits for the owner (its plan check, its rooms check, a question) is marked in
+  // the floor bar: following one floor, the owner did not know the other stood still for them (Clarkston on staging,
+  // 2026-12-12). The other floors are asked at most every FLOOR_WAITS_EVERY_MS.
+  const FLOOR_WAITS_EVERY_MS = 8000;
+  let floorWaitsAskedAt = 0;
+  async function markWaitingFloors(bar: HTMLElement, floorOf: FloorOf): Promise<void> {
+    const now = Date.now();
+    if (now - floorWaitsAskedAt < FLOOR_WAITS_EVERY_MS) return;
+    floorWaitsAskedAt = now;
+    const waiting = new Set<number>();
+    for (let index = 0; index < floorOf.labels.length; index++) {
+      if (index === floorOf.index) continue;
+      const other = await buildStatusOf(floorBuildId(floorOf.parent, index));
+      if (other?.waiting) waiting.add(index);
+    }
+    for (const button of bar.querySelectorAll<HTMLButtonElement>('button[data-floor]')) {
+      const index = Number(button.dataset.floor);
+      const waits = waiting.has(index);
+      button.classList.toggle('waits', waits);
+      button.title = waits ? t('{0} waits for your answer.', sheetLabel(floorOf.labels[index])) : '';
+    }
   }
 
   function newBuild(): void {
@@ -4128,6 +4364,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
         return;
       }
     else cover(false);
+    closePlanCheck();
+    closeRoomsCheck();
     screen = 'review';
     closeSignIn();
     root.innerHTML = '';
@@ -4301,6 +4539,75 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       renderProgress();
       return;
     }
+    freePlanInEditor();
+  }
+
+  // A free reading's plan check answered "all correct": the sheet's next floor whose plan still waits for its check opens in
+  // this check's place; with none, the plan as checked is the home in the editor. The service finishes the build meanwhile.
+  async function afterFreePlanChecked(): Promise<void> {
+    const floorOf = status?.floorOf;
+    if (floorOf) {
+      for (let index = 0; index < floorOf.labels.length; index++) {
+        if (index === floorOf.index) continue;
+        const id = floorBuildId(floorOf.parent, index);
+        if (!(await waitsForPlanCheck(id))) continue;
+        planCheck?.showFloor(index);
+        switchBuild(id, true);
+        return;
+      }
+    }
+    if (buildId) markSource(ed, buildId, 0);
+    closePlanCheck();
+    // A sheet that came with a video of the whole house: each floor's own video now, the lowest floor's first.
+    const askingForVideo = floorOf && status?.videoAfterPlan ? await floorAskingForVideo(floorOf) : null;
+    if (askingForVideo) {
+      askVideoOf(askingForVideo);
+      return;
+    }
+    freePlanInEditor();
+  }
+
+  // Another build's status (a floor of the same sheet); null when it cannot be had.
+  async function buildStatusOf(id: string): Promise<BuildStatus | null> {
+    try {
+      const res = await fetch(`${api}/api/builds/${encodeURIComponent(id)}`, {cache: 'no-store'});
+      if (!res.ok) return null;
+      return (await res.json()) as BuildStatus;
+    } catch {
+      return null;
+    }
+  }
+
+  // Whether another build (a floor of the same sheet) waits for its plan to be checked; unknown counts as no.
+  async function waitsForPlanCheck(id: string): Promise<boolean> {
+    const other = await buildStatusOf(id);
+    return other?.waiting === 'plan';
+  }
+
+  // The lowest floor of the sheet still asking for its own video (a sheet that came with a video of the whole house: a
+  // floor asks until its video is added); null with none, unknown counting as none.
+  async function floorAskingForVideo(floorOf: FloorOf): Promise<string | null> {
+    for (let index = 0; index < floorOf.labels.length; index++) {
+      const id = floorBuildId(floorOf.parent, index);
+      const other = await buildStatusOf(id);
+      if (other?.videoAfterPlan && other.free) return id;
+    }
+    return null;
+  }
+
+  // On to a floor's own video: its page, and its upload as soon as its plan is ready (poll).
+  function askVideoOf(id: string): void {
+    videoNext = id;
+    if (id === buildId) {
+      // a poll on its way stops: this one takes over
+      pollGen += 1;
+      showProgress();
+      void poll();
+    } else switchBuild(id);
+  }
+
+  // A free reading's plan is the home in the editor: the AI page closes, the setup's plan steps count as done.
+  function freePlanInEditor(): void {
     close();
     follow(null);
     setAddress(null);
@@ -4335,7 +4642,11 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (afterReview) {
       document.body.classList.remove('aib-after');
       if (afterTaken) ed.banner(afterTaken, [[t('Got it'), () => ed.banner(), true]]);
+      return;
     }
+    // Left on a floor still empty (its Back, the browser's Back, a stopped build): how to start it is asked again (walk
+    // 12.12: back from "Build with AI" the floor was empty with no hint)
+    ed.floors?.askIfEmpty();
   }
 
   // ---------- pins on a home already taken ----------

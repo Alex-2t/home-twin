@@ -21,6 +21,7 @@ import type {
 import {isSwitchBacklight} from '../core/switch-light.ts';
 import type {PhotoStore} from './underlay.ts';
 import type {RemoteSaveState} from './editor-types.ts';
+import {rememberOwnCall, holdOwnLamp} from './own-changes.ts';
 
 const HOUR = 3600e3;
 const BOARD = 'home-twin-3d'; // the Home Twin dashboard (D-059); card.js and card-main.ts know it too
@@ -85,6 +86,14 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 const errorCode = (error: unknown): unknown =>
   typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
 
+// A lamp's blink (identify): a lamp that can flash (LightEntityFeature.FLASH) flashes, any other is switched over and back. Either way
+// it is put back as it was: Home Assistant drops `flash` for a lamp without it and only turns it on, and the lights step left every
+// lamp it was shown on lit (the walks of 12.12: 26 lamps on after the setup).
+const LIGHT_FLASH = 8;
+// How long a lamp stays switched over; how long a flash may take before the lamp is put back.
+const BLINK_MS = 1000;
+const FLASH_BACK_MS = 3000;
+
 export function liveHA(initial: Hass): LiveHaLayer {
   let hass = initial;
   let raf = 0;
@@ -95,6 +104,43 @@ export function liveHA(initial: Hass): LiveHaLayer {
   const forecast = new Map<string, HaWeatherHour[]>();
   const fsubs = new Map<string, (() => void) | null>();
   const reg = (entity: string): HassEntityEntry | null => hass.entities?.[entity] || null;
+  // The lamps blinking now: the state each goes back to. A click again during a blink keeps the state from before the first one.
+  const blinking = new Map<string, {before: string; timer: ReturnType<typeof setTimeout>}>();
+  async function lightCall(service: 'turn_on' | 'turn_off', data: Record<string, unknown>): Promise<void> {
+    try {
+      const answer = await hass.callService('light', service, data);
+      rememberOwnCall(answer);
+    } catch {
+      // a lamp that did not answer stays as it is
+    }
+  }
+  async function blinkLamp(entity: string): Promise<void> {
+    const state = hass.states[entity];
+    const earlier = blinking.get(entity);
+    if (earlier) clearTimeout(earlier.timer);
+    const before = earlier?.before ?? state?.state ?? 'unknown';
+    const features = Number(state?.attributes?.supported_features) || 0;
+    const canFlash = (features & LIGHT_FLASH) !== 0;
+    // the stack of notifications leaves the lamp alone while it blinks, and a little after it is put back
+    holdOwnLamp(entity, (canFlash ? FLASH_BACK_MS : BLINK_MS) + 3000);
+    if (canFlash) await lightCall('turn_on', {entity_id: entity, flash: 'short'});
+    else if (before === 'on') await lightCall('turn_off', {entity_id: entity});
+    else await lightCall('turn_on', {entity_id: entity});
+    const timer = setTimeout(
+      () => {
+        blinking.delete(entity);
+        void putLampBack(entity, before);
+      },
+      canFlash ? FLASH_BACK_MS : BLINK_MS,
+    );
+    blinking.set(entity, {before, timer});
+  }
+  // Back to how it was before the blink; a lamp whose state was not known (unavailable) is left alone.
+  async function putLampBack(entity: string, before: string): Promise<void> {
+    const now = hass.states[entity]?.state;
+    if (before === 'off' && now === 'on') await lightCall('turn_off', {entity_id: entity});
+    if (before === 'on' && now === 'off') await lightCall('turn_on', {entity_id: entity});
+  }
   const devOf = (entry: HassEntityEntry | null): HassDeviceEntry | null =>
     entry?.device_id ? hass.devices?.[entry.device_id] || null : null;
   const areaOf = (entity: string): string | null => {
@@ -461,11 +507,10 @@ export function liveHA(initial: Hass): LiveHaLayer {
         () => true,
         () => false,
       ),
-    identify: e =>
-      hass.callService('light', 'turn_on', {entity_id: e, flash: 'short'}).then(
-        () => e,
-        () => e,
-      ),
+    identify: async entity => {
+      await blinkLamp(entity);
+      return entity;
+    },
     setArea: async (e, area) => {
       try {
         await ws({type: 'config/entity_registry/update', entity_id: e, area_id: area});

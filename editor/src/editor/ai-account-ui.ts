@@ -143,7 +143,7 @@ export function openSignIn(host: HTMLElement, options: SignInOptions): SignInShe
         <b id="aib-sign-title">${esc(t(TITLES[reason]))}</b>
         ${closeButton}
       </header>
-      <p class="aib-sign-lead">${esc(t('Your package stays with your account, on any device.'))}</p>
+      <p class="aib-sign-lead">${esc(t('Your builds stay with your account, on any device.'))}</p>
       ${providerButtons}
       ${orLine}
       <form class="aib-sign-row" data-step="email" novalidate>

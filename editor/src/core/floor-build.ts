@@ -15,6 +15,7 @@ import {movePlan, rotatePlan} from './plan.ts';
 import {isStairs} from './catalog.ts';
 import {stairsRise} from './ceiling.ts';
 import {outline as itemOutline} from './layout.ts';
+import {roomKind} from './overview.ts';
 import {
   STOREY_PARTS,
   addStorey,
@@ -26,7 +27,7 @@ import {
   withStoreyFacts,
   withStoreyShown,
 } from './storeys.ts';
-import type {HomeView, Outline, Plan, PlanSource, Point, Vector} from './types.ts';
+import type {FurnitureItem, HomeView, Outline, Plan, PlanSource, Point, Room, Vector} from './types.ts';
 
 /**
  * Where a floor built by AI stands in the home: turned by `turn` radians (counterclockwise, round the build's origin), then
@@ -64,6 +65,22 @@ export function floorOfBuild(plan: Plan, build: string | null | undefined): stri
 export function floorSource(plan: Plan, id: string): PlanSource | undefined {
   if (shownStorey(plan).id === id) return plan.source;
   return plan.storeys?.find(storey => storey.id === id)?.source;
+}
+
+/** A build's home: a sheet's build for one of its floors (`<sheet>-f2`) is the sheet's. */
+const homeBuildOf = (build: string): string => build.replace(/-f\d+$/, '');
+
+/**
+ * Whether a floor of this home was built by that build (the account's free reading): another floor added to the home is
+ * read free too (the owner, 2026-12-12: a basement on a sheet of its own, added later, is the same home).
+ */
+export function homeBuiltBy(plan: Plan, build: string | null | undefined): boolean {
+  if (!build || !hasStoreys(plan)) return false;
+  const home = homeBuildOf(build);
+  return storeysOf(plan).some(floor => {
+    const source = floorSource(plan, floor.id)?.build;
+    return !!source && homeBuildOf(source) === home;
+  });
 }
 
 const round = (value: number): number => +value.toFixed(4);
@@ -227,7 +244,15 @@ function bestMove(
     }
   }
   if (ownStairs.length === 1 && nextStairs.length === 1) {
-    const byStairs: Vector = [nextStairs[0][0] - ownStairs[0][0], nextStairs[0][1] - ownStairs[0][1]];
+    // The stairs choose the place only between the sides lined up one way and the other: a plan often draws a staircase cut
+    // short on one floor (its top flight only), and its middle then pushed the whole floor out past the walls under it
+    // (Hereford on staging, 2026-12-12: 0.32 m over the front wall).
+    const between = (value: number, one: number, other: number): number =>
+      Math.min(Math.max(value, Math.min(one, other)), Math.max(one, other));
+    const byStairs: Vector = [
+      between(nextStairs[0][0] - ownStairs[0][0], xs[0], xs[1]),
+      between(nextStairs[0][1] - ownStairs[0][1], ys[0], ys[1]),
+    ];
     const shared = overlap(moved(byStairs), next);
     if (shared >= bestOverlap * STAIRS_HOLD) return {shift: byStairs, overlap: shared};
   }
@@ -261,10 +286,81 @@ export function alignOver(
       bestOverlap = move.overlap;
     }
   }
+  // no staircase read on this floor: the one under it comes up into its hall (stairsIntoHall)
+  const ownStairs = own.furniture.filter(isStairs);
+  const nextStairsItems = next.furniture.filter(isStairs);
+  if (!ownStairs.length && nextStairsItems.length === 1 && bestOverlap > 0) {
+    const intoHall = stairsIntoHall(
+      own.rooms,
+      ownOutline,
+      nextOutline,
+      nextStairsItems[0],
+      best,
+      bestOverlap,
+    );
+    if (intoHall) best = intoHall;
+  }
   return {
     shift: [Math.round(best.shift[0] * 1000) / 1000, Math.round(best.shift[1] * 1000) / 1000],
     turn: best.turn,
   };
+}
+
+/** The step the moves are tried at, metres, when a staircase from below is fitted into a hall (stairsIntoHall). */
+const HALL_STEP = 0.05;
+/** How much of a staircase may stick out of the hall, square metres: the hall is drawn by its walls' inner faces. */
+const HALL_SLACK = 0.05;
+
+/**
+ * A floor with no staircase read on it (the plan's step drops one it cannot make out), over one with a staircase: moved
+ * within its sides lined up with that floor's, so the staircase from below comes up whole inside a hall or landing of this
+ * floor, at the middle of the moves that do, keeping nearly the best overlap (STAIRS_HOLD). Null: no such move, the floor
+ * stays lined up by its outline. (Clarkston on staging, 2026-12-12: the upper floor's U staircase was dropped as too narrow,
+ * none of the nine lined-up moves put the stairwell in its hallway, and the opening cut a bedroom's wall about a metre off.)
+ */
+function stairsIntoHall(
+  rooms: readonly Room[],
+  ownOutline: Outline,
+  nextOutline: Outline,
+  stairs: FurnitureItem,
+  best: FloorPlace,
+  bestOverlap: number,
+): FloorPlace | null {
+  const turned = (point: Point): Point => placedPoint(point, {shift: [0, 0], turn: best.turn});
+  const halls = rooms
+    .filter(room => !room.solid && roomKind(room.name) === 'hall')
+    .map(room => room.polygon.map(turned));
+  if (!halls.length) return null;
+  const outline = ownOutline.map(turned);
+  const ownBox = boxOf([{id: '', name: '', polygon: outline}]);
+  const nextBox = boxOf([{id: '', name: '', polygon: nextOutline}]);
+  if (!ownBox || !nextBox) return null;
+  const footprint = itemOutline(stairs).pts;
+  const footprintArea = Math.abs(area(footprint));
+  const xs = [nextBox.x0 - ownBox.x0, nextBox.x1 - ownBox.x1].sort((a, b) => a - b);
+  const ys = [nextBox.y0 - ownBox.y0, nextBox.y1 - ownBox.y1].sort((a, b) => a - b);
+  const fits: Vector[] = [];
+  for (let x = xs[0]; x <= xs[1] + 1e-9; x += HALL_STEP) {
+    for (let y = ys[0]; y <= ys[1] + 1e-9; y += HALL_STEP) {
+      // the staircase as this floor sees it, moved back by the move
+      const seen = footprint.map(([px, py]): Point => [px - x, py - y]);
+      const inHall = halls.some(hall => footprintArea - overlap(seen, hall) <= HALL_SLACK);
+      if (inHall) fits.push([x, y]);
+    }
+  }
+  if (!fits.length) return null;
+  const middle: Vector = [
+    fits.reduce((sum, fit) => sum + fit[0], 0) / fits.length,
+    fits.reduce((sum, fit) => sum + fit[1], 0) / fits.length,
+  ];
+  const nearestFirst = [...fits].sort(
+    (a, b) => Math.hypot(a[0] - middle[0], a[1] - middle[1]) - Math.hypot(b[0] - middle[0], b[1] - middle[1]),
+  );
+  for (const shift of nearestFirst) {
+    const moved = outline.map(([px, py]): Point => [px + shift[0], py + shift[1]]);
+    if (overlap(moved, nextOutline) >= bestOverlap * STAIRS_HOLD) return {shift, turn: best.turn};
+  }
+  return null;
 }
 
 /**

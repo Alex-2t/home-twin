@@ -16,6 +16,7 @@ import {
   haFloorOrder,
   hasStoreys,
   lightOnStorey,
+  areaOnStorey,
   nextLevel,
   removeStorey,
   shownStorey,
@@ -211,6 +212,32 @@ test('a floor is offered its own lamps: by its rooms’ areas, and an area on no
   assert.equal(lightOnStorey(withStoreyShown(upstairs, 'main'), bedroomLamp), false, 'its area is upstairs');
 });
 
+test('another floor’s area is that floor’s: by the rooms linked to it, else by its Home Assistant floor', () => {
+  const ground = groundFloor();
+  ground.rooms[0].area = 'hall';
+  assert.equal(areaOnStorey(ground, 'bedroom'), true, 'a home of one floor: every area');
+  const {plan: two, id} = addStorey(withStoreyFacts(ground, 'main', {haFloor: 'ground'}), {
+    name: 'First floor',
+    level: 1,
+    haFloor: 'first',
+  });
+  const floorOf = (area: string): string | null =>
+    ({hall: 'ground', kitchen: 'ground', bedroom: 'first', garden: null})[area] ?? null;
+  assert.equal(areaOnStorey(two, 'hall', floorOf), true, 'linked to a room here');
+  assert.equal(areaOnStorey(two, 'kitchen', floorOf), true, 'on this floor in Home Assistant, no room yet');
+  assert.equal(areaOnStorey(two, 'bedroom', floorOf), false, 'upstairs in Home Assistant');
+  assert.equal(areaOnStorey(two, null, floorOf), true, 'no area: every floor');
+  const upstairs = withStoreyShown(two, id);
+  assert.equal(areaOnStorey(upstairs, 'hall', floorOf), false, 'linked to a room downstairs');
+  assert.equal(areaOnStorey(upstairs, 'kitchen', floorOf), false, 'downstairs in Home Assistant');
+  assert.equal(areaOnStorey(upstairs, 'bedroom', floorOf), true);
+  assert.equal(
+    areaOnStorey(upstairs, 'garden', floorOf),
+    true,
+    'on no Home Assistant floor, every other floor drawn: here too',
+  );
+});
+
 test('a home whose floor shown is empty is still work to continue; the card opens on the entrance floor', () => {
   const {plan: two, id} = addStorey(groundFloor(), {name: 'First floor', level: 1});
   const upstairs = withStoreyShown(two, id);
@@ -233,6 +260,11 @@ test('a home whose floor shown is empty is still work to continue; the card open
     storeysOf(swapped)[1].id,
     'the entrance floor empty: the nearest floor with rooms',
   );
+  // both floors drawn, the view saved upstairs only: the card opens upstairs, as "Save view" says
+  const drawn = withStoreyShown(two, id);
+  drawn.rooms.push(room('u1', 0, 0, 3, 3));
+  drawn.view = {t: [2, 0, 2], theta: 0.6, phi: 0.9, fit: [8, 6]};
+  assert.equal(cardFloor(withStoreyShown(drawn, 'main')), id);
 });
 
 test('Home Assistant’s floors are found by their order: levels from 0, from 1, with a basement; none is guessed without levels', () => {

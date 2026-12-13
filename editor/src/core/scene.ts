@@ -947,6 +947,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   controls.maxPolarAngle = Math.PI * 0.46;
   controls.minZoom = 0.4;
   controls.maxZoom = 6;
+  // the wheel and a pinch zoom where the pointer is, as on the plan, not into the middle (the walks of 12.12)
+  controls.zoomToCursor = true;
   // Daylight is soft, like inside an apartment, not sun through a removed roof: diffuse from above (sky and floor bounce), sun
   // high and weaker, shadow with a blurred edge. That way there are no big slanted shadows on walls, while shadows under furniture and corner shading remain.
   const hemi = new THREE.HemisphereLight(0xf6f6ff, 0xb39f88, DAY.h);
@@ -1610,7 +1612,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       .applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(WINDOW_SUN.turn));
     windowSunWay.set(across.x * Math.cos(up), Math.sin(up), across.z * Math.cos(up)).normalize();
     // Skirting boards and door and window trim (D-080), white; a casing on an exterior wall hides with its facade.
-    for (const t of trimBoxes(roomList, openingList, plan2d.height)) {
+    // under a staircase the trim goes up to its underside, as the walls do: a cupboard door's casing not through the steps
+    for (const t of underStairs(trimBoxes(roomList, openingList, plan2d.height), plan2d.stairs ?? [])) {
       const facade = t.opening != null ? facadeOf(plan2d.openingSide[t.opening]) : null;
       const m = add(prism(t.mp, t.bottom, t.top), trimMat, facade ?? model);
       if (m) m.castShadow = false;

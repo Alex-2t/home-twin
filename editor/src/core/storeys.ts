@@ -303,32 +303,56 @@ export function storeyAreas<Area extends {area_id: string; floor_id?: string | n
   );
 }
 
+/** A Home Assistant area's floor (floor_id), where Home Assistant knows it. */
+export type AreaFloor = (area: string) => string | null | undefined;
+
 /**
- * Whether a Home Assistant light is offered on the floor shown (the lights step, the lights list): a home of one floor, every
- * light. A home of several: not one placed on another floor; one in an area is offered on the floor whose rooms have that
- * area, or, while the area is on no floor, only once every other floor is drawn (until then it may be upstairs); one in no
- * area on every floor.
+ * Whether what is in a Home Assistant area belongs to the floor shown (the lists of lights, devices and sensors): a home of
+ * one floor, all of it. A home of several: no area, on every floor; an area of this floor's rooms, here; of another floor's
+ * rooms, there. An area no room has yet: on the floor its Home Assistant floor is (areaFloor), and where that says nothing,
+ * here only once every other floor is drawn (until then it may be upstairs). The walks of 12.12: every floor listed the
+ * other floors' areas as "not on the plan", inviting their things to be placed twice.
  */
-export function lightOnStorey(plan: Plan, light: {id: string; area?: string | null}): boolean {
-  if (!hasStoreys(plan)) return true;
+export function areaOnStorey(plan: Plan, area: string | null | undefined, areaFloor?: AreaFloor): boolean {
+  if (!hasStoreys(plan) || !area) return true;
   const others = plan.storeys ?? [];
-  if (others.some(storey => storey.lights.some(lamp => lamp.placed && lamp.id === light.id))) return false;
-  if (!light.area) return true;
   const areasOf = (rooms: Plan['rooms']): string[] =>
-    rooms.flatMap(room => [room.area, room.zone?.area]).filter((area): area is string => !!area);
-  if (areasOf(plan.rooms).includes(light.area)) return true;
-  if (others.some(storey => areasOf(storey.rooms).includes(light.area!))) return false;
+    rooms.flatMap(room => [room.area, room.zone?.area]).filter((each): each is string => !!each);
+  if (areasOf(plan.rooms).includes(area)) return true;
+  if (others.some(storey => areasOf(storey.rooms).includes(area))) return false;
+  const floor = areaFloor?.(area);
+  const here = shownStorey(plan).haFloor;
+  if (floor && here) return floor === here;
+  if (floor && others.some(storey => storey.haFloor === floor)) return false;
   return others.every(storey => storey.rooms.length > 0);
 }
 
 /**
- * The floor a view of the whole home opens on (the dashboard card): the entrance floor (level 0), or when it has no rooms the
- * floor with rooms nearest to it.
+ * Whether a Home Assistant light is offered on the floor shown (the lights step, the lights list): a home of one floor, every
+ * light. A home of several: not one placed on another floor; otherwise as its area is (areaOnStorey).
+ */
+export function lightOnStorey(
+  plan: Plan,
+  light: {id: string; area?: string | null},
+  areaFloor?: AreaFloor,
+): boolean {
+  if (!hasStoreys(plan)) return true;
+  const others = plan.storeys ?? [];
+  if (others.some(storey => storey.lights.some(lamp => lamp.placed && lamp.id === light.id))) return false;
+  return areaOnStorey(plan, light.area, areaFloor);
+}
+
+/**
+ * The floor a view of the whole home opens on (the dashboard card): a floor whose view was saved ("Save view": the home opens
+ * like this, and the card shows it; the walk of 12.12 saved it upstairs and the card opened downstairs), else any floor with
+ * rooms; of those the entrance floor (level 0), or the one nearest to it.
  */
 export function cardFloor(plan: Plan): string {
   const floors = storeysOf(plan).filter(floor => storeyRooms(plan, floor.id).length > 0);
   if (!floors.length) return shownStorey(plan).id;
-  return floors.sort((a, b) => Math.abs(a.level) - Math.abs(b.level) || b.level - a.level)[0].id;
+  const withView = floors.filter(floor => storeyAsPlan(plan, floor.id).view);
+  const pool = withView.length ? withView : floors;
+  return pool.sort((a, b) => Math.abs(a.level) - Math.abs(b.level) || b.level - a.level)[0].id;
 }
 
 /**

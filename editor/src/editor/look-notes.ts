@@ -21,6 +21,7 @@ import {
   noteAge,
 } from '../look/notes.ts';
 import {homeEvents, replayEvents, markAutomated, automationRuns, SETTLE_MS} from '../look/home-events.ts';
+import {isOwnChange, wasOwnBlink} from './own-changes.ts';
 import type {Note, NoteCategory, NoteDraft, NoteFilter, NotePlace} from '../look/notes.ts';
 import type {AutomationRun, Chain, EventItem, EventState, HistoryRow} from '../look/home-events.ts';
 import type {HaLayer} from '../core/types.ts';
@@ -146,7 +147,13 @@ export function createNotes(source: NotesSource): NotesPanel {
     runs = automationRuns(runs, automations());
     // the demo shows a change at once: its devices are ours, nothing bounces, and the visitor clicks to see what happens
     const settleMs = isDemo() ? 0 : SETTLE_MS;
-    const result = homeEvents(snapshot, source.read, catalog, {runs, pending, persons, settleMs});
+    const result = homeEvents(snapshot, source.read, catalog, {
+      runs,
+      pending,
+      persons,
+      settleMs,
+      own: (contextId, entity) => isOwnChange(contextId, entity),
+    });
     snapshot = result.snapshot;
     pending = result.pending;
     persons = result.persons;
@@ -188,7 +195,7 @@ export function createNotes(source: NotesSource): NotesPanel {
           .filter(row => row.s != null && Number.isFinite(row.t));
       }
       markAutomated(series, await entries);
-      add(replayEvents(series, catalog));
+      add(replayEvents(series, catalog, {own: wasOwnBlink}));
     } catch (error) {
       console.warn('Home Twin: the notifications history is not available', error);
     }

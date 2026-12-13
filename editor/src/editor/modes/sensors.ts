@@ -653,6 +653,11 @@ export function sensorsMode(ed: Editor): SensorsMode {
     return true;
   };
   m.key = e => {
+    if (e.key === 'Escape') {
+      m.deselect();
+      ed.draw();
+      return;
+    }
     const S = find(sel().sensor);
     if (!S) return;
     if (e.key === 'Delete' || e.key === 'Backspace') remove(S);
@@ -852,7 +857,8 @@ export function sensorsMode(ed: Editor): SensorsMode {
     tools.innerHTML = '';
     tools.appendChild(ed.selectButton());
     const C = ctx();
-    const list = C.sensors.filter(s => !s.cat && !s.hidden && (all || isClimate(s)));
+    // a home of several floors: this floor's sensors (another floor's area is that floor's, ed.areaHere)
+    const list = C.sensors.filter(s => !s.cat && !s.hidden && (all || isClimate(s)) && ed.areaHere(s.area));
     // As in Devices: while there is something to place (the owner: with two readings on the walls the button was gone, though
     // the other rooms had none). It adds only what a room does not show yet, and says how many.
     const rec = missingRecommended(plan(), C);

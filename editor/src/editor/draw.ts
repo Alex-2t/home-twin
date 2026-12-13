@@ -11,7 +11,7 @@ import {
 } from '../core/storeys.ts';
 import {t, num} from '../i18n/i18n.ts';
 import {WALL, area, joinGrown, labelPoint, openingCoords, openingOut, pointIn} from '../core/geometry.ts';
-import {outline, footRects, isRound} from '../core/layout.ts';
+import {outline, footRects, isRound, blockedDoorZones} from '../core/layout.ts';
 import {isRun, runGeo} from '../core/runs.ts';
 import {stairLines} from '../core/stairs.ts';
 import {zOf, nameOf} from '../core/catalog.ts';
@@ -323,22 +323,33 @@ function drawStairs(ed: Editor, f: FurnitureItem, selected: boolean): void {
   ctx.lineWidth = 1;
   ctx.strokeStyle = alpha(ink, 0.75);
   ctx.stroke();
-  // the walking line, a dot at the foot and an arrowhead at the top
+  // the walking line, a dot at the foot and an arrowhead at the top. Selected (being set), in the labels' strong ink over the
+  // accent fill, larger, its tip short of the end where the size handle sits: in the accent on the accent, under the handle,
+  // the way up was not seen while it was set (the walks of 12.12)
   const screen = walk.map(point => v.S(point));
+  const way = selected ? pal.label : ink;
+  const end = screen[screen.length - 1];
+  const before = screen[screen.length - 2] ?? screen[0];
+  const lastLength = Math.hypot(end[0] - before[0], end[1] - before[1]) || 1;
+  const pullBack = selected ? Math.min(12, lastLength / 2) : 0;
+  const tip: [number, number] = [
+    end[0] - ((end[0] - before[0]) / lastLength) * pullBack,
+    end[1] - ((end[1] - before[1]) / lastLength) * pullBack,
+  ];
+  const line = [...screen.slice(0, -1), tip];
   ctx.beginPath();
-  screen.forEach((point, i) => (i ? ctx.lineTo(...point) : ctx.moveTo(...point)));
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = ink;
+  line.forEach((point, i) => (i ? ctx.lineTo(...point) : ctx.moveTo(...point)));
+  ctx.lineWidth = selected ? 2 : 1.4;
+  ctx.strokeStyle = way;
   ctx.stroke();
   const [fx, fy] = screen[0];
   ctx.beginPath();
-  ctx.arc(fx, fy, 2.6, 0, Math.PI * 2);
-  ctx.fillStyle = ink;
+  ctx.arc(fx, fy, selected ? 3.4 : 2.6, 0, Math.PI * 2);
+  ctx.fillStyle = way;
   ctx.fill();
-  const tip = screen[screen.length - 1];
-  const back = screen[screen.length - 2] ?? screen[0];
+  const back = before;
   const angle = Math.atan2(tip[1] - back[1], tip[0] - back[0]);
-  const head = 8;
+  const head = selected ? 11 : 8;
   ctx.beginPath();
   ctx.moveTo(...tip);
   ctx.lineTo(tip[0] - head * Math.cos(angle - 0.45), tip[1] - head * Math.sin(angle - 0.45));
@@ -598,6 +609,21 @@ export function drawPlan(ed: Editor): void {
   ctx.globalAlpha = 1;
   for (const f of plan.furniture) if (isStairs(f)) drawStairs(ed, f, furnitureOn && f.id === sel.furn);
   ctx.globalAlpha = furnitureOn ? 1 : 0.6;
+  // the selected item blocks a door: that door's zone (the leaf's sweep) in red under it, so it is seen which door and where
+  // the item is in its way (the walks of 12.12: "blocks a door" said not which)
+  const selectedItem = furnitureOn ? plan.furniture.find(f => f.id === sel.furn) : undefined;
+  if (selectedItem && ed.conflicts.has(selectedItem.id)) {
+    for (const zone of blockedDoorZones(plan, selectedItem)) {
+      v.path(zone);
+      ctx.fillStyle = alpha(pal.bad, 0.14);
+      ctx.fill();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = alpha(pal.bad, 0.8);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
   for (const f of furnitureDrawOrder(plan.furniture)) {
     if (isStairs(f)) continue;
     // an item whose model this catalog does not have is drawn too, as its outline and name (catalog.ts modelOf)

@@ -13,12 +13,12 @@
 import {N, t} from '../i18n/i18n.ts';
 import {byId, isStairs} from '../core/catalog.ts';
 import {stairsRise} from '../core/ceiling.ts';
-import {area, labelPoint} from '../core/geometry.ts';
+import {labelPoint} from '../core/geometry.ts';
 import {axes, snapToWall} from '../core/layout.ts';
 import {roomAt} from '../core/plan.ts';
-import {roomKind} from '../core/overview.ts';
 import {stairsToFloorBelow} from '../core/floor-build.ts';
 import {modelOfShape, shapeOf} from '../core/stairs.ts';
+import {placeNewStairs, roomsForStairs} from '../core/stairs-place.ts';
 import {shownStorey, storeyFurniture, storeysOf} from '../core/storeys.ts';
 import {el, esc} from './ui.ts';
 import {icon} from './icons.ts';
@@ -69,13 +69,8 @@ export const asksForStairs = (plan: Plan): boolean => stairsAsk(plan) !== null;
 /** How far from its middle a new staircase looks for a wall to stand against, metres. */
 const WALL_REACH = 6;
 
-/** The room a staircase starts in, most often: the hall or landing, else the largest room. */
-function stairsRoom(plan: Plan): Room | null {
-  const rooms = plan.rooms.filter(room => !room.solid);
-  const halls = rooms.filter(room => roomKind(room.name) === 'hall');
-  const pool = halls.length ? halls : rooms;
-  return pool.sort((a, b) => Math.abs(area(b.polygon)) - Math.abs(area(a.polygon)))[0] ?? null;
-}
+/** The room a staircase starts in, most often: the hall or landing, else the room most doors open from. */
+const stairsRoom = (plan: Plan): Room | null => roomsForStairs(plan)[0] ?? null;
 
 /**
  * "Staircase": the floor's staircase shown and opened in its panel; on a floor with none, a straight one put against a wall of
@@ -109,15 +104,23 @@ export function addStairs(ed: Editor): void {
     color: entry.color,
     v: 'solid',
   };
-  const middle = labelPoint(room.polygon);
-  const placed = snapToWall(ed.plan, item, middle, false, WALL_REACH);
-  item.x = placed.x;
-  item.y = placed.y;
-  item.rot = placed.rot;
-  // a wall too far: in the middle of the room, to be dragged into place
-  if (roomAt(ed.plan, [item.x, item.y]) !== room) {
-    item.x = middle[0];
-    item.y = middle[1];
+  // along a wall of the hall (or another room, the largest first), its side against it, nearest a corner, over no door
+  const found = placeNewStairs(ed.plan, item, roomsForStairs(ed.plan));
+  if (found) {
+    item.x = found.x;
+    item.y = found.y;
+    item.rot = found.rot;
+  } else {
+    const middle = labelPoint(room.polygon);
+    const placed = snapToWall(ed.plan, item, middle, false, WALL_REACH);
+    item.x = placed.x;
+    item.y = placed.y;
+    item.rot = placed.rot;
+    // a wall too far: in the middle of the room, to be dragged into place
+    if (roomAt(ed.plan, [item.x, item.y]) !== room) {
+      item.x = middle[0];
+      item.y = middle[1];
+    }
   }
   ed.versions.mark('before', 'stairs');
   ed.plan.furniture.push(item);
@@ -159,7 +162,9 @@ function openStairs(ed: Editor, item: FurnitureItem, up: boolean): void {
   const back = ed.mode.id;
   ed.setMode('furniture');
   ed.select('furn', item.id);
-  ed.fit();
+  // the view moves only when the staircase is off the screen (the walks of 12.12: the plan jumped at each "Staircase")
+  const [screenX, screenY] = ed.v.S([item.x, item.y]);
+  if (screenX < 0 || screenY < 0 || screenX > ed.v.w || screenY > ed.v.h) ed.fit();
   const above = floorAbove(ed.plan);
   const below = floorBelow(ed.plan);
   const line =
@@ -179,11 +184,19 @@ function openStairs(ed: Editor, item: FurnitureItem, up: boolean): void {
       t('Done'),
       () => {
         ed.banner();
-        if (up) {
-          const settled = settleStairs(ed.plan);
-          if (settled !== ed.plan) ed.changeStoreys(settled);
-        }
+        const settled = up ? settleStairs(ed.plan) : ed.plan;
+        const movedDown = settled !== ed.plan;
+        if (movedDown) ed.changeStoreys(settled);
         if (back !== 'furniture') ed.setMode(back);
+        // on the top floor it goes to the floor it starts from, and only its opening stays here: said, or it looks deleted
+        // (the walks of 12.12)
+        if (movedDown && below) {
+          const said = t(
+            'The staircase is kept on {0}, where it starts; here it shows as the opening in the floor.',
+            below.name,
+          );
+          ed.banner(said, [[t('Got it'), () => ed.banner(), true]]);
+        }
       },
       true,
     ],
@@ -192,7 +205,7 @@ function openStairs(ed: Editor, item: FurnitureItem, up: boolean): void {
 
 /** The shapes the panel offers, in its order. */
 const SHAPES: [shape: StairShape, label: string, icon: string][] = [
-  ['straight', N('Straight'), 'stairsStraight'],
+  ['straight', N('Straight|stairs'), 'stairsStraight'],
   ['L', N('L-shaped'), 'stairsL'],
   ['U', N('U-shaped'), 'stairsU'],
 ];

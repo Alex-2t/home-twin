@@ -1,5 +1,6 @@
 // The AI build's plan check (ai-plan-check.ts): where the photo goes under the plan, the guessed areas put on, the note on
-// the guesses and on the zones to divide again, and the markers on the windows the video did not confirm.
+// the guesses and on the zones to divide again, and the markers on the windows the video did not confirm and on the
+// staircases read too short.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -9,6 +10,7 @@ import {
   readPlanGuesses,
   readUnsureWindows,
   readZonesLost,
+  shortStairsSpots,
   underlayPlace,
   unsureWindowSpots,
 } from './ai-plan-check.ts';
@@ -118,4 +120,16 @@ test('the windows the video did not confirm: a marker at the middle of each stil
     'The plan seems to have no bathroom: put a pin where it is. Windows marked ? did not show on the video: tap one that is not there to remove it.',
   );
   assert.equal(planCheckNote([], [], [], 0), null);
+});
+
+test('the staircases read too short: a marker at the middle of each still on the plan, half way up; a note asks for a pin', () => {
+  const plan = threeRooms();
+  plan.furniture = [
+    {id: 'f1', model: 'stairs', x: 1, y: 1, w: 0.9, d: 2, h: 2.82, rot: 0, color: 'white'},
+    {id: 'f2', model: 'sofa', x: 3, y: 1, w: 2, d: 0.9, h: 0.8, rot: 0, color: 'white'},
+  ];
+  // A sofa is no staircase; one gone from the plan has no marker.
+  assert.deepEqual(shortStairsSpots(plan, ['f1', 'f2', 'f9']), [{id: 'f1', x: 1, y: 1, z: 1.41}]);
+  assert.equal(planCheckNote([], [], [], 0, 1), 'Stairs marked ? may be longer: if so, put a pin on them.');
+  assert.equal(planCheckNote([], [], [], 0, 0), null);
 });

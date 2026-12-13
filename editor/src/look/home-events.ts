@@ -320,6 +320,7 @@ export function homeEvents(
     persons = null,
     now = Date.now(),
     settleMs = SETTLE_MS,
+    own = null,
   }: {
     runs?: Map<string, AutomationRun> | null;
     pending?: Map<string, Chain> | null;
@@ -327,6 +328,8 @@ export function homeEvents(
     persons?: Map<string, string> | null;
     now?: number;
     settleMs?: number;
+    /** Whether a change came from the editor itself (a lamp it blinks to tell which one it is): no event, its state just kept. */
+    own?: ((contextId: string | undefined, entity: string | null) => boolean) | null;
   } = {},
 ): HomeEventsResult {
   const snapshot: Record<string, string | null> = {};
@@ -339,8 +342,9 @@ export function homeEvents(
     const value = normalize(item, current?.state, before);
     snapshot[item.key] = value ?? before;
     if (!previous || value == null || before == null || value === before) continue;
-    const auto = item.kind !== 'link' && changeOrigin(current?.context, runs) === 'automation';
     const contextId = current?.context?.id;
+    if (own?.(contextId, item.entity)) continue;
+    const auto = item.kind !== 'link' && changeOrigin(current?.context, runs) === 'automation';
     const by = auto && contextId ? runs?.get(contextId)?.name || null : null;
     if (IMMEDIATE.has(item.kind) || !item.entity) {
       const change = settled({item, from: before, to: value, at: now, auto, by});
@@ -448,7 +452,16 @@ export interface HistoryRow {
 export function replayEvents(
   series: Readonly<Record<string, readonly HistoryRow[]>>,
   catalog: readonly EventItem[],
-  {burstMs = 3000, settleMs = SETTLE_MS}: {burstMs?: number; settleMs?: number} = {},
+  {
+    burstMs = 3000,
+    settleMs = SETTLE_MS,
+    own = null,
+  }: {
+    burstMs?: number;
+    settleMs?: number;
+    /** Whether a row (an entity's state at a time) was the editor's own change: a lamp it blinked. Left out. */
+    own?: ((entity: string, at: number) => boolean) | null;
+  } = {},
 ): NoteDraft[] {
   const changes: Settled[] = [];
   for (const item of catalog) {
@@ -463,6 +476,7 @@ export function replayEvents(
       return null;
     };
     for (const row of series[item.entity] || []) {
+      if (own?.(item.entity, row.t)) continue;
       const value = normalize(item, row.s, before);
       if (value == null) continue;
       if (before != null && value !== before) {

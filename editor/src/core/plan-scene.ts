@@ -17,6 +17,7 @@ import type {
   Outline,
   Plan,
   PlacedOpening,
+  PlanLight,
   Room,
   SensorContext,
   Vector,
@@ -212,6 +213,22 @@ export {isStairs};
 
 /** Where a staircase comes through the floor: its outline on the plan (the floor over it is open there). */
 export const stairwell = (item: FurnitureItem): Outline => itemOutline(item).pts;
+
+/**
+ * The whole home seen at once: the rooms of the floors under the one shown where a lamp is on, as `floor|room` (scene.ts
+ * setBelowLit). lampOn: Home Assistant's state where it has the lamp, else the plan's (the editor's Preview, the card).
+ */
+export function litRoomsBelow(plan: Plan, lampOn: (lamp: PlanLight) => boolean): string[] {
+  const lit: string[] = [];
+  for (const facts of storeysOf(plan)) {
+    if (facts.id === shownStorey(plan).id) continue;
+    for (const lamp of storeyAsPlan(plan, facts.id).lights) {
+      if (!lamp.placed || !lamp.room) continue;
+      if (lampOn(lamp)) lit.push(`${facts.id}|${lamp.room}`);
+    }
+  }
+  return lit;
+}
 
 /** What lowerStoreys reads: the 3D view builds the floors under the one shown again only when it changes. */
 export function lowerStoreysKey(plan: Plan, whole: WholeHomeLayout | null = null): string {

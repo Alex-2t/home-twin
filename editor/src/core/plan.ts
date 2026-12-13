@@ -30,6 +30,7 @@ import type {
   EdgeFinish,
   EdgeRef,
   Opening,
+  OpeningAt,
   OpeningKind,
   Outline,
   Plan,
@@ -52,6 +53,8 @@ import type {
 
 export {PLAN_VERSION} from './plan-format.ts';
 export const LINK = 0.45; // edges of neighboring rooms closer than this form one wall
+// How far outside an edge the home's outside is looked for: past the thickest outer wall (WALL.outer).
+const OUTSIDE_PROBE = 0.5;
 
 export const emptyPlan = (): Plan => ({
   version: PLAN_VERSION,
@@ -248,9 +251,16 @@ interface EdgeGeometry {
   n: Vector;
 }
 // One wall is the adjacent edges of the same room on one line (a redundant corner mid-wall) plus the parallel edges of neighbors
-// closer than LINK (transitively): the nursery wall drags along both the bathroom and the hallway. A double point (“Add corner”) breaks the wall:
-// the halves move separately, which makes a step.
-export function linkedEdges(plan: Pick<Plan, 'rooms'>, room: Room, i: number): EdgeRef[] {
+// closer than LINK (transitively): the nursery wall drags along both the bathroom and the hallway. A double point (“Add corner”)
+// breaks the wall: the halves move separately, which makes a step. With `facade` (a wall dragged), an outer wall is also the
+// next room's on the same line past the inner wall that meets it (12.12: a facade dragged in the kitchen left the hall's part
+// behind, a step); not for its thickness or a railing, which stay the room's.
+export function linkedEdges(
+  plan: Pick<Plan, 'rooms'>,
+  room: Room,
+  i: number,
+  {facade = false}: {facade?: boolean} = {},
+): EdgeRef[] {
   const key = (r: Room, j: number): string => r.id + ':' + j;
   const seen = new Set([key(room, i)]);
   const out: EdgeRef[] = [];
@@ -264,6 +274,14 @@ export function linkedEdges(plan: Pick<Plan, 'rooms'>, room: Room, i: number): E
     const u: Vector = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     const s = area(p) > 0 ? 1 : -1;
     return {a, b, l, u, n: [u[1] * s, -u[0] * s]};
+  };
+  // an edge with no room outside it, past the outer wall's width: the home's outside
+  const outer = (H: EdgeGeometry): boolean => {
+    const at: Point = [
+      (H.a[0] + H.b[0]) / 2 + H.n[0] * OUTSIDE_PROBE,
+      (H.a[1] + H.b[1]) / 2 + H.n[1] * OUTSIDE_PROBE,
+    ];
+    return !plan.rooms.some(q => pointIn(at, q.polygon));
   };
   while (queue.length) {
     const [er, ei] = queue.shift()!; // the loop runs while the queue has an edge
@@ -287,9 +305,18 @@ export function linkedEdges(plan: Pick<Plan, 'rooms'>, room: Room, i: number): E
             !(j === (ei + 1) % er.polygon.length || ei === (j + 1) % r.polygon.length)
           )
             continue;
+        } else if (H.n[0] * G.n[0] + H.n[1] * G.n[1] > 0) {
+          if (!facade) continue;
+          // neighbor on the same outer wall: on its line, facing out the same way, past the end of this one by no more
+          // than an inner wall
+          if (Math.abs(off) > 0.005 || !outer(G) || !outer(H)) continue;
+          const s0 = (H.a[0] - G.a[0]) * G.u[0] + (H.a[1] - G.a[1]) * G.u[1];
+          const s1 = (H.b[0] - G.a[0]) * G.u[0] + (H.b[1] - G.a[1]) * G.u[1];
+          const gap = Math.max(Math.min(s0, s1) - G.l, -Math.max(s0, s1));
+          if (gap < -0.005 || gap > LINK) continue;
         } else {
           // neighbor: only on the other side of the wall and facing it; not through a narrow room in between
-          if (H.n[0] * G.n[0] + H.n[1] * G.n[1] >= 0 || off < -0.02 || off > LINK) continue;
+          if (off < -0.02 || off > LINK) continue;
           const s0 = (H.a[0] - G.a[0]) * G.u[0] + (H.a[1] - G.a[1]) * G.u[1];
           const s1 = (H.b[0] - G.a[0]) * G.u[0] + (H.b[1] - G.a[1]) * G.u[1];
           const lo = Math.max(0, Math.min(s0, s1));
@@ -652,6 +679,52 @@ export function moveEdges(edges: EdgeRef[], orig: Map<string, Outline>, n: Vecto
       const v = orig.get(r.id)![t]; // every room that moves is in the snapshot
       r.polygon[t] = [+(v[0] + n[0] * d).toFixed(4), +(v[1] + n[1] * d).toFixed(4)];
     }
+  }
+}
+// The openings' places at the start of a wall drag, for holdOpenings.
+export function openingPlaces(plan: Pick<Plan, 'openings'>): Map<string, OpeningAt> {
+  return new Map(plan.openings.map(o => [o.id, {...o.at}]));
+}
+// During a wall drag (moveEdges from orig), the openings on the walls it does not move keep their place on the plan. An
+// opening is measured from its edge's first corner, and that corner moves when the dragged wall is the edge before: the door
+// slid along with it, over the junction with the next room (the walks of 12.12). Openings on the dragged walls go with them.
+export function holdOpenings(
+  plan: Pick<Plan, 'rooms' | 'openings'>,
+  orig: Map<string, Outline>,
+  places: Map<string, OpeningAt>,
+  moved: EdgeRef[],
+): void {
+  for (const o of plan.openings) {
+    const at = places.get(o.id);
+    if (!at) continue;
+    const room = plan.rooms.find(r => r.id === at.room);
+    const before = orig.get(at.room);
+    if (!room || !before || moved.some(([r, j]) => r === room && j === at.edge)) {
+      o.at = {...at};
+      continue;
+    }
+    const count = room.polygon.length;
+    const start = room.polygon[at.edge % count];
+    const end = room.polygon[(at.edge + 1) % count];
+    const startBefore = before[at.edge % count];
+    const endBefore = before[(at.edge + 1) % count];
+    const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+    const lengthBefore = Math.hypot(endBefore[0] - startBefore[0], endBefore[1] - startBefore[1]);
+    if (length < 1e-6 || lengthBefore < 1e-6) {
+      o.at = {...at};
+      continue;
+    }
+    const along: Vector = [(end[0] - start[0]) / length, (end[1] - start[1]) / length];
+    const alongBefore: Vector = [
+      (endBefore[0] - startBefore[0]) / lengthBefore,
+      (endBefore[1] - startBefore[1]) / lengthBefore,
+    ];
+    // a wall that turned (a slanted neighbour) has no same place to keep: measured from its corner as before
+    const sameLine = along[0] * alongBefore[0] + along[1] * alongBefore[1] > 0.9999;
+    const shift = sameLine
+      ? (start[0] - startBefore[0]) * along[0] + (start[1] - startBefore[1]) * along[1]
+      : 0;
+    o.at = {...at, s0: +(at.s0 - shift).toFixed(4), s1: +(at.s1 - shift).toFixed(4)};
   }
 }
 // Edge length: move the next edge together with its neighbors so right angles stay right.

@@ -10,6 +10,7 @@ import {openAiFromAddress, openAiBuild, aiService, aiStartCard, offerFloorBuilds
 import {watchFixes} from './editor/ai-fix.ts';
 import {offerFixWithAi} from './editor/ai-after.ts';
 import {keepPlanOnAccount} from './editor/account-plan.ts';
+import {offerProblemReports} from './editor/report-problem.ts';
 import {localizeDemo} from './i18n/demo-names.ts';
 import {getLang} from './i18n/i18n.ts';
 import type {ExampleHome} from './core/types.ts';
@@ -58,6 +59,8 @@ linkWindows(ha, ed);
 aiService().then(ok => {
   if (!ok) return;
   ed.flows.offerAi(card => aiStartCard(ed, card));
+  // "Report a problem" beside "Saved": the same service takes the reports
+  offerProblemReports(ed, {});
   // a floor of a home of several built with AI on its own (D-145)
   offerFloorBuilds(ed);
   // Forward back to the AI build's page (?ai=new, ?build=<id>): it opens again

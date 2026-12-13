@@ -52,11 +52,12 @@ export interface UploadRequest {
   /** The service's address ('' on the page it serves). */
   api: string;
   /**
-   * What the upload is for: a build (none given), the free reading of a plan (the plan alone), or more for a build whose
-   * plan was read free (`build`: its id; videos or photos, no plan).
+   * What the upload is for: a build (none given), the free reading of a plan (the plan alone), more for a build whose plan
+   * was read free (`build`: its id; videos or photos, no plan), or the free reading of another floor of the home read free
+   * (`build`: the free reading's; the plan alone).
    */
-  use?: 'free-plan' | 'more';
-  /** With use 'more': the build the videos or photos are added to. */
+  use?: 'free-plan' | 'more' | 'free-floor';
+  /** With use 'more': the build the videos or photos are added to; with 'free-floor': the home's free reading. */
   build?: string;
   /** The plan photo; none with use 'more'. */
   plan: File | null;
@@ -81,6 +82,12 @@ export interface UploadRequest {
 export interface UploadArea {
   id: string;
   name: string;
+  /**
+   * Its Home Assistant floor, where it has one: a sheet of several floors split into a build per floor gives each floor only
+   * its own floor's areas (the walks of 12.12: every floor's build had all of them, and the ground floor was asked for a
+   * bathroom that is upstairs). level: none where Home Assistant gives the floor none.
+   */
+  floor?: {name: string; level?: number};
 }
 
 /** A Home Assistant light as the build is told it: its id (the entity id without "light."), name, area and device. */

@@ -771,6 +771,7 @@ export const CATALOG: CatalogEntry[] = [
     id: 'shelf',
     cat: N('Storage'),
     name: N('Shelving unit'),
+    tags: N('bookcase bookshelf shelves rack'),
     kind: 'gen',
     w: 0.9,
     d: 0.35,

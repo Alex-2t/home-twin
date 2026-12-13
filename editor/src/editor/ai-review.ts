@@ -40,7 +40,7 @@ import {
   understoodText,
 } from './ai-pins.ts';
 import type {EarlierRound, ListedPin, Pin, PinHit, PinNotes, PinRound, ReportView} from './ai-pins.ts';
-import {unsureWindowSpots} from './ai-plan-check.ts';
+import {shortStairsSpots, unsureWindowSpots} from './ai-plan-check.ts';
 import type {CanvasPoint, Editor, ModeId, Pane} from './editor-types.ts';
 import type {HaArea, Outline, Plan} from '../core/types.ts';
 
@@ -127,11 +127,15 @@ export interface PlanReview {
   again: boolean;
   note: string | null;
   unsureWindows?: string[];
+  /** The staircases read too short for their floor: a "?" on each, a tap saying its length is right (the mark goes). */
+  shortStairs?: string[];
   /**
    * A free reading of the plan: how many more times it may be read again with pins. Said right, the plan goes into the
    * editor (nothing goes on by itself); with none left, the rest is fixed by hand.
    */
   free?: {roundsLeft: number};
+  /** A floor of a sheet that came with a video of the whole house: said right, it asks for this floor's own video. */
+  videoAfter?: boolean;
 }
 
 /** The rooms check's words on the review: a note under the lead (the rooms linked by the build's guesses). */
@@ -167,6 +171,15 @@ type Listener = [target: EventTarget, type: string, handler: (e: never) => void]
 
 // The panel on the right (a sheet at the bottom on a narrow screen): the views fit into what it leaves free.
 const PANEL_WIDTH = 340;
+/**
+ * What the owner chose in a check, kept for the next one of the same kind this visit: the 2D or 3D view, and the hint closed
+ * (the walks of 12.12: each floor's plan check opened in 3D with the hint back, after it had been closed and the plan picked).
+ */
+const keptChoice: Record<'plan' | 'rooms' | 'home', {view: Pane | null; hintClosed: boolean}> = {
+  plan: {view: null, hintClosed: false},
+  rooms: {view: null, hintClosed: false},
+  home: {view: null, hintClosed: false},
+};
 const NARROW = 720;
 const CLICK_PX = 5;
 // A room's frame on the rooms check: this tall on the plan, in metres, at most these pixels (a lounge zoomed in), its top
@@ -209,6 +222,7 @@ const RING = '#d6249f';
 // What the pen in a pin's bubble does, and what sending a pin to the developer gives: on hover, in a few words.
 const SKETCH_TIP = (): string => t('Screenshot with arrows: show what goes where');
 const UNSURE_WINDOW_TIP = (): string => t('No window here? Tap to remove');
+const SHORT_STAIRS_TIP = (): string => t('Stairs longer? Put a pin. Right as is? Tap');
 const REPORT_TIP = (): string =>
   t('The developer sees your pin and what we answered, and teaches the app to do it');
 const isPicture = (file: File): boolean =>
@@ -252,7 +266,7 @@ export function openReview(
     linkNames = null,
     floors = null,
   }: ReviewOptions,
-): {close(): void; setReports(reports: ReportView[]): void} {
+): {close(): void; setReports(reports: ReportView[]): void; showFloor(index: number): void} {
   let reports = reportsAtStart;
   // The pins of earlier rounds that were made (the plan check: asked; its plan step says nothing of each): listed faded in the
   // panel, not on the home; one shows on the home while its row is pointed at or opened (one that was not done after all can
@@ -266,7 +280,8 @@ export function openReview(
   let unplacedHovered: number | null = null;
   // The plan check too opens in 3D (the owner, 2026-11-27): the plan is a switch away. The rooms check opens on the plan, where
   // the rooms are linked.
-  let view: Pane = rooms ? 'plan' : '3d';
+  const kept = keptChoice[rooms ? 'rooms' : plan ? 'plan' : 'home'];
+  let view: Pane = kept.view ?? (rooms ? 'plan' : '3d');
   let tool: ReviewTool = 'pin';
   // The furniture mode's drag, used by the move tool; true while a thing is held.
   const furniture = ed.modes.furniture;
@@ -416,6 +431,8 @@ export function openReview(
   const frameLayer = el(`<div class="aib-room-frames"></div>`);
   // The plan check's windows the video did not confirm, a "?" on each still on the plan: a tap takes the window off.
   const unsureWindows = plan?.unsureWindows ?? [];
+  // and the staircases read too short, a "?" on each: a tap says its length is right, the mark goes, the staircase stays
+  const shortStairs = new Set(plan?.shortStairs ?? []);
   const windowLayer = el(`<div class="aib-unsure-windows"></div>`);
   const frameBig = box.querySelector<HTMLElement>('.aib-frame-big');
   const panes: Record<Pane, HTMLElement> = {plan: $('pane-plan'), '3d': $('pane-3d')};
@@ -461,7 +478,14 @@ export function openReview(
       const ins = insets();
       // the tools: at the bottom, on a phone at the top
       const top = narrow() ? topClear() + 16 : 72;
-      ed.v.fit(points, 40, {l: ins.left, r: ins.right, t: top, b: ins.bottom + (narrow() ? 8 : 76)});
+      // the first-time hint over the tools covers the plan's front too (the walks of 12.12): the plan fits above it
+      const hintRoom = hint.hidden || narrow() ? 0 : hint.offsetHeight + 8;
+      ed.v.fit(points, 40, {
+        l: ins.left,
+        r: ins.right,
+        t: top,
+        b: ins.bottom + (narrow() ? 8 : 76) + hintRoom,
+      });
       ed.v.fitted = false;
       ed.draw();
     } else ed.view.home();
@@ -476,7 +500,7 @@ export function openReview(
     const ins = insets();
     ed.setBare(view, {right: ins.right, bottom: ins.bottom});
     panes[view].append(pinLayer);
-    if (unsureWindows.length > 0) panes[view].append(windowLayer);
+    if (unsureWindows.length > 0 || shortStairs.size > 0) panes[view].append(windowLayer);
     if (rooms?.frames) panes.plan.append(frameLayer);
     frameLayer.hidden = view !== 'plan';
     for (const b of box.querySelectorAll<HTMLElement>('[data-view]'))
@@ -1039,27 +1063,40 @@ export function openReview(
   }
 
   // Each frame: a "?" on each window the video did not confirm that is still on the plan, at its middle half way up.
+  // and on each staircase read too short still marked, at its middle half way up.
   function placeUnsureWindows(): void {
-    if (unsureWindows.length === 0) return;
-    const spots = unsureWindowSpots(ed.plan, unsureWindows);
-    const shownWindows = new Set<string>();
+    // none left (the last staircase's "?" tapped): its marker still goes below
+    if (unsureWindows.length === 0 && shortStairs.size === 0 && windowLayer.childElementCount === 0) return;
+    const spots = [
+      ...unsureWindowSpots(ed.plan, unsureWindows).map(spot => ({
+        ...spot,
+        key: 'window',
+        tipText: UNSURE_WINDOW_TIP(),
+      })),
+      ...shortStairsSpots(ed.plan, [...shortStairs]).map(spot => ({
+        ...spot,
+        key: 'stairs',
+        tipText: SHORT_STAIRS_TIP(),
+      })),
+    ];
+    const shown = new Set<HTMLElement>();
     for (const spot of spots) {
-      shownWindows.add(spot.id);
       let marker = [...windowLayer.children].find(
-        child => (child as HTMLElement).dataset.window === spot.id,
+        child => (child as HTMLElement).dataset[spot.key] === spot.id,
       ) as HTMLElement | undefined;
       if (!marker) {
         marker = el(
-          `<button class="aib-unsure-window" data-window="${esc(spot.id)}" aria-label="${esc(UNSURE_WINDOW_TIP())}">?</button>`,
+          `<button class="aib-unsure-window" data-${spot.key}="${esc(spot.id)}" aria-label="${esc(spot.tipText)}">?</button>`,
         );
-        tip(marker, UNSURE_WINDOW_TIP());
+        tip(marker, spot.tipText);
         windowLayer.append(marker);
       }
+      shown.add(marker);
       const [x, y] = view === 'plan' ? ed.v.S([spot.x, spot.y]) : ed.view.project([spot.x, spot.y], spot.z);
       marker.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
     }
     for (const child of [...windowLayer.children] as HTMLElement[]) {
-      if (!shownWindows.has(child.dataset.window ?? '')) child.remove();
+      if (!shown.has(child)) child.remove();
     }
   }
 
@@ -1237,7 +1274,9 @@ export function openReview(
         ? t('No free readings left: fix the rest by hand, take the pins off, then press All correct.')
         : count
           ? t('We read the plan again with your pins and show it again.')
-          : t('Your plan goes into the editor. Free, nothing is charged.');
+          : plan.videoAfter
+            ? t('Then a video of this floor alone.')
+            : t('Your plan goes into the editor. Free, nothing is charged.');
       return;
     }
     if (plan) {
@@ -1386,13 +1425,33 @@ export function openReview(
     if (active != null && notes.pins[active]) renderReport(notes.pins[active]);
   }
 
+  // Another floor on its way (picked here, or the next one to check after this one is answered): its button marked at once,
+  // and a veil over the screen with its name, until its own check or review replaces this one.
+  function showFloor(index: number): void {
+    for (const button of box.querySelectorAll<HTMLElement>('[data-floor]')) {
+      button.classList.toggle('on', Number(button.dataset.floor) === index);
+    }
+    showSwitching(floors?.labels[index] ?? '');
+  }
+  function showSwitching(label: string): void {
+    box.classList.add('aib-switching');
+    box.querySelector('.aib-switch-veil')?.remove();
+    box.append(
+      el(
+        `<div class="aib-switch-veil" role="status"><span><i class="spin"></i>${esc(t('Opening {0}…', label))}</span></div>`,
+      ),
+    );
+  }
+
   // ---------- input ----------
 
   box.addEventListener('click', e => {
     const floor = targetOf(e).closest<HTMLElement>('[data-floor]');
     if (floor && floors) {
       const index = Number(floor.dataset.floor);
-      if (index !== floors.index) floors.onPick(index);
+      if (index === floors.index) return;
+      showFloor(index);
+      floors.onPick(index);
       return;
     }
     const unplacedRow = targetOf(e).closest<HTMLElement>('.aib-unplaced');
@@ -1402,10 +1461,16 @@ export function openReview(
     if (!target) return;
     // The markup's tools and views are these.
     if (target.dataset.tool) return setTool(target.dataset.tool as ReviewTool);
-    if (target.dataset.view) return setView(target.dataset.view as Pane);
+    if (target.dataset.view) {
+      kept.view = target.dataset.view as Pane;
+      return setView(kept.view);
+    }
     const act = target.dataset.act;
     if (act === 'back') return onBack();
-    if (act === 'hint-close') return hideHint();
+    if (act === 'hint-close') {
+      kept.hintClosed = true;
+      return hideHint();
+    }
     if (act === 'fit') return fit();
     if (act === 'photo') return togglePhoto();
     if (act === 'frame-close') return showFrameBig(null);
@@ -1543,8 +1608,16 @@ export function openReview(
   });
   frameBig?.querySelector('img')?.addEventListener('click', () => showFrameBig(null));
   // A "?" tapped: that window off the plan, an edit like any (undo brings it back, its "?" with it).
+  // A staircase's "?" tapped: its length is right, the mark goes.
   windowLayer.addEventListener('click', e => {
-    const windowId = targetOf(e).closest<HTMLElement>('.aib-unsure-window')?.dataset.window;
+    const marker = targetOf(e).closest<HTMLElement>('.aib-unsure-window');
+    const stairsId = marker?.dataset.stairs;
+    if (stairsId) {
+      shortStairs.delete(stairsId);
+      place();
+      return;
+    }
+    const windowId = marker?.dataset.window;
     if (!windowId) return;
     ed.plan.openings = ed.plan.openings.filter(opening => opening.id !== windowId);
     ed.commit();
@@ -1732,7 +1805,7 @@ export function openReview(
   // The rooms check opens with the "Link rooms" step on.
   setTool(rooms && canLink ? 'rooms' : tool);
   // after a round the owner already knows how to pin: the first-time hint came back over the home each round
-  if (notes.pins.length || pastRounds.length) hideHint();
+  if (notes.pins.length || pastRounds.length || kept.hintClosed) hideHint();
   else if (!rooms) find(box, '[data-tool=pin]').classList.add('aib-pulse');
   setView(view);
   renderPins();
@@ -1741,7 +1814,7 @@ export function openReview(
   renderUnplaced();
   renderPast();
   loop();
-  return {close, setReports};
+  return {close, setReports, showFloor};
 }
 
 /** The floor switch in the review's head: a button per floor, this one marked; none for a build of one floor. */

@@ -97,6 +97,8 @@ export interface Account {
    * start one, it had its one, or today's are all taken. A service from before says nothing: 'used', none offered.
    */
   freePlan: FreePlanState;
+  /** The build its free reading started, once it had its one; null before, or from a service that does not say. */
+  freeBuild: string | null;
 }
 
 /** Whether an account may have its plan read free (Account.freePlan). */
@@ -209,7 +211,9 @@ export function accountFrom(data: unknown): Account {
   const providers = Array.isArray(data.providers) ? data.providers.filter(isProvider) : [];
   const state = isFields(data.freePlan) ? data.freePlan.state : null;
   const freePlan = FREE_PLAN_STATES.find(known => known === state) ?? 'used';
-  return {email: data.email, providers, balance: balanceFrom(data.balance), freePlan};
+  const build = isFields(data.freePlan) ? data.freePlan.build : null;
+  const freeBuild = typeof build === 'string' && build ? build : null;
+  return {email: data.email, providers, balance: balanceFrom(data.balance), freePlan, freeBuild};
 }
 
 // ---------- talking to the service ----------

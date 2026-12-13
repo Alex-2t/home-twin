@@ -578,3 +578,25 @@ test('two table lamps by one bed go to its two nightstands, or side by side on o
     Math.hypot(left.points[0][0] - right.points[0][0], left.points[0][1] - right.points[0][1]) >= 0.5 - 1e-9,
   );
 });
+
+test('bedside lamps of a room with no nightstand stand beside the bed’s head, each on its side, not on a dresser at its foot', () => {
+  const p = flat();
+  p.furniture = [
+    // its head at the north wall (y 0): lying in it one faces south, the left hand east (x 4)
+    {id: 'b', model: 'bed', x: 2, y: 1, w: 1.6, d: 2, h: 0.5, rot: 180},
+    {id: 'd', model: 'dresser', x: 2, y: 2.72, w: 1, d: 0.5, h: 0.8, rot: 0},
+  ];
+  const left: PlanLight = {id: 'l', name: 'Bedside lamp left', area: 'bedroom', points: [], segments: []};
+  const right: PlanLight = {id: 'r', name: 'Bedside lamp right', area: 'bedroom', points: [], segments: []};
+  p.lights = [right, left];
+  for (const light of [right, left]) placeForm(p, light, 'lamp', 'table', lampCell(p, light)!);
+  for (const light of [left, right]) {
+    assert.ok(Math.abs(light.points[0][1] - 0.3) < 0.01, `${light.id} by the headboard: ${light.points[0]}`);
+    // nothing to stand on beside the bed: a floor lamp, not a table lamp in the air
+    assert.equal(light.opt, 'floor');
+  }
+  assert.ok(Math.abs(left.points[0][0] - 3.05) < 0.01, `left of the bed: ${left.points[0]}`);
+  assert.ok(Math.abs(right.points[0][0] - 0.95) < 0.01, `right of the bed: ${right.points[0]}`);
+  // “Under-cabinet lights” are a strip
+  assert.deepEqual(guessForm({name: 'Under-cabinet lights'}).form, 'strip');
+});

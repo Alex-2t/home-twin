@@ -7,6 +7,7 @@ import {GRID, setRoomArea, snapLightPoint, stripOnWall} from '../../core/layout.
 import {roomAt, roomById, zoneParts} from '../../core/plan.ts';
 import {
   FORMS,
+  LAMP,
   formFor,
   isForm,
   lineForm,
@@ -48,6 +49,8 @@ import {switchLightScore} from '../../core/switch-light.ts';
 import {haBacklights} from '../ha.ts';
 import {giveSeenBack, isSeenLamp} from '../../core/seen-lamps.ts';
 import {moved, slideAlongWall} from '../nudge.ts';
+import {lightsWithNoRoom, pickedCell as cellOfPicked, roomUnder} from '../lamp-room.ts';
+import type {PickedRoom} from '../lamp-room.ts';
 import {$, el, esc, fmtArea, parseLen, scrollRow, section, tip, tipHide} from '../ui.ts';
 import {icon} from '../icons.ts';
 import {cssHex, hexNum, isHex, snapColor} from '../../core/color.ts';
@@ -176,6 +179,9 @@ export function lightsMode(ed: Editor): LightsMode {
   let flash: string | null = null;
   // the room (cellKey) the step is on; null: none; undefined: not known yet (after a reset or a reload)
   let sess: string | null | undefined;
+  // a room clicked in the step that has no light to show (no area linked yet, or none of its area's lights): it is selected
+  // all the same, its panel offers the lights with no room (lamp-room.ts)
+  let picked: PickedRoom | null = null;
   const plan = (): Plan => ed.plan;
   const sel = (): Selection => ed.sel;
   const v = (): PlanView2d => ed.v;
@@ -189,6 +195,7 @@ export function lightsMode(ed: Editor): LightsMode {
   m.wizardOn = wizOn;
   m.reset = () => {
     cur = null;
+    picked = null;
     near = null;
     go = false;
     sess = undefined;
@@ -226,14 +233,15 @@ export function lightsMode(ed: Editor): LightsMode {
     const c = find(cur);
     if (c && !c.placed) return c;
     cur = null;
-    if (!wizOn()) return null;
+    if (!wizOn() || picked) return null;
     const o = order();
     const i = o.findIndex(L => L.id === near);
     const has = (x: PlanLight): boolean => open(x) && cellKey(x) != null;
     return (i >= 0 && o.slice(i).find(has)) || o.find(has) || o.find(open) || null;
   }; // lamps without a room — at the very end, when the rooms are done
   m.asking = asking;
-  m.ctxKey = () => asking()?.id || ''; // a panel about another lamp — back at its own place
+  m.ctxKey = () => asking()?.id || (picked ? 'room:' + picked.room : ''); // a panel about another lamp — back at its own place
+  const pickedCell = (): LampCell | null => (wizOn() ? cellOfPicked(plan().rooms, picked) : null);
   m.ctxPin = () => (wizOn() && sess != null ? 'room:' + sess : null); // in the step the panel is about the room: a dragged one stays while it is in it
   // in the step the panel goes from room to room: it stays where it is, not beside each room in turn (the owner: it jumped)
   m.ctxSteady = () => wizOn() && sess != null;
@@ -379,6 +387,8 @@ export function lightsMode(ed: Editor): LightsMode {
       sess = undefined;
       return;
     }
+    // a light selected or asked about: the room picked is left; a room gone, too
+    if (sel().light || cur || !pickedCell()) picked = null;
     {
       const sl = find(sel().light);
       if (sl && !sl.placed) {
@@ -398,7 +408,7 @@ export function lightsMode(ed: Editor): LightsMode {
     if (sess === undefined) sess = cellKey(n) ?? null; // after a reload — the same room
     // nothing selected, but we did not move on either (a miss click, “Undo”, a reload) — stay: on our lamp or in the room
     // that has drafts
-    if (!sel().light && !go && !find(cur)) {
+    if (!sel().light && !go && !find(cur) && !picked) {
       const d = n?.draft
         ? n
         : order().find(x => x.draft && x.placed && cellKey(x) === sess) ||
@@ -419,7 +429,9 @@ export function lightsMode(ed: Editor): LightsMode {
     }
     go = false;
     const T = find(sel().light) || asking();
+    const pc = pickedCell();
     if (T) sess = cellKey(T);
+    else if (pc) sess = pc.room.id + '|' + pc.poly[0];
     if (dropSnapshots()) ch = true;
     if (!sel().light) {
       const a = asking();
@@ -458,7 +470,7 @@ export function lightsMode(ed: Editor): LightsMode {
     const L = find(sel().light);
     const H = L && (host(L) || L);
     const a = wizOn() && H?.placed ? H : asking();
-    return a ? lampCell(plan(), a) : null;
+    return a ? lampCell(plan(), a) : pickedCell();
   };
   function pulse(): void {
     ed.draw();
@@ -637,6 +649,17 @@ export function lightsMode(ed: Editor): LightsMode {
         ed.draw();
         return true;
       }
+      // a room with no light to show: selected all the same, its panel says how to give it lights
+      const under = wizOn() ? roomUnder(plan().rooms, p) : null;
+      if (under) {
+        picked = under;
+        sel().light = null;
+        cur = null;
+        merging = false;
+        m.refresh();
+        ed.draw();
+        return true;
+      }
     }
     return false;
   };
@@ -660,7 +683,7 @@ export function lightsMode(ed: Editor): LightsMode {
             : 'pointer'
         : h
           ? 'move'
-          : (wizOn() || cur) && lampIn(p)
+          : (wizOn() || cur) && (lampIn(p) || (wizOn() && roomUnder(plan().rooms, p)))
             ? 'pointer'
             : 'grab';
       return;
@@ -801,9 +824,10 @@ export function lightsMode(ed: Editor): LightsMode {
     } else ed.draw();
   };
   m.deselect = () => {
-    if (sel().light || cur) {
+    if (sel().light || cur || picked) {
       sel().light = null;
       cur = null;
+      picked = null;
       merging = false;
       m.refresh();
     }
@@ -1804,7 +1828,48 @@ export function lightsMode(ed: Editor): LightsMode {
       pulse();
       return;
     }
+    const pc = pickedCell();
+    if (pc) {
+      ed.showCtx(roomLines(pc));
+      pulse();
+      return;
+    }
     ed.showCtx(null);
+  }
+  // A room picked with no light to show: its name, the lights with no room to put here (devices in no area first), and where
+  // to add one in Home Assistant.
+  function roomLines(cell: LampCell): HTMLElement[] {
+    const lines: HTMLElement[] = [el(`<div class="line"><b>${esc(roomName(cell, null) ?? '')}</b></div>`)];
+    if (!cellArea(cell) && ed.ha.setArea)
+      lines.push(
+        el(`<div class="line sub"><small>${t('Room has no HA area — saved here only')}</small></div>`),
+      );
+    const free = lightsWithNoRoom(plan(), plan().lights);
+    lines.push(
+      el(
+        `<div class="line sub"><small>${free.length ? t('No lights here yet. Pick one to put here:') : t('No lights here yet.')}</small></div>`,
+      ),
+    );
+    if (free.length) {
+      const row = el(`<div class="line names"></div>`);
+      for (const L of free) {
+        const where = L.area ? t('Home Assistant area: “{0}”', esc(ed.areaName(L.area))) : t('No area');
+        const b = el(`<button class="chip" title="${where}">${esc(L.name)}</button>`);
+        b.onclick = () => {
+          L.room = cell.room.id;
+          delete L.skip;
+          picked = null;
+          aloneLamp = null;
+          merging = false;
+          cur = L.id;
+          ed.commit();
+        };
+        row.append(b);
+      }
+      lines.push(row);
+    }
+    lines.push(...missingLine(cell));
+    return lines;
   }
   m.anchor = () => {
     const L = find(sel().light);
@@ -1817,8 +1882,9 @@ export function lightsMode(ed: Editor): LightsMode {
       pts = [...(c ? c.poly : []), ...H.points, ...H.segments.flat()];
     } else {
       const a = asking();
-      if (!a) return null;
-      const c = lampCell(plan(), a);
+      const pc = pickedCell();
+      if (!a && !pc) return null;
+      const c = a ? lampCell(plan(), a) : pc;
       pts = c ? c.poly : plan().rooms.flatMap(r => r.polygon);
     }
     if (!pts.length) return null;
@@ -1835,7 +1901,9 @@ export function lightsMode(ed: Editor): LightsMode {
     if (!L.placed) return ed.lampWaits(L) ? t('no room') : t('not on the plan');
     const f = formFor(L);
     const n = lineForm(f) ? L.segments.length : L.points.length;
-    return formName(f) + (n > 1 ? ` · ${n}` : '');
+    // a lamp says which: a floor lamp or a table lamp (the form's own name is “Lamp”)
+    const name = f === 'lamp' && L.opt && Object.hasOwn(LAMP, L.opt) ? LAMP[L.opt].name : formName(f);
+    return name + (n > 1 ? ` · ${n}` : '');
   };
   // strips from old plans (in pieces along walls, with gaps at corners) — once as a solid line along the outline
   // and any strip running where it has nothing to hold on to (the wall between rooms was removed, a zone border) — without that piece
@@ -1911,11 +1979,16 @@ export function lightsMode(ed: Editor): LightsMode {
     ed.sideHead(t('Lights|lamps'), `${Lc.length - left}/${Lc.length}`);
     const a = asking();
     // area switches that are not lamps yet: lights on a relay (Sonoff, Aqara) — in HA this is a switch, not a light
-    const relays = (ed.ha.switches?.() || []).filter(w => !L0.some(l => l.entity === w.entity));
+    // another floor's switches and backlights are that floor's (ed.areaHere)
+    const relays = (ed.ha.switches?.() || []).filter(
+      w => !L0.some(l => l.entity === w.entity) && ed.areaHere(w.area),
+    );
     // a wall switch's own backlight (switch-light.ts) is no lamp of the plan: it is folded with the other switches, named
     // what it is, and "It's a light" makes a lamp of it (the owner's kids' room: its "Main light" was the panel's glow)
     const backlightEntities = haBacklights(ed.ha);
-    const backlights = ed.ha.lights().filter(l => l.backlight && !L0.some(lamp => lamp.entity === l.entity));
+    const backlights = ed.ha
+      .lights()
+      .filter(l => l.backlight && !L0.some(lamp => lamp.entity === l.entity) && ed.areaHere(l.area));
     // In the step a light confirmed has a green check at the end of its row (the owner: the confirmed ones were not told
     // from the rest); one standing by guess (a draft) is the orange row still to check.
     const confirmedMark = (L: PlanLight): string =>
@@ -2115,7 +2188,7 @@ export function lightsMode(ed: Editor): LightsMode {
     const L = find(sel().light);
     const H = L && (host(L) || L);
     const a = H?.placed ? H : asking();
-    const c = a && lampCell(plan(), a);
+    const c = a ? lampCell(plan(), a) : pickedCell();
     if (!c) {
       ed.view.setSolo?.(null);
       return;

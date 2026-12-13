@@ -163,7 +163,13 @@ test('the account is checked: shares stay between 0 and 1, a missing balance is 
     },
     // a service from before the free reading of a plan says nothing of it: none is offered
     freePlan: 'used',
+    freeBuild: null,
   });
+  // the build the free reading started, once it had its one: the upload page opens it again
+  assert.equal(
+    accountFrom({email: 'a@example.com', freePlan: {state: 'used', build: 'home-1'}}).freeBuild,
+    'home-1',
+  );
   assert.equal(
     accountFrom({email: 'a@example.com', freePlan: {state: 'available', build: null}}).freePlan,
     'available',

@@ -288,7 +288,8 @@ export function climateTile(
   const current = number(s?.current);
   if (!s || s.status === 'unbound') return {state: 'unbound', status: t('Not linked'), current: null};
   if (s.status === 'unavailable') return {state: 'unavailable', status: t('Unavailable'), current: null};
-  if (!s.on) return {state: 'off', status: t('Off'), current};
+  // its own word: under a room's name the bare Russian "off" read as the room being off (the walks of 12.12)
+  if (!s.on) return {state: 'off', status: t('Off|climate'), current};
   const status = t(
     (action && s.action && ACTIONS[s.action]) ||
       (heater && s.mode && HEATER_MODES[s.mode]) ||

@@ -7,6 +7,7 @@ import {
   dist2,
   segDist,
   pointIn,
+  offset,
   offsetVar,
   mainWallDirection,
   WALL,
@@ -42,7 +43,10 @@ import {
   roomFloor,
 } from '../../core/surfaces.ts';
 import {patternBlock} from '../finish-pattern.ts';
-import {GRID} from '../../core/layout.ts';
+import {askedCell, cellArea, cellSkip, inReadingOrder, SMALL_ROOM_M2, walkedCells} from '../link-cells.ts';
+import type {RoomCell} from '../link-cells.ts';
+import {GRID, inFoot} from '../../core/layout.ts';
+import {isStairs} from '../../core/catalog.ts';
 import {
   addRoom,
   removeRoom,
@@ -51,6 +55,8 @@ import {
   joinCorners,
   linkedEdges,
   moveEdges,
+  holdOpenings,
+  openingPlaces,
   moveJunction,
   tidyJunction,
   setEdgeLength,
@@ -74,6 +80,7 @@ import {
   zoneParts,
   moveZone,
   zoneFromEdge,
+  wallDefaults,
 } from '../../core/plan.ts';
 import {setRoomArea} from '../../core/layout.ts';
 import {replaceAfterRelink} from '../../core/devices.ts';
@@ -95,6 +102,7 @@ import type {
   FloorPiece,
   HaArea,
   MultiPolygon,
+  OpeningAt,
   OpeningKind,
   Outline,
   Plan,
@@ -155,12 +163,6 @@ interface RoomsWizard extends Omit<WizardProgress, 'at'> {
 }
 
 /** A cell of the link rooms step: a room, or a part of it (z: its zone's part, else the rest), with its outline. */
-interface RoomCell {
-  r: Room;
-  z: boolean;
-  poly: Outline;
-}
-
 /** A wall spot: edge i of a room, t along it (0–1). */
 interface WallSpot {
   room: Room;
@@ -281,6 +283,8 @@ interface EdgeDrag {
   start: Point;
   orig: Map<string, Outline>;
   edges: EdgeRef[];
+  /** The openings' places at the start, for those on other walls to stay put (holdOpenings). */
+  places: Map<string, OpeningAt>;
   moved?: boolean;
 }
 
@@ -365,8 +369,8 @@ interface FinishPopup {
 // The outline step's words: the whole home, or the floor being drawn of a home of several (D-145).
 export const drawRect = (plan: Pick<Plan, 'storeys'>): string =>
   hasStoreys(plan)
-    ? `${t('Mark two opposite corners of this floor.')}<small>${t('Draw a rectangle that fits the whole floor.')}</small>`
-    : `${t('Mark two opposite corners of your apartment.')}<small>${t('Draw a rectangle that fits your whole home.')}</small>`;
+    ? `${t('Mark two opposite outer corners of this floor.')}<small>${t('Draw a rectangle that fits the whole floor.')}</small>`
+    : `${t('Mark two opposite outer corners of your apartment.')}<small>${t('Draw a rectangle that fits your whole home.')}</small>`;
 export function roomsMode(ed: Editor): RoomsMode {
   let tool: RoomTool = 'select';
   let drag: RoomDrag | null = null;
@@ -440,53 +444,26 @@ export function roomsMode(ed: Editor): RoomsMode {
   // The “rectangle → split” wizard follows the plan, not the clicks: ⌘Z or deleting the only room
   // go back to “Draw a rectangle”, the room is back — “Split” again. Finished — via “Done”.
   // the outline step's card; over a photo with the tip on turning it, as flows.ts shows it after the area dialog
+  // The plan photo's scale from a wall, at hand on the steps over it (12.12: it took a tester 3 minutes in the menus).
+  const scaleButton = (): StepCard[1] =>
+    ed.underlay.ready ? [[t('Set scale from a wall'), () => ed.flows.calibrate()]] : [];
   const rectStep = (): StepCard => [
     ed.underlay.ready
       ? `${drawRect(plan())}<small>${t('Photo at an angle? Turn it by the circle above the photo.')}</small>`
       : drawRect(plan()),
-    [],
+    scaleButton(),
     ed.aim.photo,
   ];
-  const SPLIT_STEP = `${t('Split into rooms: a click adds a wall.')}<small>${t('Tip: a wall runs across the whole room. Split into large parts first, then each part. Delete extras later.')}</small><small>${t('Select and delete any extra area outside your home.')}</small><small>${t('You can also paint the floor and walls: select a room with the arrow.')}</small><small>${t('Windows and doors come in the next step.')}</small>`;
+  const SPLIT_STEP = `${t('Split into rooms: a click adds a wall.')}<small>${t('The line turns as the mouse moves, or with Tab.')}</small><small>${t('Tip: a wall runs across the whole room. Split into large parts first, then each part. Delete extras later.')}</small><small>${t('Select and delete any extra area outside your home.')}</small><small>${t('You can also paint the floor and walls: select a room with the arrow.')}</small><small>${t('Windows and doors come in the next step.')}</small>`;
   // a strip above the bottom bar, does not move; after the first split — on one line (the owner)
   const SPLIT_O = (): StepOptions => ({id: 'split', fixed: true});
   const OPEN_STEP = `${t('Now windows and doors: click a wall where they are in the photo and choose “Window” or “Door”. When all are added, click “Done”.')}<small>${t('Drag an opening along the wall or by its edges. Delete extras.')}</small>`;
   // The “Link rooms” step: the wizard itself goes in order (top to bottom, left to right), highlights a room without a link and
-  // asks for its area; a click on another room selects that one instead. Shafts and pieces smaller than 1 m² are not asked about.
-  const linkable = (): Room[] => plan().rooms.filter(r => !r.solid && Math.abs(area(r.polygon)) >= SMALL);
-  // The step cell is the whole room or a part of it, if it has two areas (a border without a wall, room.zone).
-  const cells = (): RoomCell[] =>
-    linkable().flatMap(r => {
-      const zp = zoneParts(r);
-      return zp
-        ? [
-            {r, z: false, poly: zp.main},
-            {r, z: true, poly: zp.zone},
-          ]
-        : [{r, z: false, poly: r.polygon}];
-    });
-  // a zone's part is a cell only when the room has a zone
-  const cellArea = (c: RoomCell): string | null | undefined => (c.z ? c.r.zone!.area : c.r.area);
-  const cellSkip = (c: RoomCell): boolean | undefined => (c.z ? c.r.zone!.noArea : c.r.noArea);
-  const readingCells = (cs: RoomCell[]): RoomCell[] => {
-    const k = (c: RoomCell): [number, number] => [
-      -Math.round(Math.max(...c.poly.map(q => q[1])) * 2),
-      Math.min(...c.poly.map(q => q[0])),
-    ];
-    return [...cs].sort((a, b) => {
-      const ka = k(a);
-      const kb = k(b);
-      return ka[0] - kb[0] || ka[1] - kb[1];
-    });
-  };
-  const curCell = (): RoomCell | null => {
-    if (wiz?.at !== 'names') return null;
-    const cs = cells();
-    const w = wiz.cur;
-    const c = w && cs.find(c => c.r.id === w.id && c.z === !!w.z);
-    if (c) return c;
-    return readingCells(cs).find(c => !cellArea(c) && !cellSkip(c)) || null;
-  };
+  // asks for its area; a click on another room selects that one instead, a small one too (link-cells.ts). Shafts and pieces
+  // smaller than 1 m² are not in the walk.
+  const cells = (): RoomCell[] => walkedCells(plan().rooms);
+  const readingCells = inReadingOrder;
+  const curCell = (): RoomCell | null => (wiz?.at === 'names' ? askedCell(plan().rooms, wiz.cur) : null);
   const curRoom = (): Room | null => curCell()?.r || null;
   // nothing done on the step — the button honestly says “Skip”, something done — “Done”
   function openStep(): void {
@@ -547,7 +524,7 @@ export function roomsMode(ed: Editor): RoomsMode {
     wiz!.splitHas = has;
     ed.step(
       SPLIT_STEP,
-      [[has ? t('Done') : t('One room'), () => ed.path.after('split'), has]],
+      [...scaleButton(), [has ? t('Done') : t('One room'), () => ed.path.after('split'), has]],
       null,
       SPLIT_O(),
     );
@@ -587,9 +564,11 @@ export function roomsMode(ed: Editor): RoomsMode {
       `${lead}<small>${tail}${rest.length ? ' ' + t('Not on the plan: {0}.', esc(rest.join(', '))) : ''}</small>`,
       [
         [
-          left || k ? t('Finish later') : t('Done'),
+          // every room answered, some left for later: the step goes on, it is not put off (the walks of 12.12: "Finish
+          // later" was the only way on and read as stopping)
+          left ? t('Finish later') : k ? t('Continue') : t('Done'),
           () => ed.path.after('names', {defer: !!(left || k)}),
-          !left && !k,
+          !left,
         ],
       ],
       null,
@@ -702,7 +681,9 @@ export function roomsMode(ed: Editor): RoomsMode {
       n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l],
       start: p,
       orig: snapshot(plan()),
-      edges: [[h.room, h.i], ...linkedEdges(plan(), h.room, h.i)],
+      // an outer wall with the next rooms' parts of it on the same line
+      edges: [[h.room, h.i], ...linkedEdges(plan(), h.room, h.i, {facade: true})],
+      places: openingPlaces(plan()),
     };
   }
   function wizard(): void {
@@ -735,6 +716,7 @@ export function roomsMode(ed: Editor): RoomsMode {
       wiz.named = null;
       wiz.cur = null;
       sel().room = null;
+      if (linkSameNames()) queueMicrotask(() => ed.commit());
       areasStep();
       ed.setTool('select');
     } else {
@@ -751,6 +733,8 @@ export function roomsMode(ed: Editor): RoomsMode {
     draft = null;
     cut = null;
     xRoom = null;
+    xAway = false;
+    xCut = null;
     stopHover();
     closeHint();
     // Creation was chosen explicitly: the previous selection must not swallow the first click on the plan.
@@ -1118,13 +1102,18 @@ export function roomsMode(ed: Editor): RoomsMode {
   let xRoom: string | null = null;
   let xTimer: ReturnType<typeof setTimeout> | 0 = 0;
   let xPend: string | null | undefined;
+  // Escape put the panel away while cutting: it stays away until the tool is picked again (the walks of 12.12: after every cut
+  // the panel came up where the next cut went, and Escape switched the tool instead of closing it).
+  let xAway = false;
+  // The piece under the pointer right after a cut gets no panel until the pointer goes into another room (the same walks).
+  let xCut: string | null = null;
   let roomMore: string | null = null;
   let hintRoom: string | null = null;
   // in “Split” the panel is at the room under the pointer, but not while only the whole apartment is outlined: nothing to set up yet (the owner)
   const ctxRoom = (): string | null | undefined =>
     hintRoom ||
     sel().room ||
-    (tool === 'split' && plan().rooms.length > 1 ? xRoom : null) ||
+    (tool === 'split' && plan().rooms.length > 1 && !xAway && xRoom !== xCut ? xRoom : null) ||
     (tool === 'select' && !sel().wall && !sel().opening ? curRoom()?.id : null);
   // on the “Link rooms” step rooms are clicked — the room under the pointer is tinted the same way (except the already selected one)
   let nameHover: string | null = null;
@@ -1138,7 +1127,7 @@ export function roomsMode(ed: Editor): RoomsMode {
   // above it a panel with “⋯” open and a “Yes / No” question — this shows where it is. A click elsewhere or Esc closes the question.
   // Asked the first 3 times (once is not enough to remember); whoever turned on the switch under “⋯” themselves already knows, not asked again.
   // the count is per project: in a new project the question is asked the first 3 times again
-  const SMALL = 1;
+  const SMALL = SMALL_ROOM_M2;
   const HINT_TIMES = 3;
   const HINT = (): string => 'solidAsk:' + plan().id;
   const tiny = (r: Room): boolean =>
@@ -1166,8 +1155,19 @@ export function roomsMode(ed: Editor): RoomsMode {
       ed.draw();
       return true;
     }
-    return closeHint();
+    if (closeHint()) return true;
+    return putPanelAway();
   };
+  // Escape while cutting: the room's panel goes away and the tool stays
+  function putPanelAway(): boolean {
+    if (tool !== 'split' || xAway || ctxEl.hidden || sel().room || selWall() || sel().opening) return false;
+    xAway = true;
+    stopHover();
+    if (ctxEl.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    ctxPanel();
+    ed.draw();
+    return true;
+  }
   function closeHint(): boolean {
     if (!hintRoom) return false;
     hintRoom = null;
@@ -1197,6 +1197,7 @@ export function roomsMode(ed: Editor): RoomsMode {
       () => {
         xPend = undefined;
         xRoom = id;
+        if (id !== xCut) xCut = null;
         if (!sel().room && !selWall()) {
           ctxPanel();
           ed.draw();
@@ -1271,6 +1272,7 @@ export function roomsMode(ed: Editor): RoomsMode {
           sel().room = null;
           sel().wall = null;
           xRoom = plan().rooms.find(r => pointIn(p, r.polygon))?.id ?? xRoom;
+          xCut = xRoom;
           offerSolid(
             new Set(
               plan()
@@ -1303,6 +1305,15 @@ export function roomsMode(ed: Editor): RoomsMode {
     }
     // on the link step alone only a room or a zone's circle or border is pressed; elsewhere the plan moves (linkHit)
     const h = linkHit(hit(p));
+    // The staircase is set in Plan too, where its tool is: a press on its steps (not on a wall or an opening over them)
+    // opens it as the tool does (the walks of 12.12: a click on the steps selected the hall, the staircase only in Furniture).
+    if (tool === 'select' && !linksOnly && (!h || h.kind === 'room')) {
+      const stairs = plan().furniture.find(item => isStairs(item) && inFoot(item, p));
+      if (stairs) {
+        addStairs(ed);
+        return true;
+      }
+    }
     {
       const a = aimOn() && (!h || h.kind === 'room') ? openAim(p, h) : null;
       if (a) {
@@ -1552,6 +1563,7 @@ export function roomsMode(ed: Editor): RoomsMode {
         } else if (ed.grid) d = Math.round(d / GRID) * GRID;
       }
       moveEdges(drag.edges, drag.orig, n, d);
+      holdOpenings(plan(), drag.orig, drag.places, drag.edges);
     } else {
       let dx = p[0] - drag.start[0];
       let dy = p[1] - drag.start[1];
@@ -1665,11 +1677,8 @@ export function roomsMode(ed: Editor): RoomsMode {
   m.key = e => {
     if (e.key === 'Escape') {
       draft = null;
-      if (sel().opening || sel().wall) {
-        sel().opening = null;
-        sel().wall = null;
-        m.refresh();
-      }
+      // a selected room's panel goes away too (the walks of 12.12: it stayed over the plan)
+      if (sel().opening || sel().wall || sel().room) m.deselect();
       ed.draw();
       return;
     }
@@ -1729,7 +1738,13 @@ export function roomsMode(ed: Editor): RoomsMode {
     }
     // a floor over another takes that floor's size and place (D-145); else the area from the documents gives an approximate
     // size right away (D-038)
-    if (first && !ed.fitFloor?.()) ed.fitArea?.('rect', {commit: false});
+    const floorFit = first ? ed.fitFloor?.() : false;
+    if (first && !floorFit) ed.fitArea?.('rect', {commit: false});
+    // Over a plan photo the first rectangle is clicked on the floor's outer corners: its outer walls go inside it, their
+    // outer face on the photo's (12.12 evening, four manual walks: every wall stood a wall's thickness outside the photo's).
+    // Lined up with the floor next to it, it has that floor's outline already.
+    if (first && floorFit !== 'lined' && ed.underlay.ready)
+      r.polygon = offset(r.polygon, -(wallDefaults(plan()).outer - WALL.inner));
     // aligned to a neighbour — say by how much, and let the step be restored if it was intended
     const al = adj.filter(x => x.kind === 'align');
     if (al.length) {
@@ -2363,26 +2378,33 @@ export function roomsMode(ed: Editor): RoomsMode {
       const add = el<HTMLButtonElement>(
         `<button class="ib" title="${t('Add a window or door')}" aria-haspopup="menu">${icon('plus', 15)}</button>`,
       );
-      if (!fits.length) {
-        add.disabled = true;
-        add.title = t("Doesn't fit here");
-      }
+      // Nothing fits: the "+" still opens, saying why, as a greyed button said nothing (the walks of 12.12: a 20 cm wall)
+      if (!fits.length) add.classList.add('muted');
       add.onclick = () =>
         popover(
           add,
-          fits.map((k): PopoverItem => {
-            const door = k === 'door';
-            const tip = door
-              ? t('Add a door where you clicked the wall')
-              : t('Add a window where you clicked the wall');
-            return [
-              door ? 'door' : 'grid',
-              door ? t('Door') : t('Window'),
-              () => ops.add(selWall()!, k),
-              '',
-              tip,
-            ];
-          }),
+          fits.length
+            ? fits.map((k): PopoverItem => {
+                const door = k === 'door';
+                const tip = door
+                  ? t('Add a door where you clicked the wall')
+                  : t('Add a window where you clicked the wall');
+                return [
+                  door ? 'door' : 'grid',
+                  door ? t('Door') : t('Window'),
+                  () => ops.add(selWall()!, k),
+                  '',
+                  tip,
+                ];
+              })
+            : [
+                [
+                  'info',
+                  t('No room for a window or door: the wall is too short or taken.'),
+                  () => {},
+                  'note',
+                ],
+              ],
           'start',
         );
       // “⋯”: what is rarely needed — the length, a railing instead of the wall, the thickness (when set to vary per wall)
@@ -2659,6 +2681,24 @@ export function roomsMode(ed: Editor): RoomsMode {
     }
     return null;
   }
+  /**
+   * A room named just like an area no room has yet is linked to it as the step begins, the owner going on from there (the
+   * walks of 12.12: seven rooms named as their areas, and the step said "Linked 0 of 12"). Whether any was linked.
+   */
+  function linkSameNames(): boolean {
+    const sameName = (text: string | null | undefined): string => (text ?? '').trim().toLowerCase();
+    let linked = false;
+    for (const room of plan().rooms) {
+      if (room.area || room.noArea || room.solid || !sameName(room.name)) continue;
+      const area = linkAreas().find(
+        candidate => sameName(candidate.name) === sameName(room.name) && !cellWithArea(candidate.area_id),
+      );
+      if (!area) continue;
+      linkCell(room, false, area.area_id);
+      linked = true;
+    }
+    return linked;
+  }
   /** Links a cell (a room or its zone's part z) to an area, or unlinks it (null); it is no longer left for later. */
   function linkCell(r: Room, z: boolean, areaId: string | null): void {
     if (z) {
@@ -2683,7 +2723,8 @@ export function roomsMode(ed: Editor): RoomsMode {
       // zoneParts: the room has a zone
       if (zoneParts(o) && o.zone!.area && !(o === r && z)) owner.set(o.zone!.area, ed.areaName(o.zone!.area));
     }
-    const list = [...linkAreas()].sort((a, b) => +owner.has(a.area_id) - +owner.has(b.area_id));
+    // in the areas' own order, a taken one marked where it is: they kept moving after each pick (the walks of 12.12)
+    const list = linkAreas();
     const row = el(`<div class="line names"></div>`);
     for (const a of list) {
       const used = owner.has(a.area_id) && a.area_id !== mine;
@@ -2742,7 +2783,7 @@ export function roomsMode(ed: Editor): RoomsMode {
     const zp = zoneParts(r);
     const poly = zp ? (z ? zp.zone : zp.main) : r.polygon;
     const head = el(
-      `<div class="line"><b>${zp ? t('Which part of the room is this?') : ed.linkNames ? t('Which room is this?') : t('Which room is this in Home Assistant?')}</b><small>${fmtArea(area(poly))}</small></div>`,
+      `<div class="line"><b>${zp ? t('Which part of the room is this?') : ed.linkNames ? t('Which room is this?') : t('Which room is this in Home Assistant?')}</b><small>${r.name ? esc(r.name) + ' · ' : ''}${fmtArea(area(poly))}</small></div>`,
     );
     const rows = ask
       ? [chipsRow(r, z)]

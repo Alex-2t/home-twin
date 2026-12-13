@@ -584,6 +584,11 @@ export interface Editor {
   linkNames: HaArea[] | null;
   /** The area is a room or a room's part on the plan. */
   areaOnPlan(areaId: string): boolean;
+  /**
+   * What is in the area belongs to the floor shown (core/storeys.ts areaOnStorey): its lists leave out another floor's areas.
+   * No area, or a home of one floor: true.
+   */
+  areaHere(areaId: string | null | undefined): boolean;
   /** The lamp waits for its room: its area is not on the plan yet (wizard-state.ts). */
   lampWaits(light: PlanLight): boolean;
   /** Area ids ('' : no area) in the order of the plan's rooms, then no area, then areas not on the plan. */
@@ -680,6 +685,8 @@ export interface Editor {
   debug: boolean;
   showKeys(): void;
   showVersions(): {close(): void};
+  /** "Report a problem" (report-problem.ts): set where the AI build's service answers, which takes the reports. */
+  reportProblem?(): void;
 
   // ---------- modes, tools and the pointer ----------
   modes: EditorModes;
@@ -773,10 +780,11 @@ export interface Editor {
   /** flows.ts: sizes from the area in the documents (D-038), by the first rectangle or the rooms; the factor, 0: none. */
   fitArea?(by: 'rect' | 'rooms', o?: {commit?: boolean; tell?: boolean}): number;
   /**
-   * A floor's first rectangle, traced over its photo, put over the floor next to it (D-145): true when the floor took that
-   * floor's size and place, or goes on to be moved there by hand; false when its size comes from its area as usual.
+   * A floor's first rectangle, traced over its photo, put over the floor next to it (D-145): 'lined' when the floor took
+   * that floor's size and place, 'own' when it keeps its own outline and goes on to be moved there by hand; false when its
+   * size comes from its area as usual.
    */
-  fitFloor?(): boolean;
+  fitFloor?(): 'lined' | 'own' | false;
   /** The stored plan photo of a floor (null: the first floor), wherever it is kept; none when it has no photo. */
   photoOf?(storey: string | null): Promise<{src: string; place: unknown} | null>;
 }
@@ -803,7 +811,7 @@ export type LookEditor = Pick<
   history: {save(plan: Plan): void};
   /** Another floor of a home of several shown (D-145): the editor's own floor, or the card's choice. */
   showStorey?(id: string): void;
-  /** The whole home seen at once (Editor.wholeHome): where there is no such view (the card), none. */
+  /** The whole home seen at once (Editor.wholeHome): the editor's Preview and the card have it; where none, the view's corner has floor buttons. */
   wholeHome?(): boolean;
   setWholeHome?(on: boolean): void;
   wholeLayout?(): WholeHomeLayout;

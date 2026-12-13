@@ -120,7 +120,15 @@ export function devicesMode(ed: Editor): DevicesMode {
   // into the model — air conditioners, curtains, opening sensors; the thermostat (heating only) — no, it is only in the “Preview” panel
   const kind = (d: HaDevice): DeviceKind | null => deviceKind(d, ha().entity?.(d.entity));
   // a null kind is simply not in the set
-  const devs = (): HaDevice[] => (ha().devices?.() || []).filter(d => PLACEABLE.has(kind(d)!));
+  // a home of several floors: a floor's own devices, not one placed on another floor or in another floor's area
+  const placedElsewhere = (entity: string): boolean =>
+    (plan().storeys || []).some(storey => (storey.devices || []).some(device => device.entity === entity));
+  const devs = (): HaDevice[] =>
+    (ha().devices?.() || []).filter(
+      d =>
+        PLACEABLE.has(kind(d)!) &&
+        (!!recOf(plan(), d.entity) || (!placedElsewhere(d.entity) && ed.areaHere(d.area))),
+    );
   const byE = (e: string | null | undefined): HaDevice | undefined => devs().find(d => d.entity === e);
   // what is happening now: “Heat · 25°”, “40% open”, “Open”
   function stateText(d: HaDevice): string {
@@ -410,6 +418,10 @@ export function devicesMode(ed: Editor): DevicesMode {
     return true;
   }; // Esc
   m.key = e => {
+    if (e.key === 'Escape') {
+      m.deselect();
+      return;
+    }
     const rec = (plan().devices || []).find(x => x.entity === sel().device);
     if (rec && (e.key === 'Delete' || e.key === 'Backspace')) {
       unplace(plan(), rec);

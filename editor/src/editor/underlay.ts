@@ -11,6 +11,8 @@ export interface UnderlaySnapshot {
   ph: string;
   a: Point;
   b: Point;
+  /** The floor shown when it was taken (D-145): the floors of one sheet share its photo, each placed its own way. */
+  floor?: string;
 }
 
 /**

@@ -34,7 +34,7 @@ import {autoPlace} from '../core/devices.ts';
 import {idb} from './underlay.ts';
 import {axisCursor} from './drag-gesture.ts';
 import {routeHash, tellAddressChanged} from './route.ts';
-import {OUTLINE_LIVING_SHARE} from './wizard-state.ts';
+import {AREA_CHECK_SHARE, OUTLINE_LIVING_SHARE} from './wizard-state.ts';
 import {holdFocus, menuKeys, focusMenuStart} from './keyboard.ts';
 import {cardPicture, factsLine, fetchGallery, galleryView, homeFacts} from './gallery.ts';
 import {drawPlan, changedWhen} from './versions-panel.ts';
@@ -541,6 +541,8 @@ export function createFlows(
   };
   // The photo is the sheet the floor next to it was traced from, placed as it was there: its scale is that floor's already.
   let sameSheet = false;
+  // On that sheet a rectangle within this share of the floor next to it in size is that floor's outline, drawn by hand.
+  const SAME_SHEET_SIZE = 0.05;
   ed.fitFloor = () => {
     const plan = ed.plan;
     const fromSheet = sameSheet;
@@ -550,7 +552,11 @@ export function createFlows(
     const nextBox = floorNextBox();
     const ownBox = boxOf(plan.rooms);
     if (!next || !nextBox || !ownBox) return false;
-    const fit = fitOver(ownBox, nextBox);
+    const shaped = fitOver(ownBox, nextBox);
+    // On the same sheet the size is known already: only a rectangle of that floor's size too is that floor's outline. One
+    // of the same proportions but another size is this floor's own (12.12 evening: an upper floor drawn on the sheet was
+    // replaced by the ground floor's outline, 606 m² for 369, or grown 9%).
+    const fit = shaped && (!fromSheet || Math.abs(shaped.scale - 1) <= SAME_SHEET_SIZE) ? shaped : null;
     // a floor of another shape: its size from its area (the same sheet has it already), then dragged into place
     const ownShape = (): void => {
       if (fromSheet) f.moveFloor();
@@ -559,7 +565,7 @@ export function createFlows(
     if (!fit) {
       if (fromSheet) plan.scaleBy = 'floor';
       setTimeout(ownShape);
-      return fromSheet;
+      return fromSheet ? 'own' : false;
     }
     const centre: Point = [(ownBox.x0 + ownBox.x1) / 2, (ownBox.y0 + ownBox.y1) / 2];
     ed.history.captureExtra();
@@ -599,7 +605,7 @@ export function createFlows(
         [t('Got it'), () => ed.banner(), true],
       ]),
     );
-    return true;
+    return 'lined';
   };
   // How near, on the screen, a dragged floor's edge comes to the other floor's before it docks onto it.
   const DOCK_PX = 14;
@@ -1276,6 +1282,7 @@ export function createFlows(
         button.innerHTML = tile(count);
       }
       if (basementBox) basementBox.hidden = !suggested.haBasement && pick.count < 2 && !pick.basement;
+      balconyShown();
       find(box, '.area-main').textContent = title();
       find(box, '.area-lead').textContent = lead();
       inp.setAttribute('aria-label', title());
@@ -1304,6 +1311,14 @@ export function createFlows(
       // storage blocked: as if never chosen
     }
     bal.checked = ed.plan.docBalcony ?? lastBalcony !== '0';
+    // a balcony is a flat's: a house (two floors or more, or a floor added to a home) is not asked about one (the walks of
+    // 12.12: "Balcony is included", ticked, on a house's ground floor and on a basement), and its area never takes one off
+    const house = (): boolean => hasStoreys(ed.plan) || pick.count > 1;
+    const balconyLabel = find(box, '.area-balc:not(.area-basement)');
+    const balconyShown = (): void => {
+      balconyLabel.hidden = house();
+    };
+    balconyShown();
     // a dialog: the editor under it sleeps while it is open
     const held = holdFocus(box, {first: inp});
     const closeBox = (): void => {
@@ -1354,8 +1369,8 @@ export function createFlows(
       }
       goOn();
       ed.plan.docArea = v;
-      ed.plan.docBalcony = bal.checked;
-      localStorage.setItem(BALC, bal.checked ? '1' : '0');
+      ed.plan.docBalcony = bal.checked && !house();
+      if (!house()) localStorage.setItem(BALC, bal.checked ? '1' : '0');
       delete ed.plan.scaleBy;
       // rooms are not named yet — after naming, the size is refined without the balcony
       if (has) {
@@ -1389,6 +1404,26 @@ export function createFlows(
     }
     return Math.abs(area(p)) - per * WALL.inner;
   };
+  // the rooms the documented area counts: no shaft, no balcony unless it is included
+  const countedRooms = (p: Plan): Room[] =>
+    p.rooms.filter(
+      r =>
+        !r.solid && (p.docBalcony || !OUT.test((r.name || '') + ' ' + (r.area ? ed.areaName(r.area) : ''))),
+    );
+  // After a scale from a wall: the rooms' area against the documents', when it is off by more than AREA_CHECK_SHARE (12.12:
+  // a wall measured on its outer faces made every room 9% too long and nothing said so); null when it agrees or is not known.
+  const areaCheck = (): string | null => {
+    const p = ed.plan;
+    const A = p.docArea;
+    if (!A || p.rooms.length < 2) return null;
+    const S = countedRooms(p).reduce((sum, r) => sum + net(r), 0);
+    if (S < 1 || Math.abs(S / A - 1) <= AREA_CHECK_SHARE) return null;
+    return t(
+      'Rooms add up to {0} m², your documents say {1} m²: a part not drawn yet, or the wall measured on its outer faces?',
+      Math.round(S),
+      A,
+    );
+  };
   // by: 'rect' — from the first rectangle (~80% of it is living space), 'rooms' — from the rooms; returns the factor or 0
   // tell — say that sizes were adjusted (the user fixed the area themselves); refinement during the wizard is silent (the owner)
   ed.fitArea = (by, {commit = true, tell = false} = {}) => {
@@ -1396,10 +1431,7 @@ export function createFlows(
     const A = p.docArea;
     if (!A || p.scaleBy === 'wall' || p.scaleBy === 'floor' || (p.scaleBy === 'rooms' && by === 'rect'))
       return 0;
-    const rs = p.rooms.filter(
-      r =>
-        !r.solid && (p.docBalcony || !OUT.test((r.name || '') + ' ' + (r.area ? ed.areaName(r.area) : ''))),
-    );
+    const rs = countedRooms(p);
     let S = rs.reduce((s, r) => s + (by === 'rect' ? Math.abs(area(r.polygon)) : net(r)), 0);
     if (by === 'rect') S *= OUTLINE_LIVING_SHARE;
     if (S < 1) return 0;
@@ -1441,6 +1473,11 @@ export function createFlows(
       f.pickUnderlay();
       return;
     }
+    // opened from a step's card (the outline's "Set scale from a wall"), its tool is back after it
+    const toolBefore = ed.tool;
+    const toolBack = (): void => {
+      if (!step && toolBefore !== 'select') ed.setTool(toolBefore);
+    };
     ed.setTool('select');
     ed.setMain('plan');
     ed.history.captureExtra();
@@ -1456,6 +1493,7 @@ export function createFlows(
     };
     const finish = (): void => {
       ed.capture = null;
+      toolBack();
       ed.plan.scaleBy = 'wall';
       ed.draw();
       const k = rescale?.k;
@@ -1479,7 +1517,9 @@ export function createFlows(
               () => {
                 scalePlan(ed.plan, rescale!.c, k); // k came from rescale
                 ed.commit();
-                ed.banner();
+                const off = areaCheck();
+                if (off) ed.banner(off, [[t('Got it'), () => ed.banner(), true]]);
+                else ed.banner();
                 ed.fit();
               },
               true,
@@ -1493,7 +1533,7 @@ export function createFlows(
       const tilted = Math.abs(tilt) > 0.002;
       if (step) afterCalibration();
       else
-        ed.banner(t('Scale set.'), [
+        ed.banner(areaCheck() ?? t('Scale set.'), [
           ...((tilted
             ? [
                 [
@@ -1509,13 +1549,15 @@ export function createFlows(
         ]);
     };
     ed.banner(
-      t('Click both ends of a wall you know the length of.'), // the step number is in the path bar
+      // plans give a room's sizes between the walls' inner faces (12.12: one measured on the outer faces, 9% off)
+      t('Click the two inner corners of a wall whose length you know.'), // the step number is in the path bar
       [
         ...(step ? ed.wizBtns() : []),
         [
           step ? t('Skip') : t('Cancel'),
           () => {
             ed.capture = null;
+            toolBack();
             step ? afterCalibration() : ed.banner();
             ed.draw();
           },
@@ -1556,6 +1598,7 @@ export function createFlows(
       },
       cancel() {
         ed.capture = null;
+        toolBack();
         ed.banner();
         ed.draw();
       },
@@ -1728,7 +1771,8 @@ export function createFlows(
     ed.setTool('rect');
     ed.step(
       `${drawRect(ed.plan)}<small>${t('Photo at an angle? Turn it by the circle above the photo.')}</small>`,
-      [],
+      // the scale from a wall at hand (12.12: a tester looked for it for 3 minutes in the menus)
+      ed.underlay.ready ? [[t('Set scale from a wall'), () => f.calibrate()]] : [],
       ed.aim.photo,
       {id: 'rect'},
     );

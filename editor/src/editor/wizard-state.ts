@@ -1,7 +1,15 @@
 // Plan facts and the user's decision are different things: one opening does not yet mean all of them were added.
 import {area} from '../core/geometry.ts';
 import {zoneParts} from '../core/plan.ts';
-import type {OnboardingStatus, OnboardingStepId, Plan, PlanLight, Room, RoomZone} from '../core/types.ts';
+import type {
+  OnboardingStatus,
+  OnboardingStepId,
+  Plan,
+  PlanLight,
+  Room,
+  RoomZone,
+  WizardProgress,
+} from '../core/types.ts';
 import type {PathStepStatus} from './editor-types.ts';
 
 /** How far a step is by the plan: how many things it has to do, how many are done, whether it was started and is complete. */
@@ -83,8 +91,13 @@ export function recordStep(p: Plan, k: OnboardingStepId, status: OnboardingStatu
   p.onboarding = {...p.onboarding, steps: {...p.onboarding?.steps, [k]: status}};
 }
 
-// The first rectangle includes the walls and empty corners: about 80% of it is the documented living area (flows.ts fitArea).
-export const OUTLINE_LIVING_SHARE = 0.8;
+// The first rectangle, clicked on the floor's outer corners, includes the outer and inner walls: about 90% of it is the
+// documented living area (flows.ts fitArea). 80% made every length ~12% too long on the four manual walks of 12.12 evening
+// (Clarkston: 84.6 m² documented in a 9.8 × 8.9 m outer rectangle, 93%); empty corners are fitted later by the rooms.
+export const OUTLINE_LIVING_SHARE = 0.9;
+// A scale from a wall is checked against the documented area: rooms off by more than this share are told (flows.ts areaCheck).
+// Rooms are drawn loosely and documents round: within it, nothing is said.
+export const AREA_CHECK_SHARE = 0.08;
 // Without a documented area the outline from the keyboard is 10 × 7 m, the frame “Draw from scratch” shows; a further room 3 × 3 m.
 const OUTLINE_WITHOUT_AREA_M = {width: 10, depth: 7};
 const ROOM_TYPED_M = {width: 3, depth: 3};
@@ -119,4 +132,28 @@ export function lightsSkippedWhenDecided(p: Plan): number {
   const skipped = lights.filter(l => l.skip && !l.placed).length;
   const open = lights.filter(l => (!l.placed || l.draft) && !l.skip).length;
   return skipped && !open ? skipped : 0;
+}
+
+/** The step a floor's saved place in the setup (ui.wiz) stands for, the rooms steps (outline aside) and those after them. */
+export function setupStepOf(progress: WizardProgress): OnboardingStepId {
+  if (progress.sens) return 'sensors';
+  if (progress.dev) return 'devices';
+  if (progress.lights) return 'lights';
+  if (progress.furn) return 'furniture';
+  if (progress.names) return 'names';
+  if (progress.open) return 'open';
+  return 'split';
+}
+
+/**
+ * Whether a floor's setup is still to do: nothing drawn on it yet, or one of `steps` (the setup's main ones) neither done nor
+ * put off. The summary of a floor leads to such a floor next (the walks of 12.12: it led only to an empty one, so a floor the AI
+ * had drawn but nobody had set up was never pointed to).
+ */
+export function setupLeftOn(floor: Plan, steps: readonly OnboardingStepId[]): boolean {
+  if (!floor.rooms.length) return true;
+  return steps.some(step => {
+    const status = stepStatus(floor, step);
+    return status !== 'confirmed' && status !== 'deferred';
+  });
 }
