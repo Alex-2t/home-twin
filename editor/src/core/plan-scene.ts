@@ -1,5 +1,5 @@
 // The plan in the 3D view: the parts the editor (editor/app.ts) and the dashboard card (card-main.ts) both hand to it.
-import {STOREY_SLAB, buildPlan2d, ceilingOf, openingCoords, validate} from './geometry.ts';
+import {STOREY_SLAB, buildPlan2d, ceilingOf, openingCoords, pointIn, validate} from './geometry.ts';
 import {wallDefaults} from './plan.ts';
 import {shownStorey, storeyAsPlan, storeysOf} from './storeys.ts';
 import type {LowerStorey} from './scene.ts';
@@ -12,12 +12,14 @@ import type {PlacedSensor, RoomView} from './sensors.ts';
 import {outline as itemOutline} from './layout.ts';
 import {isStairs} from './catalog.ts';
 import {stairSlices} from './stairs.ts';
+import {joined, openToSky, overhang, roofedFootprint, wallsFacingTheSky} from './overhang.ts';
 import type {
   FurnitureItem,
   Outline,
   Plan,
   PlacedOpening,
   PlanLight,
+  MultiPolygon,
   Room,
   SensorContext,
   Vector,
@@ -144,7 +146,9 @@ const WHOLE_HOME_LABEL_METRES = 1.2;
 // The floors under the one shown, of a home of several (D-145), as the 3D view stacks them (scene.ts setBelow): the nearest
 // first, each its own ceiling and a slab lower than the one over it. A floor with no rooms, or whose walls fail to build, is
 // left out, the ones under it keeping their heights. `whole`: the whole home seen at once (WholeHomeLayout), each floor
-// under the top one drawn whole, its rooms' floors, walls and furniture.
+// under the top one drawn whole, its rooms' floors, walls and furniture. Stacked, each floor also gets the mass of the
+// building under what the floors over it reach past it (overhang.ts), down to the lowest; drawn as a block, its rooms open
+// to the sky come with their floors, railings and furniture, and no ceiling over them.
 export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): LowerStorey[] {
   const shown = shownStorey(plan);
   const lower = storeysOf(plan).filter(storey => storey.level < shown.level);
@@ -170,6 +174,8 @@ export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): 
   };
   let y = 0;
   let dx = 0;
+  // what the floors over the next one cover, walls included (stacked only: side by side, each floor stands on the ground)
+  let over: MultiPolygon = apart ? [] : footprintOf(storeyAsPlan(plan, shown.id));
   for (const facts of lower) {
     const storey = storeyAsPlan(plan, facts.id);
     y -= ceilingOf(storey) + STOREY_SLAB;
@@ -179,12 +185,25 @@ export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): 
     const walls = tryPlanWalls({...storey, rooms});
     if (!walls) continue;
     const stairs = storey.furniture.filter(isStairs);
+    const filler = apart ? [] : overhang(over, walls.g.footprint);
+    if (!apart) over = joined(roofedFootprint(walls.g, rooms), filler);
+    const open = whole ? [] : rooms.filter(openToSky);
     list.push({
       walls: walls.g,
       openings: walls.ops,
       y: apart ? 0 : y,
       stairs,
       under: facts.level === shown.level - 1,
+      ...(filler.length ? {filler} : {}),
+      ...(open.length
+        ? {
+            outdoor: {
+              rooms: open,
+              items: itemsIn(storey, open),
+              ...wallsFacingTheSky(walls.g, open, walls.ops),
+            },
+          }
+        : {}),
       ...(whole
         ? {
             whole: {
@@ -206,6 +225,21 @@ export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): 
     });
   }
   return list;
+}
+
+/** A floor's outline with its walls, its terraces and balconies left out (overhang.ts roofedFootprint); none when its walls do not build. */
+function footprintOf(storey: Plan): MultiPolygon {
+  const rooms = drawableRooms(storey.rooms);
+  if (!rooms.length) return [];
+  const walls = tryPlanWalls({...storey, rooms});
+  return walls ? roofedFootprint(walls.g, rooms) : [];
+}
+
+/** The furniture standing in these rooms (its middle inside one), staircases left out. */
+function itemsIn(storey: Plan, rooms: Room[]): SceneItem[] {
+  return planFurniture(storey, {open: new Map()}).filter(
+    item => !isStairs(item) && rooms.some(room => pointIn([item.x, item.y], room.polygon)),
+  );
 }
 
 /** A staircase (catalog "stairs", "stairsL", "stairsU"): it goes up through the floor over it, which has an opening there (D-145). */
@@ -237,7 +271,10 @@ export function lowerStoreysKey(plan: Plan, whole: WholeHomeLayout | null = null
   return JSON.stringify([
     shown.level,
     whole,
-    whole ? lower.map(storey => storey.furniture) : null,
+    // the floor shown's outline: what reaches past the floors under it (overhang.ts)
+    whole === 'apart' ? null : [storeyAsPlan(plan, shown.id).rooms, storeyAsPlan(plan, shown.id).wall],
+    // the furniture: drawn whole, or on a terrace of a floor drawn as a block
+    lower.map(storey => storey.furniture),
     lower.map(storey => [
       storey.level,
       storey.wall,

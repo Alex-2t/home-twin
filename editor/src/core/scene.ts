@@ -60,6 +60,7 @@ import type {Item3d} from './furniture3d.ts';
 import type {
   FacadeSideId,
   FurnitureItem,
+  GlassRail,
   HomeView,
   LightForm,
   MultiPolygon,
@@ -70,6 +71,7 @@ import type {
   Room,
   Vec3,
   Vector,
+  WallBand,
   WallPlan,
 } from './types.ts';
 export {floorColor} from './surfaces.ts';
@@ -253,6 +255,23 @@ export interface LowerStorey {
   stairs: Item3d[];
   /** Right under the floor shown: its staircases come up through that floor, which is open over them. */
   under: boolean;
+  /**
+   * Where the floors over it reach past it (overhang.ts): the building's plain mass there, from its floor to the floor over
+   * it, so an upper floor does not hang in the air. Stacked only.
+   */
+  filler?: MultiPolygon;
+  /**
+   * Drawn as a block: its rooms open to the sky (a terrace, an open balcony) and the furniture on them, drawn with their
+   * floors and railings, with no ceiling over them.
+   */
+  outdoor?: {
+    rooms: Room[];
+    items: Item3d[];
+    /** The walls between its rooms and those (overhang.ts wallsFacingTheSky): the house's front seen from the terrace. */
+    bands: WallBand[];
+    /** The openings in those walls, by index into `openings`: drawn as the block's windows are. */
+    openings: number[];
+  };
   /**
    * The whole home seen at once (plan-scene.ts lowerStoreys): the floor drawn as the one shown is, its rooms' floors, its
    * walls and its furniture, instead of a quiet block; seen into from the side, its facades hiding from the camera.
@@ -503,6 +522,16 @@ function cutWells(mp: MultiPolygon, wells: Outline[]): MultiPolygon {
   if (!wells.length || !mp.length) return mp;
   try {
     return pc.difference(mp as pc.MultiPolygon, ...wells.map(well => [closed(well)])) as MultiPolygon;
+  } catch {
+    return mp;
+  }
+}
+
+// An outline with these pieces taken out (a ceiling open over a terrace and its railings); itself when that fails.
+function openedTo(mp: MultiPolygon, pieces: MultiPolygon): MultiPolygon {
+  if (!pieces.length || !mp.length) return mp;
+  try {
+    return pc.difference(mp as pc.MultiPolygon, ...(pieces as pc.Polygon[])) as MultiPolygon;
   } catch {
     return mp;
   }
@@ -1355,8 +1384,38 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       for (const side of walls.sides)
         for (const band of side.bands) add(prism(band.mp, band.bottom, band.top), belowWallMat);
       // its ceiling, up to the slab of the floor over it (the same material: where they meet nothing flickers), open over its
-      // staircases
-      add(prism(cutWells(walls.footprint, wells), walls.height, walls.height + STOREY_SLAB), slabMat);
+      // staircases and over its rooms open to the sky with their railings
+      const outdoor = storey.outdoor;
+      const ceiling = outdoor
+        ? openedTo(cutWells(walls.footprint, wells), [
+            ...outdoor.rooms.map(room => [closed(room.polygon)]),
+            ...(walls.rails || []).flatMap(band => band.mp),
+          ])
+        : cutWells(walls.footprint, wells);
+      add(prism(ceiling, walls.height, walls.height + STOREY_SLAB), slabMat);
+      if (outdoor) {
+        // a terrace as the floor shown draws one: its floor, its railings and what stands on it
+        for (const room of outdoor.rooms) {
+          const floor = add(roomFloorMesh(room), roomFloorMaterial(room))!;
+          floor.position.y = 0.002;
+          floor.userData.own = true;
+        }
+        for (const band of walls.rails || []) add(prism(band.mp, band.bottom, band.top), [capMat, facadeMat]);
+        for (const rail of walls.glassRails || []) glassRail(rail, group);
+        for (const item of outdoor.items) group.add(placedBelow(item));
+        for (const band of outdoor.bands) add(prism(band.mp, band.bottom, band.top), belowWallMat);
+        for (const index of outdoor.openings) {
+          const o = storey.openings[index];
+          const length = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
+          // a door to the terrace too: a dark pane, as the block's windows are (older files may miss the heights)
+          const bottom = o.bottom ?? (o.kind === 'window' ? 0.9 : 0);
+          const top = o.top ?? 2.1;
+          const pane = add(new THREE.PlaneGeometry(length, top - bottom), belowGlassMat)!;
+          pane.position.set((o.a[0] + o.b[0]) / 2, (bottom + top) / 2, -(o.a[1] + o.b[1]) / 2);
+          pane.rotation.y = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]);
+        }
+      }
+      if (storey.filler) add(prism(storey.filler, -STOREY_SLAB, walls.height), belowWallMat);
       for (const item of storey.stairs) {
         const stairs = makeObject(item);
         stairs.position.set(item.x, 0, -item.y);
@@ -1383,6 +1442,56 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     stage.position.y = STAGE_Y + lowest;
     applyBelowGlow();
   }
+  /** A room's floor as the floor shown lays it: its outline at floor height, textured by its finish (D-143). */
+  function roomFloorMesh(room: Room): THREE.ShapeGeometry {
+    const {k: kind, ...pattern} = roomFloor(room);
+    const g = new THREE.ShapeGeometry(new THREE.Shape(room.polygon.map(([x, y]) => new THREE.Vector2(x, y))));
+    g.rotateX(-Math.PI / 2);
+    floorUV(g, room.polygon, floorRepeat(kind, pattern));
+    return g;
+  }
+  /** A room's floor finish as a material of its own (the caller's mesh owns it: userData.own). */
+  function roomFloorMaterial(room: Room): THREE.MeshStandardMaterial {
+    const {k: kind, tint, ...pattern} = roomFloor(room);
+    return new THREE.MeshStandardMaterial({
+      map: floorTexture(kind, aniso, tint, pattern),
+      roughness: FLOOR_KINDS[kind].rough,
+    });
+  }
+  /** A glass railing on a floor under the one shown: the pane on its kerb and a slim steel handrail on top (D-075). */
+  function glassRail(rail: GlassRail, parent: THREE.Object3D): void {
+    const length = Math.hypot(rail.b[0] - rail.a[0], rail.b[1] - rail.a[1]);
+    const angle = Math.atan2(rail.b[1] - rail.a[1], rail.b[0] - rail.a[0]);
+    const middle = [(rail.a[0] + rail.b[0]) / 2, (rail.a[1] + rail.b[1]) / 2];
+    const pane = new THREE.Mesh(
+      new THREE.BoxGeometry(length, rail.top - rail.bottom - 0.03, 0.012),
+      glassMat,
+    );
+    pane.position.set(middle[0], (rail.bottom + rail.top - 0.03) / 2, -middle[1]);
+    const handrail = new THREE.Mesh(new THREE.BoxGeometry(length, 0.03, 0.045), railMat);
+    handrail.position.set(middle[0], rail.top - 0.015, -middle[1]);
+    for (const mesh of [pane, handrail]) {
+      mesh.rotation.y = angle;
+      mesh.raycast = () => {};
+      parent.add(mesh);
+    }
+  }
+  /** An item on a floor under the one shown, placed as the floor shown places its furniture (placeItem), never picked. */
+  function placedBelow(item: Item3d): THREE.Object3D {
+    const object = makeObject(item);
+    // a built-in run comes in plan coordinates, hiding piece by piece
+    if (item.geo) {
+      object.userData.tall = false;
+    } else {
+      object.position.set(item.x, 0, -item.y);
+      object.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
+      object.userData.tall = zOf(item) + item.h > 1.5 && !byId(item.model)?.free;
+    }
+    object.traverse(o => {
+      o.raycast = () => {};
+    });
+    return object;
+  }
   /**
    * A floor under the one shown, drawn whole (the whole home seen at once): its rooms' floors as the floor shown has them,
    * its walls and facades, its windows' glass, its staircases and furniture; no ceiling, so it is seen into from above.
@@ -1408,16 +1517,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const walls = storey.walls;
     for (const r of whole.rooms) {
       if (r.solid) continue;
-      const {k: kind, tint, ...pattern} = roomFloor(r);
-      const K = FLOOR_KINDS[kind];
-      const g = new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y))));
-      g.rotateX(-Math.PI / 2);
-      floorUV(g, r.polygon, floorRepeat(kind, pattern));
-      const m = new THREE.MeshStandardMaterial({
-        map: floorTexture(kind, aniso, tint, pattern),
-        roughness: K.rough,
-      });
-      const mesh = add(g, m)!;
+      const m = roomFloorMaterial(r);
+      const mesh = add(roomFloorMesh(r), m)!;
       mesh.position.y = 0.002;
       mesh.userData.own = true;
       belowFloors.set(`${whole.id}|${r.id}`, m);
@@ -1426,6 +1527,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const b of underStairs(walls.interior, walls.stairs ?? []))
       add(prism(b.mp, b.bottom, b.top), [b.last ? capMat : wallMat, wallMat]);
     for (const b of walls.rails || []) add(prism(b.mp, b.bottom, b.top), [capMat, facadeMat]);
+    for (const rail of walls.glassRails || []) glassRail(rail, group);
+    // the building's mass under what the floors over it reach past it (stacked)
+    if (storey.filler) add(prism(storey.filler, -STOREY_SLAB, walls.height), belowWallMat);
     for (const s of walls.sides) {
       const grp = new THREE.Group();
       group.add(grp);
@@ -1445,17 +1549,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       pane.rotation.y = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]);
     });
     for (const item of [...storey.stairs, ...whole.items]) {
-      const object = makeObject(item);
-      // placed as the floor shown places its furniture (placeItem): a built-in run in plan coordinates, hiding piece by piece
-      if (item.geo) {
-        object.userData.tall = false;
-      } else {
-        object.position.set(item.x, 0, -item.y);
-        object.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
-        object.userData.tall = zOf(item) + item.h > 1.5 && !byId(item.model)?.free;
-      }
+      const object = placedBelow(item);
       object.traverse(o => {
-        o.raycast = () => {};
         if (isMesh(o)) o.castShadow = o.receiveShadow = true;
       });
       group.add(object);
