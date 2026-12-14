@@ -2220,6 +2220,23 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     mediaPrice.hidden = !mediaPrice.textContent;
   }
 
+  // Whether the account's free reading still waits to be built on: no video added to it yet, and no error. With a package
+  // its plan is offered first on the upload page (the owner, 2026-12-14: a paying owner uploaded the same plan again and
+  // paid for its reading twice). Asked again each time the upload page opens; until the answer, the plan's box is as usual.
+  let freeBuildAsked: string | null = null;
+  let freeBuildWaits = false;
+  function askFreeBuildWaits(): void {
+    const freeBuild = account?.freeBuild ?? null;
+    if (!freeBuild || freeBuild === freeBuildAsked) return;
+    freeBuildAsked = freeBuild;
+    freeBuildWaits = false;
+    buildStatusOf(freeBuild).then(status => {
+      if (freeBuildAsked !== freeBuild) return;
+      freeBuildWaits = !!status?.free && !status.error;
+      if (screen === 'upload') renderGate();
+    });
+  }
+
   function renderGate(): void {
     const gate = root.querySelector<HTMLElement>('.aib-gate');
     const files = root.querySelector<HTMLElement>('.aib-files');
@@ -2240,6 +2257,11 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     upload?.classList.toggle('aib-media-closed', closed);
     upload?.classList.toggle('aib-plan-closed', closed && !addingTo);
     upload?.classList.toggle('aib-plan-done', closed && !addingTo && freeHere);
+    // A package, and the plan read free not built on yet: the plan's box offers it first; a plan picked or dropped there
+    // shows as usual (styles.css).
+    askFreeBuildWaits();
+    const freeWaits = want === null && !addingTo && freeHere && freeBuildWaits;
+    upload?.classList.toggle('aib-plan-waits', freeWaits);
     for (const box of root.querySelectorAll<HTMLElement>('.aib-drop')) {
       const shut = closed && !(box.dataset.kind === 'plan' && freeHere);
       if (shut) box.dataset.closedTip = t('Buy a package first');
@@ -2756,7 +2778,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   function closedPlanHtml(): string {
     return `<span class="aib-drop-done">
           <span class="aib-drop-ic">${icon('check', 18)}</span>
-          <span class="aib-drop-text"><b>${esc(t('Your plan is ready'))}</b><small>${esc(t('Your plan waits for you.'))}</small></span>
+          <span class="aib-drop-text"><b>${esc(t('Your plan is ready'))}</b><small>${esc(t('Your plan waits for you.'))}</small><small class="aib-plan-another">${esc(t('Another home? Add its plan here.'))}</small></span>
           <button type="button" class="primary" data-act="free-continue">${esc(t('Continue'))}${icon('right', 15)}</button>
         </span>
         <span class="aib-drop-lock aib-plan-lock">
@@ -2771,6 +2793,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     closeSignIn();
     addingTo = adding;
     screen = 'upload';
+    freeBuildAsked = null;
     cover(true);
     // Adding to a build keeps its address: opened again, it is the build's page with "Add a video" on it.
     setAddress(adding ? {build: adding} : 'upload');
@@ -3058,11 +3081,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const closedNow = (kind: string | undefined): boolean =>
       root.querySelector(kind === 'plan' ? '.aib-upload.aib-plan-closed' : '.aib-upload.aib-media-closed') !==
       null;
+    // With a package and the plan read free offered first (aib-plan-waits), the box opens the files for another home's plan;
+    // only its "Continue" goes to the plan read free.
     planLabel.addEventListener('click', e => {
-      if (!closedNow('plan')) return;
+      const onContinue = (e.target as HTMLElement).closest('[data-act=free-continue]') !== null;
+      if (!closedNow('plan') && !onContinue) return;
       e.preventDefault();
       const freeBuild = account?.freeBuild;
-      if (freeBuild && (e.target as HTMLElement).closest('[data-act=free-continue]')) switchBuild(freeBuild);
+      if (freeBuild && onContinue) switchBuild(freeBuild);
     });
     const mediaLabel = find(root, '.aib-drop[data-kind=media]');
     mediaLabel.addEventListener('click', e => {

@@ -9159,16 +9159,26 @@ button.pic-reload-btn {
 .aib-free-only,
 .aib-drop-done,
 .aib-plan-lock,
+.aib-plan-another,
 .aib-lock-closed {
   display: none;
 }
 :is(.aib-media-locked, .aib-media-closed) .aib-drop[data-kind='media'] .aib-drop-lock,
 .aib-plan-closed:not(.aib-plan-done) .aib-plan-lock,
-.aib-plan-done .aib-drop-done {
+.aib-plan-done .aib-drop-done,
+.aib-plan-waits .aib-drop[data-kind='plan']:not(.has) .aib-drop-done {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
+}
+/* A package and the plan read free not built on yet (the owner, 2026-12-14): the plan's box offers it first, with
+   "Continue"; a click elsewhere on the box picks another home's plan, which then shows as usual. */
+.aib-plan-waits .aib-drop[data-kind='plan']:not(.has) > :is(.aib-drop-ic, .aib-drop-text) {
+  display: none;
+}
+.aib-plan-waits .aib-plan-another {
+  display: block;
 }
 /* No package and the free reading used (the owner, 2026-12-12): the boxes closed, "Buy a package first" over them on a
    hover; the plan read free opens from the plan's box. */
@@ -9195,7 +9205,8 @@ button.pic-reload-btn {
 .aib-plan-done .aib-drop[data-kind='plan'] {
   cursor: default;
 }
-.aib-plan-done .aib-drop-done .aib-drop-ic {
+.aib-plan-done .aib-drop-done .aib-drop-ic,
+.aib-plan-waits .aib-drop-done .aib-drop-ic {
   background: var(--acc2);
   color: var(--acc);
 }
@@ -9280,12 +9291,19 @@ button.pic-reload-btn {
     width: 100%;
     min-width: 0;
   }
-  .aib-drop-lock {
+  .aib-drop-lock,
+  .aib-drop-done {
     flex-wrap: wrap;
   }
-  .aib-drop-lock button.soft {
+  .aib-drop-lock button.soft,
+  .aib-drop-done button.primary {
     margin-left: 0;
     width: 100%;
+    justify-content: center;
+  }
+  .aib-drop-done .aib-drop-text {
+    flex: 1;
+    min-width: 0;
   }
 }
 
