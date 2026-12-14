@@ -68,7 +68,7 @@ Editor (admins)  →  plan in Home Assistant  →  dashboard, cards (everyone)
 draw, furnish        .storage, backed up        live 3D, control, scenes
 ```
 
-Everything runs in your Home Assistant, and every computer and browser sees the same plan. Only **Build with AI** talks to our server, and only when you use it.
+Everything runs in your Home Assistant, and every computer and browser sees the same plan. Only the AI features talk to our server, through the integration: each time the panel opens, it checks that **Build with AI** is available and asks whether a problem reported from this plan has an answer (by the plan's random id). Your plan, photos and names go there only when you build with AI or report a problem.
 
 <details><summary>Where your data is</summary>
 

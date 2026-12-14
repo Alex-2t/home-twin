@@ -15,6 +15,56 @@ export function el<ElementType extends HTMLElement = HTMLElement>(html: string):
 // The characters esc replaces, and with what.
 const HTML_ESCAPES: Record<string, string> = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'};
 export const esc = (s: unknown): string => String(s).replace(/[&<>"]/g, c => HTML_ESCAPES[c]);
+// A hint (the bar above the plan, a wizard step) is our own words with a little inline markup, and the names it quotes come
+// from a plan file or from Home Assistant's floors and areas, where they can be any text. So a hint is never put into the
+// page as HTML as it is: it is parsed in an inert template (nothing in it loads or runs there), and new elements are built
+// from it with only these tags and a plain class. Any other element gives only its text, so an <img> with an onerror in a
+// room's name shows nothing and runs nothing.
+const HINT_TAGS = new Set([
+  'B',
+  'STRONG',
+  'I',
+  'EM',
+  'SMALL',
+  'KBD',
+  'CODE',
+  'SPAN',
+  'BR',
+  'P',
+  'UL',
+  'OL',
+  'LI',
+]);
+const PLAIN_CLASS = /^[\w -]+$/;
+const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
+function copyHintNodes(from: Node, into: Node): void {
+  for (const node of from.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      into.appendChild(document.createTextNode(node.textContent ?? ''));
+      continue;
+    }
+    // comments and the like are left out
+    if (!(node instanceof Element)) continue;
+    const allowed = node.namespaceURI === HTML_NAMESPACE && HINT_TAGS.has(node.tagName);
+    if (!allowed) {
+      copyHintNodes(node, into);
+      continue;
+    }
+    const copy = document.createElement(node.tagName.toLowerCase());
+    const className = node.getAttribute('class');
+    if (className && PLAIN_CLASS.test(className)) copy.className = className;
+    copyHintNodes(node, copy);
+    into.appendChild(copy);
+  }
+}
+// Puts a hint's text into target in place of what was there.
+export function setHintMarkup(target: Element, hint: string): void {
+  const parsed = document.createElement('template');
+  parsed.innerHTML = hint;
+  const safe = document.createDocumentFragment();
+  copyHintNodes(parsed.content, safe);
+  target.replaceChildren(safe);
+}
 // A row of choices that scrolls sideways instead of widening its panel: it takes the room the panel's other lines leave
 // (it adds no width of its own), the mouse wheel scrolls it, its edges fade only where more is hidden, and the chosen one
 // (`.on`) is in sight when it first shows.
@@ -142,7 +192,9 @@ export function banner(text?: string | null, buttons: BannerItem[] = []): void {
     return;
   }
   b.hidden = false;
-  b.innerHTML = `<span>${text}</span>`;
+  const message = document.createElement('span');
+  setHintMarkup(message, text);
+  b.replaceChildren(message);
   for (const it of buttons) {
     if (it instanceof Element) {
       b.appendChild(it);

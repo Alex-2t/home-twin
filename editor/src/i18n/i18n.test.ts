@@ -34,6 +34,9 @@ for (const [id] of LANGS.filter(([id]) => id !== 'en'))
       {miss: miss.slice(0, 10), n: miss.length, wrong: wrong.slice(0, 10)},
       {miss: [], n: 0, wrong: []},
     );
+    // quotes are typographic, as in the English: a straight " would close the HTML attribute a text goes into (a title)
+    const straightQuotes = allKeys.filter(k => d[k]?.includes('"'));
+    assert.deepEqual(straightQuotes, []);
   });
 
 test('translations: plurals and numbers follow the language; "|context" is not shown', () => {

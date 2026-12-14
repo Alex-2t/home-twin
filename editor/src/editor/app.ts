@@ -44,7 +44,7 @@ import {icon, fillIcons} from './icons.ts';
 import {roomsMode, drawRect} from './modes/rooms.ts';
 import {furnitureMode} from './modes/furniture.ts';
 import {lightsMode} from './modes/lights.ts';
-import {$, el, esc, ask, banner, find, popover, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
+import {$, el, esc, ask, banner, find, popover, setHintMarkup, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
 import type {PopoverItem} from './ui.ts';
 import {
   watchInputKind,
@@ -271,7 +271,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       say.append(message);
       if (phase !== 'fin') {
         const firstPart = full.split('<small>')[0];
-        message.innerHTML = o.short || firstPart;
+        // through setHintMarkup, as banner() put it: o.short is a hint of its own, and a cut of the hint is markup again
+        setHintMarkup(message, o.short || firstPart);
         if (full.trim() !== message.innerHTML.trim()) {
           // the longer hint, only if it adds something, without the phrase already shown above it. In the panel on the left it
           // is open unless the user folded it (remembered for every step), its button a chevron; at the bottom it opens by “?”
@@ -280,7 +281,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
             `<button type="button" class="wizard-help" aria-expanded="false" aria-controls="wizard-detail"><span class="wizard-help-q">${icon('help', 15)}</span><span class="wizard-help-chev">${icon('down', 15)}</span></button>`,
           );
           const detail = el('<div id="wizard-detail" class="wizard-detail" hidden></div>');
-          detail.innerHTML = o.short ? full : full.slice(firstPart.length);
+          setHintMarkup(detail, o.short ? full : full.slice(firstPart.length));
           help.onclick = () => {
             const open = help.getAttribute('aria-expanded') !== 'true';
             // in the panel on the left: remembered; opened by hand it stays open on this card even short of height (it scrolls)

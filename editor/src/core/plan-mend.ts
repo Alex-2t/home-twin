@@ -341,7 +341,8 @@ export class PlanMender {
       this.dropField(light, list, key, x => typeof x === 'string');
     this.dropField(light, list, 'room', x => x === null || typeof x === 'string');
     this.dropField(light, list, 'body', isHex);
-    this.dropField(light, list, 'color', x => typeof x === 'string');
+    // a #rrggbb, as the color picker sets it: the editor puts it into an attribute
+    this.dropField(light, list, 'color', isHex);
     this.dropField(light, list, 'was', isSavedStep);
     // the lamps the AI build saw whose place an HA light took (light-place.ts): each is mended as a light, one that is not
     // one is left out

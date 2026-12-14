@@ -259,6 +259,14 @@ test("a light's unknown form and a door's unknown swing fall back to what the ed
   assert.equal(swingOf({swing: 2}), SWING[2]);
 });
 
+test("a light's color that is not a #rrggbb is left out of a plan from a file: the editor puts it into an attribute", () => {
+  const withColor = (color: string): PlanInput =>
+    ({lights: [{id: 'l', color, points: [], segments: []}]}) as unknown as PlanInput;
+  const odd = quietly(() => migrate(withColor('#fff" onfocus="alert(1)" autofocus x="')));
+  assert.equal(odd.lights[0].color, undefined);
+  assert.equal(migrate(withColor('#ffce87')).lights[0].color, '#ffce87');
+});
+
 test('the card draws the rooms the plan check passes, not nothing, when one room is drawn wrong', async () => {
   const [home] = await homes();
   const plan = quietly(() => migrate(structuredClone(home.DEMO)));

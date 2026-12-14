@@ -1364,7 +1364,7 @@ export function lightsMode(ed: Editor): LightsMode {
       for (const r of rooms) {
         const label = r.area ? (r.name ?? '') : `${r.name ?? ''} · ${fmtArea(area(r.polygon))}`;
         const b = el(
-          `<button class="chip" title="${r.area ? t('Home Assistant area: “{0}”', esc(ed.areaName(r.area))) : t('Room has no HA area — saved here only')}">${esc(label)}</button>`,
+          `<button class="chip" title="${esc(r.area ? t('Home Assistant area: “{0}”', ed.areaName(r.area)) : t('Room has no HA area — saved here only'))}">${esc(label)}</button>`,
         );
         b.onclick = () => {
           L.room = r.id;
@@ -1533,7 +1533,7 @@ export function lightsMode(ed: Editor): LightsMode {
       return [line, ...nextLine(L)];
     }
     const c = el<HTMLInputElement>(
-      `<input type="color" value="${L.color || '#ffce87'}" title="${t('Light color')}">`,
+      `<input type="color" value="${isHex(L.color) ? L.color : '#ffce87'}" title="${esc(t('Light color'))}">`,
     );
     c.onchange = () => {
       L.color = c.value;
@@ -1853,8 +1853,8 @@ export function lightsMode(ed: Editor): LightsMode {
     if (free.length) {
       const row = el(`<div class="line names"></div>`);
       for (const L of free) {
-        const where = L.area ? t('Home Assistant area: “{0}”', esc(ed.areaName(L.area))) : t('No area');
-        const b = el(`<button class="chip" title="${where}">${esc(L.name)}</button>`);
+        const where = L.area ? t('Home Assistant area: “{0}”', ed.areaName(L.area)) : t('No area');
+        const b = el(`<button class="chip" title="${esc(where)}">${esc(L.name)}</button>`);
         b.onclick = () => {
           L.room = cell.room.id;
           delete L.skip;
@@ -2062,7 +2062,7 @@ export function lightsMode(ed: Editor): LightsMode {
         for (const L of shownLamps) {
           const f = L.placed && !L.with ? formFor(L) : null;
           const row = el(
-            `<div class="row lamp ${todo(L) ? 'todo' : ''} ${L.id === sel().light || L === a ? 'sel' : ''}" data-id="${L.id}" title="${L.placed ? '' : t('Click to identify this light, or drag it onto the plan')}"><button class="bulb ib ${L.on ? 'on' : ''}" title="${t('Turn on / off')}">${icon(f ? 'f_' + f : 'bulb', 16)}</button><span class="name">${esc(L.name)}</span><small>${esc(lampNote(L))}</small>${confirmedMark(L)}</div>`,
+            `<div class="row lamp ${todo(L) ? 'todo' : ''} ${L.id === sel().light || L === a ? 'sel' : ''}" data-id="${esc(L.id)}" title="${L.placed ? '' : t('Click to identify this light, or drag it onto the plan')}"><button class="bulb ib ${L.on ? 'on' : ''}" title="${t('Turn on / off')}">${icon(f ? 'f_' + f : 'bulb', 16)}</button><span class="name">${esc(L.name)}</span><small>${esc(lampNote(L))}</small>${confirmedMark(L)}</div>`,
           );
           // a switch or a backlight marked "It's a light" by mistake: on hover, back to the switches (the owner: a misclick
           // on "It's a light" had no way back where it was made)

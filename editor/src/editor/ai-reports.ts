@@ -170,7 +170,7 @@ function reportRow(
       <small>${esc([where, sent].filter(Boolean).join(' · '))}</small>
       <b>${esc(report.text)}</b>
       ${report.comment ? `<span class="aib-reports-comment">${esc(t('You added: {0}', report.comment))}</span>` : ''}
-      <p class="aib-report-status" data-status="${report.status}">${esc(reportStatusWords(report.status, report.note))}</p>
+      <p class="aib-report-status" data-status="${esc(report.status)}">${esc(reportStatusWords(report.status, report.note))}</p>
       ${takeFix}
     </div></li>`);
   // a picture gone with the build's media: the pin's mark instead

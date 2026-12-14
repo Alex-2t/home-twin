@@ -147,6 +147,10 @@ function priceFrom(value: unknown): Price | null {
 }
 
 /** The offer in the service's answer; throws when the answer is not one. */
+// An http(s) address on some host: what the browser is sent to. Another scheme (javascript:, data:) would run on the page
+// that opens it, Home Assistant's own in the panel.
+const isWebAddress = (x: unknown): x is string => typeof x === 'string' && /^https?:\/\/[^/]/.test(x);
+
 export function offerFrom(data: unknown): Offer {
   if (!isFields(data) || (data.payments !== 'dodo' && data.payments !== 'free'))
     throw new AccountError('BAD_ANSWER', 0);
@@ -154,10 +158,7 @@ export function offerFrom(data: unknown): Offer {
   const ways = Array.isArray(data.signIn) ? data.signIn.filter(isSignInWay) : [];
   // Email is always there: the service offers it with no setup.
   const signIn: SignInWay[] = ways.includes('email') ? ways : ['email', ...ways];
-  const site =
-    typeof data.site === 'string' && /^https?:\/\/[^/]/.test(data.site)
-      ? data.site.replace(/\/+$/, '')
-      : null;
+  const site = isWebAddress(data.site) ? data.site.replace(/\/+$/, '') : null;
   return {payments: data.payments, mode, price: priceFrom(data.price), signIn, site};
 }
 
@@ -317,7 +318,7 @@ export async function signOut(api = ''): Promise<void> {
 /** The provider's checkout page for one package on this account; it comes back to returnPath. */
 export async function checkoutUrl(api: string, returnPath: string): Promise<string> {
   const data = await answerOf(await postTo(`${api}/pay/checkout`, {return: returnPath, lang: getLang()}));
-  if (!isFields(data) || typeof data.url !== 'string') throw new AccountError('BAD_ANSWER', 0);
+  if (!isFields(data) || !isWebAddress(data.url)) throw new AccountError('BAD_ANSWER', 0);
   return data.url;
 }
 

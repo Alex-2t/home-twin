@@ -1511,7 +1511,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const v = favView(it, ed.ha?.entity?.(it.entity));
     const busy = pend.has(it.entity);
     const r = roomOfArea(ed.plan, it.area);
-    return `<button class="tile ${it.domain}${v.on ? ' on' : ''}${v.off ? ' unavailable' : ''}" data-action="fav" data-id="${escape(it.entity)}"${r ? ` data-highlight="${escape(r.id)}"` : ''} ${v.action && !busy ? '' : 'disabled'}
+    return `<button class="tile ${escape(it.domain)}${v.on ? ' on' : ''}${v.off ? ' unavailable' : ''}" data-action="fav" data-id="${escape(it.entity)}"${r ? ` data-highlight="${escape(r.id)}"` : ''} ${v.action && !busy ? '' : 'disabled'}
       aria-label="${escape(it.name)}: ${escape(v.text)}"><span class="tile-chip">${icon(v.icon)}</span><span class="tile-text"><strong>${escape(it.name)}</strong><small>${escape(busy ? t('Sending command…') : v.text)}</small></span></button>`;
   }
   // tapping a “Favorites” tile: an HA command — the new state arrives via onState; sensor, lock, valve — the entity card in HA

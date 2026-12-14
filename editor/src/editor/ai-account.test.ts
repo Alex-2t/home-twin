@@ -282,6 +282,10 @@ test('every call that changes something is JSON, as the service asks', async () 
     assert.deepEqual(seen[0].body, {return: '/?ai=new', lang: 'en'});
     assert.equal(seen[0].contentType, 'application/json');
   });
+  // the tab is sent only to an http(s) address: a javascript: one would run on Home Assistant's page
+  await withService(200, {url: 'javascript:alert(1)'}, async () => {
+    await assert.rejects(checkoutUrl('', '/?ai=new'), AccountError);
+  });
   await withService(
     200,
     {email: 'a@example.com', providers: [], balance: {used: 0, left: 1, empty: false, bought: true}},

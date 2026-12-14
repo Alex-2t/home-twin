@@ -585,7 +585,8 @@ export function openReview(
   function renderThread(pin: Pin): void {
     const thread = find(pop, '.aib-thread');
     const turn = (who: 'owner' | 'app', text: string): HTMLElement => {
-      const line = el(`<p class="aib-turn ${who}"></p>`);
+      // who comes with the build's status: only these two words go into the class
+      const line = el(`<p class="aib-turn ${who === 'owner' ? 'owner' : 'app'}"></p>`);
       line.textContent = text;
       return line;
     };

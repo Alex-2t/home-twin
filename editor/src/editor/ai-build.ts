@@ -4023,7 +4023,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     const looking = stepRunning('rooms');
     const furnishing = stageState(status, STAGES[2]) === 'running';
     for (const room of rooms) {
-      let figure = box.querySelector<HTMLElement>(`[data-id="${room.id}"]`);
+      let figure = box.querySelector<HTMLElement>(`[data-id="${CSS.escape(room.id)}"]`);
       if (!figure) {
         figure = el(`<figure class="aib-room" data-id="${esc(room.id)}">
           <span class="aib-frame"><img alt="" hidden></span>
