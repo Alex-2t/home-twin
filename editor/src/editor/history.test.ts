@@ -192,6 +192,58 @@ test('loading keeps lights whose entity is missing in HA; a returning entity kee
   assert.deepEqual(merged[1].points, [[1, 1]]);
 });
 
+test('an unplaced HA lamp that HA does not list leaves the plan, an example demo lamp carried into an own plan too', () => {
+  const lamp = (fields: Partial<PlanLight>): PlanLight =>
+    ({points: [], segments: [], ...fields}) as PlanLight;
+  // the owner's own plan opened on our site, where "HA" is an example's demo data
+  const demoLamps = [
+    lamp({id: 'hall_pendants', entity: 'light.hall_pendants', name: 'Hall pendants', area: 'hall'}),
+    lamp({id: 'living_piano', entity: 'light.living_piano', name: 'Piano picture light', area: 'living'}),
+  ];
+  const ownPlaced = lamp({
+    id: 'on',
+    entity: 'light.on',
+    name: 'Front',
+    placed: true,
+    points: [[4.5, 7.4]],
+    room: 'r7',
+  });
+  const ownUnplaced = lamp({id: 'cast_screen', entity: 'light.cast_screen', name: 'Cast screen'});
+  const onSite = mergePlanLights([ownPlaced, ownUnplaced], demoLamps);
+  assert.deepEqual(
+    onSite.map(l => l.id),
+    ['hall_pendants', 'living_piano', 'on'],
+  );
+  // taken back into the owner's HA, the demo lamps leave and the owner's own come back from HA's list
+  const ownHa = [lamp({id: 'on', entity: 'light.on', name: 'Ön'}), ownUnplaced];
+  const atHome = mergePlanLights(onSite, ownHa);
+  assert.deepEqual(
+    atHome.map(l => l.id),
+    ['on', 'cast_screen'],
+  );
+  assert.deepEqual(atHome[0].points, [[4.5, 7.4]]);
+  // skipped on purpose or not, an unplaced lamp HA no longer has leaves too
+  const skipped = lamp({id: 'gone', entity: 'light.gone', skip: true});
+  assert.ok(!mergePlanLights([skipped], ownHa).some(l => l.id === 'gone'));
+  // one another light is part of stays, and so does a lamp of the plan's own without an entity
+  const fixture = lamp({id: 'fixture', entity: 'light.fixture'});
+  const part = lamp({id: 'bulb', entity: 'light.bulb', with: 'fixture'});
+  const own = lamp({id: 'r2_light', name: 'Pendant'});
+  assert.deepEqual(
+    mergePlanLights([fixture, part, own], [part]).map(l => l.id),
+    ['bulb', 'fixture', 'r2_light'],
+  );
+  // the seen lamps a leaving lamp held come back as they were
+  const seen = lamp({id: 'r5_light', name: 'Pendant', placed: true, points: [[11, 3]], room: 'r5'});
+  const holder = lamp({id: 'old', entity: 'light.old', seen: [seen]} as Partial<PlanLight>);
+  const back = mergePlanLights([holder], []);
+  assert.deepEqual(
+    back.map(l => l.id),
+    ['r5_light'],
+  );
+  assert.deepEqual(back[0].points, [[11, 3]]);
+});
+
 test("a wall switch's backlight is no lamp of the plan until it is chosen; a draft on it gives its seen lamp back", () => {
   const ha = {
     lights: () => [

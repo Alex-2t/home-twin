@@ -134,6 +134,17 @@ function dropBacklight(lamp: PlanLight, backlights: Set<string>): boolean {
   return !lamp.placed || !!lamp.draft;
 }
 
+// An HA lamp Home Assistant does not list now and the plan has no place for leaves the plan: a light removed, hidden or
+// disabled in HA, or an example's demo lamp that came into the owner's own plan opened on our site (its "HA" is the example's
+// demo data there) and stayed in it for good. Should the light come back, HA offers it again. A placed one stays (its place is
+// the owner's work), and so does one another light is part of; a lamp without an entity is the plan's own. A switch's backlight
+// is listed by HA though not offered as a lamp (haPlanLights): one marked "It's a light" stays.
+function goneUnplaced(lamp: PlanLight, saved: PlanLight[], backlights: Set<string>): boolean {
+  if (!lamp.entity || lamp.placed || backlights.has(lamp.entity)) return false;
+  const hasParts = saved.some(other => other.with === lamp.id);
+  return !hasParts;
+}
+
 export function mergePlanLights(
   savedLights: PlanLight[],
   current: PlanLight[],
@@ -153,6 +164,8 @@ export function mergePlanLights(
       }),
   ];
   const ids = new Set(live.map(l => l.id));
+  const gone = saved.filter(lamp => !ids.has(lamp.id) && goneUnplaced(lamp, saved, backlights));
+  for (const lamp of gone) giveSeenBack(saved, lamp);
   return [
     ...live.map(h => {
       const s = saved.find(l => l.id === h.id);
@@ -160,7 +173,7 @@ export function mergePlanLights(
     }),
     // a lamp from an older file may lack its points or segments: they default to none
     ...saved
-      .filter(s => !ids.has(s.id))
+      .filter(s => !ids.has(s.id) && !gone.includes(s))
       .map((s: SavedLamp) => ({name: s.id, points: [], segments: [], ...s})),
   ];
 }
