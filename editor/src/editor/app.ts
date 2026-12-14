@@ -57,6 +57,8 @@ import {
   lastFocusable,
   focusIndexIn,
   refocusAt,
+  typingIn,
+  followFocusGoing,
   keepFocusThroughRenders,
   nudgeKeyAllowed,
 } from './keyboard.ts';
@@ -452,10 +454,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // the photo, and put back before, one floor's placement went into the other floor's (12.12 evening: Undo after a floor
   // switch swapped the two floors' places on the sheet).
   let photoBack: UnderlaySnapshot | null = null;
+  // The floor whose photo the plan photo holds (ed.photosOf), not the floor shown: a floor switch is saved as a step before
+  // the new floor's photo is taken, so its step held the floor before's placement marked as the new floor's, and a Redo put
+  // it on the new floor for good (the walks of 13.12, #51: the ninth floor's drawing moved to the tenth's place on the sheet).
+  let photoFloor: string | null = null;
   ed.history = createHistory(undefined, {
     capture: () => {
       const snapshot = ed.underlay?.snapshot();
-      return snapshot ? {...snapshot, floor: shownStorey(ed.plan).id} : snapshot;
+      return snapshot ? {...snapshot, floor: photoFloor ?? shownStorey(ed.plan).id} : snapshot;
     },
     restore: snapshot => {
       photoBack = snapshot ?? null;
@@ -492,7 +498,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     photos && 'use' in photos
       ? (photos as StoreyPhotos)
       : storeyPhotos(storey => (storey ? browserPhotosFor(storey) : (photos ?? browserPhotos)));
-  ed.photosOf = plan => photoStore.use(photoKeyOf(plan));
+  ed.photosOf = plan => {
+    photoFloor = shownStorey(plan).id;
+    photoStore.use(photoKeyOf(plan));
+  };
   ed.photoOf = storey => photoStore.peek(storey === 'main' ? null : storey);
   ed.underlay = createUnderlay(() => {
     ed.draw();
@@ -1011,6 +1020,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // and the panel jumping away from under the pointer is in the way). It moves with the object and with panning; a zoom or
   // another object — a new place is chosen; closed — forgotten. Kept as the offset from the object's centre on screen.
   type CtxHold = {key: string; sc: number; dx: number; dy: number; below: boolean};
+  type CtxPlace = {x: number; y: number; below: boolean};
   let ctxHold: CtxHold | null = null;
   // The panel moving to another object (hovered another room, selected something else) — smooth; panning and zooming — follows without delay.
   let ctxLast: {k: string; x: number; y: number} | null = null;
@@ -1029,13 +1039,24 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     c.style.top = y + 'px';
   };
   let ctxDetailsKey: string | null = null;
+  const ctxFocusGoing = followFocusGoing($('ctx'));
   ed.showCtx = nodes => {
     const c = $('ctx');
     const k = ctxKey() + '|' + path.cur();
     const opened = k === ctxDetailsKey ? [...c.querySelectorAll('details')].map(d => d.open) : [];
     ctxDetailsKey = k;
     // the panel is rebuilt below: a keyboard user's focus in it comes back to the same place (a pick, the next question)
-    const focusAt = focusIndexIn(c);
+    // A change typed in the panel's own field (an item's exact size) keeps the panel where it is and the focus in that field,
+    // or in the field pressed or tabbed to next (the change is made as the field left loses the focus): the item's box
+    // changed, the panel moved after it, the next click meant for the next field landed beside it, and Backspace deleted
+    // the item (the walks of 13.12).
+    const goingTo = ctxFocusGoing();
+    const focusAt = goingTo >= 0 ? goingTo : focusIndexIn(c);
+    const typing = typingIn(c) || goingTo >= 0;
+    const keepAt: CtxPlace | null =
+      typing && ctxLast && ctxLast.k === ctxKey()
+        ? {x: ctxLast.x, y: ctxLast.y, below: c.classList.contains('below')}
+        : null;
     c.innerHTML = '';
     if (!nodes) {
       c.hidden = true;
@@ -1058,8 +1079,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       d.addEventListener('toggle', () => placeCtx());
     });
     c.hidden = false;
-    placeCtx();
-    refocusAt(c, focusAt);
+    placeCtx(keepAt);
+    refocusAt(c, focusAt, typing);
   };
   // dragged by the handle — the panel stays there on screen (the top-left in canvas coordinates): zooming and panning the plan do not move it
   // (the owner); a double click on the handle — back at the object
@@ -1094,7 +1115,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       placeCtx();
     };
   }
-  function placeCtx(): void {
+  /** placeCtx with keep: the panel stays at this place on screen, held there for its object (ctxHold) from now on. */
+  function placeCtx(keep: CtxPlace | null = null): void {
     const c = $('ctx');
     if (c.hidden) return;
     const box = ed.mode.anchor?.();
@@ -1200,6 +1222,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       placeFloorStack(stackRight);
       return;
     }
+    if (keep && !ctxOff)
+      ctxHold = {key: selKey(), sc: ed.v.sc, dx: keep.x - X, dy: keep.y - Y, below: keep.below};
     if (!ctxOff && ctxHold) {
       const hx = Math.max(sr + w / 2, Math.min(sl - w / 2, X + ctxHold.dx));
       const [mt, mb] = bounds(hx);

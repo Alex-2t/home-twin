@@ -349,11 +349,65 @@ export function focusIndexIn(container: HTMLElement): number {
 }
 
 /**
+ * Whether the focus is in a field of the container one types in (a size, a name): a re-render keeps the user typing there,
+ * by pointer too (refocusAt with typing), and keeps its panel in place.
+ */
+export function typingIn(container: HTMLElement): boolean {
+  const active = document.activeElement;
+  if (!active || !container.contains(active)) return false;
+  if (active instanceof HTMLTextAreaElement) return true;
+  return active instanceof HTMLInputElement && TYPED_INPUTS.has(active.type);
+}
+const TYPED_INPUTS = new Set(['text', 'number', 'search', 'email', 'url', 'tel', 'password']);
+const isTypedField = (item: Element | null | undefined): item is HTMLElement =>
+  item instanceof HTMLTextAreaElement || (item instanceof HTMLInputElement && TYPED_INPUTS.has(item.type));
+// How long a press or a Tab still says where the focus is going (followFocusGoing), ms.
+const FOCUS_GOING_MS = 1000;
+
+/**
+ * Where the focus is going in a container: the typed field pressed, or the one Tab goes to from a typed field. A change of
+ * the field left is made as it loses the focus, before the focus arrives: a container rebuilt by that change has lost the
+ * field pressed (the walks of 13.12: the exact size's next field). Returns a reader: the field's place among the container's
+ * focus takers, or -1; read once, then forgotten.
+ */
+export function followFocusGoing(container: HTMLElement): () => number {
+  let going: {index: number; at: number} | null = null;
+  const goingTo = (field: Element | null | undefined): void => {
+    const index = isTypedField(field) ? focusTakers(container).indexOf(field) : -1;
+    going = index >= 0 ? {index, at: performance.now()} : null;
+  };
+  container.addEventListener(
+    'pointerdown',
+    e => {
+      const target = e.target instanceof Element ? e.target : null;
+      goingTo(isTypedField(target) ? target : target?.closest('label')?.querySelector('input, textarea'));
+    },
+    true,
+  );
+  container.addEventListener(
+    'keydown',
+    e => {
+      if (e.key !== 'Tab' || !typingIn(container)) return;
+      const items = focusTakers(container);
+      const from = items.indexOf(document.activeElement as HTMLElement);
+      goingTo(from >= 0 ? items[from + (e.shiftKey ? -1 : 1)] : null);
+    },
+    true,
+  );
+  return () => {
+    const index = going && performance.now() - going.at < FOCUS_GOING_MS ? going.index : -1;
+    going = null;
+    return index;
+  };
+}
+
+/**
  * After a container was re-rendered (a pick re-renders its own panel), a keyboard user's focus that fell to the page goes
  * back to the element at the same place in it (or the last one, if there are fewer now). A focus that is somewhere stays.
+ * typing: the focus was in a field typed in (typingIn), so it comes back for a pointer user too.
  */
-export function refocusAt(container: HTMLElement, index: number): void {
-  if (index < 0 || !keyboardInUse()) return;
+export function refocusAt(container: HTMLElement, index: number, typing = false): void {
+  if (index < 0 || (!typing && !keyboardInUse())) return;
   const active = document.activeElement;
   if (active && active !== document.body) return;
   const items = focusTakers(container);

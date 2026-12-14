@@ -14,6 +14,7 @@ import {
   moveTo,
   shareStackedCovers,
   replaceAfterRelink,
+  coverSpotsIn,
 } from './devices.ts';
 import {emptyPlan, migrate} from './plan.ts';
 import type {HaDevice, HassEntityState, Plan} from './types.ts';
@@ -304,6 +305,28 @@ test('auto: a blind already on the balcony door is bound to the device named for
   autoPlace(noWindow, [balconyBlind]);
   const made = noWindow.furniture.find(x => x.id === recOf(noWindow, 'cover.balcony_door')!.furn)!;
   assert.ok(made.y < 3 && made.x > 1 && made.x < 1.9, `on the glazed door, indoors: ${made.x}, ${made.y}`);
+});
+
+test('a window drawn from the terrace\'s side is the room\'s within: its blind hangs there, not "no window"', () => {
+  // the living room's only window is in the wall it shares with the balcony, drawn on the balcony's edge 0
+  const p = withBalcony(false);
+  p.openings = [
+    {id: 'w', kind: 'window', at: {room: 'b', edge: 0, s0: 2.5, s1: 3.5, d: 0}, bottom: 0.85, top: 2.4},
+  ];
+  assert.equal(coverSpotsIn(p, p.rooms[0]), true);
+  const blind: HaDevice = {
+    entity: 'cover.living',
+    name: 'Living room blind',
+    area: 'living',
+    domain: 'cover',
+    cls: 'blind',
+  };
+  autoPlace(p, [blind]);
+  const made = p.furniture.find(x => x.id === recOf(p, 'cover.living')!.furn)!;
+  assert.ok(
+    made.y < 3 && made.x > 2.5 && made.x < 3.5,
+    `at the window, in the living room: ${made.x}, ${made.y}`,
+  );
 });
 
 test('state: air conditioner, covers, opening, for 3D', () => {

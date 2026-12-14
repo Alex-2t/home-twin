@@ -1249,6 +1249,7 @@
  "{0}, feels like {1}": "{0}, gefühlt {1}",
  "{0}×{1} cm": "{0}×{1} cm",
  "“{0}” merged into “{1}”. ⌘Z to undo.": "„{0}“ ist jetzt Teil von „{1}“. ⌘Z – rückgängig.",
+ "“{0}” moved here: the other room has no area now.": "„{0}“ ist jetzt hier: Der andere Raum hat keinen Bereich mehr.",
  "“{0}” {1}": "„{0}“ {1}",
  "“{0}” {1} · {2} more": "„{0}“ {1} · {2} weitere",
  "“{0}” {1} · {2} more — 3D on hold": "„{0}“: {1} · {2} weitere – 3D wartet",

@@ -31,7 +31,7 @@ import {icon} from '../look/icons.ts';
 import {pictureContent} from './picture-panel.ts';
 import {buttonsThatFit, tileButtons} from '../look/tile-buttons.ts';
 import {t, N, getLang, locale, num as fmtNum, clock} from '../i18n/i18n.ts';
-import {overview} from '../core/overview.ts';
+import {inHomeTemperature, overview} from '../core/overview.ts';
 import {acView, coverView} from '../core/devices.ts';
 import {metricOf, isClimate, fitsAuto} from '../core/sensors.ts';
 import {
@@ -824,7 +824,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // ---------- overview — markup as in 3d_floor/card.js ----------
   function heading(M: LookModel): void {
     const line = $('.home-line');
-    const parts = [dayLine(), homeRange(M.climate)].filter(Boolean);
+    // the rooms whose reading is the home's: not a terrace, not a sauna (inHomeTemperature)
+    const homeClimate = Object.fromEntries(
+      M.rooms.filter(room => inHomeTemperature(room.name)).map(room => [room.id, M.climate[room.id]]),
+    );
+    const parts = [dayLine(), homeRange(homeClimate)].filter(Boolean);
     line.innerHTML = parts.map(p => `<span>${escape(p)}</span>`).join(' · ');
     line.hidden = !parts.length;
   }

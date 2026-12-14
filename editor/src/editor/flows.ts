@@ -1575,7 +1575,14 @@ export function createFlows(
         return;
       }
       ed.commit();
-      ed.fit();
+      // The photo grew or shrank round the first corner clicked: the view does the opposite there, so the part of the sheet
+      // the user zoomed in on to click the wall stays on screen as it was (the walks of 13.12: the view jumped back to the
+      // whole sheet at 100 %, and they zoomed in again for the outline). A scale with no rescale to say fits the plan.
+      if (rescale) {
+        const [cornerX, cornerY] = ed.v.S(rescale.c);
+        ed.v.zoomAt(cornerX, cornerY, 1 / rescale.k);
+        ed.draw();
+      } else ed.fit();
       const tilted = Math.abs(tilt) > 0.002;
       if (step) afterCalibration();
       else

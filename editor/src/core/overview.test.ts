@@ -6,6 +6,7 @@ import {
   roomKind,
   roomClimate,
   homeRange,
+  inHomeTemperature,
   roomPower,
   roomDevices,
   kindName,
@@ -127,6 +128,13 @@ test('room kind from name and id; home temperature range; room power button', ()
   const o = overview(plan(), ctx);
   assert.deepEqual(homeRange(o), [21.46, 23]);
   assert.equal(homeRange([]), null);
+  // a terrace's and a sauna's readings are not the home's
+  assert.equal(inHomeTemperature('Roof Terrace'), false);
+  assert.equal(inHomeTemperature('Balcony'), false);
+  assert.equal(inHomeTemperature('Sauna'), false);
+  assert.equal(inHomeTemperature('Сауна'), false); // allow-cyrillic: a Russian room name
+  assert.equal(inHomeTemperature('Bedroom'), true);
+  assert.equal(inHomeTemperature(null), true);
   assert.deepEqual(
     roomPower([
       {id: 'a', on: true},

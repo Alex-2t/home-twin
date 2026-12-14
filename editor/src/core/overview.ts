@@ -285,9 +285,22 @@ function hasSomethingToShow(room: OverviewRoom & {linked: boolean}): boolean {
   return room.lamps.length > 0 || Object.keys(room.climate).length > 0 || devices > 0;
 }
 
-// Home temperature: from the coldest room to the warmest → [min, max] or null.
+// A sauna or a steam room, in the ten languages: its reading is far off the home's.
+const SAUNA =
+  /сауна|баня|парилк|sauna|steam room|dampfbad|hammam|bain de vapeur|baño de vapor|bagno turco|stoomcabine|łaźni|桑拿|汗蒸/;
+/**
+ * Whether a room's temperature is the home's: not outdoors (a balcony, a terrace, a garden) and not a sauna. The walks of
+ * 13.12: the dashboard said "home 11–73°" with a roof terrace and a sauna among the rooms.
+ */
+export const inHomeTemperature = (name: string | null | undefined): boolean =>
+  roomKind(name) !== 'balcony' && !SAUNA.test(String(name || '').toLowerCase());
+
+// Home temperature: from the coldest room to the warmest (inHomeTemperature) → [min, max] or null.
 export function homeRange(rooms: OverviewRoom[]): [number, number] | null {
-  const ts = rooms.map(r => r.climate.t?.v).filter(v => v != null);
+  const ts = rooms
+    .filter(r => inHomeTemperature(r.name))
+    .map(r => r.climate.t?.v)
+    .filter(v => v != null);
   return ts.length ? [Math.min(...ts), Math.max(...ts)] : null;
 }
 

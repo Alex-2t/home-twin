@@ -311,18 +311,20 @@ function coverItem(plan: DevicePlan, model: string | null, W: OpeningSide, k = 0
   });
 }
 // the room's windows from left to right, as seen from the room
+// A room's windows, hung from its side: a window drawn from a balcony's or a terrace's side is the room's within (coverSide;
+// the walks of 13.12: a bedroom whose window opens onto the roof terrace had "no window" for its blind).
 export const windowsOf = (plan: DevicePlan, r: Room): OpeningSide[] =>
   plan.openings
-    .filter(o => o.kind === 'window' && o.at.room === r.id)
-    .map(o => openingSide(plan, o))
-    .filter((W): W is OpeningSide => Boolean(W));
+    .filter(o => o.kind === 'window')
+    .map(o => coverSide(plan, o))
+    .filter((W): W is OpeningSide => !!W && W.r === r);
 // A curtain or a blind hangs at a window or at a glazed door (D-071: a balcony or terrace door).
 export const coverFits = (o: Opening): boolean => o.kind === 'window' || (o.kind === 'door' && !!o.glass);
-// Where a cover hangs at an opening: on its room's side; a glazed door drawn from the balcony's side is hung on the home's side
-// of its wall (a blind on a balcony door hangs indoors).
+// Where a cover hangs at an opening: on its room's side; a glazed door or a window drawn from the balcony's side is hung on
+// the home's side of its wall (a blind on a balcony door hangs indoors). A balcony's own outer glazing stays the balcony's.
 function coverSide(plan: DevicePlan, o: Opening): OpeningSide | null {
   const W = openingSide(plan, o);
-  if (!W || o.kind === 'window' || roomKind(W.r.name) !== 'balcony') return W;
+  if (!W || roomKind(W.r.name) !== 'balcony') return W;
   let indoors: [Room, number] | undefined;
   try {
     indoors = wallInfo(plan, W.r, o.at.edge).B.find(([x]) => roomKind(x.name) !== 'balcony');

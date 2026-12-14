@@ -2771,6 +2771,19 @@ export function roomsMode(ed: Editor): RoomsMode {
         if (wiz) wiz.cur = null;
         if (!wiz) roomLink = null;
         ed.commit();
+        // taken from a room that had no other to swap: said, or that room is left without one unseen (the walks of 13.12:
+        // a second balcony linked to "Balcony" unlinked the first without a word)
+        if (other && !mine)
+          ed.banner(t('“{0}” moved here: the other room has no area now.', esc(a.name)), [
+            [
+              t('Undo'),
+              () => {
+                ed.undo();
+                ed.banner();
+              },
+            ],
+            [t('Got it'), () => ed.banner(), true],
+          ]);
       };
       row.append(b);
     }
