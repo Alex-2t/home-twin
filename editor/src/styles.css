@@ -2898,6 +2898,19 @@ html[data-theme='dark'] .ul-thumb {
   outline: none;
   border-color: var(--acc);
 }
+.report-box .report-email {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--line2);
+  background: var(--panel-solid);
+  color: var(--tx);
+  font: inherit;
+}
+.report-box .report-email:focus {
+  outline: none;
+  border-color: var(--acc);
+}
 .report-box.bad textarea {
   border-color: var(--bad);
   animation: shake 0.3s;

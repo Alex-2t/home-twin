@@ -1,7 +1,8 @@
 // "Report a problem" (the bug beside "Saved"): one short line, the user's words, a screenshot of the editor taken as the dialog
-// opens (they may remove it or add pictures of their own: a button, a paste or a drop), their plan when they leave it ticked,
-// and Send. A few facts go with it so the developer can find the problem: the editor's build, language, mode, setup step,
-// floor, browser and the page's last errors. It goes to the AI build's service (POST <api>/api/problems, the ai-build
+// opens (they may remove it or add pictures of their own: a button, a paste or a drop), an email to answer them at if they
+// give one (signed in or not: most who report are not), their plan when they leave it ticked, and Send. A few facts go with
+// it so the developer can find the problem: the editor's build, language, mode, setup step, floor, browser and the page's
+// last errors. It goes to the AI build's service (POST <api>/api/problems, the ai-build
 // repository's tools/problems.ts), signed in or not, so the item shows only where that service answers: our site and Home
 // Assistant's panel with the integration's AI build.
 import {getLang, t} from '../i18n/i18n.ts';
@@ -44,6 +45,10 @@ const ERROR_CHARS = 400;
 // A plan bigger than this goes without: the service refuses it anyway.
 const MOST_PLAN_CHARS = 4 * 1024 * 1024;
 const SUPPORT_EMAIL = 'support@sync.md';
+// The longest email address there can be (RFC 5321).
+const MOST_EMAIL_CHARS = 254;
+// An address we can answer at: something@domain.tld, as the service checks it (its problems.ts replyAddress).
+const EMAIL_ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
 // The page's last uncaught errors, newest last: what the developer most needs to find a bug.
 const pageErrors: string[] = [];
@@ -138,16 +143,27 @@ function planText(ed: Editor): string | null {
   return text.length <= MOST_PLAN_CHARS ? text : null;
 }
 
+/** What a report says: the user's words, the address to answer at ('' for none) and the facts of where it happened. */
+interface ReportWords {
+  text: string;
+  replyTo: string;
+  context: ReportContext;
+}
+
 /** Sends a report → null when it went, else the words to show. */
 async function sendReport(
   api: string,
-  text: string,
-  context: ReportContext,
+  words: ReportWords,
   pictures: File[],
   plan: string | null,
 ): Promise<string | null> {
   const form = new FormData();
-  form.append('report', JSON.stringify({text, context}));
+  const report = {
+    text: words.text,
+    ...(words.replyTo ? {replyTo: words.replyTo} : {}),
+    context: words.context,
+  };
+  form.append('report', JSON.stringify(report));
   if (plan) form.append('plan', plan);
   for (const picture of pictures) form.append('picture', picture, picture.name);
   try {
@@ -181,6 +197,8 @@ export async function openProblemReport(ed: Editor, place: ReportPlace): Promise
       <textarea rows="4" maxlength="4000" placeholder="${esc(t('What went wrong?'))}"></textarea>
       <div class="report-pics"></div>
       <input type="file" accept="image/*" multiple hidden>
+      <input type="email" class="report-email" maxlength="${MOST_EMAIL_CHARS}" autocomplete="email" inputmode="email"
+        placeholder="${esc(t('Your email for a reply (optional)'))}" aria-label="${esc(t('Your email for a reply (optional)'))}">
       <label class="report-plan" title="${esc(t('Helps find the problem. Only the developer sees it.'))}">
         <input type="checkbox" checked><span>${esc(t('Attach my plan'))}</span>
       </label>
@@ -197,6 +215,7 @@ export async function openProblemReport(ed: Editor, place: ReportPlace): Promise
   const words = find<HTMLTextAreaElement>(box, 'textarea');
   const picsRow = find(box, '.report-pics');
   const fileInput = find<HTMLInputElement>(box, 'input[type=file]');
+  const emailInput = find<HTMLInputElement>(box, '.report-email');
   const planBox = find<HTMLInputElement>(box, '.report-plan input');
   const errorLine = find(box, '.report-error');
   const sendButton = find<HTMLButtonElement>(box, '[data-a=send]');
@@ -285,12 +304,18 @@ export async function openProblemReport(ed: Editor, place: ReportPlace): Promise
       form.classList.add('bad');
       return;
     }
+    // the field is optional, but an address given must be one we can answer at
+    const replyTo = emailInput.value.trim();
+    if (replyTo && !EMAIL_ADDRESS.test(replyTo)) {
+      emailInput.focus();
+      return showError(t('Check the email address'));
+    }
     showError('');
     sendButton.disabled = true;
     sendButton.textContent = t('Sending…');
     const plan = planBox.checked ? planText(ed) : null;
     const files = pictures.map(picture => picture.file);
-    const failed = await sendReport(api, text, context, files, plan);
+    const failed = await sendReport(api, {text, replyTo, context}, files, plan);
     if (failed) {
       sendButton.disabled = false;
       sendButton.textContent = t('Send');
