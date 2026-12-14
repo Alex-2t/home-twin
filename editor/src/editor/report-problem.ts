@@ -11,6 +11,7 @@ import {buildOf} from '../frontend-build.ts';
 import {el, esc, find} from './ui.ts';
 import {icon} from './icons.ts';
 import {holdFocus} from './keyboard.ts';
+import {keepSentReport, showProblemAnswers} from './report-answers.ts';
 import type {Editor} from './editor-types.ts';
 
 /** Where reports go: the service's address ('' on our site), and whether the editor is Home Assistant's panel. */
@@ -168,7 +169,11 @@ async function sendReport(
   for (const picture of pictures) form.append('picture', picture, picture.name);
   try {
     const response = await fetch(`${api}/api/problems`, {method: 'POST', body: form});
-    if (response.ok) return null;
+    if (response.ok) {
+      // the key the developer's answer will be asked with stays in this browser (report-answers.ts)
+      keepSentReport(await response.json().catch(() => null));
+      return null;
+    }
     if (response.status === 429) return t('Too many reports for now. Try again in an hour.');
   } catch {} // offline, or the service away: said below
   return t('Couldn’t send. Try again, or write to {0}.', SUPPORT_EMAIL);
@@ -333,8 +338,12 @@ export async function openProblemReport(ed: Editor, place: ReportPlace): Promise
   };
 }
 
-/** The top bar offers "Report a problem" from now on, sent to the service at place. */
+/**
+ * The top bar offers "Report a problem" from now on, sent to the service at place; the developer's answers to what this
+ * browser reported before are shown first.
+ */
 export function offerProblemReports(ed: Editor, place: ReportPlace): void {
+  void showProblemAnswers(ed, place.api || '');
   ed.reportProblem = () => void openProblemReport(ed, place);
   // a bug beside "Saved", seen at once (the owner, 2026-12-12: in the Settings menu nobody finds it)
   const button = document.getElementById('report-btn');

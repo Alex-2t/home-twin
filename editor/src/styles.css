@@ -2990,6 +2990,32 @@ html[data-theme='dark'] .ul-thumb {
 .report-done svg {
   color: var(--ok, #3fb37f);
 }
+/* the developer's answers: over the start screen too, as the editor starts */
+.keys.report-answers {
+  z-index: 60;
+}
+.report-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.report-answer small {
+  color: var(--mut);
+  font-size: 12px;
+}
+.report-answer q {
+  quotes: none;
+  padding-left: 10px;
+  border-left: 2px solid var(--line2);
+  color: var(--mut);
+  white-space: pre-line;
+}
+.report-box .report-answer p {
+  color: var(--tx);
+  white-space: pre-line;
+}
 .start {
   position: fixed;
   inset: 0;
