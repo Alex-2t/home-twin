@@ -17,6 +17,7 @@ import {
   pinShownWords,
   questionPins,
   readVideoQuestions,
+  wordlessPins,
 } from './ai-pins.ts';
 import type {EarlierRound, Pin, PinPlan, PinRound, ReportView} from './ai-pins.ts';
 import type {HomeView} from '../core/types.ts';
@@ -438,4 +439,13 @@ test("the build's questions become pins: its question the app's turn, asking not
     pinsToSend([answered]).map(sent => [sent.text, sent.thread]),
     [['Yes, take it out', [{who: 'app', text: 'The video shows a solid wall here. Take the window out?'}]]],
   );
+});
+
+test('the pins the owner put with no words are found, a photo or not; a question of the build not answered is none', () => {
+  const said = {...newPin(plan, {p: [1, 1]}), text: 'the wall is white'};
+  const bare = newPin(plan, {p: [5, 1]});
+  const photoOnly = {...newPin(plan, {p: [2, 2]}), photos: ['photo-a.jpg']};
+  const [question] = questionPins([{x: 6, y: 1, room: 'r2', text: 'Is there a window here?', photos: []}]);
+  assert.deepEqual(wordlessPins([said, bare, question, photoOnly]), [1, 3]);
+  assert.deepEqual(wordlessPins([said, question]), []);
 });

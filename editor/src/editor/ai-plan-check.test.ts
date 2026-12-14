@@ -4,6 +4,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  drawingGaps,
   planCheckNote,
   planWithGuesses,
   readPlanFrame,
@@ -13,6 +14,7 @@ import {
   shortStairsSpots,
   underlayPlace,
   unsureWindowSpots,
+  videoCoverageNote,
 } from './ai-plan-check.ts';
 import {emptyPlan} from '../core/plan.ts';
 import type {Plan} from '../core/types.ts';
@@ -132,4 +134,46 @@ test('the staircases read too short: a marker at the middle of each still on the
   assert.deepEqual(shortStairsSpots(plan, ['f1', 'f2', 'f9']), [{id: 'f1', x: 1, y: 1, z: 1.41}]);
   assert.equal(planCheckNote([], [], [], 0, 1), 'Stairs marked ? may be longer: if so, put a pin on them.');
   assert.equal(planCheckNote([], [], [], 0, 0), null);
+});
+
+test('a drawing with no sizes or no windows (a sketch by hand) asks for pins, after a missing bathroom; a sized one, nothing', () => {
+  const plan = threeRooms();
+  const sized = readPlanFrame({pixelsPerMetre: 100, lowestY: 900, width: 1200, height: 1000});
+  const sketch = readPlanFrame({pixelsPerMetre: 100, lowestY: 900, width: 1200, height: 1000, sized: false});
+  assert.ok(sized && sketch);
+  // a build before the flag says nothing of sizes: taken as sized
+  assert.equal(sized.sized, true);
+  assert.equal(sketch.sized, false);
+  assert.deepEqual(drawingGaps(plan, sketch), {noSizes: true, noWindows: true});
+  plan.openings = [{id: 'o1', kind: 'window', at: {room: 'r1', edge: 0, s0: 0.5, s1: 1.5, d: 0}}];
+  assert.deepEqual(drawingGaps(plan, sized), {noSizes: false, noWindows: false});
+  assert.equal(planCheckNote([], [], [], 0, 0, {noSizes: false, noWindows: false}), null);
+  assert.equal(
+    planCheckNote([], [], ['bathroom'], 0, 0, {noSizes: true, noWindows: true}),
+    'The plan seems to have no bathroom: put a pin where it is. ' +
+      'Your plan has no sizes, so we guessed them: pin a room that is off and write its size. ' +
+      'Your plan shows no windows: pin each wall that has one.',
+  );
+});
+
+test('the rooms check says how many rooms the video shows when it is under half of them; closets and shafts do not count', () => {
+  const plan = threeRooms();
+  // a closet of 1 m² the video need not show
+  plan.rooms.push({
+    id: 'c1',
+    name: 'Closet',
+    polygon: [
+      [8, 0],
+      [9, 0],
+      [9, 1],
+      [8, 1],
+    ],
+  });
+  assert.equal(
+    videoCoverageNote(plan, new Set(['r1'])),
+    'Your video shows 1 of 3 rooms: the rest stay empty. To furnish them, film every room and start again.',
+  );
+  assert.equal(videoCoverageNote(plan, new Set(['r1', 'r2'])), null);
+  assert.equal(videoCoverageNote(plan, new Set(['r1', 'r2', 'r3', 'c1'])), null);
+  assert.equal(videoCoverageNote({rooms: []}, new Set()), null);
 });

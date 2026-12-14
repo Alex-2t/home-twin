@@ -228,6 +228,14 @@ test('a combined name keeps the kind that comes first, as before; a closet, a pa
   assert.equal(roomKind('Master bedroom'), 'bed');
 });
 
+test("an American plan's letters for a bedroom name a bedroom, with a number or not", () => {
+  for (const name of ['BR2', 'BR 3', 'BR', 'MBR', 'Bdrm', 'BDRM 2', 'BD3', 'br.4']) {
+    assert.equal(roomKind(name), 'bed', name);
+  }
+  assert.equal(roomKind('Bath'), 'bath');
+  assert.equal(roomKind('Brick store'), 'storage');
+});
+
 test("a plan's other English words name the kind they mean", () => {
   assert.equal(roomKind('Sitting room'), 'living');
   assert.equal(roomKind('Lounge'), 'living');

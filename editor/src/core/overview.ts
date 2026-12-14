@@ -92,8 +92,10 @@ const LATER_KINDS: Array<[RoomKind, RegExp]> = [
   ['kitchen', /galley/],
 ];
 // A plan's letters for a small room, when they are the whole name: a British plan's cupboards ("C", "Cpd", "Cupd", "AC" an
-// airing cupboard, "St" a store, "W" a wardrobe; an American "CL" a closet), with a number or not; a walk-in closet or robe.
+// airing cupboard, "St" a store, "W" a wardrobe; an American "CL" a closet), with a number or not; a walk-in closet or robe;
+// an American plan's bedroom ("BR 2", "MBR", "Bdrm", "BD3": a customer's sketch had "BR2" and "BR3", 2026-12-14).
 const LETTERS: Array<[RoomKind, RegExp]> = [
+  ['bed', /^(m?br|m?bdr?m?)\.?( ?\d+)?$/],
   ['storage', /^(c|cpd|cupd|ac|st|w|cl)\.?( ?\d+)?$/],
   ['dressing', /^(wic|wir|wiw)\.?( ?\d+)?$/],
 ];

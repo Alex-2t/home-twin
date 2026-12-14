@@ -38,6 +38,7 @@ import {
   reportOf,
   retryText,
   understoodText,
+  wordlessPins,
 } from './ai-pins.ts';
 import type {EarlierRound, ListedPin, Pin, PinHit, PinNotes, PinRound, ReportView} from './ai-pins.ts';
 import {shortStairsSpots, unsureWindowSpots} from './ai-plan-check.ts';
@@ -1302,15 +1303,25 @@ export function openReview(
 
   function changed(): void {
     onChange(notes);
+    // what the line said went wrong (a pin with no words, a send that failed) is gone with the next change
+    find(box, '.aib-after').classList.remove('err');
     renderPins();
     renderNotes();
   }
 
   async function send(): Promise<void> {
     if (sending) return;
+    const after = find(box, '.aib-after');
+    // A pin with no words would go nowhere: it opens, and the line says to write what or delete it.
+    const wordless = wordlessPins(notes.pins);
+    if (wordless.length > 0) {
+      setActive(wordless[0]);
+      after.classList.add('err');
+      after.textContent = t('Pin {0} has no words: write what is wrong, or delete it.', wordless[0] + 1);
+      return;
+    }
     setActive(null);
     sending = true;
-    const after = find(box, '.aib-after');
     after.classList.remove('err');
     renderSend();
     try {
@@ -1525,6 +1536,8 @@ export function openReview(
     if (active == null) return;
     notes.pins[active].text = popText.value;
     onChange(notes);
+    // a pin with no words, said on the line, has words now
+    find(box, '.aib-after').classList.remove('err');
     renderNotes();
     pinLayer.querySelector(`[data-i="${active}"]`)?.classList.toggle('draft', !popText.value.trim());
   });

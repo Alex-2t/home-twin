@@ -6,7 +6,7 @@
 
 import {t} from '../i18n/i18n.ts';
 import {setRoomArea} from '../core/layout.ts';
-import {openingCoords} from '../core/geometry.ts';
+import {area, openingCoords} from '../core/geometry.ts';
 import {isStairs} from '../core/catalog.ts';
 import type {Plan, Point} from '../core/types.ts';
 
@@ -23,6 +23,11 @@ export interface PlanFrame {
   lowestY: number;
   width: number;
   height: number;
+  /**
+   * false when the drawing had no sizes and no scale bar (a sketch by hand): the build took its scale from the doors, and
+   * the note asks for a room's size. A build before it says nothing: taken as sized.
+   */
+  sized: boolean;
 }
 
 /** The plan-frame the build sent, or null when it is not one. */
@@ -37,6 +42,7 @@ export function readPlanFrame(raw: unknown): PlanFrame | null {
     lowestY: frame.lowestY,
     width: frame.width,
     height: frame.height,
+    sized: frame.sized !== false,
   };
 }
 
@@ -119,10 +125,27 @@ export function shortStairsSpots(plan: Plan, ids: string[]): UnsureWindowSpot[] 
     .map(item => ({id: item.id, x: item.x, y: item.y, z: item.h / 2}));
 }
 
+/** What the drawing itself lacked, for the plan check's note: its sizes, its windows. */
+export interface DrawingGaps {
+  /** The drawing had no sizes and no scale bar: the rooms' sizes are guessed. */
+  noSizes: boolean;
+  /** The plan as read has no window at all. */
+  noWindows: boolean;
+}
+
+/** What the drawing lacked: no sizes (the build's frame says so), no window on the plan as read. */
+export function drawingGaps(plan: Pick<Plan, 'openings'>, frame: Pick<PlanFrame, 'sized'>): DrawingGaps {
+  return {
+    noSizes: !frame.sized,
+    noWindows: !plan.openings.some(opening => opening.kind === 'window'),
+  };
+}
+
 /**
  * The plan check's note under its lead: a bathroom the plan still lacks (the build read it again for that, and the video or
- * the owner's areas still show one), to pin; the windows the video did not confirm, marked, to take off where there is
- * none; the areas guessed, to check; the zones that did not stay, to draw again; or none.
+ * the owner's areas still show one), to pin; a drawing with no sizes or no windows (a sketch by hand, 2026-12-14: its
+ * bedrooms came out a third of their size and no window anywhere), to pin; the windows the video did not confirm, marked, to
+ * take off where there is none; the areas guessed, to check; the zones that did not stay, to draw again; or none.
  */
 export function planCheckNote(
   guesses: PlanGuess[],
@@ -130,10 +153,14 @@ export function planCheckNote(
   missing: string[] = [],
   unsureWindows = 0,
   shortStairs = 0,
+  gaps: DrawingGaps = {noSizes: false, noWindows: false},
 ): string | null {
   const notes: string[] = [];
   if (missing.includes('bathroom'))
     notes.push(t('The plan seems to have no bathroom: put a pin where it is.'));
+  if (gaps.noSizes)
+    notes.push(t('Your plan has no sizes, so we guessed them: pin a room that is off and write its size.'));
+  if (gaps.noWindows) notes.push(t('Your plan shows no windows: pin each wall that has one.'));
   if (unsureWindows > 0)
     notes.push(t('Windows marked ? did not show on the video: tap one that is not there to remove it.'));
   if (shortStairs > 0) notes.push(t('Stairs marked ? may be longer: if so, put a pin on them.'));
@@ -157,4 +184,25 @@ export function planWithGuesses(plan: Plan, guesses: PlanGuess[]): Plan {
     taken.add(guess.area);
   }
   return linked;
+}
+
+// A room this small (a closet, a shaft, a nook) is no room the video is asked to show.
+const FILMED_ROOM_SQUARE_METRES = 4;
+
+/**
+ * The rooms check's note when the video shows under half of the plan's rooms (2026-12-14: a paying owner's 24 s video showed
+ * the kitchen alone, and the build furnished it alone, the other rooms of the plan left empty): how many it shows, before the
+ * furniture is made. `framed`: the rooms the video has a frame for, as linked. None when it shows half of them or more.
+ */
+export function videoCoverageNote(plan: Pick<Plan, 'rooms'>, framed: ReadonlySet<string>): string | null {
+  const rooms = plan.rooms.filter(
+    room => !room.solid && Math.abs(area(room.polygon)) >= FILMED_ROOM_SQUARE_METRES,
+  );
+  const filmed = rooms.filter(room => framed.has(room.id)).length;
+  if (rooms.length === 0 || filmed * 2 >= rooms.length) return null;
+  return t(
+    'Your video shows {0} of {1, plural, one {# room} other {# rooms}}: the rest stay empty. To furnish them, film every room and start again.',
+    filmed,
+    rooms.length,
+  );
 }

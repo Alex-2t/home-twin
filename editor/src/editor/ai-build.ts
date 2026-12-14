@@ -79,6 +79,7 @@ import {byId} from '../core/catalog.ts';
 import {openReview} from './ai-review.ts';
 import type {FloorsPick} from './ai-review.ts';
 import {
+  drawingGaps,
   planCheckNote,
   planWithGuesses,
   readPlanFrame,
@@ -86,6 +87,7 @@ import {
   readUnsureWindows,
   readZonesLost,
   underlayPlace,
+  videoCoverageNote,
 } from './ai-plan-check.ts';
 import type {PlanFrame, PlanGuess} from './ai-plan-check.ts';
 import {isNameArea, roomNameChoices, takeNameLinksOff, withNameLinks} from './ai-name-links.ts';
@@ -2865,10 +2867,12 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       });
     }
     // The line under the tips about the chosen video: hidden when there is nothing to say. It never blocks the build.
+    // A video for a plan read already: its rooms, which the video's length is held against.
+    const planRooms = adding && planRead ? planRead.rooms : 0;
     const showVideoConcern = (concern: VideoConcern | null): void => {
       const note = find(root, '.aib-video-note');
       note.hidden = !concern;
-      find(note, 'span').textContent = concern ? videoConcernText(concern) : '';
+      find(note, 'span').textContent = concern ? videoConcernText(concern, chosenSeconds, planRooms) : '';
     };
     // Files left out of a choice (too many, too big): said on the note's line until the next choice.
     let leftOutLine: string | null = null;
@@ -3012,7 +3016,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
             if (chosen.videos !== videos) return;
             chosenSeconds = totalSeconds(facts);
             askUploadEstimate();
-            showVideoConcern(videoConcern(facts));
+            showVideoConcern(videoConcern(facts, planRooms));
             showLeftOut();
           });
         } else if (photos.length < FEW_PHOTOS) {
@@ -3605,6 +3609,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (!checkPlan || !buildId) return;
     const gen = pollGen;
     const {text, frame, guesses, zonesLost, missing, unsureWindows, shortStairs} = checkPlan;
+    const firstReading = planSentBack === 0 && !(shown().planRounds ?? []).length;
     planCheckFor = text;
     if (planLoadedFor !== text) {
       const plan = planWithGuesses(fromService(checkPlan.plan), guesses);
@@ -3651,7 +3656,15 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       pastRounds: shown().planRounds ?? [],
       plan: {
         again: planSentBack > 0,
-        note: planCheckNote(guesses, zonesLost, missing, unsureWindows.length, stairsHere.length),
+        note: planCheckNote(
+          guesses,
+          zonesLost,
+          missing,
+          unsureWindows.length,
+          stairsHere.length,
+          // what the drawing lacked, asked once: a reading again has the owner's pins on it
+          firstReading ? drawingGaps(checkPlan.plan, frame) : undefined,
+        ),
         unsureWindows,
         shortStairs: stairsHere,
         ...(shown().free ? {free: {roundsLeft: shown().free?.roundsLeft ?? 0}} : {}),
@@ -3797,7 +3810,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       onSend: sendRoomsCheck,
       ...pinPictures,
       pastRounds: [],
-      rooms: {note: null, frames: now => roomFrames(linkedFirst, now)},
+      rooms: {
+        note: videoCoverageNote(plan, new Set(roomFrames(linkedFirst, linkedFirst).keys())),
+        frames: now => roomFrames(linkedFirst, now),
+      },
       // Home Assistant's areas, or the names; a plan linked to areas opened outside Home Assistant: neither, only confirmed.
       haAreas: inHa && !toNames,
       linkNames: toNames ? roomNameChoices(shownPlan) : null,

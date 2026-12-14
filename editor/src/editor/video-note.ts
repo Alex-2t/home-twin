@@ -19,6 +19,8 @@ export type VideoConcern = 'short' | 'small-upright';
 const VIDEO_METADATA_MS = 5000;
 // A whole home in less than this is a hurried pass: people film about 10–20 s a room, and a room left out stays empty.
 const SHORT_VIDEO_SECONDS = 30;
+// With the plan read, a video shorter than this a room skips rooms (2026-12-14: 24 s for a plan of 8 rooms, 1 filmed).
+const SECONDS_PER_ROOM = 8;
 // A picture whose shorter side is below this is below HD; filmed upright as well, the rooms' walls and furniture get few
 // pixels across and fewer things are found.
 const HD_SHORT_SIDE_PIXELS = 720;
@@ -75,19 +77,30 @@ function smallAndUpright(video: VideoFacts): boolean {
 
 /**
  * Why the chosen videos may give a thin build, or null. A short pass comes first: rooms it leaves out stay empty,
- * which matters more than a small picture. Unknown facts raise nothing.
+ * which matters more than a small picture; with the plan read (`rooms`, its rooms), short for that many rooms. Unknown facts
+ * raise nothing.
  */
-export function videoConcern(facts: (VideoFacts | null)[]): VideoConcern | null {
+export function videoConcern(facts: (VideoFacts | null)[], rooms = 0): VideoConcern | null {
   if (!facts.length) return null;
   const seconds = totalSeconds(facts);
-  if (seconds !== null && seconds < SHORT_VIDEO_SECONDS) return 'short';
+  const shortest = Math.max(SHORT_VIDEO_SECONDS, rooms * SECONDS_PER_ROOM);
+  if (seconds !== null && seconds < shortest) return 'short';
   const known = facts.filter(video => video !== null);
   if (known.some(smallAndUpright)) return 'small-upright';
   return null;
 }
 
-/** The concern in words: what it may cost, and that the build can go ahead as it is. */
-export function videoConcernText(concern: VideoConcern): string {
+/**
+ * The concern in words: what it may cost, and that the build can go ahead as it is; a short video for a plan read, its
+ * seconds against its rooms (the owner of 2026-12-14 went ahead on "Fine to go ahead" with one room of 8 filmed).
+ */
+export function videoConcernText(concern: VideoConcern, seconds: number | null = null, rooms = 0): string {
+  if (concern === 'short' && seconds !== null && rooms > 0)
+    return t(
+      '{0} s of video for {1, plural, one {# room} other {# rooms}}: rooms it skips stay empty. Film each room for 10–15 s.',
+      Math.round(seconds),
+      rooms,
+    );
   if (concern === 'short') return t('A short video: rooms it skips stay empty. Fine to go ahead.');
   return t('Filmed upright in low resolution: some things may be missed. Fine to go ahead.');
 }

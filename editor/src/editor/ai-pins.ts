@@ -538,6 +538,19 @@ export function withoutFixed(pins: Pin[], reports: ReportView[]): Pin[] {
 export const pinAsks = (pin: Pick<Pin, 'text' | 'accept' | 'retry'>): boolean =>
   !!pin.text.trim() || (!!pin.accept && pin.retry?.offer?.level === pin.accept);
 
+/**
+ * The pins the owner put with no words: they would go nowhere (pinsToSend takes only pins with words), so the answer waits
+ * until each says what or is deleted (2026-12-14: a paying owner's five pins without words went nowhere, and the build went
+ * on as it was). A question of the build not answered asks nothing, and is no such pin. Their places in the list.
+ */
+export function wordlessPins(pins: Pin[]): number[] {
+  const places: number[] = [];
+  pins.forEach((pin, i) => {
+    if (!pinWords(pin) && !isVideoQuestion(pin)) places.push(i);
+  });
+  return places;
+}
+
 /** How many changes the owner asks for: each pin that asks something (pinAsks), and the note for the whole home. */
 export const changeCount = (notes: PinNotes): number =>
   notes.pins.filter(pinAsks).length + (notes.text.trim() ? 1 : 0);

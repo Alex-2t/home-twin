@@ -48,3 +48,17 @@ test('video note: each line says the build can go ahead', () => {
   assert.match(videoConcernText('short'), /go ahead/);
   assert.match(videoConcernText('small-upright'), /go ahead/);
 });
+
+test('video note: with the plan read, a video short for its rooms says how short, and how long a room wants', () => {
+  const minute: VideoFacts = {seconds: 60, width: 1920, height: 1080};
+  // 8 s a room: 60 s is enough for 7 rooms, short for 8
+  assert.equal(videoConcern([minute], 7), null);
+  assert.equal(videoConcern([minute], 8), 'short');
+  // the plan's rooms never lower the bar of half a minute
+  assert.equal(videoConcern([{seconds: 24, width: 1920, height: 1080}], 1), 'short');
+  assert.equal(
+    videoConcernText('short', 24.4, 8),
+    '24 s of video for 8 rooms: rooms it skips stay empty. Film each room for 10–15 s.',
+  );
+  assert.match(videoConcernText('short', 24, 0), /go ahead/);
+});
