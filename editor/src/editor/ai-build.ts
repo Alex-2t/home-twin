@@ -110,6 +110,7 @@ import {syncFurnStrips} from '../core/fixtures.ts';
 import {accountReports} from './ai-reports.ts';
 import {recordStep} from './wizard-state.ts';
 import {parseSearchAi} from './route.ts';
+import {noteVisit} from './visits.ts';
 import {PLACEABLE, autoPlace, deviceKind} from '../core/devices.ts';
 import {recommend} from '../core/sensors.ts';
 import type {EarlierRound, Pin, PinNotes, PinRetry, PinRound, ReportView, VideoQuestion} from './ai-pins.ts';
@@ -1638,6 +1639,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     after = false,
     floor: floorAsked = null,
   } = options;
+  noteVisit('ai-open');
   const root = el(`<div class="aib"></div>`);
   document.body.append(root);
   flows?.hideStart();
@@ -1957,6 +1959,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // fromBuildButton: the owner pressed "Build my home" signed out — once signed in, the build starts by itself.
   function askSignIn(reason: SignInReason, line: string | null = null, fromBuildButton = false): void {
     if (!offer || signInSheet) return;
+    noteVisit('sign-in');
     if (fromBuildButton) startWhenSignedIn = true;
     signInSheet = openSignIn(root, {
       ...signInWays(),
@@ -2043,6 +2046,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   async function buy(button: HTMLButtonElement | null): Promise<void> {
     if (!offer) return;
     if (!account) return askSignIn(screen === 'upload' ? 'build' : 'account');
+    noteVisit('checkout');
     accountLine = null;
     accountLineIsHint = false;
     if (button) button.disabled = true;

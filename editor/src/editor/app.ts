@@ -45,6 +45,7 @@ import {roomsMode, drawRect} from './modes/rooms.ts';
 import {furnitureMode} from './modes/furniture.ts';
 import {lightsMode} from './modes/lights.ts';
 import {$, el, esc, ask, banner, find, popover, setHintMarkup, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
+import {noteVisit} from './visits.ts';
 import type {PopoverItem} from './ui.ts';
 import {
   watchInputKind,
@@ -1673,6 +1674,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   };
   ed.setMain = id => {
     if (ui.main === id) return;
+    if (id === '3d') noteVisit('3d');
     ui.main = id;
     saveUI();
     layout();

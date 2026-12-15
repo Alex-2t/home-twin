@@ -34,6 +34,7 @@ import {autoPlace} from '../core/devices.ts';
 import {idb} from './underlay.ts';
 import {axisCursor} from './drag-gesture.ts';
 import {routeHash, tellAddressChanged} from './route.ts';
+import {noteVisit} from './visits.ts';
 import {AREA_CHECK_SHARE, OUTLINE_LIVING_SHARE} from './wizard-state.ts';
 import {holdFocus, menuKeys, focusMenuStart} from './keyboard.ts';
 import {cardPicture, factsLine, fetchGallery, galleryView, homeFacts} from './gallery.ts';
@@ -461,6 +462,7 @@ export function createFlows(
   let fresh = false;
   find($('start'), '[data-a=upload]').onclick = () => {
     fresh = true;
+    noteVisit('own-plan');
     $('file-plan').click();
   };
   f.pickUnderlay = () => {
@@ -819,6 +821,7 @@ export function createFlows(
     return true;
   };
   find($('start'), '[data-a=scratch]').onclick = async () => {
+    noteVisit('own-plan');
     await keepPrev();
     hideStart();
     ed.setMain('plan');
@@ -1016,6 +1019,7 @@ export function createFlows(
   };
   // page — where it opens: Preview (the finished home first; “Plan” and the other modes are a click away) or the page in the address
   function openExample(x: FlowsExample, page: RoutePage = 'preview'): Promise<void> {
+    noteVisit('example');
     const plan = structuredClone(x.plan);
     const name = t(EXAMPLE[x.id]?.name || x.id);
     // the example's own plan photo (build.ts)

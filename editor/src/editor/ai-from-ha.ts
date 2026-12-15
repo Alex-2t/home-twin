@@ -6,6 +6,7 @@ import {aiService, aiStartCard, offerFloorBuilds, openAiBuild} from './ai-build.
 import {watchFixes} from './ai-fix.ts';
 import {offerFixWithAi} from './ai-after.ts';
 import {offerProblemReports} from './report-problem.ts';
+import {startVisits} from './visits.ts';
 import type {Hass} from '../core/types.ts';
 import type {Editor} from './editor-types.ts';
 import type {AiPage} from './route.ts';
@@ -41,6 +42,7 @@ export async function aiBuildInPanel(ed: Editor, hass: Hass, at: AiPage | null =
   ed.flows.offerAi(card => aiStartCard(ed, card, {api, inHa: true}));
   // "Report a problem" beside "Saved": the same service takes the reports
   offerProblemReports(ed, {api, inHa: true});
+  startVisits({api, inHa: true});
   // a floor of a home of several built with AI on its own (D-145)
   offerFloorBuilds(ed, {api, inHa: true});
   // the AI build's page by its address: a reload on it, Forward back to it
