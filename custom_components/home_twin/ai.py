@@ -23,8 +23,10 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 import logging
 import os
+import re
 import secrets
 from typing import Any
+from urllib.parse import unquote
 
 import aiohttp
 from aiohttp import web
@@ -47,6 +49,10 @@ KEY_IDLE = timedelta(hours=12)  # a key not used for this long no longer opens t
 # only the service's API, its account, and the examples it shows (the AI build's upload page shows a few, ai-showcase.ts):
 # never its pages or its other files
 ALLOWED_PREFIXES = ("api/", "pay/", "showcase/")
+# Never through the panel: the developer's statistics (the proxy holds the session for everyone who may open the panel).
+REFUSED_PREFIXES = ("pay/admin",)
+# How many times a path is decoded to see what the service will make of it: %252e is %2e once, "." twice.
+DECODE_ROUNDS = 4
 # the request headers that go on to the service, and the answer headers that come back
 REQUEST_HEADERS = ("content-type", "accept", "accept-language", "content-length")
 ANSWER_HEADERS = ("content-type", "cache-control", "content-disposition", "etag", "last-modified")
@@ -111,6 +117,19 @@ class AiBuild:
                 self._store.async_delay_save(lambda: {"session": self._session}, 1)
 
 
+def path_allowed(path: str) -> bool:
+    """Whether the proxy may forward this path: under an allowed prefix, with no "." or ".." however often it is decoded."""
+    decoded = path
+    for _ in range(DECODE_ROUNDS):
+        decoded = unquote(decoded)
+    plain = re.sub(r"/+", "/", decoded.replace("\\", "/"))
+    if not path.startswith(ALLOWED_PREFIXES) or not plain.startswith(ALLOWED_PREFIXES):
+        return False
+    if any(segment in (".", "..") for segment in plain.split("/")):
+        return False
+    return not plain.lower().startswith(REFUSED_PREFIXES)
+
+
 class AiProxyView(HomeAssistantView):
     """The service's API and account through Home Assistant, opened by a key the panel got from home_twin/ai/key."""
 
@@ -125,7 +144,7 @@ class AiProxyView(HomeAssistantView):
     async def _forward(self, request: web.Request, key: str, path: str) -> web.StreamResponse:
         if not self.ai.key_valid(key):
             return web.Response(status=HTTPStatus.UNAUTHORIZED)
-        if not path.startswith(ALLOWED_PREFIXES) or ".." in path.split("/"):
+        if not path_allowed(path):
             return web.Response(status=HTTPStatus.NOT_FOUND)
         headers = {name: value for name in REQUEST_HEADERS if (value := request.headers.get(name))}
         if self.ai.session:
