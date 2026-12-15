@@ -2151,5 +2151,10 @@
  "bookcase bookshelf shelves rack": "книжный шкаф книжная полка полки этажерка",
  "Straight|stairs": "Прямая",
  "Off|climate": "Выкл.",
- "{0} waits for your answer.": "«{0}» ждёт вашего ответа."
+ "{0} waits for your answer.": "«{0}» ждёт вашего ответа.",
+ "No hallway or kitchen found to light. Pick the lights in “Customize”.": "Прихожая и кухня не найдены, включать нечего. Выберите свет в «Настроить».",
+ "Nothing to change. Pick what it does in “Customize”.": "Менять нечего. Выберите, что делает сцена, в «Настроить».",
+ "Turning on…": "Включается…",
+ "Turning off…": "Выключается…",
+ "No response": "Не отвечает"
 }

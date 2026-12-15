@@ -2151,5 +2151,10 @@
  "bookcase bookshelf shelves rack": "bibliothèque étagère étagères rayonnage",
  "Straight|stairs": "Droit",
  "Off|climate": "Éteint",
- "{0} waits for your answer.": "{0} attend votre réponse."
+ "{0} waits for your answer.": "{0} attend votre réponse.",
+ "No hallway or kitchen found to light. Pick the lights in “Customize”.": "Aucune entrée ni cuisine trouvée. Choisissez les lumières dans « Personnaliser ».",
+ "Nothing to change. Pick what it does in “Customize”.": "Rien à changer. Choisissez ce que fait la scène dans « Personnaliser ».",
+ "Turning on…": "Allumage…",
+ "Turning off…": "Extinction…",
+ "No response": "Pas de réponse"
 }

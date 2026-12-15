@@ -79,6 +79,9 @@ import {tipWanted} from '../core/daynight.ts';
 import {dayNightTip} from './daynight-tip.ts';
 import {createNotes, NOTES_MARKUP, NOTE_SETTINGS_MARKUP, NOTE_EASE_STYLE} from './look-notes.ts';
 import {alertCatalog, linkCatalog} from '../look/home-events.ts';
+import {pressHold} from '../look/press-hold.ts';
+import {deviceWait} from '../look/device-wait.ts';
+import type {DeviceAwaited} from '../look/device-wait.ts';
 import type {EventItem, EventState} from '../look/home-events.ts';
 import type {
   HaEnergyPrefs,
@@ -125,6 +128,8 @@ interface LookLamp {
   status: string;
   /** A lamp with a dimmer: its brightness 1–100 % (off: the one it comes back to); null: only on or off. */
   dim: number | null;
+  /** A command sent to the lamp and not yet seen done (device-wait.ts); null: none. */
+  wait: DeviceAwaited | null;
 }
 
 /** An air conditioner or a heater of a room as the card shows it; a: what devices.ts says of it. */
@@ -248,6 +253,8 @@ const ROOM_IC: Record<RoomKind, string> = {
 // A room tile's round buttons (look/card.css .ltile-lamp) and the gap between them, CSS pixels.
 const TILE_BUTTON_PX = 28;
 const TILE_GAP_PX = 5;
+// How long a scene that had nothing to do says so under its buttons: two short sentences to read, longer than "Completed".
+const SCENE_NOTHING_TO_DO_MS = 12000;
 // A lamp's icon on its room tile: by its form, and for a strip and a standing lamp by where it is.
 function lampIcon(form: LightForm, opt: string | undefined): string {
   if (form === 'strip')
@@ -572,6 +579,22 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   } | null = null;
   // a drag ends in a click on the tile, which is not a tap: clicks on it are ignored until then
   let dimClickUntil = 0;
+  // A press on one of the panel's controls holds its redraws until it is over: a button redrawn under the pointer gets no click
+  // (press-hold.ts). Capture: the hold knows of a press before the control's own handlers run.
+  const press = pressHold(() => render());
+  onRoot(
+    'pointerdown',
+    e => {
+      const control = (e.target as Element).closest?.('button, [data-action], input, select');
+      if (control) press.down(e.pointerId);
+    },
+    {capture: true},
+  );
+  onRoot('pointerup', e => press.up(e.pointerId, false), {capture: true});
+  onRoot('pointercancel', e => press.up(e.pointerId, true), {capture: true});
+  onRoot('click', () => press.click(), {capture: true});
+  // A lamp's command until Home Assistant shows the lamp as asked: a slow one says “Turning on…”, a silent one “No response”.
+  const waits = deviceWait(() => render());
   // “Security”: devices; the valve asks {entity, action}; commands in flight
   let sec: SecurityDevices = {camera: null, water: [], leaks: []};
   let vac: VacuumDevice[] = [];
@@ -771,17 +794,25 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     (L?.entity && ed.ha?.entity?.(L.entity)) || null;
   // the last brightness each dimmable entity reported: HA leaves it out while the lamp is off
   const lastDim = new Map<string, number>();
-  function lampState(id: string): {on: boolean; status: string; dim: number | null} {
+  function lampState(id: string): {
+    on: boolean;
+    status: string;
+    dim: number | null;
+    wait: DeviceAwaited | null;
+  } {
     const L = lightsNow().find(x => x.id === id);
     const x = haLamp(L);
-    if (!x) return {on: L?.on !== false, status: 'available', dim: null};
+    if (!x) return {on: L?.on !== false, status: 'available', dim: null, wait: null};
     const entity = L!.entity!; // haLamp found the lamp's entity
     const dim = lampDim(x, lastDim.get(entity));
     if (dim !== null) lastDim.set(entity, dim);
+    const on = x.state === 'on';
+    const available = !['unavailable', 'unknown'].includes(x.state);
     return {
-      on: x.state === 'on',
-      status: ['unavailable', 'unknown'].includes(x.state) ? 'unavailable' : 'available',
+      on,
+      status: available ? 'available' : 'unavailable',
       dim,
+      wait: waits.of(entity, available ? on : null),
     };
   }
   // 3D follows HA: a lamp (and its part of the fixture) is lit if its entity is on, and a dimmed one is that much darker.
@@ -810,10 +841,16 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function lampCmd(L: PlanLight, v: boolean): Promise<boolean | undefined> {
     const x = haLamp(L);
     // a lamp HA answers for has its entity
-    if (x)
+    if (x) {
+      const entity = L.entity!;
+      waits.sent(entity, v);
       return Promise.resolve(
-        call(L.entity!.split('.')[0], v ? 'turn_on' : 'turn_off', {entity_id: L.entity}),
-      );
+        call(entity.split('.')[0], v ? 'turn_on' : 'turn_off', {entity_id: entity}),
+      ).then(done => {
+        if (done === false) waits.refused(entity);
+        return done;
+      });
+    }
     L.on = v;
     ed.view.setLightOn(L.id, v);
     // a window linked to this one (link.ts) switches it too
@@ -908,24 +945,34 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       (!tile.light || tile.light.state === 'unavailable') &&
       tile.climate.every(d => d.view.state === 'unavailable');
     const first = tile.climate[0];
-    const sub = tile.light
-      ? tile.light.status
-      : first
-        ? `${t(first.label)}: ${first.view.status.toLowerCase()}`
-        : '';
+    // a lamp awaited speaks for the room: “No response” before “Turning on…”
+    const lampWaits = tile.light
+      ? tile.lamps.map(lamp => lamp.wait).filter(wait => wait && wait.stage !== 'sent')
+      : [];
+    const roomWait = lampWaits.find(wait => wait!.stage === 'silent') || lampWaits[0] || null;
+    const roomWaitText = lampWaitText(roomWait);
+    const sub = roomWaitText
+      ? roomWaitText
+      : tile.light
+        ? tile.light.status
+        : first
+          ? `${t(first.label)}: ${first.view.status.toLowerCase()}`
+          : '';
     // As many of the room's devices as fit, each its own button; when they do not, the lamps go together into the room's one
     // bulb (off turns off what is on, in a dark room on turns on the main light, like the power button in 3d_floor), then
     // the curtains into one, then a last "+N" opens the room (look/tile-buttons.ts; the owner, 2026-11-22). Each lamp and
     // section is on the room screen too.
     const lightsButton = tile.light
-      ? `<button class="ltile-lamp${lit ? ' on' : ''}" data-action="ltile-power" data-room="${escape(tile.id)}" aria-pressed="${lit}"
-        aria-label="${escape(tile.short)}: ${lit ? t('turn lights off') : t('turn lights on')}" data-tip="${lit ? t('Turn lights off') : t('Turn lights on')}" ${tile.light.power ? '' : 'disabled'}>${icon('bulb')}</button>`
+      ? `<button class="ltile-lamp${lit ? ' on' : ''}${roomWait ? ' ' + waitClass(roomWait) : ''}" data-action="ltile-power" data-room="${escape(tile.id)}" aria-pressed="${lit}"
+        aria-label="${escape(tile.short)}: ${lit ? t('turn lights off') : t('turn lights on')}" data-tip="${lit ? t('Turn lights off') : t('Turn lights on')}" ${tile.light.power ? '' : 'disabled'}${waitAttributes(roomWait)}>${icon('bulb')}</button>`
       : '';
     const lampButton = (lamp: LookLamp): string => {
       const gone = lamp.status === 'unavailable';
       const on = lamp.on && !gone;
-      return `<button class="ltile-lamp${on ? ' on' : ''}" data-action="ltile-lamp" data-id="${escape(lamp.id)}" aria-pressed="${on}"
-        aria-label="${escape(lamp.name)} — ${escape(tile.short)}" data-tip="${escape(lamp.name)}" ${gone ? 'disabled' : ''}>${icon(lampIcon(lamp.form, lamp.opt))}</button>`;
+      const waiting = waitClass(lamp.wait);
+      const waitText = lampWaitText(lamp.wait);
+      return `<button class="ltile-lamp${on ? ' on' : ''}${waiting ? ' ' + waiting : ''}" data-action="ltile-lamp" data-id="${escape(lamp.id)}" aria-pressed="${on}"
+        aria-label="${escape(lamp.name)} — ${escape(tile.short)}${waitText ? `, ${escape(waitText)}` : ''}" data-tip="${escape(lamp.name)}${waitText ? ` · ${escape(waitText)}` : ''}" ${gone ? 'disabled' : ''}${waitAttributes(lamp.wait)}>${icon(lampIcon(lamp.form, lamp.opt))}</button>`;
     };
     const live = tile.covers.filter(c => c.ok);
     const open = live.some(c => c.pos! > 1); // an available cover has its position
@@ -978,7 +1025,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         ${d.view.adjustable ? `<span class="ctile-steps">${step(d, -1, t('cooler'), '−')}${step(d, 1, t('warmer'), '+')}</span>` : ''}</div>`;
     return `<div class="ctile room${lit ? ' lit' : ''}${warm ? ` ac-on mode-${running[0].view.tone}` : ''}${dead ? ' unavailable' : ''}" data-highlight="${escape(tile.id)}">
       <div class="ctile-top"><button class="ctile-head" data-action="room" data-room="${escape(tile.id)}" aria-label="${escape(tile.short)}: ${t('open room')}">
-          <span class="ctile-chip">${icon(ROOM_IC[tile.kind] || 'home')}</span><span class="ctile-text"><strong>${escape(tile.short)}</strong><small>${escape(sub)}</small></span></button>
+          <span class="ctile-chip">${icon(ROOM_IC[tile.kind] || 'home')}</span><span class="ctile-text"><strong>${escape(tile.short)}</strong><small${roomWait ? ` class="wait-text${roomWait.stage === 'silent' ? ' silent' : ''}" style="${waitAge(roomWait)}"` : ''}>${escape(sub)}</small></span></button>
 </div>
       <div class="ctile-bottom"><span class="ltile-lamps">${leftSide}</span>${rightSide ? `<span class="rtile-devices">${rightSide}</span>` : ''}</div>
       ${running.map(row).join('')}
@@ -2028,6 +2075,19 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (busy || !SCENES.some(s => s.id === id)) return;
     const out = $('.scene-result');
     const steps = scenePlan(id, sceneDevices(model().rooms), settings()[id]);
+    // Nothing to send: said so, and where to choose, instead of "Completed" over nothing done. "Home" finds the hallway and the
+    // kitchen by their names, and names in a language it does not know (a Turkish home, 2026-12-15) left it nothing to turn on.
+    if (!steps.length) {
+      clearTimeout(resultT);
+      const homeFoundNothing = id === 'home' && !settings()[id];
+      out.textContent = homeFoundNothing
+        ? t('No hallway or kitchen found to light. Pick the lights in “Customize”.')
+        : t('Nothing to change. Pick what it does in “Customize”.');
+      resultT = setTimeout(() => {
+        out.textContent = '';
+      }, SCENE_NOTHING_TO_DO_MS);
+      return;
+    }
     busy = true;
     clearTimeout(resultT);
     out.textContent = t('Sending commands…');
@@ -2145,6 +2205,29 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       <div class="bar" style="--level:${level}%"><input type="range" min="0" max="100" step="1" value="${level}" data-cover="${escape(c.entity)}" aria-label="${escape(t('Position'))}: ${escape(c.name)}" ${dis}>
         <span class="bar-value">${valueText}</span></div></div>`;
   }
+  // A lamp awaited (device-wait.ts): “Turning on…” while a slow one is awaited, “No response” once it did not answer. A quick
+  // lamp shows nothing: its tile only changes.
+  function lampWaitText(wait: DeviceAwaited | null): string {
+    if (wait?.stage === 'slow') return wait.on ? t('Turning on…') : t('Turning off…');
+    if (wait?.stage === 'silent') return t('No response');
+    return '';
+  }
+  // the classes of an awaited control: “waiting turn-on” (the glow rises a little), “waiting turn-off”, “silent”
+  function waitClass(wait: DeviceAwaited | null): string {
+    if (wait?.stage === 'slow') return `waiting ${wait.on ? 'turn-on' : 'turn-off'}`;
+    if (wait?.stage === 'silent') return 'silent';
+    return '';
+  }
+  // An awaited control's age, for its style: its animations go on from there when the panel is drawn anew (card.css), and do
+  // not start over on every state Home Assistant changes.
+  const waitAge = (wait: DeviceAwaited | null): string =>
+    wait && wait.stage !== 'sent' ? `--wait-age:${Math.round(wait.age)}ms` : '';
+  // a round button's attributes while awaited: its age, and aria-busy while a slow lamp is awaited
+  function waitAttributes(wait: DeviceAwaited | null): string {
+    const age = waitAge(wait);
+    const style = age ? ` style="${age}"` : '';
+    return wait?.stage === 'slow' ? `${style} aria-busy="true"` : style;
+  }
   // A lamp's tile (as the “glows by itself” design the owner chose): lit, it glows; off, only its name. A lamp with a dimmer glows
   // across as far as its brightness, its percent under the name: tap turns it on or off, a drag sideways (or ← →) sets the
   // brightness. No “Off” line: the glow says it. The percent's line is kept while it is off, so turning it on does not resize it.
@@ -2153,13 +2236,23 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const lit = l.on && !gone;
     const dim = l.dim !== null && !gone;
     const level = dim ? l.dim! : 100;
-    const status = gone ? t('Unavailable') : dim && lit ? `${level}%` : '';
-    const label = `${l.name} — ${r.short}${dim && lit ? `, ${level}%` : ''}`;
-    const classes = ['tile', 'light-tile', lit ? 'on' : '', dim ? 'dim' : ''].filter(Boolean).join(' ');
+    const waitText = lampWaitText(l.wait);
+    const status = gone ? t('Unavailable') : waitText || (dim && lit ? `${level}%` : '');
+    const label = `${l.name} — ${r.short}${dim && lit ? `, ${level}%` : ''}${waitText ? `, ${waitText}` : ''}`;
+    const classes = ['tile', 'light-tile', lit ? 'on' : '', dim ? 'dim' : '', waitClass(l.wait)]
+      .filter(Boolean)
+      .join(' ');
     const tip = dim ? ` title="${escape(t('Brightness: drag sideways or ← →'))}"` : '';
+    const statusLine = waitText
+      ? `<small class="wait-text${l.wait!.stage === 'silent' ? ' silent' : ''}">${escape(waitText)}</small>`
+      : status
+        ? `<small>${escape(status)}</small>`
+        : dim
+          ? '<small class="light-idle" aria-hidden="true">&nbsp;</small>'
+          : '';
     return `<button class="${classes}" data-action="ltile-lamp" data-id="${escape(l.id)}"${dim ? ` data-dim="${level}"` : ''} aria-pressed="${lit}"
-      aria-label="${escape(label)}"${tip} style="--lv:${level}%" ${gone ? 'disabled' : ''}><span class="light-glow"></span>
-      <span class="tile-chip">${icon(lampIcon(l.form, l.opt))}</span><span class="tile-text"><strong>${escape(l.name)}</strong>${status ? `<small>${escape(status)}</small>` : dim ? '<small class="light-idle" aria-hidden="true">&nbsp;</small>' : ''}</span></button>`;
+      aria-label="${escape(label)}"${tip} style="--lv:${level}%;${waitAge(l.wait)}" ${gone ? 'disabled' : ''}${l.wait?.stage === 'slow' ? ' aria-busy="true"' : ''}><span class="light-glow"></span>
+      <span class="tile-chip">${icon(lampIcon(l.form, l.opt))}</span><span class="tile-text"><strong>${escape(l.name)}</strong>${statusLine}</span></button>`;
   }
   // “Lighting” and, for more than one lamp, how many are on and the room's switch: off turns off all that is on, on turns on
   // the main light (lightTile's power, as the room tile's bulb in the overview)
@@ -2435,6 +2528,12 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
 
   function render(): void {
     if (!on) return;
+    if (press.held()) {
+      // a press is on: the control under it stays, the 3D still follows HA; the panel is redrawn once it is over
+      syncLights();
+      press.defer();
+      return;
+    }
     const M = model();
     notes.collect(noteCatalog(M));
     const sb = $('.sidebar');
@@ -3031,6 +3130,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       st.pinHtml = '';
       $('.pins').innerHTML = '';
       dragStop();
+      press.stop();
+      waits.stop();
       lay = null;
     },
     esc() {

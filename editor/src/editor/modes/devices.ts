@@ -26,6 +26,7 @@ import {
 } from '../../core/devices.ts';
 import type {DeviceKind, DeviceTarget} from '../../core/devices.ts';
 import {$, el, esc, section} from '../ui.ts';
+import {pressHold} from '../../look/press-hold.ts';
 import {icon, iconD} from '../icons.ts';
 import {pal} from '../draw.ts';
 import type {
@@ -571,8 +572,29 @@ export function devicesMode(ed: Editor): DevicesMode {
     stepBanner();
     ctxPanel();
   };
-  ed.ha?.onState?.(() => {
+  // Home Assistant's states redraw the list and the tools; a press on them holds that until it is over, or the button or row
+  // redrawn under the pointer gets no click (look/press-hold.ts). The pointer may come up over the plan: the window hears it.
+  const refreshForStates = (): void => {
     if (ed.mode === m && !drag && !listDrag?.dragging) m.refresh();
+  };
+  const press = pressHold(refreshForStates);
+  addEventListener(
+    'pointerdown',
+    e => {
+      const target = e.target as Element;
+      if (target.closest?.('#side-body, #tools')) press.down(e.pointerId);
+    },
+    {capture: true},
+  );
+  addEventListener('pointerup', e => press.up(e.pointerId, false), {capture: true});
+  addEventListener('pointercancel', e => press.up(e.pointerId, true), {capture: true});
+  addEventListener('click', () => press.click(), {capture: true});
+  ed.ha?.onState?.(() => {
+    if (press.held()) {
+      press.defer();
+      return;
+    }
+    refreshForStates();
   });
   // from the list onto the plan: a row is dragged, over the plan the place under the pointer is highlighted, released there — it lands; not dragged — it is a click
   addEventListener('pointermove', e => {

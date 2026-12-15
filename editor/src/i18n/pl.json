@@ -2151,5 +2151,10 @@
  "bookcase bookshelf shelves rack": "biblioteczka regał na książki półki stelaż",
  "Straight|stairs": "Proste",
  "Off|climate": "Wyłączone",
- "{0} waits for your answer.": "{0} czeka na twoją odpowiedź."
+ "{0} waits for your answer.": "{0} czeka na twoją odpowiedź.",
+ "No hallway or kitchen found to light. Pick the lights in “Customize”.": "Nie znaleziono przedpokoju ani kuchni. Wybierz światła w „Dostosuj”.",
+ "Nothing to change. Pick what it does in “Customize”.": "Nic do zmiany. Wybierz w „Dostosuj”, co robi scena.",
+ "Turning on…": "Włączanie…",
+ "Turning off…": "Wyłączanie…",
+ "No response": "Brak odpowiedzi"
 }

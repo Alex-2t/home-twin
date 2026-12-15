@@ -67,6 +67,25 @@ test('“Home”: main lights in the hallway, in the kitchen without a ceiling l
   });
 });
 
+// Rooms named in a language the room kinds do not know (a Turkish home: “mutfak”, “Giriş”) are plain rooms: “Home” has nothing
+// to turn on there, and the panel says so instead of “Completed” (look.ts runScene); “Away” and “Night” still turn all off.
+test('“Home” in a home with no room known as a hallway or kitchen: nothing to do; “Away” still turns all off', () => {
+  const rooms: SceneRoom[] = [
+    {id: 'mutfak', kind: 'room', lamps: [lamp('mutfak_relay', 'ceiling', false)], covers: [], climate: []},
+    {id: 'giris', kind: 'room', lamps: [lamp('giris_relay', 'ceiling', true)], covers: [], climate: []},
+  ];
+  const devices = sceneDevices(rooms);
+  assert.deepEqual(scenePlan('home', devices), []);
+  assert.deepEqual(act(scenePlan('away', devices)), {
+    'light:mutfak_relay': 'off',
+    'light:giris_relay': 'off',
+  });
+  assert.deepEqual(act(scenePlan('night', devices)), {
+    'light:mutfak_relay': 'off',
+    'light:giris_relay': 'off',
+  });
+});
+
 test('“Away”: all lights and air conditioners off, curtains untouched', () => {
   assert.deepEqual(act(scenePlan('away', D)), {
     'light:hall_ceiling': 'off',

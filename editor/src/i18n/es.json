@@ -2151,5 +2151,10 @@
  "bookcase bookshelf shelves rack": "librería estantería baldas estante",
  "Straight|stairs": "Recta",
  "Off|climate": "Apagado",
- "{0} waits for your answer.": "{0} espera tu respuesta."
+ "{0} waits for your answer.": "{0} espera tu respuesta.",
+ "No hallway or kitchen found to light. Pick the lights in “Customize”.": "No se encontró recibidor ni cocina. Elige las luces en «Personalizar».",
+ "Nothing to change. Pick what it does in “Customize”.": "Nada que cambiar. Elige qué hace la escena en «Personalizar».",
+ "Turning on…": "Encendiendo…",
+ "Turning off…": "Apagando…",
+ "No response": "Sin respuesta"
 }

@@ -2151,5 +2151,10 @@
  "bookcase bookshelf shelves rack": "boekenkast boekenrek planken rek",
  "Straight|stairs": "Recht",
  "Off|climate": "Uit",
- "{0} waits for your answer.": "{0} wacht op je antwoord."
+ "{0} waits for your answer.": "{0} wacht op je antwoord.",
+ "No hallway or kitchen found to light. Pick the lights in “Customize”.": "Geen hal of keuken gevonden. Kies de lampen bij “Aanpassen”.",
+ "Nothing to change. Pick what it does in “Customize”.": "Niets te veranderen. Kies bij “Aanpassen” wat de scène doet.",
+ "Turning on…": "Wordt ingeschakeld…",
+ "Turning off…": "Wordt uitgeschakeld…",
+ "No response": "Geen reactie"
 }

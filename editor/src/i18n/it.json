@@ -2151,5 +2151,10 @@
  "bookcase bookshelf shelves rack": "libreria scaffale mensole scaffalatura",
  "Straight|stairs": "Dritta",
  "Off|climate": "Spento",
- "{0} waits for your answer.": "{0} aspetta la tua risposta."
+ "{0} waits for your answer.": "{0} aspetta la tua risposta.",
+ "No hallway or kitchen found to light. Pick the lights in “Customize”.": "Nessun ingresso né cucina trovati. Scegli le luci in «Personalizza».",
+ "Nothing to change. Pick what it does in “Customize”.": "Niente da cambiare. Scegli cosa fa la scena in «Personalizza».",
+ "Turning on…": "Accensione…",
+ "Turning off…": "Spegnimento…",
+ "No response": "Nessuna risposta"
 }

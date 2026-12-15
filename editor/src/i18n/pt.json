@@ -2151,5 +2151,10 @@
  "bookcase bookshelf shelves rack": "estante livreiro prateleiras prateleira",
  "Straight|stairs": "Reta",
  "Off|climate": "Desligado",
- "{0} waits for your answer.": "{0} espera a sua resposta."
+ "{0} waits for your answer.": "{0} espera a sua resposta.",
+ "No hallway or kitchen found to light. Pick the lights in “Customize”.": "Nenhuma entrada ou cozinha encontrada. Escolha as luzes em “Personalizar”.",
+ "Nothing to change. Pick what it does in “Customize”.": "Nada a mudar. Escolha em “Personalizar” o que a cena faz.",
+ "Turning on…": "Ligando…",
+ "Turning off…": "Desligando…",
+ "No response": "Sem resposta"
 }

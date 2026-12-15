@@ -2340,6 +2340,160 @@ button.light-control.extra:hover .light-label strong {
 .light-tiles > .light-tile:last-child:nth-child(odd) {
   grid-column: 1/-1;
 }
+/* A lamp awaited (look.ts lampWaitText, look/device-wait.ts): a quick lamp shows none of this. Slow: a thin arc runs round
+   the lamp's icon, the glow breathes toward the state asked (a little light while it turns on, a little less while it turns
+   off), and the line under the name reads "Turning on…" with a light passing over it. Silent: the arc stops as a soft red
+   ring, and the line reads "No response" by a red dot. The tile keeps the lamp as Home Assistant has it: lit only once it is. */
+:host {
+  --wait-arc: color-mix(in srgb, var(--tile-accent) 80%, #fff);
+  --silent: color-mix(in srgb, rgb(var(--color-red, 219, 68, 55)) 82%, var(--ink));
+}
+.light-tile .tile-chip {
+  position: relative;
+}
+.light-tile.waiting .tile-chip::before,
+.ltile-lamp.waiting::before,
+.light-tile.silent .tile-chip::before,
+.ltile-lamp.silent::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  pointer-events: none;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+}
+.light-tile.waiting .tile-chip::before,
+.ltile-lamp.waiting::before {
+  background: conic-gradient(from 0turn, transparent 0 0.35turn, var(--wait-arc) 0.98turn, transparent 1turn);
+  animation:
+    wait-arc 0.95s linear infinite,
+    wait-in 0.3s ease both;
+  animation-delay: calc(var(--wait-age, 0ms) * -1);
+}
+.light-tile.silent .tile-chip::before,
+.ltile-lamp.silent::before {
+  background: color-mix(in srgb, var(--silent) 70%, transparent);
+  animation: wait-in 0.3s ease both;
+  animation-delay: calc(var(--wait-age, 0ms) * -1);
+}
+.ltile-lamp.waiting::before,
+.ltile-lamp.silent::before {
+  inset: -2.5px;
+}
+/* round a lit lamp's disc the arc is drawn toward the text's color, or it would be lost in the disc's own gold */
+.light-tile.waiting.turn-off {
+  --wait-arc: color-mix(in srgb, var(--tile-accent) 60%, var(--ink));
+}
+.light-tile.waiting.turn-on .tile-chip,
+.ltile-lamp.waiting.turn-on {
+  color: color-mix(in srgb, var(--tile-accent) 75%, var(--muted));
+}
+.light-tile.waiting.turn-on .light-glow {
+  animation: wait-warm 1.8s ease-in-out infinite;
+  animation-delay: calc(var(--wait-age, 0ms) * -1);
+}
+.light-tile.waiting.turn-off .light-glow {
+  animation: wait-cool 1.8s ease-in-out infinite;
+  animation-delay: calc(var(--wait-age, 0ms) * -1);
+}
+.light-tile.silent {
+  border-color: color-mix(in srgb, var(--silent) 32%, var(--line));
+}
+/* the light passing over the line: from the line's own color toward the text's; on a lit tile, from its gold to the text's */
+.light-tile .tile-text small.wait-text,
+.ctile-text small.wait-text {
+  --wait-text: var(--muted);
+  --wait-shine: color-mix(in srgb, var(--tile-accent) 55%, var(--ink));
+  color: transparent;
+  background: linear-gradient(
+      100deg,
+      var(--wait-text) 0 38%,
+      var(--wait-shine) 50%,
+      var(--wait-text) 62% 100%
+    )
+    0 0 / 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation:
+    wait-shimmer 1.7s linear infinite,
+    wait-in 0.3s ease both;
+  animation-delay: calc(var(--wait-age, 0ms) * -1);
+}
+.light-tile.on .tile-text small.wait-text {
+  --wait-text: color-mix(in srgb, var(--tile-accent) 75%, var(--ink));
+  --wait-shine: var(--ink);
+}
+.light-tile .tile-text small.wait-text.silent,
+.ctile-text small.wait-text.silent {
+  color: var(--silent);
+  background: none;
+  animation: wait-in 0.3s ease both;
+  animation-delay: calc(var(--wait-age, 0ms) * -1);
+}
+.wait-text.silent::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--silent);
+}
+@keyframes wait-arc {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes wait-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes wait-warm {
+  0%,
+  100% {
+    opacity: 0.06;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes wait-cool {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes wait-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .light-tile.waiting .tile-chip::before,
+  .ltile-lamp.waiting::before {
+    animation: none;
+    background: color-mix(in srgb, var(--wait-arc) 70%, transparent);
+  }
+  .light-tile.waiting .light-glow {
+    animation: none;
+    opacity: 0.4;
+  }
+  .light-tile .tile-text small.wait-text,
+  .ctile-text small.wait-text {
+    animation: none;
+    color: var(--ink);
+    background: none;
+  }
+}
 /* "Lighting", how many are on and the room's switch */
 .light-head {
   display: flex;

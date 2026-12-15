@@ -2151,5 +2151,10 @@
  "bookcase bookshelf shelves rack": "Bücherregal Bücherschrank Regale Gestell",
  "Straight|stairs": "Gerade",
  "Off|climate": "Aus",
- "{0} waits for your answer.": "{0} wartet auf deine Antwort."
+ "{0} waits for your answer.": "{0} wartet auf deine Antwort.",
+ "No hallway or kitchen found to light. Pick the lights in “Customize”.": "Kein Flur und keine Küche gefunden. Wähle das Licht unter „Anpassen“.",
+ "Nothing to change. Pick what it does in “Customize”.": "Nichts zu ändern. Lege unter „Anpassen“ fest, was die Szene tut.",
+ "Turning on…": "Wird eingeschaltet…",
+ "Turning off…": "Wird ausgeschaltet…",
+ "No response": "Keine Antwort"
 }

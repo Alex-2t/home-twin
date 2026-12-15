@@ -2151,5 +2151,10 @@
  "bookcase bookshelf shelves rack": "书柜 书架 置物架 层架",
  "Straight|stairs": "直跑",
  "Off|climate": "已关闭",
- "{0} waits for your answer.": "{0} 正在等待您的回复。"
+ "{0} waits for your answer.": "{0} 正在等待您的回复。",
+ "No hallway or kitchen found to light. Pick the lights in “Customize”.": "未找到玄关或厨房。请在“自定义”中选择灯。",
+ "Nothing to change. Pick what it does in “Customize”.": "没有可更改的。请在“自定义”中选择场景要做的事。",
+ "Turning on…": "正在打开…",
+ "Turning off…": "正在关闭…",
+ "No response": "无响应"
 }
