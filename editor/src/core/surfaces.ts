@@ -427,13 +427,13 @@ export const floorGuess = (room: Room | null | undefined): string => {
   if (/гостин|living|зал|wohnzimmer|salon|séjour|woonkamer|sala|soggiorno|salotto|pokój dzienny|客厅/.test(s))
     return 'wood';
   if (
-    /газон|лужайк|(?<![а-яё])двор(?![а-яё])|lawn|backyard|\byard\b|rasen|pelouse|gazon|césped|prato|trawnik|gramado|relvado|草坪/.test(
+    /газон|лужайк|(?:^|[^а-яё])двор(?![а-яё])|lawn|backyard|\byard\b|rasen|pelouse|gazon|césped|prato|trawnik|gramado|relvado|草坪/.test(
       s,
     )
   )
     return 'grass';
   if (
-    /кухн|kitchen|балкон|лодж|террас|веранд|патио|(?<![а-яё])сад(?![а-яё])|terrace|patio|porch|\bdeck\b|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|balcon|panorama|küche|balkon|terrasse|loggia|cuisine|keuken|terras|cocina|balcón|terraza|cucina|balcone|terrazzo|kuchni|taras|cozinha|varanda|sacada|terraço|厨房|阳台/.test(
+    /кухн|kitchen|балкон|лодж|террас|веранд|патио|(?:^|[^а-яё])сад(?![а-яё])|terrace|patio|porch|\bdeck\b|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|balcon|panorama|küche|balkon|terrasse|loggia|cuisine|keuken|terras|cocina|balcón|terraza|cucina|balcone|terrazzo|kuchni|taras|cozinha|varanda|sacada|terraço|厨房|阳台/.test(
       s,
     )
   )

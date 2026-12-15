@@ -25,6 +25,9 @@ type OutdoorKind = 'loggia' | 'terrace' | 'patio' | 'garden' | 'porch';
 // a “kitchen-living room” is a kitchen, a “dining terrace” is outdoors.
 // (A German Waschküche and a Dutch bijkeuken are a utility room, not a kitchen; an Italian “sala da pranzo” and a Portuguese
 // “sala de jantar” a dining room, not a living room; a “quarto de vestir” a dressing room, not a bedroom: LATER_KINDS below.)
+// No word is matched with a lookbehind, (?<!…): a Safari before 16.4 cannot read one, and the panel would not start at all
+// (old-browser.test.ts). "(?:^.{0,4}|(?!wasch).{5})küche" is küche with no "wasch" just before it; a Russian word after
+// "(?:^|[^" + the Russian letters + "])" begins a word.
 const KINDS: Array<[RoomKind, RegExp]> = [
   ['bath', BATH],
   ['kids', /детск|kid|child|nursery|kinder|enfant|niñ|infantil|bambin|cameretta|dziec|criança|infantil|儿童/],
@@ -32,7 +35,10 @@ const KINDS: Array<[RoomKind, RegExp]> = [
     'bed',
     /спальн|bedroom|schlaf|chambre|dormitorio|camera da letto|slaapkamer|sypialn|quarto(?! de vestir)|卧室/,
   ],
-  ['kitchen', /кухн|kitchen|(?<!wasch)küche|cuisine|cocina|cucina|(?<!bij)keuken|kuchni|cozinha|厨房/],
+  [
+    'kitchen',
+    /кухн|kitchen|(?:^.{0,4}|(?!wasch).{5})küche|cuisine|cocina|cucina|(?:^.{0,2}|(?!bij).{3})keuken|kuchni|cozinha|厨房/,
+  ],
   [
     'living',
     /гостин|living|зал|wohnzimmer|salon|séjour|woonkamer|sala(?! d[aeo] (jantar|pranzo))|soggiorno|salotto|pokój dzienny|客厅|客餐厅/,
@@ -45,7 +51,7 @@ const KINDS: Array<[RoomKind, RegExp]> = [
   // (a British plan's "side return" is the strip of yard along a back extension, a courtyard a yard closed round: outdoors)
   [
     'balcony',
-    /балкон|лодж|террас|веранд|патио|(?<![а-яё])сад(?![а-яё])|двори|balcon|balkon|loggia|terra[scz]|patio|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|\bdeck\b|porch|veranda|varanda|sacada|panorama|side return|courtyard|logia|taras|weranda|alpendre|阳台|露台|花园|凉廊|庭院|门廊/,
+    /балкон|лодж|террас|веранд|патио|(?:^|[^а-яё])сад(?![а-яё])|двори|balcon|balkon|loggia|terra[scz]|patio|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|\bdeck\b|porch|veranda|varanda|sacada|panorama|side return|courtyard|logia|taras|weranda|alpendre|阳台|露台|花园|凉廊|庭院|门廊/,
   ],
   [
     'office',
@@ -160,7 +166,10 @@ const OUTDOOR: Array<[OutdoorKind, RegExp]> = [
   ['loggia', /лодж|loggi|logia/],
   ['terrace', /террас|terra[scz]|\bdeck\b|露台/],
   ['patio', /патио|patio|pátio|side return|courtyard|двори|庭院/],
-  ['garden', /(?<![а-яё])сад(?![а-яё])|палисад|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|花园/],
+  [
+    'garden',
+    /(?:^|[^а-яё])сад(?![а-яё])|палисад|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|花园/,
+  ],
   ['porch', /веранд|крыльц|porch|veranda|varanda|véranda|weranda|porche|alpendre|门廊/],
 ];
 const OUTDOOR_NAME: Record<OutdoorKind, string> = {

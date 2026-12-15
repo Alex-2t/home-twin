@@ -12,7 +12,8 @@ import {
   watchBuild,
 } from './frontend-build.ts';
 import {UPDATE_NOTICE} from './gen/update-notice.gen.js';
-import type {CardApp, CardConfig, CardHost} from './card-main.ts';
+import type {CardConfig, CardHost} from './card-main.ts';
+import type {MountedCard} from './card-app.ts';
 import type {Hass} from './core/types.ts';
 
 /** An entry of HA's card picker. */
@@ -55,7 +56,7 @@ class HomeTwinCard extends HTMLElement implements CardHost {
   // the card's own state; declared only, so nothing extra is set up on the element
   declare _config: CardConfig | undefined;
   declare _hass: Hass | undefined;
-  declare _app: CardApp | null | undefined;
+  declare _app: MountedCard | null | undefined;
   declare _loading: boolean | undefined;
   declare _bye: ReturnType<typeof setTimeout> | undefined;
   static getStubConfig(): CardConfig {

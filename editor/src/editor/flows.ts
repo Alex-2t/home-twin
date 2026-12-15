@@ -781,6 +781,12 @@ export function createFlows(
         ed.guides = [];
         ed.draw();
       },
+      drop() {
+        if (drag) apply(drag.moved0);
+        drag = null;
+        ed.guides = [];
+        ed.draw();
+      },
       cancel: () => finish(false),
       done: () => finish(true),
     };
@@ -1653,6 +1659,11 @@ export function createFlows(
         hover = p;
         ed.draw();
       },
+      // the first corner is this press's own when it is the only one (the second one asks the length at once)
+      drop() {
+        if (pts.length === 1) pts.length = 0;
+        ed.draw();
+      },
       cancel() {
         ed.capture = null;
         toolBack();
@@ -1977,6 +1988,11 @@ export function createFlows(
         if (o && !o.moved) finish(true);
         else ed.draw();
       },
+      drop() {
+        if (op) apply(op.th0);
+        op = null;
+        ed.draw();
+      },
       cancel: () => finish(false),
       done: () => finish(true),
       draw() {
@@ -2129,6 +2145,14 @@ export function createFlows(
           return;
         }
         ul.save();
+      },
+      drop() {
+        if (op) {
+          ul.a = [...op.a];
+          ul.b = [...op.b];
+        }
+        op = null;
+        ed.draw();
       },
       cancel: done,
       draw() {

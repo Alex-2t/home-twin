@@ -77,6 +77,8 @@ export interface NotesPanel {
   close(): void;
   /** Add notifications made elsewhere. */
   add(notes: NoteDraft[]): void;
+  /** Something of the stack is open over the model (the settings, the list spread out): a press elsewhere closes it. */
+  floating(): boolean;
 }
 
 /** A card in the stack: its element, its height, its place, and its state while it comes and goes. */
@@ -667,5 +669,6 @@ export function createNotes(source: NotesSource): NotesPanel {
       if (expanded) collapse();
     },
     add,
+    floating: () => settingsOpen || expanded,
   };
 }

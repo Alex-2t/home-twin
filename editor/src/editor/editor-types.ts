@@ -221,6 +221,8 @@ export interface EditorCapture {
   spin?(radians: number): void;
   spinEnd?(): void;
   dragCursor?(): string;
+  /** A second finger came down on the plan to pinch it: forget the press, as if it had not been. None: nothing to forget. */
+  drop?(): void;
 }
 
 // ---------- the modes (modes/*.ts) ----------
@@ -834,6 +836,8 @@ export interface LookPanel {
   refresh(): void;
   /** A room's screen, as a click on its chip. */
   room(id: string): void;
+  /** The room the panel lists under a spot of the 3D (clientX, clientY); null: none there. */
+  roomAt(x: number, y: number): string | null;
 }
 
 /** The home kept from before the plan was started over or replaced, where HA keeps it: its name (none: unnamed), its rooms. */

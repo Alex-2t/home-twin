@@ -14,7 +14,16 @@ import {offerProblemReports} from './editor/report-problem.ts';
 import {startVisits} from './editor/visits.ts';
 import {localizeDemo} from './i18n/demo-names.ts';
 import {getLang} from './i18n/i18n.ts';
+import {browserTooOld, tooOldNote} from './look/old-browser.ts';
 import type {ExampleHome} from './core/types.ts';
+
+// A browser too old for the editor: a note in its place, and the editor does not start (look/old-browser.ts).
+if (browserTooOld()) {
+  const note = tooOldNote(matchMedia('(prefers-color-scheme: dark)').matches);
+  note.style.minHeight = '100vh';
+  document.body.replaceChildren(note);
+  throw new Error('Home Twin: this browser is too old for the editor');
+}
 
 /** A home the standalone editor can open: an example, or the build's own demo home with its plan photo. */
 type StartHome = ExampleHome & {UNDERLAY?: unknown};

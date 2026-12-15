@@ -5,7 +5,8 @@
 // Night follows the sun (sun.sun) until the “Day / night” button is pressed. Settings the panel writes into the plan (scenes,
 // “Customize panel”) are saved by administrators only; for others those buttons are hidden.
 // Compact (card.js decides: an ordinary dashboard while the Home Twin dashboard exists) — the 3D as a still live picture, the room strip
-// and “Now”; a tap on the model, a room or ⤢ opens the whole home there, a room — with ?room=, which the whole card opens.
+// and “Now”; a tap on the model, a room or ⤢ opens the whole home there, a room (its chip, or the room tapped on the model) —
+// with ?room=, which the whole card opens.
 import {
   cardFloor,
   floorNamed,
@@ -270,7 +271,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     requestAnimationFrame(fit);
   }
   root.querySelector('.open')!.addEventListener('click', () => go()); // in the markup above
-  // a tap (not a drag) on the model, a room chip — the whole home
+  // a tap (not a drag) on the model — the whole home, at the room tapped if there is one; a room chip — at its room
   let down: {x: number; y: number; at: number} | null = null;
   viewEl.addEventListener('pointerdown', e => {
     down = {x: e.clientX, y: e.clientY, at: performance.now()};
@@ -279,7 +280,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     const d = down;
     down = null;
     if (compact && d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && performance.now() - d.at < 600)
-      go();
+      go(look.roomAt(e.clientX, e.clientY) ?? undefined);
   });
   lookRoot?.addEventListener(
     'click',

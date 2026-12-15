@@ -20,6 +20,7 @@ import {sensorsMode} from './modes/sensors.ts';
 import {devicesMode} from './modes/devices.ts';
 import {createView2d} from './view2d.ts';
 import {createDragGesture} from './drag-gesture.ts';
+import {planPinch, type PinchStep} from './plan-pinch.ts';
 import {createHistory} from './history.ts';
 import {idbStore} from './idb.ts';
 import {createVersions} from './versions.ts';
@@ -2385,7 +2386,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
 
   // ---------- mouse ----------
   // Pan the plan: “hand” (H), Space + mouse, the middle or right button, an empty spot; trackpad — two fingers.
-  // Zoom: the mouse wheel or a pinch. The whole plan — Home or Shift+1. As in Figma and Photoshop.
+  // Zoom: the mouse wheel or a pinch; on a touch screen two fingers (plan-pinch.ts). The whole plan — Home or Shift+1.
+  // As in Figma and Photoshop.
   const cv = ed.v.cv;
   cv.tabIndex = -1;
   // panning: where it started and the view then; a press: its pointer, a modal tool's drag, the plan before a drag; the pointer
@@ -2393,6 +2395,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   let space = false;
   let press: {id: number; modal?: boolean; before?: Plan | null} | null = null;
   let lastPointer: Omit<PlanPointer, 'buttons'> | null = null;
+  // the fingers on the plan: two zoom and move it
+  const pinch = planPinch();
   ed.hand = false;
   const P = (e: {offsetX: number; offsetY: number}): Point => ed.v.W([e.offsetX, e.offsetY]);
   const gesture = createDragGesture((cursor: string | null) => {
@@ -2496,7 +2500,46 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       syncTools();
     }
   };
+  // A second finger on the plan: the first finger's press is dropped as if it had not been, the drag it began undone;
+  // a pan it began stays where it took the plan.
+  const dropPress = (): void => {
+    if (!press) return;
+    if (pan) {
+      pan = null;
+      release();
+      handCursor();
+      return;
+    }
+    ed.capture?.drop?.();
+    ed.cancelDrag();
+  };
+  // a finger came down; true: the pinch has it, not the editor
+  const fingerDown = (e: PointerEvent): boolean => {
+    const beginsPinch = pinch.down(e.pointerId, e.offsetX, e.offsetY, e.isPrimary);
+    if (beginsPinch) dropPress();
+    if (!pinch.owns(e.pointerId)) return false;
+    // the plan keeps every finger of the pinch, the first one's too (the dropped press let it go)
+    for (const pointerId of pinch.fingers()) {
+      if (!cv.hasPointerCapture(pointerId)) cv.setPointerCapture(pointerId);
+    }
+    return true;
+  };
+  const zoomByFingers = (step: PinchStep): void => {
+    ed.v.ox += step.dx;
+    ed.v.oy += step.dy;
+    ed.v.zoomAt(step.x, step.y, step.k);
+    ed.v.fitted = false;
+    ed.draw();
+  };
+  // a finger came up or the browser took it; true: it was the pinch's
+  const fingerUp = (e: PointerEvent): boolean => {
+    const pinchFinger = pinch.owns(e.pointerId);
+    pinch.up(e.pointerId);
+    if (pinchFinger && cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId);
+    return pinchFinger;
+  };
   cv.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' && fingerDown(e)) return;
     if (press || e.isPrimary === false || ![0, 1, 2].includes(e.button)) return;
     cv.focus({preventScroll: true});
     cv.setPointerCapture(e.pointerId);
@@ -2526,6 +2569,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
   });
   cv.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') {
+      const step = pinch.move(e.pointerId, e.offsetX, e.offsetY);
+      if (step) zoomByFingers(step);
+      if (pinch.owns(e.pointerId)) return;
+    }
     if (press && e.pointerId !== press.id) return;
     lastPointer = {offsetX: e.offsetX, offsetY: e.offsetY, shiftKey: e.shiftKey};
     const p = P(e);
@@ -2552,6 +2600,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.mode.move?.(e, p);
   });
   cv.addEventListener('pointerup', e => {
+    if (e.pointerType === 'touch' && fingerUp(e)) return;
     if (!press || e.pointerId !== press.id) return;
     // Release the capture before commit: it may switch the wizard tool.
     release();
@@ -2566,6 +2615,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     refreshCursor();
   });
   cv.addEventListener('pointercancel', e => {
+    if (e.pointerType === 'touch' && fingerUp(e)) return;
     if (e.pointerId === press?.id) {
       ed.capture?.cancel?.();
       ed.cancelDrag();
@@ -2636,7 +2686,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       g0.rot = e.rotation;
       ed.capture.spin(-d);
     }
-    if (performance.now() - lastPinch > 150) {
+    // fingers on the plan zoom it by their pointers (plan-pinch.ts): an iPad sends their pinch as a gesture too
+    const byFingers = pinch.fingers().length > 0;
+    if (performance.now() - lastPinch > 150 && !byFingers) {
       ed.v.zoomAt((g0.x || e.clientX) - r.left, (g0.y || e.clientY) - r.top, e.scale / g0.scale);
       ed.v.fitted = false;
       ed.draw();

@@ -126,9 +126,9 @@ const NOT_WINDOW =
   /ворот|гараж|калитк|шлагбаум|заслонк|маркиз|garage|gate|damper|awning|\btor\b|einfahrt|markise|portail|store banne|portón|toldo|cancello|tenda da sole|poort|brama|markiz|车库|大门|遮阳篷/i;
 // A motorized valve often arrives in HA as a cover without a class (the owner's live HA: cover.sonoff_… “Water shutoff valve”, open / closed).
 // It must not count as a curtain: the “Curtains” button and the “Night” scene would shut off the water. It belongs in “Security” (isWaterValve).
-// the lookbehind keeps the Russian word for “tap” from matching inside the word for “screen” (a projector screen is also a cover); the Russian “valve” is spelled so that “ventilation” does not match
+// the letter before it (or none) keeps the Russian word for “tap” from matching inside the word for “screen” (a projector screen is also a cover); the Russian “valve” is spelled so that “ventilation” does not match
 const VALVE =
-  /(?<![а-яё])кран|вентиль|клапан|задвижк|valve|faucet|\btap\b|wasserhahn|absperr|robinet|vanne|válvula|llave de paso|rubinetto|valvola|waterkraan|afsluiter|zawór|kurek|阀/i;
+  /(?:^|[^а-яё])кран|вентиль|клапан|задвижк|valve|faucet|\btap\b|wasserhahn|absperr|robinet|vanne|válvula|llave de paso|rubinetto|valvola|waterkraan|afsluiter|zawór|kurek|阀/i;
 const GAS = /газ|\bgas\b|\bgaz\b|燃气/i;
 // (A device without a class looks up '': in no list, as with undefined. The same in placeOn and moveTo.)
 export const coverModel = (d: Partial<Pick<HaDevice, 'name' | 'cls'>>): 'blind' | 'curtains' | null =>

@@ -2156,5 +2156,7 @@
  "Nothing to change. Pick what it does in “Customize”.": "Nada que cambiar. Elige qué hace la escena en «Personalizar».",
  "Turning on…": "Encendiendo…",
  "Turning off…": "Apagando…",
- "No response": "Sin respuesta"
+ "No response": "Sin respuesta",
+ "This browser is too old for Home Twin": "Este navegador es demasiado antiguo para Home Twin",
+ "It needs Safari 16.2 (iOS 16.2), Chrome 111 or newer. Update this device or use another one.": "Necesita Safari 16.2 (iOS 16.2), Chrome 111 o posterior. Actualiza este dispositivo o usa otro."
 }

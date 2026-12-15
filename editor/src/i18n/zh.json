@@ -2156,5 +2156,7 @@
  "Nothing to change. Pick what it does in “Customize”.": "没有可更改的。请在“自定义”中选择场景要做的事。",
  "Turning on…": "正在打开…",
  "Turning off…": "正在关闭…",
- "No response": "无响应"
+ "No response": "无响应",
+ "This browser is too old for Home Twin": "此浏览器版本过旧，无法运行 Home Twin",
+ "It needs Safari 16.2 (iOS 16.2), Chrome 111 or newer. Update this device or use another one.": "需要 Safari 16.2（iOS 16.2）、Chrome 111 或更新版本。请更新此设备，或换用其他设备。"
 }

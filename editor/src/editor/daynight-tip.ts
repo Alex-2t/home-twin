@@ -35,11 +35,16 @@ export function dayNightTip(
     clearTimeout(timer);
     timer = setTimeout(close, 220);
   };
-  btn.addEventListener('mouseenter', () => {
+  // A mouse only, as the editor's tooltips (ui.ts tip), and never where a finger is the pointer (as card.css hides its
+  // tooltips there): a finger's tap sends the browser's own mouseenter too, and the button drawn anew under the finger a
+  // mouse's pointerenter, and on a tablet or a phone the tip then stayed over the buttons beside it (2026-12-15).
+  const fingerScreen = matchMedia('(hover: none)').matches;
+  btn.addEventListener('pointerenter', e => {
+    if (fingerScreen || e.pointerType !== 'mouse') return;
     clearTimeout(timer);
     if (!tip && tipWanted()) timer = setTimeout(open, 380);
   });
-  btn.addEventListener('mouseleave', later);
+  btn.addEventListener('pointerleave', later);
   btn.addEventListener('click', close);
   function open(): void {
     if (!button.isConnected) return;

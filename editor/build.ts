@@ -223,7 +223,10 @@ const opts = {
   format: 'esm',
   minify: true,
   write: false,
-  target: 'es2022',
+  // Safari 15.4 too, the oldest Home Assistant's own frontend runs on: syntax it cannot read (three.js's static blocks) is
+  // written the old way, or the whole panel and card stayed blank on an iPad that was not updated (2026-12-15). What such a
+  // Safari lacks at run time (container queries, color-mix) is checked as the panel and the card start (look/old-browser.ts).
+  target: ['es2022', 'safari15.4'],
   logLevel: 'warning',
   loader: {'.css': 'text'},
   charset: 'utf8',

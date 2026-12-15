@@ -2156,5 +2156,7 @@
  "Nothing to change. Pick what it does in “Customize”.": "Менять нечего. Выберите, что делает сцена, в «Настроить».",
  "Turning on…": "Включается…",
  "Turning off…": "Выключается…",
- "No response": "Не отвечает"
+ "No response": "Не отвечает",
+ "This browser is too old for Home Twin": "Этот браузер слишком старый для Home Twin",
+ "It needs Safari 16.2 (iOS 16.2), Chrome 111 or newer. Update this device or use another one.": "Нужен Safari 16.2 (iOS 16.2), Chrome 111 или новее. Обновите это устройство или откройте на другом."
 }

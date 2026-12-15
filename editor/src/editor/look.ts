@@ -3,8 +3,9 @@
 // its styles (look/card.css), icons (look/icons.ts), rules (look/overview.ts, ac-control.ts, history.ts) and markup —
 // in Shadow DOM over our 3D, like the card itself: a glass panel on the right, a room strip at the bottom, view buttons on the left.
 // The dark theme is Minimalist dark, as on the home card; the light one uses the card's own default colors.
-// Navigation is as in 3d_floor: home overview → click a room — the room screen in the panel (sensors with charts, the air conditioner
-// remote, curtains, lights, “More in the room”), the camera flies to it, an outline on the floor; “Back” — the previous shot.
+// Navigation is as in 3d_floor: home overview → click a room (its chip, its row, or the room itself in the 3D) — the room screen
+// in the panel (sensors with charts, the air conditioner remote, curtains, lights, “More in the room”), the camera flies to it,
+// an outline on the floor; “Back” — the previous shot.
 // Hovering a room in the overview — a glow from the floor (room-glow.ts); a chip covering several rooms — a flash.
 // Data — core/overview.ts and the HA layer. Lights work like everything else: a lamp's state is its HA entity (light.* or a switch.* relay),
 // commands go through ed.ha.call, 3D repeats what HA says (syncLights). A lamp without an HA entity — the old way, the plan's L.on.
@@ -82,6 +83,8 @@ import {alertCatalog, linkCatalog} from '../look/home-events.ts';
 import {pressHold} from '../look/press-hold.ts';
 import {deviceWait} from '../look/device-wait.ts';
 import type {DeviceAwaited} from '../look/device-wait.ts';
+import {modelTaps} from '../look/model-tap.ts';
+import {roomAt} from './ai-pins.ts';
 import type {EventItem, EventState} from '../look/home-events.ts';
 import type {
   HaEnergyPrefs,
@@ -526,6 +529,22 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (open) panel.replaceChildren(pictureContent(control, pictureMore));
     $('.view-controls [data-action=picture]')?.setAttribute('aria-expanded', String(open));
   }
+  // A tap on a room in the 3D opens it, as its chip does (look/model-tap.ts, tapRoom). A press on the model is seen before the
+  // popovers over it close on it (the 3D picture's just below, the notifications' on the document): one that closes a popover
+  // is no tap.
+  const taps = modelTaps(tapRoom);
+  const onModel = (e: PointerEvent): boolean => e.composedPath()[0] === ed.view.renderer?.domElement;
+  addEventListener(
+    'pointerdown',
+    e => {
+      if (!on || !onModel(e)) return;
+      const closing = pictureOpen || notes.floating();
+      taps.down(e, closing);
+    },
+    true,
+  );
+  addEventListener('pointerup', e => taps.up(e), true);
+  addEventListener('pointercancel', e => taps.cancel(e), true);
   // a press anywhere else closes it, on the 3D too (outside this panel's shadow root)
   addEventListener(
     'pointerdown',
@@ -2631,6 +2650,26 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     render();
     $('.sidebar').scrollTop = 0;
   }
+  // A tap on the 3D (model-tap.ts): the room under it, as its chip opens it. Not while a scene or the panel's layout is being
+  // changed (a tap would throw the changes away), and not on a compact card, which opens the whole card itself (card-main.ts).
+  function tapRoom(x: number, y: number): void {
+    if (!on || host.classList.contains('compact')) return;
+    if (editing || lay || dnd) return;
+    const room = roomUnder(x, y);
+    if (room && room !== cur()) selectRoom(room);
+  }
+  // The room the panel lists under a spot of the 3D: the spot a little inside from what was hit (a wall's face is a room's
+  // wall), else a room within a step of it; null: outside the home, or a room the panel does not list. The whole home of
+  // several floors: none, its lower floors are drawn never to be picked (scene.ts).
+  function roomUnder(x: number, y: number): string | null {
+    if (ed.wholeHome?.()) return null;
+    const hit = ed.view.pick(x, y);
+    if (!hit) return null;
+    const room = roomAt(ed.plan, hit.inside);
+    if (!room) return null;
+    const listed = model().rooms.some(r => r.id === room.id);
+    return listed ? room.id : null;
+  }
   // the camera flies to the room from a side that shows its readings too, and they come to a wall seen from there (RoomView)
   function flyToRoom(room: Room): void {
     const readings = (toCamera: Vector): PlacedSensor[] => ed.roomReadings?.(room.id, toCamera) ?? [];
@@ -3183,5 +3222,6 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     room: id => {
       if (on) selectRoom(id);
     },
+    roomAt: (x, y) => (on ? roomUnder(x, y) : null),
   };
 }

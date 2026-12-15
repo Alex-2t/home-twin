@@ -1930,6 +1930,19 @@ button.ns-row:focus-visible {
   font: inherit;
   color: var(--ink);
 }
+/* The panel's drop-down lists (the air conditioner's mode and fan, a scene's devices) drawn by us, with a caret of our own:
+   in the browser's own look an iPad and an iPhone ignore a list's height and padding, and it was a 20 px strip to aim a
+   finger at (2026-12-15). After both rules above: their `background` would take the caret away again. */
+.ac-option select,
+.scene-device select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a8a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 10px 6px;
+}
 .scene-brightness {
   display: flex !important;
   align-items: center;
@@ -4324,6 +4337,29 @@ button.mini-tile:hover:not(:disabled) {
   left: auto;
   right: 0;
   transform: none;
+}
+/* The panel's smallest controls, 19 to 23 px tall: a room's light switch, a leak sensor's pill, "Customize" and "Turn lights
+   off" over a list. Where a finger is the pointer each takes taps a little round it too, its look unchanged; the leak pills,
+   4 px apart in rows, are a little taller instead (2026-12-15). After the pills' own rules: their padding would win. */
+@media (pointer: coarse) {
+  .toggle,
+  .leak-pill,
+  .section-action {
+    position: relative;
+  }
+  .toggle::before,
+  .leak-pill::before,
+  .section-action::before {
+    content: '';
+    position: absolute;
+    inset: -8px -6px;
+  }
+  .leak-pill {
+    padding-block: 5px;
+  }
+  .leak-pill::before {
+    inset: -2px;
+  }
 }
 /* A robot that has gone offline shrinks to a tile in “Security”; there is no large card in the overview. */
 .vacuum-panel.compact.unavailable {

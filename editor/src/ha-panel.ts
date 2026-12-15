@@ -51,6 +51,15 @@ class HomeTwinPanel extends HTMLElement implements PanelHost {
       document.documentElement.dataset.theme =
         th === 'dark' || (th === 'auto' && globalThis.HOME_TWIN_DARK) ? 'dark' : 'light';
     }
+    // a browser too old for the editor: a note in its place, in the HA user's language (look/old-browser.ts)
+    const {browserTooOld, tooOldNote} = await import('./look/old-browser.ts');
+    if (browserTooOld()) {
+      await import('./i18n/boot.ts');
+      const note = tooOldNote(document.documentElement.dataset.theme === 'dark');
+      note.style.minHeight = '100vh';
+      document.body.replaceChildren(note);
+      return;
+    }
     document.body.insertAdjacentHTML('beforeend', SHELL);
     const {start} = await import('./ha-app.ts');
     this._app = await start(this);

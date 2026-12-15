@@ -102,7 +102,7 @@ They differ mostly in how the home gets drawn:
 ## Good to know
 
 - **Beta.** Please report rough edges in [Issues](https://github.com/Alex-2t/home-twin/issues) with your Home Assistant version, browser and a screenshot.
-- Home Assistant 2024.7 or newer, and a browser with WebGL. Drawing is easiest with a mouse; watching works on any phone or tablet.
+- Home Assistant 2024.7 or newer, and a browser with WebGL: Safari 16.2 (iOS and iPadOS 16.2), Chrome 111, Firefox 113 or newer; an older one is told so. Drawing is easiest with a mouse; watching works on any phone or tablet, and two fingers zoom the plan.
 - The editor is for administrators; the dashboard and the card are for everyone in the home (only administrators change scenes and layout).
 - Lights are placed by you, step by step, also after an AI build. The AI reads a plan of several floors floor by floor and takes one floor's video at a time.
 - Not drawn yet: the outside of the house (facade, roof, plot).
