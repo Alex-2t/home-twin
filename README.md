@@ -1,7 +1,7 @@
 <h1 align="center">Home Twin</h1>
 
-<p align="center"><b>Your home in live 3D, right inside Home Assistant.</b><br>
-Draw the floor plan, or let AI read it, and every light, door, curtain and sensor shows up where it really is.</p>
+<p align="center"><b>A live 3D floor plan of your home, right inside Home Assistant.</b><br>
+Draw it over a photo of your plan, or let AI read the photo, and every light, door, curtain and sensor shows up where it really is. No Blender, no Sweet Home 3D, no YAML.</p>
 
 <p align="center">
 <a href="https://twin.sync.md"><b>▶ Try the live demo</b></a> (no install, no account) · <a href="#install">Install</a> · <a href="https://github.com/Alex-2t/home-twin/releases">What's new</a>
@@ -84,6 +84,20 @@ Removing the integration keeps them, so reinstalling brings them back; delete th
 ## Build with AI
 
 Upload a photo of your floor plan, and the walls, rooms, doors and windows are drawn for you, **free**. Add one video walk through the home, and the furniture is put in its place too (with a paid package). In Home Assistant it also links the rooms to your areas and places your curtains and air conditioners. The photos and video go to our server for processing and are kept with your account: [terms](https://twin.sync.md/terms), [privacy](https://twin.sync.md/privacy).
+
+<details><summary>How it compares with other 3D floor plans for Home Assistant</summary>
+
+They differ mostly in how the home gets drawn:
+
+| Approach | Projects | How the home is made |
+| --- | --- | --- |
+| A card for your own 3D model | floor3d-card, Floor3D Pro, Floor3DX | You model the home in Sweet Home 3D, Blender or another 3D tool and import it. Best when you already have a detailed model. |
+| A 2D plan | ha-floorplan, Device Floorplan | You draw an SVG in another program, or rooms over an image of your plan, and see the home mostly in 2D. |
+| Built from your areas | Sweet Home | A 3D house generated from your Home Assistant floors and areas, then adjusted in a card editor. |
+| An editor inside Home Assistant | NeonPlan 3D, NextFloor, Homeslice | You draw the home in Home Assistant, or import a scan or a Sweet Home 3D file. Large furniture libraries. |
+| Drawn for you | Home Twin | AI reads a photo of your floor plan and draws it; a video walk furnishes it. Or you draw it yourself in the built-in editor. |
+
+</details>
 
 ## Good to know
 
