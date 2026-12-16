@@ -243,10 +243,11 @@ export const RUG_PRESETS: Record<RugPattern, RugSpec> = {
   },
   // irregular streaky patches over about 40 %: a distressed or abstract rug from a step away
   mottled: {layers: [{shape: 'patches', color: 1, size: 0.1, stretch: 3, share: 0.4, seed: 0, blend: 0.2}]},
-  // a Persian rug: an outer guard line, a wide border band with a lighter line inside it, a field with worn detail and a
-  // central medallion with a lighter heart
+  // a Persian rug: an outer guard line, a wide border band with a lighter line inside it, a field with a fine darker trellis
+  // and worn detail over it, and a central medallion drawn round with a lighter line inside its edge, its heart lighter
   oriental: {
     layers: [
+      {shape: 'diamonds', shade: 0.86, inset: 0.2, size: 0.16, stretch: 1.4, line: 0.007},
       {
         shape: 'patches',
         shade: 0.82,
@@ -261,7 +262,8 @@ export const RUG_PRESETS: Record<RugPattern, RugSpec> = {
       {shape: 'frame', color: 1, inset: 0.025, width: 0.035},
       {shape: 'frame', color: 1, inset: 0.085, width: 0.13},
       {shape: 'frame', shade: 1.35, inset: 0.135, width: 0.025},
-      {shape: 'medallion', color: 1, form: 'diamond', size: 0.42},
+      {shape: 'medallion', color: 1, form: 'diamond', size: 0.44},
+      {shape: 'medallion', shade: 1.5, form: 'diamond', size: 0.36, line: 0.012},
       {shape: 'medallion', shade: 1.45, form: 'oval', size: 0.16},
     ],
   },

@@ -19,7 +19,7 @@
 // At a window any item centers on it; fit: when placed, takes the window width + fit m (curtains); soft: conflicts with nothing (curtains hang in front of furniture).
 import {t, N} from '../i18n/i18n.ts';
 import {isHex, hexNum} from './color.ts';
-import type {CatalogEntry, FurnitureItem, VariantSize} from './types.ts';
+import type {CatalogEntry, FrontsGroup, FurnitureItem, VariantSize} from './types.ts';
 /** A named colour: its name in the UI and its value, 0xrrggbb. */
 export type Swatch = [string, number];
 /** A kitchen worktop: its name in the UI, its colour 0xrrggbb and its roughness. */
@@ -41,9 +41,35 @@ export const COLORS: Record<string, Swatch> = {
   steel: [N('Steel'), 0xb7bbbf],
   black: [N('Black'), 0x27282b],
   chrome: [N('Chrome'), 0xc9cdd1],
+  brass: [N('Brass'), 0xc39a5c],
 };
 // Kitchen worktops (item.top, an entry with tops: true): [name, color, roughness]; none set — gray stone. One worktop for the whole kitchen:
 // choosing it on one unit sets it on every unit with a worktop in the room (modes/furniture.ts).
+// The styles of fronts (item.fronts) by an entry's fronts group: [key, name], 'plain' when none is set. One style for the
+// whole group in a room, as a kitchen's worktop: choosing it on one kitchen unit sets it on every kitchen unit in the room,
+// on a built-in wardrobe on every built-in wardrobe there, on a vanity unit or a tall bathroom cabinet on all of those there
+// (modes/furniture.ts).
+export const FRONT_STYLES: Record<FrontsGroup, [string, string][]> = {
+  kitchen: [
+    ['plain', N('Plain|fronts')],
+    ['fluted', N('Fluted|fronts')],
+    ['panel', N('Panelled|fronts')],
+    ['push', N('Handleless')],
+  ],
+  wardrobe: [
+    ['plain', N('Plain|fronts')],
+    ['mirror', N('Mirrored|fronts')],
+    ['fluted', N('Fluted|fronts')],
+    ['panel', N('Panelled|fronts')],
+    ['push', N('Handleless')],
+  ],
+  bathroom: [
+    ['plain', N('Plain|fronts')],
+    ['fluted', N('Fluted|fronts')],
+    ['panel', N('Panelled|fronts')],
+    ['push', N('Handleless')],
+  ],
+};
 export const TOPS: Record<string, Worktop> = {
   stone: [N('Gray stone'), 0x7a7d82, 0.32],
   white: [N('White quartz'), 0xe9e6df, 0.24],
@@ -118,6 +144,12 @@ export const CATALOG: CatalogEntry[] = [
     d: 0.45,
     h: 0.85,
     color: 'oak',
+    vars: [
+      ['plain', N('Plain fronts')],
+      ['fluted', N('Fluted fronts')],
+      ['panel', N('Panelled fronts')],
+      ['push', N('Handleless')],
+    ],
     min: [0.78, 0.34, 0.68],
     max: [1.92, 0.63, 1.06],
   },
@@ -131,6 +163,12 @@ export const CATALOG: CatalogEntry[] = [
     h: 0.5,
     lift: 0,
     color: 'oak',
+    vars: [
+      ['plain', N('Plain fronts')],
+      ['fluted', N('Fluted fronts')],
+      ['panel', N('Panelled fronts')],
+      ['push', N('Handleless')],
+    ],
     tags: N('tv stand bench media console wall-mounted'),
     min: [1.04, 0.3, 0.4],
     max: [2.56, 0.56, 0.62],
@@ -175,6 +213,13 @@ export const CATALOG: CatalogEntry[] = [
     d: 0.8,
     h: 0.75,
     color: 'oak',
+    vars: [
+      ['legs', N('Four legs')],
+      ['trestle', N('Trestle')],
+      ['steel', N('Steel frame')],
+      ['pedestal', N('Stone pedestals')],
+      ['turned', N('Turned legs')],
+    ],
     min: [0.7, 0.6, 0.6],
     max: [2.24, 1.12, 0.94],
   },
@@ -350,6 +395,7 @@ export const CATALOG: CatalogEntry[] = [
       ['floor', N('Floor-standing|feminine')],
       ['wall', N('Wall-hung|feminine')],
     ],
+    fronts: 'bathroom',
     tags: N('vanity sink cabinet double sink washstand'),
     min: [0.52, 0.38, 0.68],
     max: [1.8, 0.7, 1.06],
@@ -399,6 +445,7 @@ export const CATALOG: CatalogEntry[] = [
     vars: [
       ['oval', N('Oval|feminine')],
       ['rect', N('Rectangular|feminine')],
+      ['roll', N('Clawfoot')],
     ],
     tags: N('freestanding bathtub tub clawfoot legs'),
     min: [1.4, 0.65, 0.5],
@@ -600,6 +647,7 @@ export const CATALOG: CatalogEntry[] = [
       ['wall', N('Wall-hung'), {z: 0.3}],
     ],
     lift: 0,
+    fronts: 'bathroom',
     tags: N('tall high cabinet bathroom storage'),
     min: [0.3, 0.2, 0.8],
     max: [0.6, 0.45, 2.1],
@@ -694,6 +742,9 @@ export const CATALOG: CatalogEntry[] = [
     vars: [
       ['hinged', N('Hinged')],
       ['sliding', N('Sliding')],
+      ['fluted', N('Fluted fronts')],
+      ['panel', N('Panelled fronts')],
+      ['push', N('Handleless')],
     ],
     tags: N('wardrobe closet armoire sliding'),
     min: [0.4, 0.35, 0.6],
@@ -763,6 +814,12 @@ export const CATALOG: CatalogEntry[] = [
     h: 0.8,
     lift: 0,
     color: 'oak',
+    vars: [
+      ['plain', N('Plain fronts')],
+      ['fluted', N('Fluted fronts')],
+      ['panel', N('Panelled fronts')],
+      ['push', N('Handleless')],
+    ],
     tags: N('sideboard buffet credenza cabinet wall-mounted'),
     min: [0.8, 0.35, 0.4],
     max: [3, 0.6, 1.2],
@@ -783,6 +840,10 @@ export const CATALOG: CatalogEntry[] = [
       ['styled', N('Styled')],
       ['boxes', N('Boxes')],
       ['empty', N('Empty|plural')],
+      ['ladder', N('Ladder'), {w: 0.7, d: 0.45, h: 1.8}],
+      ['cubes', N('Cube grid'), {w: 1.47, d: 0.39, h: 1.47}],
+      ['library', N('Library|bookcase'), {w: 1.2, d: 0.42, h: 2.3}],
+      ['industrial', N('Industrial'), {w: 1, d: 0.38, h: 1.8}],
     ],
     min: [0.3, 0.2, 0.4],
     max: [3, 0.6, 2.7],
@@ -802,6 +863,8 @@ export const CATALOG: CatalogEntry[] = [
     vars: [
       ['upholstered', N('Upholstered headboard')],
       ['wood', N('Wooden headboard')],
+      ['tufted', N('Tufted headboard')],
+      ['channel', N('Channel-stitched headboard')],
     ],
     min: [0.8, 1.9, 0.7],
     max: [2.2, 2.3, 1.4],
@@ -817,6 +880,12 @@ export const CATALOG: CatalogEntry[] = [
     lift: 0,
     color: 'oak',
     colors: [...FACADE, 'grey', 'black'],
+    vars: [
+      ['plain', N('Plain fronts')],
+      ['fluted', N('Fluted fronts')],
+      ['panel', N('Panelled fronts')],
+      ['push', N('Handleless')],
+    ],
     tags: N('nightstand bedside table wall-mounted floating'),
     min: [0.3, 0.3, 0.3],
     max: [1.2, 0.6, 0.9],
@@ -866,6 +935,7 @@ export const CATALOG: CatalogEntry[] = [
   {
     id: 'wardrobeRun',
     run: true,
+    fronts: 'wardrobe',
     cat: N('Bedroom'),
     also: [N('Storage'), N('Hallway')],
     name: N('Built-in wardrobe'),
@@ -942,6 +1012,12 @@ export const CATALOG: CatalogEntry[] = [
     h: 0.85,
     color: 'grey',
     colors: FABRIC,
+    vars: [
+      ['modern', N('Modern')],
+      ['scandi', N('Scandinavian')],
+      ['low', N('Low|sofa')],
+      ['chesterfield', N('Chesterfield')],
+    ],
     min: [1.3, 0.8, 0.7],
     max: [3.4, 1.2, 1.1],
   },
@@ -957,6 +1033,11 @@ export const CATALOG: CatalogEntry[] = [
     colors: FABRIC,
     mirror: true,
     foot: {back: 0.95, side: 0.95},
+    vars: [
+      ['modern', N('Modern')],
+      ['scandi', N('Scandinavian')],
+      ['low', N('Low|sofa')],
+    ],
     tags: N('sectional sofa chaise l-shaped couch'),
     min: [2, 1.3, 0.7],
     max: [3.8, 2.4, 1.1],
@@ -975,6 +1056,12 @@ export const CATALOG: CatalogEntry[] = [
       ['day', N('Folded')],
       ['night', N('Extended'), 1.05],
     ],
+    styles: [
+      ['modern', N('Modern')],
+      ['scandi', N('Scandinavian')],
+      ['low', N('Low|sofa')],
+      ['chesterfield', N('Chesterfield')],
+    ],
     tags: N('sofa bed sleeper pull-out futon click-clack'),
     min: [1.5, 0.85, 0.7],
     max: [2.4, 2.4, 1.1],
@@ -990,6 +1077,11 @@ export const CATALOG: CatalogEntry[] = [
     color: 'grey',
     colors: FABRIC,
     foot: {back: 0.95, side: 0.9, u: true},
+    vars: [
+      ['modern', N('Modern')],
+      ['scandi', N('Scandinavian')],
+      ['low', N('Low|sofa')],
+    ],
     tags: N('modular sectional sofa u-shaped large couch'),
     min: [2.6, 1.3, 0.7],
     max: [4.6, 2.4, 1.1],
@@ -1004,6 +1096,12 @@ export const CATALOG: CatalogEntry[] = [
     h: 0.8,
     color: 'grey',
     colors: FABRIC,
+    vars: [
+      ['modern', N('Modern')],
+      ['scandi', N('Scandinavian')],
+      ['low', N('Low|sofa')],
+      ['chesterfield', N('Chesterfield')],
+    ],
     min: [0.6, 0.65, 0.65],
     max: [1.2, 1.1, 1.1],
   },
@@ -1168,7 +1266,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: 'tableCoffee',
-    round: ['round'],
+    round: ['round', 'drum'],
     cat: N('Living room'),
     name: N('Coffee table'),
     kind: 'gen',
@@ -1179,12 +1277,16 @@ export const CATALOG: CatalogEntry[] = [
     vars: [
       ['rect', N('Rectangular')],
       ['round', N('Round')],
+      ['block', N('Stone block')],
+      ['drum', N('Fluted stone drum')],
+      ['steel', N('Steel frame')],
     ],
     min: [0.4, 0.4, 0.3],
     max: [1.6, 1.1, 0.6],
   },
   {
     id: 'kitchenBase',
+    fronts: 'kitchen',
     tops: true,
     run: true,
     colors: FACADE,
@@ -1200,6 +1302,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: 'kitchenWall',
+    fronts: 'kitchen',
     run: true,
     colors: FACADE,
     cat: N('Kitchen & dining'),
@@ -1215,6 +1318,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: 'kitchenSink',
+    fronts: 'kitchen',
     tops: true,
     colors: FACADE,
     cat: N('Kitchen & dining'),
@@ -1234,6 +1338,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: 'kitchenHob',
+    fronts: 'kitchen',
     tops: true,
     colors: FACADE,
     cat: N('Kitchen & dining'),
@@ -1253,6 +1358,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: 'dishwasher',
+    fronts: 'kitchen',
     tops: true,
     colors: FACADE,
     cat: N('Kitchen & dining'),
@@ -1268,6 +1374,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: 'kitchenCorner',
+    fronts: 'kitchen',
     tops: true,
     colors: FACADE,
     cat: N('Kitchen & dining'),
@@ -1285,6 +1392,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: 'kitchenTall',
+    fronts: 'kitchen',
     colors: FACADE,
     cat: N('Kitchen & dining'),
     name: N('Tall cabinet'),
@@ -1321,6 +1429,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: 'kitchenIsland',
+    fronts: 'kitchen',
     tops: true,
     table: 0.9,
     colors: FACADE,
@@ -1486,6 +1595,10 @@ export const CATALOG: CatalogEntry[] = [
     d: 1.1,
     h: 0.75,
     color: 'oak',
+    vars: [
+      ['cross', N('Cross base')],
+      ['drum', N('Fluted stone column')],
+    ],
     tags: N('dining table oval round kitchen table'),
     min: [0.6, 0.6, 0.6],
     max: [1.8, 1.4, 0.9],
@@ -1501,6 +1614,14 @@ export const CATALOG: CatalogEntry[] = [
     h: 0.85,
     color: 'oak',
     colors: [...WOOD, 'black'],
+    // an upholstered chair's fabric (not set: a warm greige)
+    color2: true,
+    vars: [
+      ['slats', N('Slatted back')],
+      ['upholstered', N('Upholstered')],
+      ['cord', N('Cord seat')],
+      ['steel', N('Steel frame')],
+    ],
     tags: N('dining chair kitchen chair'),
     min: [0.38, 0.4, 0.75],
     max: [0.6, 0.65, 1.05],
@@ -1549,6 +1670,13 @@ export const CATALOG: CatalogEntry[] = [
     d: 0.6,
     h: 0.75,
     color: 'oak',
+    vars: [
+      ['office', N('With drawer unit')],
+      ['writing', N('Scandinavian')],
+      ['waterfall', N('Waterfall|desk')],
+      ['bureau', N('Bureau|desk')],
+      ['steel', N('Steel frame')],
+    ],
     tags: N('desk computer desk writing desk workstation'),
     min: [0.8, 0.45, 0.65],
     max: [2.4, 0.9, 0.85],
@@ -1662,7 +1790,13 @@ export const CATALOG: CatalogEntry[] = [
     d: 0.62,
     h: 1.05,
     color: 'graphite',
-    colors: ['graphite', 'grey', 'black', 'navy', 'terracotta'],
+    colors: ['graphite', 'grey', 'black', 'navy', 'terracotta', 'sand'],
+    vars: [
+      ['mesh', N('Mesh back'), {w: 0.62, d: 0.62, h: 1.05}],
+      ['executive', N('Executive|chair'), {w: 0.68, d: 0.7, h: 1.2}],
+      ['shell', N('Upholstered shell'), {w: 0.66, d: 0.62, h: 0.85}],
+      ['ribbed', N('Ribbed|chair'), {w: 0.6, d: 0.62, h: 0.98}],
+    ],
     tags: N('office chair desk chair computer swivel task chair'),
     min: [0.5, 0.5, 0.85],
     max: [0.75, 0.75, 1.3],
@@ -1703,9 +1837,14 @@ export const CATALOG: CatalogEntry[] = [
     h: 0.55,
     lift: 1.2,
     color: 'white',
+    vars: [
+      ['wood', N('Wooden')],
+      ['stairs', N('With storage stairs'), {w: 2.55}],
+      ['steel', N('Steel frame')],
+    ],
     tags: N('loft bed desk underneath bunk'),
     min: [1.9, 0.8, 0.4],
-    max: [2.2, 1.5, 0.7],
+    max: [2.7, 1.5, 0.7],
   },
   {
     id: 'changer',
@@ -2183,6 +2322,26 @@ export const CATALOG: CatalogEntry[] = [
     max: [2, 0.06, 1.6],
   },
   {
+    id: 'mirror',
+    cat: N('Lighting & decor'),
+    name: N('Mirror'),
+    kind: 'gen',
+    w: 0.8,
+    d: 0.03,
+    h: 1.6,
+    lift: 0.8,
+    color: 'brass',
+    colors: ['brass', 'black', 'oak', 'walnut', 'white'],
+    vars: [
+      ['arch', N('Arched|mirror'), {w: 0.8, d: 0.03, h: 1.6}],
+      ['round', N('Round|mirror'), {w: 0.8, d: 0.03, h: 0.8}],
+      ['carved', N('Carved frame'), {w: 0.9, d: 0.06, h: 1.2}],
+    ],
+    tags: N('mirror wall mirror arched round carved gilded hallway vanity'),
+    min: [0.3, 0.015, 0.3],
+    max: [2, 0.1, 2.4],
+  },
+  {
     id: 'aquarium',
     cat: N('Lighting & decor'),
     name: N('Aquarium'),
@@ -2260,9 +2419,21 @@ export const CATALOG: CatalogEntry[] = [
       ['palm', N('Palm'), {w: 0.9, d: 0.9, h: 1.6}],
       ['snake', N('Snake plant'), {w: 0.35, d: 0.35, h: 0.85}],
       ['flowers', N('Hydrangea'), {w: 0.55, d: 0.55, h: 0.65}],
+      ['olive', N('Olive tree'), {w: 0.7, d: 0.7, h: 1.6}],
+      ['peaceLily', N('Peace lily'), {w: 0.6, d: 0.6, h: 0.75}],
+      ['spider', N('Spider plant'), {w: 0.5, d: 0.5, h: 0.4}],
     ],
+    styles: [
+      ['pot', N('Ceramic|pot')],
+      ['fluted', N('Fluted|pot')],
+      ['basket', N('Basket')],
+      ['stand', N('On a stand')],
+      ['urn', N('Urn')],
+      ['concrete', N('Concrete')],
+    ],
+    stylesLabel: N('Pot|plant'),
     tags: N(
-      'flower flowers pot floor plant monstera ficus fig palm snake plant sansevieria hydrangea houseplant',
+      'flower flowers pot floor plant monstera ficus fig palm snake plant sansevieria hydrangea houseplant olive tree peace lily spathiphyllum spider plant chlorophytum',
     ),
     min: [0.25, 0.25, 0.3],
     max: [1.4, 1.4, 2.4],
@@ -2375,12 +2546,15 @@ for (const c of CATALOG) {
   if (c.tags) c.tags = t(c.tags);
   if (c.vars) for (const v of c.vars) v[1] = t(v[1]);
   if (c.pats) for (const p of c.pats) p[1] = t(p[1]);
+  if (c.styles) for (const s of c.styles) s[1] = t(s[1]);
+  if (c.stylesLabel) c.stylesLabel = t(c.stylesLabel);
 }
 CATEGORIES.forEach((c, i) => {
   CATEGORIES[i] = t(c);
 });
 for (const v of [...Object.values(COLORS), ...Object.values(CAR_COLORS), ...Object.values(TOPS)])
   v[0] = t(v[0]);
+for (const styles of Object.values(FRONT_STYLES)) for (const style of styles) style[1] = t(style[1]);
 export const byId = (id: string | null | undefined): CatalogEntry | undefined =>
   CATALOG.find(c => c.id === id);
 // The kind of an item whose model this catalog does not have (modelOf).

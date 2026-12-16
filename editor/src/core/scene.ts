@@ -7,7 +7,7 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {STOREY_SLAB, WALL, pointIn, underStairs} from './geometry.ts';
 import {outline as itemOutline} from './layout.ts';
 import {trimBoxes} from './trim.ts';
-import {formFor, lineForm, shadeOf, housingOf} from './fixtures.ts';
+import {formFor, lineForm, shadeOf, housingOf, lampStyleOf} from './fixtures.ts';
 import {isHex, hexNum, shadeHex} from './color.ts';
 import {makeObject} from './furniture3d.ts';
 import {partsKey} from './parts.ts';
@@ -396,6 +396,11 @@ const isPointLight = (light: PoolLight): light is THREE.PointLight =>
   (light as THREE.PointLight).isPointLight === true;
 const isSpotLight = (light: PoolLight): light is THREE.SpotLight =>
   (light as THREE.SpotLight).isSpotLight === true;
+/** The share of its lamp's glow a fixture's part glows with (a chandelier's candle sleeves); null: none of its own. */
+const glowShareOf = (material: THREE.Material | THREE.Material[]): number | null => {
+  const share = Array.isArray(material) ? undefined : material.userData.glowShare;
+  return typeof share === 'number' ? share : null;
+};
 
 // Shading near walls and in corners: one map per scene (surfaces.ts); walls and floor read it in the shader.
 const AOU = aoUniforms();
@@ -453,6 +458,19 @@ const shadowOnlyMat = new THREE.MeshBasicMaterial({
 const SOFT = 3;
 const SIDE_AO: Record<FacadeSideId, number> = {S: 0, E: 1, N: 2, W: 3};
 const DAY_LAMPS = 0.75;
+// A lamp's light right beside it. three.js lights a surface from a point, by 1 / d²: a wall a hand's width from a shade took
+// some 25 times the light it took a metre off, and beside every bedside and floor lamp the evening burnt a patch of wall to
+// white. A real shade gives its light from its whole face, and a disc of radius r lights what faces it by 1 / (d² + r²): the
+// same a metre off and further, a fraction of it close by. Every point and spot light falls off so; r, m.
+const SHADE_RADIUS = 0.35;
+const POINT_FALLOFF = 'float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );';
+const SHADE_FALLOFF = `float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ) + ${(SHADE_RADIUS ** 2).toFixed(4)} * step( 0.5, decayExponent ), 0.01 );`;
+THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace(
+  POINT_FALLOFF,
+  SHADE_FALLOFF,
+);
+/** Whether three.js's lights fall off as from a shade (its chunk was as expected). */
+export const shadeFalloff = (): boolean => THREE.ShaderChunk.lights_pars_begin.includes(SHADE_FALLOFF);
 // Lamp light (D-067, the owner: “I don't like how the light works”). It used to be one point under the ceiling per lamp reaching 4.5 m in amber
 // (#ffce87): every lamp lit the whole flat evenly and turning it on tinted the walls yellow instead of lighting a place. Now:
 //  - the colour: a lamp's colour mixed halfway with white — a warm white keeps the finishes their own colour, a coloured lamp stays coloured;
@@ -1802,6 +1820,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       it.color2,
       it.top,
       it.v,
+      it.fronts,
+      it.style,
       it.pat,
       it.patSpec ? JSON.stringify(it.patSpec) : '',
       it.tex,
@@ -1951,7 +1971,30 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     side: THREE.DoubleSide,
   });
   const sharedRib = new THREE.MeshStandardMaterial({color: 0x8a6741, roughness: 0.9});
-  const SHARED = new Set([sharedDark, sharedBase, sharedShell, sharedRattan, sharedRib]);
+  // the premium shades' own: brass (arms, a cone), the candles' ivory, crystal drops, a paper lantern's ribs
+  const sharedBrass = new THREE.MeshStandardMaterial({color: 0xc39a5c, roughness: 0.3, metalness: 1});
+  const sharedBrassShell = sharedBrass.clone();
+  sharedBrassShell.side = THREE.DoubleSide;
+  const sharedIvory = new THREE.MeshStandardMaterial({color: 0xf2ead8, roughness: 0.6});
+  const sharedCrystal = new THREE.MeshStandardMaterial({color: 0xe8eef5, roughness: 0.04, metalness: 0.95});
+  const sharedPaperRib = new THREE.MeshStandardMaterial({color: 0xcfc6b6, roughness: 0.9});
+  // a tripod lamp's oiled oak legs, a globe floor lamp's marble foot
+  const sharedOak = new THREE.MeshStandardMaterial({color: 0x9c7048, roughness: 0.6});
+  const sharedMarble = new THREE.MeshStandardMaterial({color: 0xeeebe5, roughness: 0.22});
+  const SHARED = new Set([
+    sharedDark,
+    sharedBase,
+    sharedShell,
+    sharedRattan,
+    sharedRib,
+    sharedBrass,
+    sharedBrassShell,
+    sharedIvory,
+    sharedCrystal,
+    sharedPaperRib,
+    sharedOak,
+    sharedMarble,
+  ]);
   // A fitting in its own colour (L.body): its parts, its shade seen from inside too, and a rattan shade's ribs a shade darker.
   // They belong to that one fitting and go with it (setLights disposes what is not SHARED).
   const BODY_RIB_SHADE = 0.75;
@@ -2030,11 +2073,246 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const shellMat = body?.shell ?? sharedShell;
     const rattanMat = body?.shell ?? sharedRattan;
     const rattanRib = body?.rib ?? sharedRib;
+    const brassMat = body?.solid ?? sharedBrass;
+    const brassShell = body?.shell ?? sharedBrassShell;
     const at = (g: THREE.BufferGeometry, p: Point, y: number, m = mat): LampMesh => {
       const o = new THREE.Mesh(g, m);
       o.position.set(p[0], y, -p[1]);
       out.push(o);
       return o;
+    };
+    // A floor or a table lamp in its look, its shade's middle at (p, y). Only what diffuses the light glows (mat): a fabric or
+    // a pleated shade, an opal dome or globe, the inside of a metal one.
+    const lampBody = (p: Point, y: number, tall: boolean, style: string): void => {
+      const foot = tall ? 0 : y - TABLE_LAMP_BELOW_SHADE;
+      const world = (q: Point, height: number): THREE.Vector3 => new THREE.Vector3(q[0], height, -q[1]);
+      if (style === 'pleated') {
+        // an empire shade of crisp pleats on a ginger-jar base (table) or a brass column on a round brass foot (floor)
+        const top = tall ? 0.12 : 0.085;
+        const bottom = tall ? 0.21 : 0.15;
+        const height = tall ? 0.28 : 0.19;
+        at(pleatedShade(top, bottom, height, tall ? 36 : 28), p, y);
+        if (tall) {
+          at(cyl(0.012, 0.012, y - height / 2, 12), p, (y - height / 2) / 2, brassMat);
+          at(lathe(LAMP_PROFILES.brassFoot), p, 0, brassMat);
+        } else {
+          at(lathe(LAMP_PROFILES.gingerJar), p, foot, bodyMat);
+          at(
+            cyl(0.006, 0.006, y - height / 2 - foot - 0.26, 10),
+            p,
+            (y - height / 2 + foot + 0.26) / 2,
+            brassMat,
+          );
+        }
+        at(new THREE.SphereGeometry(0.03, 14, 10), p, y - 0.03);
+        return;
+      }
+      if (style === 'tripod') {
+        // a straight linen drum on three splayed oak legs meeting under it
+        const radius = tall ? 0.2 : 0.13;
+        const height = tall ? 0.3 : 0.17;
+        at(cyl(radius, radius, height, 40, true), p, y);
+        const meet = y - height / 2 - (tall ? 0.04 : 0.02);
+        const spread = tall ? 0.3 : 0.1;
+        for (let i = 0; i < 3; i++) {
+          const angle = (i / 3) * Math.PI * 2 + Math.PI / 6;
+          const ground: Point = [p[0] + Math.cos(angle) * spread, p[1] + Math.sin(angle) * spread];
+          strut(world(ground, foot), world(p, meet), tall ? 0.013 : 0.008, body?.solid ?? sharedOak);
+        }
+        at(cyl(0.022, 0.022, 0.05, 12), p, meet + 0.02, body?.solid ?? sharedOak);
+        at(new THREE.SphereGeometry(tall ? 0.04 : 0.03, 14, 10), p, y - 0.03);
+        return;
+      }
+      if (style === 'mushroom') {
+        // an opal glass dome on a slim stem flaring to a round foot, in the fitting's colour
+        const dome = tall ? 0.22 : 0.17;
+        at(lathe(LAMP_PROFILES.mushroomDome.map(([r, h]): [number, number] => [r * dome, h * dome])), p, y);
+        if (tall) {
+          at(cyl(0.014, 0.014, y, 12), p, y / 2, bodyMat);
+          at(
+            lathe(LAMP_PROFILES.mushroomFoot.map(([r, h]): [number, number] => [r * 1.6, h])),
+            p,
+            0,
+            bodyMat,
+          );
+        } else
+          at(lathe(LAMP_PROFILES.mushroomStem.map(([r, h]): [number, number] => [r, h])), p, foot, bodyMat);
+        return;
+      }
+      if (style === 'globe') {
+        // an opal globe on a brass stem and foot (table), on a tall brass pole over a marble disc (floor)
+        const radius = tall ? 0.15 : 0.11;
+        at(new THREE.SphereGeometry(radius, 32, 20), p, y);
+        at(cyl(0.03, 0.036, 0.03, 20), p, y - radius - 0.005, brassMat);
+        if (tall) {
+          at(cyl(0.011, 0.011, y - radius, 12), p, (y - radius) / 2, brassMat);
+          at(cyl(0.14, 0.145, 0.03, 40), p, 0.015, body?.solid ?? sharedMarble);
+        } else {
+          at(cyl(0.008, 0.008, y - radius - foot, 12), p, (y - radius + foot) / 2, brassMat);
+          at(cyl(0.065, 0.07, 0.022, 28), p, foot + 0.011, brassMat);
+        }
+        return;
+      }
+      if (style === 'task') {
+        // a black metal dome bowing over its pole on a swan neck, its inside glowing; the pole stands a little behind it
+        const reach = tall ? 0.16 : 0.1;
+        const base: Point = [p[0] - reach, p[1]];
+        const domeRadius = tall ? 0.15 : 0.1;
+        const domeTop = y + domeRadius * 0.45;
+        const neckTop = domeTop + (tall ? 0.12 : 0.08);
+        at(cyl(0.011, 0.011, neckTop - foot, 12), base, (neckTop + foot) / 2, darkMat);
+        const neck = new THREE.QuadraticBezierCurve3(
+          world(base, neckTop),
+          world([base[0], base[1]], neckTop + (tall ? 0.08 : 0.05)),
+          world(p, domeTop),
+        );
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(neck, 16, 0.009, 8), darkMat);
+        out.push(tube);
+        const domeProfile = LAMP_PROFILES.taskDome.map(([r, h]): [number, number] => [
+          r * domeRadius,
+          h * domeRadius,
+        ]);
+        const shell = at(lathe(domeProfile), p, y, shellMat);
+        shell.rotation.z = -TASK_TILT;
+        // its glowing inside: a disc across the rim, facing down and tilted as the dome is
+        const inner = at(new THREE.CircleGeometry(domeRadius * 0.92, 28), p, y - domeRadius * 0.02);
+        inner.rotation.set(Math.PI / 2, 0, -TASK_TILT, 'ZYX');
+        at(cyl(tall ? 0.12 : 0.075, tall ? 0.13 : 0.08, 0.022, 32), base, foot + 0.011, darkMat);
+        return;
+      }
+      // the fabric drum: an open shade with a bulb inside on a dark pole and disc (floor) or a ceramic base (table)
+      const shadeTop = tall ? 0.12 : 0.085;
+      const shadeBottom = tall ? 0.17 : 0.125;
+      const shadeHeight = tall ? 0.26 : 0.17;
+      at(cyl(shadeTop, shadeBottom, shadeHeight, 36, true), p, y);
+      at(new THREE.SphereGeometry(tall ? 0.04 : 0.03, 14, 10), p, y - 0.03);
+      if (tall) {
+        const pole = y - 0.12;
+        at(cyl(0.011, 0.011, pole, 10), p, y - 0.12 - pole / 2, darkMat);
+        at(cyl(0.13, 0.14, 0.025, 32), p, 0.0125, darkMat);
+      } else at(lathe(LAMP_PROFILES.ceramic), p, y, bodyMat);
+    };
+    // a rod from a to b (world points), r thick
+    const strut = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.MeshStandardMaterial): void => {
+      const rod = new THREE.Mesh(cyl(r, r, a.distanceTo(b), 10), m);
+      rod.position.copy(a).add(b).multiplyScalar(0.5);
+      rod.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize());
+      out.push(rod);
+    };
+    // a brass chandelier: a turned column, eight S-shaped arms each with a dish, a candle, its flame-shaped bulb glowing and a
+    // crystal drop under the dish, strings of crystal beads swagged from dish to dish and a large drop under the column. The
+    // candles' sleeves glow a little with the lamp, as a resin sleeve under a lit bulb does: the lamp's light shines down from
+    // under the arms and left them grey under burning flames.
+    const chandelier = (p: Point, y: number): void => {
+      const sleeveMat = sharedIvory.clone();
+      sleeveMat.userData.glowShare = CANDLE_SLEEVE_GLOW;
+      at(
+        lathe([
+          [0, -0.24],
+          [0.03, -0.23],
+          [0.045, -0.2],
+          [0.026, -0.15],
+          [0.058, -0.1],
+          [0.066, -0.075],
+          [0.04, -0.04],
+          [0.022, 0.04],
+          [0.04, 0.09],
+          [0.02, 0.13],
+          [0.026, 0.16],
+          [0, 0.16],
+        ]),
+        p,
+        y,
+        brassMat,
+      );
+      at(new THREE.OctahedronGeometry(0.024), p, y - 0.28, sharedCrystal).scale.set(1, 1.9, 1);
+      const arms = 8;
+      const reach = 0.36;
+      const dishY = -0.025;
+      const ends: THREE.Vector3[] = [];
+      for (let i = 0; i < arms; i++) {
+        const angle = (i / arms) * Math.PI * 2;
+        const along = (radial: number, up: number): THREE.Vector3 =>
+          new THREE.Vector3(Math.cos(angle) * radial, up, -Math.sin(angle) * radial);
+        const curve = new THREE.CatmullRomCurve3([
+          along(0.05, -0.075),
+          along(0.15, -0.15),
+          along(0.29, -0.11),
+          along(reach, dishY),
+        ]);
+        at(new THREE.TubeGeometry(curve, 28, 0.009, 8), p, y, brassMat);
+        ends.push(along(reach, dishY));
+        const end: Point = [p[0] + Math.cos(angle) * reach, p[1] + Math.sin(angle) * reach];
+        at(cyl(0.04, 0.022, 0.014, 20), end, y + dishY, brassMat);
+        at(cyl(0.014, 0.014, 0.085, 14), end, y + dishY + 0.05, sleeveMat);
+        at(new THREE.SphereGeometry(0.016, 12, 10), end, y + dishY + 0.11).scale.set(1, 1.7, 1);
+        at(new THREE.OctahedronGeometry(0.017), end, y + dishY - 0.05, sharedCrystal).scale.set(1, 1.8, 1);
+      }
+      // a string of beads from each dish to the next, sagging between them
+      for (let i = 0; i < arms; i++) {
+        const from = ends[i];
+        const to = ends[(i + 1) % arms];
+        // halfway, drawn in a little towards the column and 10 cm lower
+        const middle = from.clone().add(to).multiplyScalar(0.46);
+        middle.y = from.y - 0.1;
+        const swag = new THREE.CatmullRomCurve3([from, middle, to]);
+        at(new THREE.TubeGeometry(swag, 20, 0.003, 5), p, y - 0.012, sharedCrystal);
+      }
+    };
+    // a loft pendant: an Edison bulb, its glass glowing, in a black wire cage on a black socket
+    const edisonCage = (p: Point, y: number): void => {
+      at(
+        lathe([
+          [0, -0.1],
+          [0.03, -0.095],
+          [0.052, -0.065],
+          [0.058, -0.03],
+          [0.048, 0.005],
+          [0.022, 0.045],
+          [0.018, 0.075],
+          [0, 0.075],
+        ]),
+        p,
+        y,
+      );
+      at(cyl(0.022, 0.022, 0.06, 18), p, y + 0.1, darkMat);
+      const ribs = 8;
+      const outline: Array<[number, number]> = [
+        [0.03, 0.125],
+        [0.085, 0.07],
+        [0.1, -0.02],
+        [0.085, -0.1],
+        [0.03, -0.14],
+      ];
+      for (let i = 0; i < ribs; i++) {
+        const angle = (i / ribs) * Math.PI * 2;
+        const curve = new THREE.CatmullRomCurve3(
+          outline.map(([r, up]) => new THREE.Vector3(Math.cos(angle) * r, up, -Math.sin(angle) * r)),
+        );
+        at(new THREE.TubeGeometry(curve, 16, 0.0025, 4), p, y, darkMat);
+      }
+      for (const [r, up] of [
+        [0.085, 0.07],
+        [0.1, -0.02],
+        [0.085, -0.1],
+      ])
+        at(new THREE.TorusGeometry(r, 0.003, 6, 36), p, y + up, darkMat).rotation.x = Math.PI / 2;
+    };
+    // a paper lantern: a ribbed ball of paper glowing all over, its ribs darker lines round it
+    const paperLantern = (p: Point, y: number): void => {
+      const radius = 0.2;
+      const half = 0.17;
+      const profile: Array<[number, number]> = [];
+      for (let i = 0; i <= 16; i++) {
+        const up = -half + (2 * half * i) / 16;
+        profile.push([radius * Math.sqrt(Math.max(0.04, 1 - (up / (half * 1.08)) ** 2)), up]);
+      }
+      at(lathe(profile), p, y);
+      for (let i = 1; i < 12; i++) {
+        const up = -half + (2 * half * i) / 12;
+        const r = radius * Math.sqrt(Math.max(0.04, 1 - (up / (half * 1.08)) ** 2)) + 0.001;
+        at(new THREE.TorusGeometry(r, 0.0015, 4, 48), p, y + up, sharedPaperRib).rotation.x = Math.PI / 2;
+      }
     };
     // a linear light or track: a white body that glows, or (housingOf: black) a black rail with a narrow diffuser under it;
     // a strip: a thin aluminium profile that only shows when it glows (off, a white bar read as a beam across the room)
@@ -2060,7 +2338,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
           at(cyl(0.052, 0.052, 0.006, 20), p, L.h + 0.009, darkMat);
         }
         // pendant (fixtures.ts: shadeOf): an opal glass dome; a black metal dome with a glowing diffuser under it; an opal glass globe;
-        // a rattan bell with the bulb seen through its open bottom. All: a dark cap, a cord to the ceiling and a canopy on the ceiling.
+        // a rattan bell with the bulb seen through its open bottom; a brass chandelier with candles, an Edison bulb in a wire cage,
+        // a slim brass cone, a paper lantern. All: a cap, a cord to the ceiling and a canopy on the ceiling (brass for the
+        // chandelier and the cone, dark for the rest).
         else if (form === 'pendant') {
           const sh = shadeOf(L);
           if (sh === 'metal') {
@@ -2082,6 +2362,27 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
             at(new THREE.SphereGeometry(0.04, 16, 12), p, L.h - 0.02);
           } else if (sh === 'globe') {
             at(new THREE.SphereGeometry(0.15, 32, 22), p, L.h - 0.04);
+          } else if (sh === 'chandelier') {
+            chandelier(p, L.h);
+          } else if (sh === 'cage') {
+            edisonCage(p, L.h);
+          } else if (sh === 'cone') {
+            at(
+              lathe([
+                [0.018, 0.16],
+                [0.022, 0.15],
+                [0.1, -0.12],
+                [0.103, -0.13],
+                [0.099, -0.132],
+              ]),
+              p,
+              L.h,
+              brassShell,
+            );
+            const glowDisc = at(new THREE.CircleGeometry(0.097, 36), p, L.h - 0.125);
+            glowDisc.rotation.x = Math.PI / 2;
+          } else if (sh === 'paper') {
+            paperLantern(p, L.h);
           } else if (sh === 'woven') {
             at(
               lathe([
@@ -2119,11 +2420,18 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
             );
             at(new THREE.SphereGeometry(0.035, 16, 12), p, L.h - 0.02);
           }
-          const top = sh === 'globe' ? 0.12 : sh === 'metal' ? 0.11 : sh === 'woven' ? 0.11 : 0.095;
-          at(cyl(0.034, 0.04, 0.03, 20), p, L.h + top, darkMat);
+          const top = PENDANT_TOP[sh] ?? 0.095;
+          // a chandelier and a brass cone hang from brass, the rest from a dark cap and cord
+          const hanger = sh === 'chandelier' || sh === 'cone' ? brassMat : darkMat;
+          at(cyl(0.034, 0.04, 0.03, 20), p, L.h + top, hanger);
           const c = Math.max(0, lightsCeiling - L.h - top - 0.015);
-          at(cyl(0.004, 0.004, c, 6), p, L.h + top + 0.015 + c / 2, darkMat);
-          at(cyl(0.05, 0.055, 0.02, 24), p, lightsCeiling - 0.01, darkMat);
+          at(
+            cyl(sh === 'chandelier' ? 0.007 : 0.004, sh === 'chandelier' ? 0.007 : 0.004, c, 6),
+            p,
+            L.h + top + 0.015 + c / 2,
+            hanger,
+          );
+          at(cyl(0.05, 0.055, 0.02, 24), p, lightsCeiling - 0.01, hanger);
         }
         // sconce: a wall plate, a bracket, a shade flaring upwards
         else if (form === 'wall') {
@@ -2148,36 +2456,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
           at(cyl(0.075, 0.05, 0.13, 28, true), p, L.h + 0.02);
           at(new THREE.SphereGeometry(0.028, 14, 10), p, L.h);
         }
-        // floor and table lamp: an open shade with a bulb inside; a floor lamp has a stand and a disc base, a table lamp a ceramic base
+        // floor and table lamp in its look (L.shade, fixtures.ts LAMP_STYLES): where the shade glows is the light's point at
+        // L.h; a floor lamp stands on the floor, a table lamp on whatever is 42 cm under its shade's middle (standSpot)
         else if (form === 'lamp') {
           const tall = L.opt ? L.opt === 'floor' : L.h > 1.1; // a table lamp on a desk stands at 1.17 m: still a table lamp
-          // the shade and the bulb (from D-061 until 2026-11-14 they were inside the comment above: a floor lamp was a bare
-          // pole, a table lamp a base with nothing on it; code-in-comments.test.ts finds code left in a comment)
-          const shadeTop = tall ? 0.12 : 0.085;
-          const shadeBottom = tall ? 0.17 : 0.125;
-          const shadeHeight = tall ? 0.26 : 0.17;
-          at(cyl(shadeTop, shadeBottom, shadeHeight, 36, true), p, L.h);
-          at(new THREE.SphereGeometry(tall ? 0.04 : 0.03, 14, 10), p, L.h - 0.03);
-          if (tall) {
-            const pole = L.h - 0.12;
-            at(cyl(0.011, 0.011, pole, 10), p, L.h - 0.12 - pole / 2, darkMat);
-            at(cyl(0.13, 0.14, 0.025, 32), p, 0.0125, darkMat);
-          } else
-            at(
-              lathe([
-                [0, -0.42],
-                [0.06, -0.42],
-                [0.075, -0.38],
-                [0.08, -0.3],
-                [0.06, -0.2],
-                [0.025, -0.13],
-                [0.02, -0.09],
-                [0, -0.09],
-              ]),
-              p,
-              L.h,
-              bodyMat,
-            );
+          lampBody(p, L.h, tall, lampStyleOf(L));
         }
         // chandelier / ceiling light: a plate with a soft dome
         else
@@ -2196,6 +2479,123 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       }
     return out;
   }
+  // A table lamp's foot is this far under its shade's middle (fixtures.ts standSpot puts the shade there over the stand's top).
+  // How brightly a part that glows with its lamp glows, as a share of the bulb's glow (its material's userData.glowShare): a
+  // chandelier's candle sleeves.
+  const CANDLE_SLEEVE_GLOW = 0.25;
+  const TABLE_LAMP_BELOW_SHADE = 0.42;
+  // how far a task lamp's dome leans over, radians
+  const TASK_TILT = 0.35;
+  // Lamps' turned parts, [radius, height] from the bottom up in metres (a dome's in its own radii, from its middle).
+  const LAMP_PROFILES: Record<string, Array<[number, number]>> = {
+    // the drum's ceramic table base, from its shade's middle down
+    ceramic: [
+      [0, -0.42],
+      [0.06, -0.42],
+      [0.075, -0.38],
+      [0.08, -0.3],
+      [0.06, -0.2],
+      [0.025, -0.13],
+      [0.02, -0.09],
+      [0, -0.09],
+    ],
+    // a ginger jar: a foot ring, a full belly, a shoulder, a short neck under a lid
+    gingerJar: [
+      [0, 0],
+      [0.045, 0],
+      [0.05, 0.015],
+      [0.08, 0.075],
+      [0.088, 0.13],
+      [0.076, 0.19],
+      [0.042, 0.228],
+      [0.036, 0.244],
+      [0.042, 0.252],
+      [0.02, 0.262],
+      [0, 0.262],
+    ],
+    // a floor lamp's brass foot: a low round step rising into a collar round the pole
+    brassFoot: [
+      [0, 0],
+      [0.13, 0],
+      [0.13, 0.012],
+      [0.11, 0.03],
+      [0.035, 0.045],
+      [0.016, 0.085],
+      [0, 0.085],
+    ],
+    // a mushroom's opal dome, in the dome's radii from its middle: a soft crown, a rounded rim, a flat underside
+    mushroomDome: [
+      [0, 0.62],
+      [0.35, 0.58],
+      [0.65, 0.45],
+      [0.88, 0.22],
+      [1, 0],
+      [0.97, -0.05],
+      [0.8, -0.04],
+      [0, -0.02],
+    ],
+    // a table mushroom's stem flaring into its round foot
+    mushroomStem: [
+      [0, 0],
+      [0.09, 0],
+      [0.09, 0.012],
+      [0.07, 0.02],
+      [0.022, 0.05],
+      [0.016, 0.2],
+      [0.014, 0.4],
+      [0, 0.41],
+    ],
+    // a floor mushroom's foot under its pole
+    mushroomFoot: [
+      [0, 0],
+      [0.14, 0],
+      [0.14, 0.012],
+      [0.1, 0.025],
+      [0.03, 0.06],
+      [0, 0.06],
+    ],
+    // a task lamp's metal dome, open below, in the dome's radii from its rim's middle
+    taskDome: [
+      [0.08, 0.45],
+      [0.3, 0.42],
+      [0.6, 0.3],
+      [0.85, 0.12],
+      [1, 0],
+    ],
+  };
+  // An empire shade of crisp pleats: a cone open at both ends whose edge folds in and out `pleats` times round it.
+  const PLEAT_DEPTH = 0.06;
+  const pleatedShade = (
+    top: number,
+    bottom: number,
+    height: number,
+    pleats: number,
+  ): THREE.BufferGeometry => {
+    const geometry = new THREE.CylinderGeometry(top, bottom, height, pleats * 4, 1, true);
+    const position = geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i);
+      const z = position.getZ(i);
+      const turn = (Math.atan2(x, z) / (Math.PI * 2)) * pleats;
+      // a triangle wave: out at a fold's edge, in at its valley
+      const fold = Math.abs(turn - Math.round(turn)) * 2;
+      const out = 1 + PLEAT_DEPTH * (fold - 0.5);
+      position.setX(i, x * out);
+      position.setZ(i, z * out);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  };
+  // how far above a pendant's middle its cap sits, by shade (the rest: an opal dome's)
+  const PENDANT_TOP: Record<string, number> = {
+    globe: 0.12,
+    metal: 0.11,
+    woven: 0.11,
+    chandelier: 0.16,
+    cage: 0.13,
+    cone: 0.16,
+    paper: 0.18,
+  };
   // point light brightness by shape: spots and chandeliers light the whole room, sconces and table lamps light around themselves
   const POWER: Record<string, number> = {ceiling: 36, spots: 42, pendant: 30, wall: 26, lamp: 35}; // wall and lamp: a near reach (D-067), so stronger than they were (16, 22)
   // A fixed set of light sources (D-011). The number of sources is part of the shader key: a new source recompiles every material,
@@ -2404,7 +2804,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       fixtures.add(m);
     });
     fixtures.updateMatrixWorld(true);
-    const glow = meshes.filter(m => m.material === mat);
+    // the fixture's glowing parts: its bulbs and shades, and what glows with them more dimly (glowShare)
+    const glow = meshes.filter(m => m.material === mat || glowShareOf(m.material) !== null);
     const point = !lineForm(form);
     const lift = form === 'pendant' ? -0.12 : 0;
     const tint = '#' + new THREE.Color(L.color || '#ffce87').lerp(WHITE, LAMP_TINT).getHexString();
@@ -2527,6 +2928,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       brightness: level * 100,
       colour: sh?.col,
     });
+    // once per material: a chandelier's eight sleeves share theirs
+    for (const material of new Set(d.glow.map(g => g.material))) {
+      const share = glowShareOf(material);
+      if (share !== null) material.emissiveIntensity *= share;
+    }
     const b = (soloIds?.includes(d.L.id) ? 1 + 0.6 * (1 - amb) : 1) * (sh && lit ? sh.m : 1);
     // by day a lamp is weaker (DAY_LAMPS, 42%): on top of the sun full brightness burns the room into peach; with a lamp selected (the scene
     // darkens, amb → 0) it is back to full strength

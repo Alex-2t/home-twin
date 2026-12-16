@@ -22,6 +22,8 @@ import {
   LINES,
   SHADES,
   shadeOf,
+  LAMP_STYLES,
+  lampStyleOf,
   HOUSINGS,
   housingOf,
   BODY_COLORS,
@@ -1566,6 +1568,18 @@ export function lightsMode(ed: Editor): LightsMode {
         };
         return b;
       });
+    // a fitting's look (a pendant's shade, a lamp's style): it changes only how it is drawn, the points stay
+    const lookChips = (looks: Record<string, string>, cur: string): HTMLElement[] =>
+      Object.entries(looks).map(([k, name]) => {
+        const b = el(`<button class="chip ${cur === k ? 'on' : ''}">${esc(name)}</button>`);
+        b.onclick = () => {
+          if (cur === k) return;
+          L.shade = k;
+          ed.commit();
+          blink(L.id);
+        };
+        return b;
+      });
     const count = (n: number, max: number): HTMLElement => {
       const s = el(
         `<span class="stepper" title="${t('Count')}"><button class="ib">${icon('minus', 14)}</button><b>${n}</b><button class="ib">${icon('plus', 14)}</button></span>`,
@@ -1592,21 +1606,16 @@ export function lightsMode(ed: Editor): LightsMode {
         count(L.points.length, 40),
         scrollRow(chips(SPOTS, L.opt)),
       );
-    else if (f === 'pendant') {
-      // how many, and the shade: it changes only the look, the points stay
-      const cur = shadeOf(L);
-      const shade = Object.entries(SHADES).map(([k, name]) => {
-        const b = el(`<button class="chip ${cur === k ? 'on' : ''}">${esc(name)}</button>`);
-        b.onclick = () => {
-          if (cur === k) return;
-          L.shade = k;
-          ed.commit();
-          blink(L.id);
-        };
-        return b;
-      });
-      opts.append(el(`<small>${t('Count')}</small>`), count(L.points.length, 8), scrollRow(shade));
-    } else if (f === 'line') {
+    else if (f === 'pendant')
+      // how many, and the shade
+      opts.append(
+        el(`<small>${t('Count')}</small>`),
+        count(L.points.length, 8),
+        scrollRow(lookChips(SHADES, shadeOf(L))),
+      );
+    // a floor or a table lamp's look (its height is guessed from the name: “night light”, “table” — 75 cm)
+    else if (f === 'lamp') opts.append(scrollRow(lookChips(LAMP_STYLES, lampStyleOf(L))));
+    else if (f === 'line') {
       const cur = housingOf(L);
       // the body color: only the look; a chip is chosen while the body has no colour of its own
       const own = isHex(L.body);
@@ -1663,7 +1672,7 @@ export function lightsMode(ed: Editor): LightsMode {
       };
       opts.append(el(`<small>${t('Count')}</small>`), count(L.points.length, 6), hi);
     }
-    // a floor lamp has no choice (the owner: remove “Floor lamp / Table lamp”); the height is guessed from the name: “night light”, “table” — 75 cm
+    // a lamp has no floor or table choice (the owner: remove “Floor lamp / Table lamp”), only its look above
     if (opts.childNodes.length) lines.push(opts);
     // the fitting's own colour (a line light has its body chips above)
     if (hasBody(f) && f !== 'line' && !wizOn()) {

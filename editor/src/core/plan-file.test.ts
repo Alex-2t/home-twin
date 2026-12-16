@@ -160,6 +160,34 @@ test("a rug's own pattern is kept as it is, odd values in it too (left out when 
     assert.throws(() => readPlan(file), `patSpec: ${JSON.stringify(bad)}`);
   }
 });
+test("a kitchen's fronts are kept, a style this editor does not know too (drawn plain); fronts that are not text are rejected", () => {
+  const sink = {id: 'f', model: 'kitchenSink', x: 2, y: 2, w: 0.6, d: 0.6, h: 0.9, rot: 0};
+  const p = plan();
+  p.furniture = [
+    {...sink, fronts: 'fluted'},
+    {...sink, id: 'g', fronts: 'shaker'},
+  ];
+  assert.deepEqual(readPlan(JSON.stringify(p)), p);
+  for (const bad of [5, true, {}, ['panel']]) {
+    // written as a file would have it: the plan's types do not allow it
+    const file = JSON.stringify({...plan(), furniture: [{...sink, fronts: bad}]});
+    assert.throws(() => readPlan(file), `fronts: ${JSON.stringify(bad)}`);
+  }
+});
+test("a sofa bed's style is kept, one this editor does not know too (drawn as its own look); a style that is not text is rejected", () => {
+  const sofaBed = {id: 'f', model: 'sofaBed', x: 2, y: 2, w: 2, d: 1, h: 0.85, rot: 0};
+  const p = plan();
+  p.furniture = [
+    {...sofaBed, style: 'scandi'},
+    {...sofaBed, id: 'g', style: 'futon'},
+  ];
+  assert.deepEqual(readPlan(JSON.stringify(p)), p);
+  for (const bad of [5, true, {}, ['low']]) {
+    // written as a file would have it: the plan's types do not allow it
+    const file = JSON.stringify({...plan(), furniture: [{...sofaBed, style: bad}]});
+    assert.throws(() => readPlan(file), `style: ${JSON.stringify(bad)}`);
+  }
+});
 test('overlapping rooms can be opened and fixed; the file check does not replace the geometry check', () => {
   const p = plan();
   p.rooms.push({...p.rooms[0], id: 'overlap'});

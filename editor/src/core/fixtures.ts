@@ -145,12 +145,18 @@ export const LAMP: Record<string, {h: number; name: string}> = {
 };
 export const SPOTS: Record<string, string> = {grid: t('Grid'), row: t('Row'), ring: t('Perimeter')};
 export const LINES: Record<string, string> = {along: t('Along'), across: t('Across'), frame: t('Frame')};
-// A pendant's shade (L.shade): opal glass dome, black metal dome, glass globe, rattan bell. None set: guessed from the name, else the dome.
+// A pendant's shade (L.shade): opal glass dome, black metal dome, glass globe, rattan bell, a brass chandelier with candles,
+// an Edison bulb in a wire cage, a slim brass cone, a paper lantern. None set: guessed from the name, else the dome (the
+// chandelier is never guessed: a ceiling light is called a chandelier in many languages whatever it looks like).
 export const SHADES: Record<string, string> = {
   dome: t('Opal dome'),
   metal: t('Black metal'),
   globe: t('Glass globe'),
   woven: t('Rattan'),
+  chandelier: t('Chandelier'),
+  cage: t('Edison cage'),
+  cone: t('Brass cone'),
+  paper: t('Paper lantern'),
 };
 // A light's shade, housing or furniture strip from a plan file is a key of its table only as an own key ('toString' is on
 // every object, but is none of them). No key (a light without a shade) is none either.
@@ -167,6 +173,19 @@ const SHADE_RE: Array<[string, RegExp]> = [
     /black|metal|industrial|черн|чёрн|металл|лофт|schwarz|noir|métal|negr|metál|nero|metallo|czarn|metal|preto|黑|金属/i,
   ],
 ];
+// A floor or a table lamp's look (L.shade on a lamp): the fabric drum it always had, a pleated empire shade (on a ginger jar or
+// a brass column), a linen drum on a wooden tripod, an opal mushroom, an opal globe on brass, a black metal task lamp bowing
+// over its pole. None set: the drum (nothing is guessed from the name: a lamp kept its look before there were others).
+export const LAMP_STYLES: Record<string, string> = {
+  drum: t('Fabric drum'),
+  pleated: t('Pleated shade'),
+  tripod: t('Wooden tripod'),
+  mushroom: t('Mushroom'),
+  globe: t('Glass globe'),
+  task: t('Black metal'),
+};
+export const lampStyleOf = (L: Pick<PlanLight, 'shade'>): string =>
+  ownKey(LAMP_STYLES, L.shade) ? L.shade : 'drum';
 // A linear light's body (L.shade 'black' or 'white'): none set — black if the name says so (“Black track”), else white
 export const HOUSINGS: Record<string, string> = {white: t('White'), black: t('Black')};
 export const housingOf = (L: Pick<PlanLight, 'shade' | 'name' | 'model'>): string =>

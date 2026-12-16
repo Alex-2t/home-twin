@@ -111,6 +111,8 @@ export function readPlan(text: string): Plan {
     optional(f, 'tex', str); // a real material (materials.ts): one this editor does not know draws plain
     optional(f, 'topTex', str);
     optional(f, 'pat', str); // a pattern the model does not have is drawn as its own look
+    optional(f, 'fronts', str); // a kitchen's fronts: one this editor does not know draws plain
+    optional(f, 'style', str); // a sofa bed's style: one this editor does not know draws its own look
     optional(f, 'patSpec', obj); // its own pattern: what is not well formed in it is left out when drawn (rugSpecOf)
   }
   // an item's color: a named one (catalog COLORS) or a custom #rrggbb; color2 — the second one (a rug's border)

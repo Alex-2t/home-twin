@@ -7,6 +7,7 @@ import {
   colorOf,
   TOP,
   TOPS,
+  FRONT_STYLES,
   isWorktop,
   byId,
   modelOf,
@@ -49,6 +50,7 @@ import {dimLabel, drawRun, furnitureDrawOrder, pal} from '../draw.ts';
 import type {Ring, RunGeo, RunHandles} from '../../core/runs.ts';
 import type {
   CatalogEntry,
+  FrontsGroup,
   FurnitureItem,
   MultiPolygon,
   Plan,
@@ -386,6 +388,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     place(item, v().W([v().w / 2, v().h / 2]), false, true);
     ed.guides = [];
     if (placeable(item)) {
+      takeRoomFronts(item);
       plan().furniture.push(item);
       sel().furn = item.id;
       ed.commit();
@@ -405,6 +408,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         ed.draw();
         return true;
       }
+      takeRoomFronts(f);
       plan().furniture.push(f);
       sel().furn = f.id;
       ed.commit();
@@ -812,6 +816,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     placing = null;
     ed.guides = [];
     if (f && placeable(f)) {
+      takeRoomFronts(f);
       plan().furniture.push(f);
       sel().furn = f.id;
       ed.commit();
@@ -1047,6 +1052,58 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     };
     line.append(swatchRows(materialRows(c), swatchOf));
     return line;
+  }
+  // the fronts' style: one for the group in this room, as a kitchen's worktop — every kitchen unit there gets it (every
+  // built-in wardrobe for a wardrobe)
+  function frontsLine(f: FurnitureItem, group: FrontsGroup): HTMLElement {
+    const styles = FRONT_STYLES[group];
+    const line = el(`<div class="line opts"><small>${t('Fronts|furniture')}</small></div>`);
+    const current = styles.some(([key]) => key === f.fronts) ? f.fronts : 'plain';
+    const room = roomAt(plan(), [f.x, f.y]);
+    for (const [key, name] of styles) {
+      const chip = el(`<button class="chip ${key === current ? 'on' : ''}">${esc(name)}</button>`);
+      chip.onclick = () => {
+        if (key === current) return;
+        for (const g of plan().furniture) {
+          const sameRoom = g === f || (room && roomAt(plan(), [g.x, g.y]) === room);
+          if (byId(g.model)?.fronts !== group || !sameRoom) continue;
+          if (key === 'plain') delete g.fronts;
+          else g.fronts = key;
+        }
+        ed.commit();
+      };
+      line.append(chip);
+    }
+    return line;
+  }
+  // the style of a model whose variants say something else (a sofa bed: folded or unfolded; a plant: its pot); the first
+  // style is no field
+  function styleLine(f: FurnitureItem, styles: [key: string, name: string][], label?: string): HTMLElement {
+    const line = el(`<div class="line opts"><small>${esc(label ?? t('Style|furniture'))}</small></div>`);
+    const stored = styles.find(([key]) => key === f.style);
+    const current = stored ? stored[0] : styles[0][0];
+    for (const [key, name] of styles) {
+      const chip = el(`<button class="chip ${key === current ? 'on' : ''}">${esc(name)}</button>`);
+      chip.onclick = () => {
+        if (key === current) return;
+        if (key === styles[0][0]) delete f.style;
+        else f.style = key;
+        ed.commit();
+      };
+      line.append(chip);
+    }
+    return line;
+  }
+  // An item added to a room where the others of its group have their fronts in a style (a kitchen's units) takes that style.
+  function takeRoomFronts(f: FurnitureItem): void {
+    const group = byId(f.model)?.fronts;
+    if (!group) return;
+    const room = roomAt(plan(), [f.x, f.y]);
+    if (!room) return;
+    const styled = plan().furniture.find(
+      g => g.fronts && byId(g.model)?.fronts === group && roomAt(plan(), [g.x, g.y]) === room,
+    );
+    if (styled) f.fronts = styled.fronts;
   }
   // the worktop's material: one for the whole kitchen, as its colour
   function worktopMaterialLine(f: FurnitureItem, room: ReturnType<typeof roomAt>): HTMLElement {
@@ -1329,6 +1386,8 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       }
       lines.push(vl);
     }
+    if (c.styles) lines.push(styleLine(f, c.styles, c.stylesLabel));
+    if (c.fronts) lines.push(frontsLine(f, c.fronts));
     // the worktop: one for the whole kitchen — every unit with a worktop in this room gets it; a swatch or a custom colour, a
     // picked colour practically one of the swatches (ΔE < 3) is that swatch
     if (c.tops) {

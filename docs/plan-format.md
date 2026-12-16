@@ -92,3 +92,15 @@ Additions within version 1, no step needed (an older plan reads as it did):
   (2026-12-10): its area no longer resizes it. Each floor has its own `source` too (2026-12-11): the AI build it was built by,
   and `source.shift` and `source.turn`, how far in metres it stands from where that build put it and how much it is turned (radians, counterclockwise round the build's origin, before the shift): lined up over the floor next to it. Scenes and the panel stay one for the whole home. An editor from before floors shows the floor whose
   lists are the plan's own and keeps the others as they are.
+- **Fronts in a style (2026-12-15).** A kitchen unit's, a built-in wardrobe's or a bathroom cabinet's (a vanity unit's, a
+  tall bathroom cabinet's) `fronts` is the style of its fronts: `fluted`, `panel` (framed, with brass knobs) or `push`
+  (handleless); a built-in wardrobe also `mirror`. A vanity unit's top, basin and tap go with its style. The editor sets it
+  on all the kitchen units in a room at once, on all the built-in wardrobes in a room, and on all the bathroom cabinets in a
+  room. Without it, or with a style the editor does not know, the fronts are plain, as before.
+- **A sofa bed's style (2026-12-15).** A sofa bed's `style` is `scandi` (on oak legs), `low` (on a shadow plinth) or
+  `chesterfield` (tufted leather on bun feet); its `v` still says whether it is folded or unfolded. Without it, or with a
+  style the editor does not know, the sofa bed is the modern one, as before.
+- **A plant's pot and three more plants (2026-12-16).** A potted plant's `style` is its pot: `fluted`, `basket` (coiled
+  rope), `stand` (on an oak stand), `urn` (a classical footed urn) or `concrete` (a square planter); without it, or with one
+  the editor does not know, the plant stands in its own ceramic pot, as before. Its `v` may also be `olive`, `peaceLily` or
+  `spider`.

@@ -331,6 +331,19 @@ export interface FurnitureItem {
   /** A variant: a key of the model's catalog vars ('hinged', 'sliding', 'round'…). */
   v?: string;
   /**
+   * The style of its fronts (a model with catalog fronts): 'fluted', 'panel' (framed, brass knobs) or 'push' (handleless, a
+   * grip groove under a kitchen's worktop); a built-in wardrobe also 'mirror'. None, or one this editor does not know: plain
+   * fronts, as they always were. A kitchen's units share it, so do the built-in wardrobes in a room and a bathroom's vanity
+   * units and tall cabinets (a vanity's top, basin and tap go with its style).
+   */
+  fronts?: string;
+  /**
+   * Its style, for a model whose variants say something else (catalog styles: a sofa bed's variants are folded and unfolded):
+   * 'scandi', 'low' or 'chesterfield' for a sofa bed; a plant's pot, 'fluted', 'basket', 'stand', 'urn' or 'concrete'. None,
+   * or one this editor does not know: the model's first style, as it always looked.
+   */
+  style?: string;
+  /**
    * A pattern of the item's two colours: a key of the model's catalog pats (a rug's 'tiles', 'stripes', 'oriental'…); none, or one
    * the model does not have — its own look (a rug's field and border).
    */
@@ -367,6 +380,8 @@ export interface VariantSize {
 export type CatalogVariant = [key: string, name: string, extra?: number | VariantSize];
 
 /** A catalog entry (catalog.ts CATALOG): a model an item can be, with its sizes, colours and how it stands. */
+/** The items whose fronts share one style in a room: a kitchen's units, built-in wardrobes, a bathroom's cabinets. */
+export type FrontsGroup = 'kitchen' | 'wardrobe' | 'bathroom';
 export interface CatalogEntry {
   id: string;
   /** Its category in the picker ('' for none) and the other categories it shows in. */
@@ -392,6 +407,10 @@ export interface CatalogEntry {
   vars?: CatalogVariant[];
   /** Patterns of its two colours (item.pat): [key, name]; its own look comes first in the panel, as "Plain". */
   pats?: [key: string, name: string][];
+  /** Its styles apart from its variants (item.style): [key, name], the first its own look, drawn when none is set. */
+  styles?: [key: string, name: string][];
+  /** What the panel calls its styles (a plant's: its pot); none: "Style". */
+  stylesLabel?: string;
   /** Its bottom above the floor, metres (wall cabinets, a TV on the wall). */
   lift?: number;
   /** A table: true, or its top's height in metres (a dressing table has a mirror above it). */
@@ -404,6 +423,8 @@ export interface CatalogEntry {
   round?: boolean | string[];
   /** It has a worktop (catalog TOPS). */
   tops?: boolean;
+  /** Its fronts come in a style (item.fronts), shared with the others of its group in a room (catalog FRONT_STYLES). */
+  fronts?: FrontsGroup;
   /** An L- or U-shaped footprint: the depth of its back arm and its side arm, metres. */
   foot?: {back: number; side: number; u?: boolean};
   /** Soft (curtains): it overlaps nothing. */
@@ -462,7 +483,11 @@ export interface PlanLight {
    * 'floor' | 'plinth' | 'under' | 'bed'; lamp 'floor' | 'table'.
    */
   opt?: string;
-  /** A pendant's shade ('dome', 'metal', 'globe', 'woven') or a line light's body ('white', 'black'); none: from the name. */
+  /**
+   * A pendant's shade ('dome', 'metal', 'globe', 'woven', 'chandelier', 'cage', 'cone', 'paper'; none: from the name), a
+   * floor or a table lamp's look ('drum', 'pleated', 'tripod', 'mushroom', 'globe', 'task'; none: the drum) or a line light's
+   * body ('white', 'black'; none: from the name).
+   */
   shade?: string;
   /**
    * '#rrggbb', the colour of the fitting's body: what does not glow — the cord, the canopy, a metal or rattan shade, a line

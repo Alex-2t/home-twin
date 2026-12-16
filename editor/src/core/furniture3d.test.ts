@@ -3,7 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type * as THREE from 'three';
-import {CATALOG, byId} from './catalog.ts';
+import {Box3, Raycaster, Vector3} from 'three';
+import {CATALOG, byId, hexOf} from './catalog.ts';
+import {surfaceMaterial} from './materials.ts';
 import {makeObject} from './furniture3d.ts';
 import type {Item3d} from './furniture3d.ts';
 import {RUG_PATTERNS} from './rug-pattern-spec.ts';
@@ -144,6 +146,240 @@ test('a worktop in a custom colour: every model with a worktop draws it', () => 
     const unit = {model: entry.id, w: entry.w, d: entry.d, h: entry.h, top: '#3a7bd5'};
     assert.ok(colorsIn(makeObject(itemOf(unit))).has(0x3a7bd5), entry.id);
   }
+});
+const verticesIn = (g: THREE.Object3D): number => {
+  let count = 0;
+  g.traverse(o => {
+    if (isMesh(o)) count += o.geometry.attributes.position.count;
+  });
+  return count;
+};
+test("a kitchen's fronts: every unit with fronts draws each style, fluted and panelled with brass; one unknown draws plain", () => {
+  const BRASS = 0xc39a5c;
+  for (const entry of CATALOG.filter(model => model.fronts === 'kitchen' && !model.hidden))
+    for (const v of entry.vars?.map(x => x[0]) || [undefined]) {
+      const unit = {model: entry.id, w: entry.w, d: entry.d, h: entry.h, v};
+      const name = `${entry.id} ${v ?? ''}`;
+      const plain = makeObject(itemOf(unit));
+      assert.ok(!colorsIn(plain).has(BRASS), name);
+      for (const fronts of ['fluted', 'panel'])
+        assert.ok(colorsIn(makeObject(itemOf({...unit, fronts}))).has(BRASS), `${name} ${fronts}`);
+      assert.notEqual(
+        verticesIn(makeObject(itemOf({...unit, fronts: 'push'}))),
+        verticesIn(plain),
+        `${name} push`,
+      );
+      const unknown = makeObject(itemOf({...unit, fronts: 'shaker'}));
+      assert.equal(verticesIn(unknown), verticesIn(plain), `${name} unknown`);
+      assert.deepEqual(colorsIn(unknown), colorsIn(plain), `${name} unknown`);
+    }
+});
+test("a built-in wardrobe's fronts: sliding and hinged draw each style, each unlike the plain doors; one unknown draws plain", () => {
+  const entry = byId('wardrobeRun');
+  assert.ok(entry?.fronts === 'wardrobe');
+  for (const v of ['sliding', 'hinged']) {
+    const wardrobe = {model: 'wardrobeRun', w: 2.4, d: 0.6, h: 2.5, v};
+    const plain = makeObject(itemOf(wardrobe));
+    for (const fronts of ['mirror', 'fluted', 'panel', 'push'])
+      assert.notEqual(
+        verticesIn(makeObject(itemOf({...wardrobe, fronts}))),
+        verticesIn(plain),
+        `${v} ${fronts}`,
+      );
+    const unknown = makeObject(itemOf({...wardrobe, fronts: 'shaker'}));
+    assert.equal(verticesIn(unknown), verticesIn(plain), `${v} unknown`);
+  }
+});
+test("a bathroom's cabinets: every one with fronts draws each style, unlike the plain one, the panelled in brass; one unknown draws plain", () => {
+  const BRASS = 0xc39a5c;
+  const cabinets = CATALOG.filter(model => model.fronts === 'bathroom' && !model.hidden);
+  assert.deepEqual(cabinets.map(entry => entry.id).sort(), ['bathTall', 'vanity']);
+  for (const entry of cabinets)
+    for (const v of entry.vars?.map(x => x[0]) || [undefined]) {
+      const cabinet = {model: entry.id, w: entry.w, d: entry.d, h: entry.h, v};
+      const name = `${entry.id} ${v ?? ''}`;
+      const plain = makeObject(itemOf(cabinet));
+      assert.ok(!colorsIn(plain).has(BRASS), name);
+      assert.ok(colorsIn(makeObject(itemOf({...cabinet, fronts: 'panel'}))).has(BRASS), `${name} panel`);
+      for (const fronts of ['fluted', 'panel', 'push'])
+        assert.notEqual(
+          verticesIn(makeObject(itemOf({...cabinet, fronts}))),
+          verticesIn(plain),
+          `${name} ${fronts}`,
+        );
+      const unknown = makeObject(itemOf({...cabinet, fronts: 'shaker'}));
+      assert.equal(verticesIn(unknown), verticesIn(plain), `${name} unknown`);
+      assert.deepEqual(colorsIn(unknown), colorsIn(plain), `${name} unknown`);
+    }
+});
+// The height where a ray straight down at (x, z) first meets the model: what is seen of it from above there.
+const seenFromAbove = (g: THREE.Object3D, x: number, z: number): number | null => {
+  g.updateMatrixWorld(true);
+  const down = new Raycaster(new Vector3(x, 3, z), new Vector3(0, -1, 0));
+  const hits = down.intersectObject(g, true);
+  return hits.length ? hits[0].point.y : null;
+};
+test("a bath's and a basin's bowl is open from above and faces up: a ray down into it lands on its floor", () => {
+  // [the item, a point over its bowl's floor clear of the drain, the floor's height]
+  const bowls: [Partial<Item3d>, number, number, number][] = [
+    [{model: 'bath', w: 1.7, d: 0.75, h: 0.58}, -0.1, 0.03, 0.1],
+    [{model: 'bathFree', v: 'rect', w: 1.7, d: 0.8, h: 0.6}, 0.12, 0.03, 0.13],
+    [{model: 'bathFree', v: 'roll', w: 1.7, d: 0.8, h: 0.65}, 0.07, 0.03, 0.17],
+    [{model: 'vanity', w: 0.8, d: 0.5, h: 0.85}, 0, -0.04, 0.71],
+    [{model: 'vanity', w: 1, d: 0.48, h: 0.85, fronts: 'push'}, 0.1, 0.02, 0.74],
+    [{model: 'vanity', w: 1.2, d: 0.55, h: 0.85, fronts: 'panel'}, -0.27, 0.045, 0.66],
+  ];
+  for (const [look, x, z, floor] of bowls) {
+    const seen = seenFromAbove(makeObject(itemOf({color: 'white', ...look})), x, z);
+    assert.ok(
+      seen !== null && Math.abs(seen - floor) < 0.01,
+      `${look.model} ${look.v ?? look.fronts ?? ''}: ${seen}`,
+    );
+  }
+});
+test('a clawfoot bath: painted outside in its colour, white enamel inside, brass feet and taps', () => {
+  const colours = colorsIn(
+    makeObject(itemOf({model: 'bathFree', v: 'roll', w: 1.7, d: 0.8, h: 0.65, color: '#3d5a4a'})),
+  );
+  for (const colour of [0x3d5a4a, 0xf6f5f0, 0xc39a5c]) assert.ok(colours.has(colour), colour.toString(16));
+});
+test('a shelving unit in each style draws a frame of its own, the same every time, within its size', () => {
+  const entry = byId('shelf')!; // the catalog has it
+  const styles = ['ladder', 'cubes', 'library', 'industrial'];
+  const counts = styles.map(v => {
+    const extra = entry.vars?.find(variant => variant[0] === v)?.[2];
+    assert.ok(extra && typeof extra === 'object', v);
+    const unit = itemOf({model: 'shelf', w: extra.w, d: extra.d, h: extra.h, color: 'oak', v});
+    const drawn = makeObject(unit);
+    assert.equal(verticesIn(makeObject(unit)), verticesIn(drawn), `${v}: the same every time`);
+    // a cornice, a ledge or a plank may stand out a few centimetres over the sides, as a case's top does
+    const box = new Box3().setFromObject(drawn);
+    const over = 0.04;
+    assert.ok(box.max.x - box.min.x <= extra.w! + 2 * over, `${v} width`);
+    assert.ok(box.max.z - box.min.z <= extra.d! + over, `${v} depth`);
+    assert.ok(box.max.y <= extra.h! + 0.001 && box.min.y >= -0.005, `${v} height`);
+    return verticesIn(drawn);
+  });
+  assert.equal(new Set(counts).size, styles.length);
+});
+test("a sofa bed in a style: folded that style's sofa, unfolded a bed of its own within its size", () => {
+  const styles = [undefined, 'scandi', 'low', 'chesterfield'];
+  const sofaBed = (v: string, style: string | undefined): Item3d =>
+    itemOf({model: 'sofaBed', w: 2, d: v === 'night' ? 2.05 : 1, h: 0.85, color: 'sand', v, style});
+  for (const style of styles.slice(1)) {
+    const sofa = itemOf({model: 'loungeSofa', w: 2, d: 1, h: 0.85, color: 'sand', v: style});
+    assert.equal(
+      verticesIn(makeObject(sofaBed('day', style))),
+      verticesIn(makeObject(sofa)),
+      `${style} folded`,
+    );
+  }
+  const unfolded = styles.map(style => {
+    const drawn = makeObject(sofaBed('night', style));
+    const box = new Box3().setFromObject(drawn);
+    // the duvet and the throw hang a little over the bed's foot, as a bed's do; a Chesterfield's rolled arms swell out
+    assert.ok(box.max.x - box.min.x <= 2 + 0.03, `${style} width`);
+    assert.ok(box.max.z - box.min.z <= 2.05 + 0.1, `${style} depth`);
+    assert.ok(box.max.y <= 0.85 + 0.001 && box.min.y >= -0.005, `${style} height`);
+    return verticesIn(drawn);
+  });
+  assert.equal(new Set(unfolded).size, styles.length);
+  // a style this editor does not know draws the modern one
+  for (const v of ['day', 'night'])
+    assert.equal(
+      verticesIn(makeObject(sofaBed(v, 'rattan'))),
+      verticesIn(makeObject(sofaBed(v, undefined))),
+      v,
+    );
+});
+test('a desk in each style draws a frame of its own within its size; the office one is the desk as it was', () => {
+  const desk = (v: string | undefined): Item3d =>
+    itemOf({model: 'desk', w: 1.2, d: 0.6, h: 0.75, color: 'oak', v});
+  assert.equal(verticesIn(makeObject(desk('office'))), verticesIn(makeObject(desk(undefined))));
+  const styles = ['office', 'writing', 'waterfall', 'bureau', 'steel'];
+  const counts = styles.map(v => {
+    const drawn = makeObject(desk(v));
+    const box = new Box3().setFromObject(drawn);
+    assert.ok(box.max.x - box.min.x <= 1.2 + 0.001, `${v} width`);
+    assert.ok(box.max.z - box.min.z <= 0.6 + 0.005, `${v} depth`);
+    // a leather inlay or a cable slot lies on the top, a millimetre over it
+    assert.ok(box.max.y <= 0.75 + 0.002 && box.min.y >= -0.001, `${v} height`);
+    return verticesIn(drawn);
+  });
+  assert.equal(new Set(counts).size, styles.length);
+});
+test('an office chair in each style draws a chair of its own, the same every time, within its size', () => {
+  const entry = byId('chairDesk')!; // the catalog has it
+  const counts = (entry.vars ?? []).map(([v, , extra]) => {
+    assert.ok(extra && typeof extra === 'object', v);
+    const chair = itemOf({model: 'chairDesk', w: extra.w, d: extra.d, h: extra.h, color: 'navy', v});
+    const drawn = makeObject(chair);
+    assert.equal(verticesIn(makeObject(chair)), verticesIn(drawn), `${v}: the same every time`);
+    const box = new Box3().setFromObject(drawn);
+    assert.ok(box.max.x - box.min.x <= extra.w! + 0.01, `${v} width ${box.max.x - box.min.x}`);
+    assert.ok(box.max.z - box.min.z <= extra.d! + 0.01, `${v} depth ${box.max.z - box.min.z}`);
+    assert.ok(box.max.y <= extra.h! + 0.01 && box.min.y >= -0.001, `${v} height ${box.max.y}`);
+    return verticesIn(drawn);
+  });
+  assert.equal(new Set(counts).size, 4);
+  // a chair from before the styles (no variant) is the mesh one
+  const plain = itemOf({model: 'chairDesk', w: 0.62, d: 0.62, h: 1.05, color: 'navy'});
+  assert.equal(verticesIn(makeObject(plain)), verticesIn(makeObject({...plain, v: 'mesh'})));
+});
+test('a plant of each kind in each pot draws within its size, the same every time, each kind and pot its own', () => {
+  const entry = byId('pottedPlant')!; // the catalog has it
+  const pots = [undefined, ...(entry.styles ?? []).slice(1).map(([key]) => key)];
+  assert.ok(pots.length >= 5);
+  const drawings = new Set<number>();
+  for (const [v, , extra] of entry.vars ?? []) {
+    assert.ok(extra && typeof extra === 'object', v);
+    for (const style of pots) {
+      const plant = itemOf({
+        model: 'pottedPlant',
+        w: extra.w,
+        d: extra.d,
+        h: extra.h,
+        color: 'terracotta',
+        v,
+        style,
+      });
+      const drawn = makeObject(plant);
+      assert.ok(!drawn.userData.plainBox, `${v} ${style}: drawn`);
+      assert.equal(verticesIn(makeObject(plant)), verticesIn(drawn), `${v} ${style}: the same every time`);
+      const box = new Box3().setFromObject(drawn);
+      const label = `${v} ${style ?? 'own pot'}`;
+      assert.ok(box.max.x - box.min.x <= extra.w! + 0.03, `${label} width ${box.max.x - box.min.x}`);
+      assert.ok(box.max.z - box.min.z <= extra.d! + 0.03, `${label} depth ${box.max.z - box.min.z}`);
+      assert.ok(
+        box.max.y <= extra.h! + 0.02 && box.min.y >= -0.001,
+        `${label} height ${box.min.y} ${box.max.y}`,
+      );
+      drawings.add(verticesIn(drawn));
+    }
+  }
+  assert.equal(drawings.size, (entry.vars ?? []).length * pots.length);
+  // a pot style this editor does not know: the plant's own pot
+  const plain = itemOf({model: 'pottedPlant', w: 0.8, d: 0.8, h: 1, color: 'white', v: 'monstera'});
+  assert.equal(verticesIn(makeObject({...plain, style: 'tub'})), verticesIn(makeObject(plain)));
+});
+test("a plant given a surface draws its pot in it and keeps its leaves' and soil's own colours", () => {
+  const plant = itemOf({
+    model: 'pottedPlant',
+    w: 0.8,
+    d: 0.8,
+    h: 1,
+    color: 'white',
+    v: 'monstera',
+    tex: 'travertine',
+  });
+  const materials = new Set<THREE.Material>();
+  makeObject(plant).traverse(o => {
+    if (isMesh(o)) materials.add(o.material as THREE.Material);
+  });
+  assert.ok(materials.has(surfaceMaterial('travertine', hexOf('white'))), 'the pot in travertine');
+  const coloured = [...materials].filter(m => m.vertexColors);
+  assert.ok(coloured.length >= 2, 'the leaves and the soil');
+  for (const m of coloured) assert.equal((m as THREE.MeshStandardMaterial).color.getHex(), 0xffffff);
 });
 test('a built-in wardrobe can reach the ceiling of a 2.7 m room', () => {
   // the catalog has it
