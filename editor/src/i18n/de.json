@@ -2311,5 +2311,8 @@
  "Round rug": "Runder Teppich",
  "Oval rug": "Ovaler Teppich",
  "Venetian blind": "Jalousie",
- "Day-night blind": "Dop­pel­rollo"
+ "Day-night blind": "Dop­pel­rollo",
+ "Home Twin {0} is out": "Home Twin {0} ist da",
+ "Open updates": "Updates öffnen",
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Installieren Sie es unter Einstellungen → Updates (oder in HACS) und starten Sie dann Home Assistant neu."
 }

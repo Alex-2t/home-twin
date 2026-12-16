@@ -1,0 +1,16 @@
+{
+ "0.6.2": [
+  "L’editor avvisa quando esce una nuova versione di Home Twin, con le novità e un pulsante per Impostazioni → Aggiornamenti."
+ ],
+ "0.6.1": [
+  "Il catalogo degli arredi mostra ogni stile in una scheda a sé, raggruppato per tipo, e la ricerca trova uno stile per nome."
+ ],
+ "0.6.0": [
+  "Arredi in stili: divani Chesterfield, scandinavi e bassi, nuovi letti, scrivanie, vasche, lampade e piante.",
+  "Cucine e armadi a muro hanno un solo stile di ante per tutta la stanza."
+ ],
+ "0.5.7": [
+  "I segnaposto IA possono aggiungere, spostare e girare porte e finestre, e rinominare una stanza.",
+  "Il pannello di una parete ha i pulsanti Porta e Finestra."
+ ]
+}

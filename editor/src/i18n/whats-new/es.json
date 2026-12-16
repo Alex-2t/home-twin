@@ -1,0 +1,16 @@
+{
+ "0.6.2": [
+  "El editor avisa cuando sale una versión nueva de Home Twin, con lo que cambió y un botón a Ajustes → Actualizaciones."
+ ],
+ "0.6.1": [
+  "El catálogo de muebles muestra cada estilo en su propia tarjeta, agrupado por tipo, y la búsqueda encuentra un estilo por su nombre."
+ ],
+ "0.6.0": [
+  "Muebles con estilo: sofás Chesterfield, escandinavos y bajos, camas nuevas, escritorios, bañeras, lámparas y plantas.",
+  "Las cocinas y los armarios empotrados llevan un mismo estilo de frentes en toda la habitación."
+ ],
+ "0.5.7": [
+  "Los pines de IA pueden añadir, mover y girar puertas y ventanas, y renombrar una habitación.",
+  "El panel de una pared tiene los botones Puerta y Ventana."
+ ]
+}

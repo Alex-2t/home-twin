@@ -1,0 +1,16 @@
+{
+ "0.6.2": [
+  "Edytor informuje, gdy wyjdzie nowsza wersja Home Twin, pokazuje zmiany i ma przycisk do Ustawienia → Aktualizacje."
+ ],
+ "0.6.1": [
+  "Katalog mebli pokazuje każdy styl na osobnej karcie, pogrupowany według rodzaju, a wyszukiwarka znajduje styl po nazwie."
+ ],
+ "0.6.0": [
+  "Meble w stylach: sofy Chesterfield, skandynawskie i niskie, nowe łóżka, biurka, wanny, lampy i rośliny.",
+  "Zabudowa kuchenna i szafy wnękowe mają jeden styl frontów w całym pokoju."
+ ],
+ "0.5.7": [
+  "Pinezki AI mogą dodawać, przesuwać i obracać drzwi i okna oraz zmieniać nazwę pokoju.",
+  "Panel ściany ma przyciski Drzwi i Okno."
+ ]
+}

@@ -39,7 +39,7 @@ Draw it over a photo of your plan, or let AI read the photo, and every light, do
 - **A plan in minutes**: trace rooms, walls, doors and windows over a photo of your floor plan, or let AI read the photo for free.
 - **Homes of several floors**: staircases, terraces and balconies; one floor at a time, stacked or side by side.
 - **Furnished and yours**: a furniture catalog, and the lights, curtains, climate devices and sensors you already have in Home Assistant, linked to your areas.
-- **Runs locally**: the plan lives in Home Assistant and in its backups. No account and no cloud, unless you choose the AI build.
+- **Runs locally**: the plan lives in Home Assistant and in its backups. No account needed, and the plan goes to our server only if you build with AI or report a problem.
 - **Fast on older tablets**: the 3D picture (Auto, Realistic, Light, Economy) steps down by itself on a slow device.
 - **In your language**: English, German, French, Spanish, Italian, Dutch, Polish, Portuguese, Russian and Chinese.
 
@@ -68,7 +68,13 @@ Editor (admins)  →  plan in Home Assistant  →  dashboard, cards (everyone)
 draw, furnish        .storage, backed up        live 3D, control, scenes
 ```
 
-Everything runs in your Home Assistant, and every computer and browser sees the same plan. Only the AI features talk to our server, through the integration: each time the panel opens, it checks that **Build with AI** is available and asks whether a problem reported from this plan has an answer (by the plan's random id). It also counts how the editor is used: which steps you take, with no IP address and nothing of your plan. Your plan, photos and names go there only when you build with AI or report a problem.
+Everything runs in your Home Assistant, and every computer and browser sees the same plan. The panel talks to our server through the integration. Each time it opens, it checks that **Build with AI** is available, asks whether a newer Home Twin is out, and asks whether a problem reported from this plan has an answer (by the plan's random id). It also counts how the editor is used, by a random id kept in your browser, with no IP address and no names or places from your plan:
+- which steps you take;
+- which furniture you place by hand (its catalog card and the kind of room, such as "bedroom");
+- how far your plan has got: the steps done, whether the Home Twin dashboard is made, and how many rooms, pieces of furniture, lights, devices and sensors it has;
+- every half minute while the panel is open, that it still is.
+
+Your plan, photos and names go there only when you build with AI or report a problem.
 
 <details><summary>Where your data is</summary>
 

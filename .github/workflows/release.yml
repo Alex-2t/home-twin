@@ -18,6 +18,9 @@ jobs:
           cache-dependency-path: editor/package-lock.json
       - name: Build and test the editor
         working-directory: editor
+        env:
+          # the editor knows the release it is: in Home Assistant it tells of a newer one (src/editor/whats-new.ts)
+          HOME_TWIN_VERSION: ${{ github.ref_name }}
         run: npm ci && npm run build && npm test
       - name: Version from the tag
         run: |

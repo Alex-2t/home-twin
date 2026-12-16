@@ -2311,5 +2311,8 @@
  "Round rug": "Круглый ковёр",
  "Oval rug": "Овальный ковёр",
  "Venetian blind": "Жалюзи",
- "Day-night blind": "Штора день-ночь"
+ "Day-night blind": "Штора день-ночь",
+ "Home Twin {0} is out": "Вышел Home Twin {0}",
+ "Open updates": "Открыть обновления",
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Установите его в разделе Настройки → Обновления (или в HACS), затем перезапустите Home Assistant."
 }

@@ -43,6 +43,10 @@ A GitHub release tagged `v0.1.0` → [release.yml](../.github/workflows/release.
 
 To build the same archive locally: `cd editor && npm run build && cd ../custom_components/home_twin && zip -r /tmp/home_twin.zip . -x '__pycache__/*'`.
 
+**What's new.** The release workflow builds the editor with `HOME_TWIN_VERSION` set from the tag, so the editor knows which release it is. An older release's editor then shows a popup once per newer release: "Home Twin 0.6.2 is out". The popup lists what changed and has a button to Settings → Updates ([whats-new.ts](../editor/src/editor/whats-new.ts)). It appears only in the editor, never on dashboards, and never in a build of one's own.
+- **Before tagging a release,** add a line or two for it at the top of every [editor/src/i18n/whats-new/](../editor/src/i18n/whats-new/) file (`{"0.6.2": ["…"]}`, one file per editor language) and push `main`.
+- **What the service reads.** It takes those files from `main` on GitHub. It tells of a release only once that release has been out for 12 hours, so HACS has seen it by then. Notes for a version not yet released are never shown.
+
 ## Older Home Assistant versions
 The minimum is HA 2024.7: the integration serves the panel with `async_register_static_paths` / `StaticPathConfig`, which appeared in 2024.7 (also `ConfigFlowResult` — 2024.4, `single_config_entry` — 2024.3). Everything the panel reads from `hass` is older. Verified on 2024.7.4, 2025.1.4 and 2026.11.0: install from the zip, add, save the plan, Preview with weather and forecast, no console errors. Brand icons from `brand/` show from HA 2026 on; older versions show a placeholder. Check a version before a release:
 ```

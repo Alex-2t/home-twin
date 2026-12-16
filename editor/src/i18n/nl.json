@@ -2311,5 +2311,8 @@
  "Round rug": "Rond vloer­kleed",
  "Oval rug": "Ovaal vloer­kleed",
  "Venetian blind": "Jaloezie",
- "Day-night blind": "Duo-rol­gor­dijn"
+ "Day-night blind": "Duo-rol­gor­dijn",
+ "Home Twin {0} is out": "Home Twin {0} is uit",
+ "Open updates": "Updates openen",
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Installeer het via Instellingen → Updates (of in HACS) en herstart daarna Home Assistant."
 }

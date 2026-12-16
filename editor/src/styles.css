@@ -3024,6 +3024,27 @@ html[data-theme='dark'] .ul-thumb {
   color: var(--tx);
   white-space: pre-line;
 }
+/* a newer release of Home Twin (whats-new.ts): over the start screen too, as the editor starts; each release's number, then
+   its lines */
+.keys.whats-new {
+  z-index: 60;
+}
+.whats-new-release {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.whats-new-release small {
+  color: var(--mut);
+  font-size: 12px;
+}
+.whats-new-release ul {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.45;
+}
 .start {
   position: fixed;
   inset: 0;

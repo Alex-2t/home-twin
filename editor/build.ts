@@ -284,6 +284,19 @@ function updateNoticeGen(): void {
 }
 updateNoticeGen();
 
+// The release this build is (0.6.2), from HOME_TWIN_VERSION, which the release workflow sets from its tag (v0.6.2); none in a
+// build of one's own. The editor in Home Assistant tells of a newer release only when it is a release itself (whats-new.ts):
+// a copy of the code put into a test Home Assistant is no installed release, whatever its manifest says.
+function releaseGen(): void {
+  const release = (process.env.HOME_TWIN_VERSION || '').replace(/^v/, '');
+  fs.writeFileSync('src/gen/release.gen.js', `export const RELEASE=${JSON.stringify(release)};\n`);
+  writeGenTypes(
+    'release',
+    '/** The release this build is ("0.6.2"), "" for a build that is not one. */\nexport declare const RELEASE: string;\n',
+  );
+}
+releaseGen();
+
 fs.mkdirSync('../custom_components/home_twin/frontend', {recursive: true});
 const panelOpts = {
   ...opts,

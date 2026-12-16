@@ -1,0 +1,16 @@
+{
+ "0.6.2": [
+  "Der Editor meldet, wenn eine neuere Version von Home Twin erschienen ist, mit den Änderungen und einer Schaltfläche zu Einstellungen → Updates."
+ ],
+ "0.6.1": [
+  "Der Möbelkatalog zeigt jeden Stil als eigene Karte, nach Art gruppiert, und die Suche findet einen Stil über seinen Namen."
+ ],
+ "0.6.0": [
+  "Möbel in Stilen: Chesterfield-, skandinavische und niedrige Sofas, neue Betten, Schreibtische, Badewannen, Lampen und Pflanzen.",
+  "Küchenzeilen und Einbauschränke haben einen Frontstil für den ganzen Raum."
+ ],
+ "0.5.7": [
+  "KI-Pins können Türen und Fenster hinzufügen, verschieben und drehen und einen Raum umbenennen.",
+  "Das Wandmenü hat die Schaltflächen Tür und Fenster."
+ ]
+}

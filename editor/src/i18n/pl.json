@@ -2311,5 +2311,8 @@
  "Round rug": "Okrągły dywan",
  "Oval rug": "Owalny dywan",
  "Venetian blind": "Żaluzja",
- "Day-night blind": "Roleta dzień-noc"
+ "Day-night blind": "Roleta dzień-noc",
+ "Home Twin {0} is out": "Home Twin {0} jest już dostępny",
+ "Open updates": "Otwórz aktualizacje",
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Zainstaluj go w Ustawienia → Aktualizacje (lub w HACS), a potem uruchom ponownie Home Assistant."
 }

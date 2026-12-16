@@ -1,0 +1,16 @@
+{
+ "0.6.2": [
+  "L’éditeur signale la sortie d’une nouvelle version de Home Twin, avec ce qui a changé et un bouton vers Paramètres → Mises à jour."
+ ],
+ "0.6.1": [
+  "Le catalogue de mobilier montre chaque style sur sa propre carte, regroupé par type, et la recherche trouve un style par son nom."
+ ],
+ "0.6.0": [
+  "Du mobilier en styles : canapés Chesterfield, scandinaves et bas, nouveaux lits, bureaux, baignoires, lampes et plantes.",
+  "Les cuisines et les placards intégrés prennent un seul style de façade pour toute la pièce."
+ ],
+ "0.5.7": [
+  "Les épingles IA peuvent ajouter, déplacer et tourner portes et fenêtres, et renommer une pièce.",
+  "Le panneau d’un mur a les boutons Porte et Fenêtre."
+ ]
+}

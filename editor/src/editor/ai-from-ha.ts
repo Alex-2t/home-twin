@@ -6,6 +6,7 @@ import {aiService, aiStartCard, offerFloorBuilds, openAiBuild} from './ai-build.
 import {watchFixes} from './ai-fix.ts';
 import {offerFixWithAi} from './ai-after.ts';
 import {offerProblemReports} from './report-problem.ts';
+import {tellOfNewerRelease} from './whats-new.ts';
 import {startVisits} from './visits.ts';
 import type {Hass} from '../core/types.ts';
 import type {Editor} from './editor-types.ts';
@@ -42,6 +43,8 @@ export async function aiBuildInPanel(ed: Editor, hass: Hass, at: AiPage | null =
   ed.flows.offerAi(card => aiStartCard(ed, card, {api, inHa: true}));
   // "Report a problem" beside "Saved": the same service takes the reports
   offerProblemReports(ed, {api, inHa: true});
+  // a newer release of Home Twin, told once in the editor (never on the dashboards), where this one is a release
+  void tellOfNewerRelease(api);
   startVisits({api, inHa: true});
   // a floor of a home of several built with AI on its own (D-145)
   offerFloorBuilds(ed, {api, inHa: true});

@@ -2311,5 +2311,8 @@
  "Round rug": "圆形地毯",
  "Oval rug": "椭圆形地毯",
  "Venetian blind": "百叶帘",
- "Day-night blind": "斑马帘"
+ "Day-night blind": "斑马帘",
+ "Home Twin {0} is out": "Home Twin {0} 已发布",
+ "Open updates": "打开更新",
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "在 设置 → 更新（或 HACS）中安装，然后重启 Home Assistant。"
 }

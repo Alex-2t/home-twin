@@ -2311,5 +2311,8 @@
  "Round rug": "Tapis rond",
  "Oval rug": "Tapis ovale",
  "Venetian blind": "Store vénitien",
- "Day-night blind": "Store jour/nuit"
+ "Day-night blind": "Store jour/nuit",
+ "Home Twin {0} is out": "Home Twin {0} est disponible",
+ "Open updates": "Ouvrir les mises à jour",
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Installez-la dans Paramètres → Mises à jour (ou dans HACS), puis redémarrez Home Assistant."
 }

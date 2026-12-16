@@ -1,0 +1,16 @@
+{
+ "0.6.2": [
+  "The editor tells you when a newer Home Twin is out, with what changed and a button to Settings → Updates."
+ ],
+ "0.6.1": [
+  "The furniture catalog shows every style as its own card, grouped by kind, and search finds a style by its name."
+ ],
+ "0.6.0": [
+  "Furniture in styles: Chesterfield, Scandinavian and low sofas, new beds, desks, baths, lamps and plants.",
+  "Kitchen units and built-in wardrobes take one front style for the whole room."
+ ],
+ "0.5.7": [
+  "AI pins can add, move and turn doors and windows, and rename a room.",
+  "A wall’s panel has Door and Window buttons."
+ ]
+}

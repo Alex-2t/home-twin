@@ -1,0 +1,16 @@
+{
+ "0.6.2": [
+  "De editor meldt wanneer er een nieuwere Home Twin is, met wat er veranderd is en een knop naar Instellingen → Updates."
+ ],
+ "0.6.1": [
+  "De meubelcatalogus toont elke stijl als eigen kaart, gegroepeerd per soort, en zoeken vindt een stijl op naam."
+ ],
+ "0.6.0": [
+  "Meubels in stijlen: Chesterfield-, Scandinavische en lage banken, nieuwe bedden, bureaus, baden, lampen en planten.",
+  "Keukenblokken en inbouwkasten krijgen één frontstijl voor de hele kamer."
+ ],
+ "0.5.7": [
+  "AI-pins kunnen deuren en ramen toevoegen, verplaatsen en draaien, en een kamer hernoemen.",
+  "Het paneel van een muur heeft de knoppen Deur en Raam."
+ ]
+}

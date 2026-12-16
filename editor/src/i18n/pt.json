@@ -2311,5 +2311,8 @@
  "Round rug": "Tapete redondo",
  "Oval rug": "Tapete oval",
  "Venetian blind": "Persiana hori­zon­tal",
- "Day-night blind": "Persiana rolô dia e noite"
+ "Day-night blind": "Persiana rolô dia e noite",
+ "Home Twin {0} is out": "Saiu o Home Twin {0}",
+ "Open updates": "Abrir atualizações",
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Instale em Configurações → Atualizações (ou no HACS) e depois reinicie o Home Assistant."
 }
