@@ -308,7 +308,8 @@ export const retryText = (retry: PinRetry): string => {
   const only = (code: string): string | false =>
     codes.length > 0 && codes.every(each => each === code) && saidFor(retry, code);
   if (only('cannot')) return t('We can’t do this yet: {0}', saidFor(retry, 'cannot'));
-  if (only('unclear')) return t('Not understood: {0}', saidFor(retry, 'unclear'));
+  // What the service asks back (which thing, where): a question to answer, not a failure (2026-12-16).
+  if (only('unclear')) return t('Please clarify: {0}', saidFor(retry, 'unclear'));
   if (only('offer') && retry.offer) return offerText(retry.offer);
   return t(retry.made === 'partly' ? 'Done in part: {0}' : 'Not done: {0}', missedText(retry));
 };

@@ -1562,7 +1562,7 @@
  "We can’t do this yet": "Aún no podemos hacerlo",
  "Not understood: say it another way or add a photo": "No entendido: dilo de otra forma o añade una foto",
  "We can’t do this yet: {0}": "Aún no podemos: {0}",
- "Not understood: {0}": "No entendido: {0}",
+ "Please clarify: {0}": "Aclara: {0}",
  "Understood as: {0}": "Lo entendimos así: {0}",
  "The developer sees your pin and what we answered, and teaches the app to do it": "El desarrollador ve tu marca y nuestra respuesta, y enseña a la app a hacerlo",
  "Sent to the developer": "Enviado al desarrollador",

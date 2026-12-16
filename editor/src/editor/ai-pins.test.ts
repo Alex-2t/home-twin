@@ -368,7 +368,7 @@ test('a pin that came back is a conversation: the answer goes with the words the
       'owner: it is inside the shower, not outside',
       'app: ' + answerOfApp,
       'owner: on the back wall, behind the glass',
-      'app: Not understood: Which wall do you mean?',
+      'app: Please clarify: Which wall do you mean?',
     ],
   );
   // a new pin has no conversation
