@@ -8,10 +8,14 @@
 // Each kind is told once per page load, but 'furniture': it goes at the first piece placed by hand, then with the pieces
 // placed since, every HEARTBEAT_SECONDS and when the page goes out of sight. A piece is told only as its catalog card and
 // the kind of room it went into (a bedroom, a kitchen), never the room's own name or where in it.
+// 'builder' says where the visitor's own home stands in the builder (the owner, 2026-12-16: how far people got, whether they
+// made a dashboard): which steps are begun, done or put off, whether the Home Twin dashboard is there (Home Assistant only),
+// and how many rooms, pieces of furniture, lights, devices and sensors the home has. Only step names and counts. It goes
+// when it changed, checked with the heartbeat and when the page goes out of sight; examples and published homes never.
 // While the page is in sight, a heartbeat ('here') every HEARTBEAT_SECONDS lets the developer's live view show who is in
 // the editor now; the service keeps it in memory only. A failed send is dropped: the editor never waits for it.
 import {getLang} from '../i18n/i18n.ts';
-import type {RoomKind} from '../core/types.ts';
+import type {OnboardingStepId, RoomKind} from '../core/types.ts';
 
 /** Where the events go: the service's address ('' on our site), and whether the editor is Home Assistant's panel. */
 export interface VisitPlace {
@@ -21,7 +25,16 @@ export interface VisitPlace {
 
 /** What a visitor did, as the service takes it (its VISIT_EVENTS). */
 export type VisitEvent =
-  'open' | 'example' | 'own-plan' | '3d' | 'furniture' | 'ai-open' | 'sign-in' | 'checkout' | 'here';
+  | 'open'
+  | 'example'
+  | 'own-plan'
+  | '3d'
+  | 'furniture'
+  | 'ai-open'
+  | 'sign-in'
+  | 'checkout'
+  | 'builder'
+  | 'here';
 
 /** Pieces of one catalog card placed by hand into one kind of room. */
 export interface PlacedCount {
@@ -30,6 +43,18 @@ export interface PlacedCount {
   /** The kind of room it went into (overview.ts roomKind; 'room' when the name says none). */
   room: RoomKind;
   count: number;
+}
+
+/** Where one step of the builder stands, as the statistics name it: begun, done, or put off for later. */
+export type BuilderStepState = 'started' | 'done' | 'later';
+
+/** Where the visitor's own home stands in the builder: step names and counts only, nothing that says what the home is. */
+export interface BuilderNote {
+  /** The steps begun, done or put off; a step not begun is not there. */
+  steps: Partial<Record<OnboardingStepId, BuilderStepState>>;
+  /** In Home Assistant: whether the Home Twin dashboard is there; null on the site, which has none. */
+  dashboard: boolean | null;
+  counts: {rooms: number; furniture: number; lights: number; devices: number; sensors: number};
 }
 
 /** One event as it is sent. */
@@ -43,6 +68,8 @@ export interface VisitNote {
   ref?: string;
   /** With 'furniture': the pieces placed since the last such note. */
   placed?: PlacedCount[];
+  /** With 'builder': where the visitor's own home stands in the builder now. */
+  builder?: BuilderNote;
 }
 
 // Where this browser keeps its visitor id.
@@ -62,6 +89,10 @@ let place: VisitPlace | null = null;
 const told = new Set<VisitEvent>();
 /** The pieces placed since the last 'furniture' note, by "card|room". */
 const placedSince = new Map<string, PlacedCount>();
+/** Reads where the visitor's own home stands in the builder (null: no home of theirs is open); none until watchBuilder. */
+let readBuilder: (() => BuilderNote | null) | null = null;
+/** The last 'builder' note told, as its JSON: the same again is not told. */
+let builderTold = '';
 
 /** A new random visitor id: 16 characters of base64url. */
 function newVisitorId(): string {
@@ -151,15 +182,40 @@ function tellPlaced(): void {
   }
 }
 
+/** Lets the editor say where the visitor's own home stands in the builder: told whenever it changed (tellBuilder). */
+export function watchBuilder(read: () => BuilderNote | null): void {
+  readBuilder = read;
+}
+
+/** Tells the service where the visitor's own home stands in the builder, when it changed since the last note. */
+function tellBuilder(): void {
+  if (!place || !readBuilder) return;
+  let note: BuilderNote | null;
+  try {
+    note = readBuilder();
+  } catch {
+    return; // the statistics never get in the editor's way
+  }
+  if (!note) return;
+  const text = JSON.stringify(note);
+  if (text === builderTold) return;
+  builderTold = text;
+  send({...visitNote('builder', !!place.inHa, getLang(), false), builder: note});
+}
+
 /** Says the page is still here, when it is in sight. */
 function heartbeat(): void {
   if (!place || document.visibilityState !== 'visible') return;
   send(visitNote('here', !!place.inHa, getLang(), false));
 }
 
-/** What goes every HEARTBEAT_SECONDS, and when the page goes out of sight or back: the pieces placed, the heartbeat. */
+/**
+ * What goes every HEARTBEAT_SECONDS, and when the page goes out of sight or back: the pieces placed, where the home stands
+ * in the builder when that changed, the heartbeat.
+ */
 function tellNow(): void {
   tellPlaced();
+  tellBuilder();
   heartbeat();
 }
 

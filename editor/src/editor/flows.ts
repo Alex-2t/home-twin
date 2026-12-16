@@ -34,8 +34,8 @@ import {autoPlace} from '../core/devices.ts';
 import {idb} from './underlay.ts';
 import {axisCursor} from './drag-gesture.ts';
 import {routeHash, tellAddressChanged} from './route.ts';
-import {noteVisit} from './visits.ts';
-import {AREA_CHECK_SHARE, OUTLINE_LIVING_SHARE} from './wizard-state.ts';
+import {noteVisit, watchBuilder} from './visits.ts';
+import {AREA_CHECK_SHARE, OUTLINE_LIVING_SHARE, builderNote} from './wizard-state.ts';
 import {holdFocus, menuKeys, focusMenuStart} from './keyboard.ts';
 import {cardPicture, factsLine, fetchGallery, galleryView, homeFacts} from './gallery.ts';
 import {drawPlan, changedWhen} from './versions-panel.ts';
@@ -2256,6 +2256,14 @@ export function createFlows(
     if (b) boardBtn.lastChild!.textContent = b.exists() ? t('Open dashboard') : t('Add to dashboard');
   };
   f.syncBoard = syncBoard;
+  // The statistics hear where the visitor's own home stands in the builder (visits.ts 'builder'): not an example's or a
+  // published home's, and nothing before the outline is begun.
+  watchBuilder(() => {
+    const begun = anyRooms(ed.plan) || !!ed.plan.onboarding?.steps?.rect;
+    if (!begun || isPlaything(ed.plan)) return null;
+    const board = ed.ha.board;
+    return builderNote(ed.plan, board ? board.exists() : null);
+  });
   $('brand-btn').addEventListener('click', syncBoard);
   boardTop.onclick = () => f.addBoard();
   syncBoard();

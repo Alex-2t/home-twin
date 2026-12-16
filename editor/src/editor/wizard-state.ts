@@ -11,6 +11,7 @@ import type {
   WizardProgress,
 } from '../core/types.ts';
 import type {PathStepStatus} from './editor-types.ts';
+import type {BuilderNote, BuilderStepState} from './visits.ts';
 
 /** How far a step is by the plan: how many things it has to do, how many are done, whether it was started and is complete. */
 export interface StepFacts {
@@ -85,6 +86,52 @@ export function stepReadyToFinish(p: Plan, k: string | undefined): boolean {
   if (k !== 'names' && k !== 'lights') return false;
   const f = stepFacts(p, k);
   return f.total > 0 && f.complete;
+}
+
+/** The builder's steps in the order the path takes them (wizard-path.ts MAND, then OPT). */
+const BUILDER_STEPS: readonly OnboardingStepId[] = [
+  'rect',
+  'split',
+  'open',
+  'names',
+  'furniture',
+  'lights',
+  'devices',
+  'sensors',
+];
+
+/** A step's status as the statistics name it; a step not begun is left out. */
+const NOTE_STATE: Record<PathStepStatus, BuilderStepState | null> = {
+  in_progress: 'started',
+  confirmed: 'done',
+  deferred: 'later',
+  not_started: null,
+};
+
+/**
+ * Where a home stands in the builder, for the statistics (visits.ts 'builder'): the floor shown's steps, and what the whole
+ * home holds (every floor's rooms, furniture, lights placed, devices, sensors). Counts only, nothing of what the home is.
+ */
+export function builderNote(p: Plan, dashboard: boolean | null): BuilderNote {
+  const steps: BuilderNote['steps'] = {};
+  for (const step of BUILDER_STEPS) {
+    const state = NOTE_STATE[stepStatus(p, step)];
+    if (state) steps[step] = state;
+  }
+  const floors = [p, ...(p.storeys ?? [])];
+  const counted = (countOf: (floor: (typeof floors)[number]) => number): number =>
+    floors.reduce((sum, floor) => sum + countOf(floor), 0);
+  return {
+    steps,
+    dashboard,
+    counts: {
+      rooms: counted(floor => floor.rooms.length),
+      furniture: counted(floor => floor.furniture.length),
+      lights: counted(floor => floor.lights.filter(light => light.placed).length),
+      devices: counted(floor => (floor.devices ?? []).length),
+      sensors: counted(floor => floor.sensors.length),
+    },
+  };
 }
 
 export function recordStep(p: Plan, k: OnboardingStepId, status: OnboardingStatus): void {

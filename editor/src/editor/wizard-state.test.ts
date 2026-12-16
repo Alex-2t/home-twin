@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  builderNote,
   stepFacts,
   stepStatus,
   recordStep,
@@ -329,4 +330,46 @@ test('a floor still to set up: nothing drawn, or a main step neither done nor pu
   // linking put off: passed
   recordStep(built, 'names', 'deferred');
   assert.equal(setupLeftOn(built, steps), false);
+});
+
+test("the statistics get the steps' statuses and the whole home's counts, never a name or a place", () => {
+  const bed = {id: 'f1', model: 'bed', room: 'r'} as FurnitureItem;
+  const p: Plan = {
+    ...emptyPlan(),
+    name: 'Flat on Main Street',
+    rooms: [{...room(), name: "Anna's room"}],
+    furniture: [bed],
+    lights: [lamp({placed: true}), lamp({placed: false})],
+  };
+  recordStep(p, 'rect', 'confirmed');
+  recordStep(p, 'split', 'confirmed');
+  recordStep(p, 'open', 'deferred');
+  recordStep(p, 'names', 'in_progress');
+  p.storeys = [
+    {
+      ...emptyPlan(),
+      id: 'up',
+      name: 'First floor',
+      level: 1,
+      rooms: [{...room(), id: 'r2'}],
+      furniture: [bed, bed],
+    },
+  ];
+  const note = builderNote(p, false);
+  assert.deepEqual(note, {
+    steps: {
+      rect: 'done',
+      split: 'done',
+      open: 'later',
+      names: 'started',
+      furniture: 'started',
+      lights: 'started',
+    },
+    dashboard: false,
+    counts: {rooms: 2, furniture: 3, lights: 1, devices: 0, sensors: 0},
+  });
+  const told = JSON.stringify(note);
+  assert.ok(!told.includes('Main Street') && !told.includes('Anna'), 'no name of the home or a room');
+  assert.equal(builderNote(emptyPlan(), null).dashboard, null, 'the site has no dashboard');
+  assert.deepEqual(builderNote(emptyPlan(), null).steps, {}, 'nothing begun');
 });

@@ -11,8 +11,12 @@ import {
   startVisits,
   visitNote,
   visitorId,
+  watchBuilder,
 } from './visits.ts';
-import type {PlacedCount, VisitNote} from './visits.ts';
+import type {BuilderNote, PlacedCount, VisitNote} from './visits.ts';
+
+/** What the page tells when it goes out of sight or back (startVisits hangs it on the document, once per page load). */
+let onSight: (() => void) | null = null;
 
 /** This browser's storage and page, as the visits read them. */
 function freshPage(referrer: string, href: string): void {
@@ -98,7 +102,6 @@ test('the pieces placed go in notes of at most MOST_PLACED_PER_NOTE lines', () =
 
 test('the first piece placed is told at once; the next ones go together when the page goes out of sight', () => {
   const sent: VisitNote[] = [];
-  let onSight: (() => void) | null = null;
   Object.assign(globalThis, {
     fetch: (_address: string, init: {body: string}) => {
       sent.push(JSON.parse(init.body) as VisitNote);
@@ -138,4 +141,38 @@ test('the first piece placed is told at once; the next ones go together when the
   ]);
   onSight!(); // nothing placed since, and out of sight: nothing goes
   assert.equal(sent.length, 3);
+});
+
+test('where the home stands in the builder goes when it changed, and never while no home of the visitor is open', () => {
+  assert.ok(onSight, 'the page is telling (the test before started it)');
+  const sent: VisitNote[] = [];
+  Object.assign(globalThis, {
+    fetch: (_address: string, init: {body: string}) => {
+      sent.push(JSON.parse(init.body) as VisitNote);
+      return Promise.resolve();
+    },
+  });
+  let note: BuilderNote | null = null;
+  watchBuilder(() => note);
+  onSight!();
+  assert.equal(sent.length, 0, 'no home of theirs open: nothing');
+  note = {
+    steps: {rect: 'done'},
+    dashboard: null,
+    counts: {rooms: 4, furniture: 0, lights: 0, devices: 0, sensors: 0},
+  };
+  onSight!();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].event, 'builder');
+  assert.deepEqual(sent[0].builder, note);
+  onSight!();
+  assert.equal(sent.length, 1, 'the same again is not told');
+  note = {...note, steps: {rect: 'done', split: 'started'}};
+  onSight!();
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1].builder?.steps, {rect: 'done', split: 'started'});
+  watchBuilder(() => {
+    throw new Error('a plan half loaded');
+  });
+  assert.doesNotThrow(() => onSight!(), 'the statistics never break the editor');
 });
