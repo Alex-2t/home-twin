@@ -2373,40 +2373,22 @@ export function roomsMode(ed: Editor): RoomsMode {
         return b;
       };
       const guided = wiz?.at === 'open';
-      // “+”: a window or a door, picked in a small menu (the owner: one button instead of two; the guided step keeps both)
+      // A window and a door are named buttons, as the guided step has them: a bare “+” was not found on an iPad,
+      // which shows no tooltip (a report of 2026-12-15: “Locating the main entrance”). Only the kinds that fit are
+      // shown; nothing fits: a greyed “+” that still opens, saying why.
       const fits = (['window', 'door'] as const).filter(k => ops.can(W, k));
       const add = el<HTMLButtonElement>(
         `<button class="ib" title="${t('Add a window or door')}" aria-haspopup="menu">${icon('plus', 15)}</button>`,
       );
-      // Nothing fits: the "+" still opens, saying why, as a greyed button said nothing (the walks of 12.12: a 20 cm wall)
-      if (!fits.length) add.classList.add('muted');
+      // a greyed button said nothing (the walks of 12.12: a 20 cm wall)
+      add.classList.add('muted');
       add.onclick = () =>
         popover(
           add,
-          fits.length
-            ? fits.map((k): PopoverItem => {
-                const door = k === 'door';
-                const tip = door
-                  ? t('Add a door where you clicked the wall')
-                  : t('Add a window where you clicked the wall');
-                return [
-                  door ? 'door' : 'grid',
-                  door ? t('Door') : t('Window'),
-                  () => ops.add(selWall()!, k),
-                  '',
-                  tip,
-                ];
-              })
-            : [
-                [
-                  'info',
-                  t('No room for a window or door: the wall is too short or taken.'),
-                  () => {},
-                  'note',
-                ],
-              ],
+          [['info', t('No room for a window or door: the wall is too short or taken.'), () => {}, 'note']],
           'start',
         );
+      const adds = fits.length ? fits.map(put) : [add];
       // “⋯”: what is rarely needed — the length, a railing instead of the wall, the thickness (when set to vary per wall)
       const rare: PopoverItem[] = [];
       if (whole)
@@ -2449,8 +2431,8 @@ export function roomsMode(ed: Editor): RoomsMode {
             : W.rail
               ? [glass, rail, ...moreIfAny]
               : W.interior
-                ? [add, tog, ...moreIfAny]
-                : [add, ...moreIfAny]),
+                ? [...adds, tog, ...moreIfAny]
+                : [...adds, ...moreIfAny]),
       );
       const extra = guided
         ? el(`<details class="ctx-extra"><summary>${t('Finishes and dimensions')}</summary></details>`)

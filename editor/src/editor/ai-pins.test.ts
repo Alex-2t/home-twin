@@ -449,3 +449,25 @@ test('the pins the owner put with no words are found, a photo or not; a question
   assert.deepEqual(wordlessPins([said, bare, question, photoOnly]), [1, 3]);
   assert.deepEqual(wordlessPins([said, question]), []);
 });
+
+test('a pin offered a bigger step says what the step is and its share, though the service sent no words of its own', () => {
+  const [back] = pinsToRetry({
+    round: 1,
+    pins: [
+      {
+        n: 1,
+        x: 1,
+        y: 1,
+        text: 'حمّام الخارج',
+        made: 'no',
+        why: [{code: 'offer', text: 'sure the things alone will not do it (0.84)'}],
+        offer: {level: 'rooms', percent: 40},
+      },
+    ],
+  });
+  const [sent] = pinsToSend([{...back, text: 'the outdoor bathroom'}]);
+  assert.equal(
+    sent.thread?.at(-1)?.text,
+    'This needs us to match the rooms to the plan again: about 40% of the package, more than one fix may take',
+  );
+});

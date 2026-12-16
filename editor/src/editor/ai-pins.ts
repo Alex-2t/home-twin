@@ -310,7 +310,10 @@ export const retryText = (retry: PinRetry): string => {
   if (only('cannot')) return t('We can’t do this yet: {0}', saidFor(retry, 'cannot'));
   // What the service asks back (which thing, where): a question to answer, not a failure (2026-12-16).
   if (only('unclear')) return t('Please clarify: {0}', saidFor(retry, 'unclear'));
-  if (only('offer') && retry.offer) return offerText(retry.offer);
+  // A bigger step is told by its level and its share of the package: the service sends no words of its own for it, and the
+  // owner read only "Not done: This needs a bigger change than one fix may take", eight times (a report of 2026-12-15).
+  const onlyOffer = codes.length > 0 && codes.every(each => each === 'offer');
+  if (onlyOffer && retry.offer) return offerText(retry.offer);
   return t(retry.made === 'partly' ? 'Done in part: {0}' : 'Not done: {0}', missedText(retry));
 };
 /**
