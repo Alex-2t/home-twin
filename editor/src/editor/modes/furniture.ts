@@ -2,10 +2,8 @@
 import {t} from '../../i18n/i18n.ts';
 import {axisCursor} from '../drag-gesture.ts';
 import {
-  CATALOG,
   CATEGORIES,
   colorOf,
-  TOP,
   TOPS,
   FRONT_STYLES,
   isWorktop,
@@ -44,7 +42,7 @@ import {
   surfaceSwatch,
   surfacesOfKind,
 } from '../../core/materials.ts';
-import {$, el, esc, pictureTip, popoverAt, section} from '../ui.ts';
+import {$, el, esc, find as findElement, pictureTip, popoverAt, section, tip} from '../ui.ts';
 import {icon} from '../icons.ts';
 import {dimLabel, drawRun, furnitureDrawOrder, pal} from '../draw.ts';
 import type {Ring, RunGeo, RunHandles} from '../../core/runs.ts';
@@ -68,6 +66,8 @@ import {stairsShapeLine} from '../stairs-ui.ts';
 import {isStairs} from '../../core/catalog.ts';
 import {snapKeepingTurn} from '../../core/stairs-place.ts';
 import {searchCatalog} from '../../core/catalog-search.ts';
+import {catalogCards, catalogGroups, modelCard, popularCards} from '../../core/catalog-cards.ts';
+import type {CatalogCard} from '../../core/catalog-cards.ts';
 
 // How long a finger is held still on a thing before the "what is here" menu opens, ms (a phone's own long press).
 const HOLD_MS = 500;
@@ -144,7 +144,9 @@ type FurnitureDrag = SizeDrag | MoveDrag | RunDrag;
 
 /** An item picked in the catalog: pressed on its card (x, y: where), or clicked (it waits for a click on the plan). */
 interface Placing {
-  c: CatalogEntry;
+  /** The card: its model, its variant and the size it is placed in. */
+  card: CatalogCard;
+  /** A custom item's name, from the search that found nothing. */
   name?: string | null;
   x?: number;
   y?: number;
@@ -383,7 +385,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   // From the keyboard an item goes to the middle of the plan in view, placed as a click there would place it; R turns it,
   // Delete removes it, the mouse moves it. The focus stays on its card, for the next one. An item that goes along a wall
   // (kitchen cabinets) finds no wall there and is not placed, as with a click away from the walls.
-  function placeFromKeyboard(entry: Pick<Placing, 'c' | 'name'>): void {
+  function placeFromKeyboard(entry: Pick<Placing, 'card' | 'name'>): void {
     const item = makeItem(entry);
     place(item, v().W([v().w / 2, v().h / 2]), false, true);
     ed.guides = [];
@@ -394,7 +396,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       ed.commit();
     }
     $('side-body')
-      .querySelector<HTMLElement>(`.item[data-id="${CSS.escape(entry.c.id)}"]`)
+      .querySelector<HTMLElement>(`.item[data-key="${CSS.escape(entry.card.key)}"]`)
       ?.focus();
   }
   m.down = (e, p) => {
@@ -763,18 +765,22 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   }
   // ---------- catalog ----------
   // (under the plan's own ceiling, curtains reach it and nothing goes over it: fitNewItem)
-  const makeItem = ({c, name}: Pick<Placing, 'c' | 'name'>): FurnitureItem =>
+  // A card's item: its model in the card's size, with the card's variant (catalog-cards.ts); a variant that hangs elsewhere
+  // than its model has its own bottom.
+  const makeItem = ({card, name}: Pick<Placing, 'card' | 'name'>): FurnitureItem =>
     fitNewItem(
       {
         id: 'f' + Date.now().toString(36),
-        model: c.id,
-        w: c.w,
-        d: c.d,
-        h: c.h,
-        color: c.color,
+        model: card.entry.id,
+        w: card.w,
+        d: card.d,
+        h: card.h,
+        color: card.entry.color,
         rot: 0,
         x: 0,
         y: 0,
+        ...(card.v ? {v: card.v} : {}),
+        ...(card.z != null ? {z: card.z} : {}),
         ...(name ? {name} : {}),
       },
       plan(),
@@ -887,72 +893,89 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     }
     const holder = el(`<div></div>`);
     side.appendChild(holder);
-    const size = (c: CatalogEntry): string => `${Math.round(c.w * 100)}×${Math.round(c.d * 100)}`;
+    const size = (card: CatalogCard): string => `${Math.round(card.w * 100)}×${Math.round(card.d * 100)}`;
     // The pictures are drawn once, the first time the catalog is shown, a few at a time (drawThumbnails): the catalog opens at
-    // once and each picture comes into its card as it is drawn, in whichever catalog is shown by then.
+    // once and each picture comes into its card as it is drawn, in whichever catalog is shown by then. "Popular" first.
     function drawCatalogPictures(): void {
       if (ed.thumbs) return;
       const pictures: Record<string, string> = {};
       ed.thumbs = pictures;
-      drawThumbnails((id, picture) => {
-        pictures[id] = picture;
-        const card = $('side-body').querySelector(`.item[data-id="${CSS.escape(id)}"] img`);
-        if (card instanceof HTMLImageElement) card.src = picture;
+      const seen = new Set<string>();
+      const subjects = [...popularCards(), ...catalogCards(), modelCard(byId('custom')!)]
+        .filter(card => {
+          if (seen.has(card.key)) return false;
+          seen.add(card.key);
+          return true;
+        })
+        .map(card => ({key: card.key, model: card.entry.id, v: card.v, w: card.w, d: card.d, h: card.h}));
+      drawThumbnails(subjects, (key, picture) => {
+        pictures[key] = picture;
+        for (const image of $('side-body').querySelectorAll(`.item[data-key="${CSS.escape(key)}"] img`))
+          if (image instanceof HTMLImageElement) image.src = picture;
       });
     }
     function renderCatalog(): void {
       drawCatalogPictures();
       holder.innerHTML = '';
       const q = query.trim().toLowerCase();
-      const own = byId('custom')!; // the catalog's custom item
-      const rank = (c: CatalogEntry): number => {
-        const i = TOP.indexOf(c.id);
-        return i < 0 ? 999 : i;
-      };
-      const shown = CATALOG.filter(c => !c.hidden && c !== own);
-      // a search: the item named by it first, then by a word of the name, then inside a name, then by its room or tags
-      // (“kitchen” also finds the kitchen cabinets, “oven” — the hob and the tall cabinet)
-      const items = q
-        ? searchCatalog(shown, q)
-        : shown.filter(c => cat === t('All') || c.cat === cat || c.also?.includes(cat));
-      if (!q && cat !== t('All')) items.sort((a, b) => rank(a) - rank(b)); // in a category the frequent ones go first
-      const grid = el(`<div class="catalog"></div>`);
-      holder.appendChild(grid);
-      const card = (c: CatalogEntry, name?: string | null): void => {
+      const own = modelCard(byId('custom')!); // the catalog's custom item
+      const cardHint = t('Select an item, then click the plan. You can also drag it.');
+      const addCard = (grid: HTMLElement, card: CatalogCard, name?: string | null): void => {
+        const label = name || card.name;
         const it = el(
-          `<button type="button" class="item ${placing?.c === c ? 'on' : ''}" data-id="${esc(c.id)}" title="${t('Select an item, then click the plan. You can also drag it.')}" aria-label="${esc(name || c.name)}"><img src="${ed.thumbs?.[c.id] || ''}" draggable="false" alt="">${c.kind === 'gen' ? `<span class="rs" title="${t('Any size')}">${icon('resize', 12)}</span>` : ''}<b>${esc(name || c.name)}</b><small>${size(c)}</small></button>`,
+          `<button type="button" class="item ${placing?.card.key === card.key ? 'on' : ''}" data-key="${esc(card.key)}" data-id="${esc(card.entry.id)}" title="${cardHint}" aria-label="${esc(label)}"><img src="${ed.thumbs?.[card.key] || ''}" draggable="false" alt="">${card.entry.kind === 'gen' ? `<span class="rs" title="${t('Any size')}">${icon('resize', 12)}</span>` : ''}<b>${esc(label)}</b><small>${size(card)}</small></button>`,
         );
+        // A name longer than its two lines ends in "…" (styles.css): the whole of it shows in a tooltip, in place of the
+        // card's hint. Measured when the mouse comes, as a folded group's cards have no size before.
+        const nameElement = findElement(it, 'b'); // the name in the card's markup above
+        const nameCut = (): boolean => nameElement.scrollHeight > nameElement.clientHeight + 1;
+        it.addEventListener('pointerenter', () => {
+          if (nameCut()) it.removeAttribute('title');
+          else it.title = cardHint;
+        });
+        tip(it, () => (nameCut() ? label.replace(/\u00ad/g, '') : ''));
         it.onpointerdown = e => {
           if (e.button !== 0) return;
           e.preventDefault();
-          placing = {c, name, x: e.clientX, y: e.clientY};
+          placing = {card, name, x: e.clientX, y: e.clientY};
         };
         // Enter or Space on a card (a click without a pointer): the keyboard cannot point at the plan (D-096)
         it.onclick = e => {
-          if (e.detail === 0) placeFromKeyboard({c, name});
+          if (e.detail === 0) placeFromKeyboard({card, name});
         };
         grid.appendChild(it);
       };
-      const head = (t: string): HTMLElement => grid.appendChild(el(`<div class="cat-h">${esc(t)}</div>`));
-      // “All” without a search — frequent ones first, then by room; the custom object goes last everywhere
-      if (!q && cat === t('All')) {
-        head(t('Popular'));
-        TOP.map(byId).forEach(c => card(c!)); // TOP lists catalog ids
-        for (const k of CATEGORIES) {
-          const rest = items.filter(c => c.cat === k && rank(c) === 999);
-          if (rest.length) {
-            head(k);
-            rest.forEach(c => card(c));
-          }
+      // a search: the cards named by it first, then by a word of the name, then inside a name, then by its room or tags
+      // (“kitchen” also finds the kitchen cabinets, “oven” — the hob and the tall cabinet); the custom item last
+      if (q) {
+        const found = searchCatalog(catalogCards(), q);
+        const grid = el(`<div class="catalog"></div>`);
+        holder.appendChild(grid);
+        found.forEach(card => addCard(grid, card));
+        if (!found.length)
+          holder.insertBefore(
+            el(`<p class="empty">${t('Not found — add a custom item; the name is filled in.')}</p>`),
+            grid,
+          );
+        addCard(grid, own, found.length ? null : query.trim().replace(/^./, x => x.toUpperCase()));
+      } else {
+        // the groups by what things are (catalog-cards.ts): "All" — the most used first, then every group; a room — its own;
+        // each folds, and stays as the user left it
+        const groups =
+          cat === t('All')
+            ? [{key: 'popular', name: t('Popular'), cards: popularCards()}, ...catalogGroups(null)]
+            : catalogGroups(cat);
+        groups.push({key: 'custom', name: t('Not in the catalog'), cards: [own]});
+        for (const group of groups) {
+          const body = section(holder, `catalog-${group.key}`, group.name, {
+            count: group.cards.length,
+            className: 'cat-group',
+          });
+          const grid = el(`<div class="catalog"></div>`);
+          body.appendChild(grid);
+          group.cards.forEach(card => addCard(grid, card));
         }
-        head(t('Not in the catalog'));
-      } else items.forEach(c => card(c));
-      if (q && !items.length)
-        holder.insertBefore(
-          el(`<p class="empty">${t('Not found — add a custom item; the name is filled in.')}</p>`),
-          grid,
-        );
-      card(own, q && !items.length ? query.trim().replace(/^./, x => x.toUpperCase()) : null);
+      }
       const foot = el(`<div class="foot"></div>`);
       holder.appendChild(foot);
       const placed = section(foot, 'placed', t('Placed'), {

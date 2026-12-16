@@ -30,16 +30,7 @@ import {
 } from './materials.ts';
 import {robotOnDock} from './vacuum-route.ts';
 import type {RunGeo, RunSide} from './runs.ts';
-import type {
-  CatalogEntry,
-  FurnitureItem,
-  MultiPolygon,
-  PartMaterial,
-  Point,
-  Segment,
-  Vec3,
-  Vector,
-} from './types.ts';
+import type {FurnitureItem, MultiPolygon, PartMaterial, Point, Segment, Vec3, Vector} from './types.ts';
 
 /** A generated part: a mesh with one material. */
 type Part3d = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
@@ -11704,11 +11695,26 @@ function modelObject(item: Item3d, c: Entry): THREE.Group {
 // How long one turn of drawing the catalog's pictures may hold the page (ms): a few pictures a turn, the page answers between them.
 const THUMBNAIL_TURN_MS = 12;
 
+/** What a catalog picture is of: a card's key, its model, its variant and its size (catalog-cards.ts). */
+export interface ThumbnailSubject {
+  key: string;
+  model: string;
+  v?: string;
+  w: number;
+  d: number;
+  h: number;
+}
+
 /**
- * Pictures for the catalog, each item rendered separately, a few at a time between the page's turns: drawn in one go they held
- * the page up for most of a second (longer on a slow computer). onPicture gets each one as it is drawn (a PNG data URL).
+ * Pictures for the catalog, each card rendered separately, a few at a time between the page's turns: drawn in one go they held
+ * the page up for most of a second (longer on a slow computer). onPicture gets each one as it is drawn (a PNG data URL), in the
+ * order given, so the cards shown first come first.
  */
-export function drawThumbnails(onPicture: (id: string, picture: string) => void, size = 112): void {
+export function drawThumbnails(
+  subjects: ThumbnailSubject[],
+  onPicture: (key: string, picture: string) => void,
+  size = 112,
+): void {
   const r = new THREE.WebGLRenderer({antialias: true, alpha: true, preserveDrawingBuffer: true});
   r.setSize(size, size);
   r.setPixelRatio(1);
@@ -11720,9 +11726,18 @@ export function drawThumbnails(onPicture: (id: string, picture: string) => void,
   sun.position.set(2, 4, 3);
   scene.add(sun);
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 50);
-  const drawOne = (c: CatalogEntry): string => {
+  const drawOne = (subject: ThumbnailSubject): string => {
     // a catalog picture: only the item's look, not an item placed on a plan
-    const obj = makeObject({model: c.id, w: c.w, d: c.d, h: c.h, color: c.color || 'oak'} as Item3d);
+    const entry = byId(subject.model);
+    const look = {
+      model: subject.model,
+      w: subject.w,
+      d: subject.d,
+      h: subject.h,
+      color: entry?.color || 'oak',
+      ...(subject.v ? {v: subject.v} : {}),
+    };
+    const obj = makeObject(look as Item3d);
     scene.add(obj);
     const box = new THREE.Box3().setFromObject(obj);
     const s = box.getSize(new THREE.Vector3());
@@ -11740,12 +11755,12 @@ export function drawThumbnails(onPicture: (id: string, picture: string) => void,
   let next = 0;
   const turn = (): void => {
     const turnStart = performance.now();
-    while (next < CATALOG.length && performance.now() - turnStart < THUMBNAIL_TURN_MS) {
-      const entry = CATALOG[next];
+    while (next < subjects.length && performance.now() - turnStart < THUMBNAIL_TURN_MS) {
+      const subject = subjects[next];
       next += 1;
-      onPicture(entry.id, drawOne(entry));
+      onPicture(subject.key, drawOne(subject));
     }
-    if (next < CATALOG.length) {
+    if (next < subjects.length) {
       setTimeout(turn, 0);
       return;
     }

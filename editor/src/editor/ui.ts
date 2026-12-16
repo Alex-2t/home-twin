@@ -270,14 +270,20 @@ export function pictureTip(target: HTMLElement, content: () => Node): void {
   target.addEventListener('pointerleave', tipHide);
   target.addEventListener('pointerdown', tipHide);
 }
-/** text: the tooltip, or a function giving it as it is now (a button whose meaning changes, as “Save view” / “View saved”). */
+/**
+ * text: the tooltip, or a function giving it as it is now (a button whose meaning changes, as “Save view” / “View saved”); an
+ * empty text shows none (a catalog card's name that is not cut short).
+ */
 export function tip(target: HTMLElement, text: string | (() => string), info?: HTMLElement | null): void {
   const textNow = typeof text === 'function' ? text : (): string => text;
   tipTexts.set(target, textNow);
   target.addEventListener('pointerenter', e => {
     if (e.pointerType !== 'mouse') return;
     clearTimeout(tipT);
-    tipT = setTimeout(() => tipShow(target, textNow()), 200);
+    tipT = setTimeout(() => {
+      const shown = textNow();
+      if (shown) tipShow(target, shown);
+    }, 200);
   });
   target.addEventListener('pointerleave', tipHide);
   target.addEventListener('pointerdown', tipHide);
@@ -518,6 +524,8 @@ export interface SectionOptions {
   action?: [label: string, action: () => void, title?: string];
   /** Open as given, not as the user last left it (a search shows every section it found in). */
   fixed?: boolean;
+  /** Its own look besides a section's (the catalog's groups are lighter). */
+  className?: string;
 }
 // Which sections are open, by key: written only here; a value edited by hand is not checked (it never was).
 type SectionsOpen = Record<string, boolean | undefined>;
@@ -525,11 +533,11 @@ export function section(
   parent: HTMLElement,
   key: string,
   title: string,
-  {count, open = true, action, fixed = false}: SectionOptions = {},
+  {count, open = true, action, fixed = false, className = ''}: SectionOptions = {},
 ): HTMLElement {
   const saved = (fixed ? {} : JSON.parse(localStorage.getItem(SEC) || '{}')) as SectionsOpen;
   const d = el<HTMLDetailsElement>(
-    `<details class="sec"><summary>${icon('right', 14, 'chev')}<span>${esc(title)}</span>${count != null && count !== '' ? `<span class="count">${esc(count)}</span>` : ''}</summary><div class="sec-body"></div></details>`,
+    `<details class="sec ${esc(className)}"><summary>${icon('right', 14, 'chev')}<span>${esc(title)}</span>${count != null && count !== '' ? `<span class="count">${esc(count)}</span>` : ''}</summary><div class="sec-body"></div></details>`,
   );
   d.open = saved[key] ?? open;
   d.addEventListener('toggle', () => {

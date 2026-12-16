@@ -958,15 +958,23 @@ body:not([data-mode='rooms']) #rotate-plan {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 } /* columns do not grow for a long word */
-.catalog .cat-h {
-  grid-column: 1/-1;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--mut);
-  margin: 8px 3px 0;
+/* The catalog's groups (catalog-cards.ts): a light heading that folds its cards, not a section's ruled bar. */
+.sec.cat-group {
+  border-top: 0;
+  margin: 0;
+  padding: 0;
 }
-.catalog .cat-h:first-child {
-  margin-top: 2px;
+.sec.cat-group > summary {
+  height: 30px;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--mut);
+}
+.sec.cat-group > summary:hover {
+  color: var(--tx);
+}
+.sec.cat-group > .sec-body {
+  padding: 0 0 8px;
 }
 .ctx input.nm {
   height: 28px;
@@ -4994,12 +5002,27 @@ a.gcard:focus-visible {
 }
 .catalog button.item {
   display: flex;
+  justify-content: flex-start; /* the picture at the top: a row of cards reads as one line, whatever the names */
   height: auto;
   min-width: 0;
   white-space: normal;
   line-height: 1.4;
   touch-action: pan-y;
   text-align: center;
+}
+/* A name has two lines, always: a longer one ends in "…" and shows whole in a tooltip (modes/furniture.ts), the size stays
+   at the card's foot. */
+.catalog button.item b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  height: 2.8em;
+  line-height: 1.4;
+}
+.catalog button.item small {
+  margin-top: auto;
 }
 .catalog button.item.on {
   background: var(--acc2);
