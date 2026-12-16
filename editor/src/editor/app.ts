@@ -1673,6 +1673,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   ed.forgetView = () => {
     planSaved = null;
   };
+  // The statistics' '3D view' step (visits.ts): the 3D made the big view, or turned or zoomed in its corner window, where it
+  // is shown from the start, so being on screen alone says nothing. Heard on the way down (capture): the 3D's own trackpad
+  // handler stops the wheel from going further (scene.ts).
+  $('view3d').addEventListener('pointerdown', () => noteVisit('3d'), {capture: true});
+  $('view3d').addEventListener('wheel', () => noteVisit('3d'), {capture: true, passive: true});
   ed.setMain = id => {
     if (ui.main === id) return;
     if (id === '3d') noteVisit('3d');

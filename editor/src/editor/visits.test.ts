@@ -2,7 +2,17 @@
 // the domain of the site that linked here and the link's ref; never the full address, never in Home Assistant's panel.
 import {test, beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
-import {linkRef, referrerDomain, visitNote, visitorId} from './visits.ts';
+import {
+  MOST_PLACED_PER_NOTE,
+  linkRef,
+  notePlaced,
+  placedNotes,
+  referrerDomain,
+  startVisits,
+  visitNote,
+  visitorId,
+} from './visits.ts';
+import type {PlacedCount, VisitNote} from './visits.ts';
 
 /** This browser's storage and page, as the visits read them. */
 function freshPage(referrer: string, href: string): void {
@@ -69,4 +79,63 @@ test("where the visitor came from goes with our site's first event only, never f
   const inHa = visitNote('open', true, 'de', true);
   assert.equal(inHa.from, undefined);
   assert.equal(inHa.ref, undefined);
+});
+
+test('the pieces placed go in notes of at most MOST_PLACED_PER_NOTE lines', () => {
+  const lines: PlacedCount[] = Array.from({length: MOST_PLACED_PER_NOTE * 2 + 1}, (_, index) => ({
+    card: `model${index}`,
+    room: 'bed',
+    count: 1,
+  }));
+  const notes = placedNotes(lines);
+  assert.deepEqual(
+    notes.map(note => note.length),
+    [MOST_PLACED_PER_NOTE, MOST_PLACED_PER_NOTE, 1],
+  );
+  assert.deepEqual(notes.flat(), lines);
+  assert.deepEqual(placedNotes([]), []);
+});
+
+test('the first piece placed is told at once; the next ones go together when the page goes out of sight', () => {
+  const sent: VisitNote[] = [];
+  let onSight: (() => void) | null = null;
+  Object.assign(globalThis, {
+    fetch: (_address: string, init: {body: string}) => {
+      sent.push(JSON.parse(init.body) as VisitNote);
+      return Promise.resolve();
+    },
+    setInterval: () => 0,
+    document: {
+      referrer: '',
+      visibilityState: 'visible',
+      addEventListener: (_kind: string, listener: () => void) => {
+        onSight = listener;
+      },
+    },
+  });
+  notePlaced('sofa', 'living'); // before the editor starts telling: nothing
+  assert.equal(sent.length, 0);
+  startVisits({api: 'https://api.example'});
+  assert.deepEqual(
+    sent.map(note => note.event),
+    ['open'],
+  );
+  notePlaced('sofa:chesterfield', 'living');
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].event, 'furniture');
+  assert.deepEqual(sent[1].placed, [{card: 'sofa:chesterfield', room: 'living', count: 1}]);
+  notePlaced('bed', 'bed');
+  notePlaced('bed', 'bed');
+  notePlaced('sofa:chesterfield', 'living');
+  assert.equal(sent.length, 2);
+  (globalThis.document as {visibilityState: string}).visibilityState = 'hidden';
+  onSight!();
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].event, 'furniture');
+  assert.deepEqual(sent[2].placed, [
+    {card: 'bed', room: 'bed', count: 2},
+    {card: 'sofa:chesterfield', room: 'living', count: 1},
+  ]);
+  onSight!(); // nothing placed since, and out of sight: nothing goes
+  assert.equal(sent.length, 3);
 });

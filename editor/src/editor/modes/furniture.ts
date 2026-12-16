@@ -34,6 +34,8 @@ import {
   RUN_MIN,
 } from '../../core/runs.ts';
 import {roomAt} from '../../core/plan.ts';
+import {roomKind} from '../../core/overview.ts';
+import {notePlaced} from '../visits.ts';
 import {
   SURFACES,
   isSurface,
@@ -382,6 +384,16 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       },
     });
   }
+  // A piece placed by hand from the catalog goes into the plan, selected. The statistics count it by its card and the kind
+  // of room it is in, never the room's name or the place (visits.ts).
+  function addToPlan(item: FurnitureItem, card: CatalogCard): void {
+    takeRoomFronts(item);
+    plan().furniture.push(item);
+    sel().furn = item.id;
+    const room = roomAt(plan(), [item.x, item.y]);
+    notePlaced(card.key, roomKind(room?.name, room?.area, room?.id));
+    ed.commit();
+  }
   // From the keyboard an item goes to the middle of the plan in view, placed as a click there would place it; R turns it,
   // Delete removes it, the mouse moves it. The focus stays on its card, for the next one. An item that goes along a wall
   // (kitchen cabinets) finds no wall there and is not placed, as with a click away from the walls.
@@ -389,18 +401,14 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     const item = makeItem(entry);
     place(item, v().W([v().w / 2, v().h / 2]), false, true);
     ed.guides = [];
-    if (placeable(item)) {
-      takeRoomFronts(item);
-      plan().furniture.push(item);
-      sel().furn = item.id;
-      ed.commit();
-    }
+    if (placeable(item)) addToPlan(item, entry.card);
     $('side-body')
       .querySelector<HTMLElement>(`.item[data-key="${CSS.escape(entry.card.key)}"]`)
       ?.focus();
   }
   m.down = (e, p) => {
     if (placing?.click) {
+      const card = placing.card;
       const f = makeItem(placing);
       place(f, p, e.shiftKey, true);
       placing = null;
@@ -410,10 +418,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         ed.draw();
         return true;
       }
-      takeRoomFronts(f);
-      plan().furniture.push(f);
-      sel().furn = f.id;
-      ed.commit();
+      addToPlan(f, card);
       return true;
     }
     {
@@ -819,13 +824,11 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       return;
     }
     const f = placing.item;
+    const card = placing.card;
     placing = null;
     ed.guides = [];
     if (f && placeable(f)) {
-      takeRoomFronts(f);
-      plan().furniture.push(f);
-      sel().furn = f.id;
-      ed.commit();
+      addToPlan(f, card);
     } else {
       m.refresh();
       ed.draw();
