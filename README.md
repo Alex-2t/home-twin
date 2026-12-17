@@ -97,11 +97,14 @@ They differ mostly in how the home gets drawn:
 
 | Approach | Projects | How the home is made |
 | --- | --- | --- |
-| A card for your own 3D model | floor3d-card, Floor3D Pro, Floor3DX | You model the home in Sweet Home 3D, Blender or another 3D tool and import it. Best when you already have a detailed model. |
-| A 2D plan | ha-floorplan, Device Floorplan | You draw an SVG in another program, or rooms over an image of your plan, and see the home mostly in 2D. |
+| A card for your own 3D model | floor3d-card, Floor3DX, Floor3D Pro | You model the home in Sweet Home 3D, Blender or another 3D tool and import it. Best when you already have a detailed model. |
+| A 2D plan | ha-floorplan, Device Floorplan, Spatial Context | You draw an SVG in another program, or rooms over an image of your plan, and see the home mostly in 2D. |
+| An editor inside Home Assistant | Easy Floorplan, NeonPlan 3D, NextFloor, Diorama, House Plan, PadSpan, Homeslice and more | You draw the home in Home Assistant, or import a scan or a Sweet Home 3D file. Several give you a prompt for an AI of your own to read a plan picture. |
+| An app beside Home Assistant | HA-Floorplanner, Homescape, Zircon3D | An add-on with its own editor; Homescape starts from your areas, Zircon3D's AI reads a plan image (beta, paid). |
 | Built from your areas | Sweet Home | A 3D house generated from your Home Assistant floors and areas, then adjusted in a card editor. |
-| An editor inside Home Assistant | NeonPlan 3D, NextFloor, Homeslice | You draw the home in Home Assistant, or import a scan or a Sweet Home 3D file. Large furniture libraries. |
-| Drawn for you | Home Twin | AI reads a photo of your floor plan and draws it; a video walk furnishes it. Or you draw it yourself in the built-in editor. |
+| Drawn for you | Home Twin | Its own AI reads a photo of your floor plan and draws it (free once); a video walk furnishes it. Or you draw it yourself in the built-in editor. |
+
+All 24 projects, side by side: [3D floor plans for Home Assistant compared](https://twin.sync.md/guides/home-assistant-3d-floor-plan-options).
 
 </details>
 
