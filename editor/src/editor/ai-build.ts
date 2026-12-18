@@ -331,6 +331,29 @@ interface ServiceError {
   error?: string;
 }
 
+/**
+ * Our server does not answer for now: a restart, the machine rebooting, the tunnel down. Cloudflare answers for it with a
+ * 5xx of its own (530 when the tunnel is down), and Home Assistant's proxy with SERVICE_UNREACHABLE. The build itself is
+ * not lost (the server goes on with it once it is back), so the page says so and keeps asking instead of "The build
+ * stopped" (the owner, 2026-12-18).
+ */
+export class ServiceAway extends Error {
+  constructor() {
+    super('SERVICE_AWAY');
+  }
+}
+
+/** The answers that mean our server is away rather than that it refused: a gateway's 502–504 and Cloudflare's 520–530. */
+export function serviceAwayStatus(status: number, error: string | undefined): boolean {
+  if (error === 'SERVICE_UNREACHABLE') return true;
+  return (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
+}
+
+/** A request that failed because our server is away (failureOf, or no network to it in getJson). */
+export function isServiceAway(error: unknown): boolean {
+  return error instanceof ServiceAway;
+}
+
 /** What the owner sees as a stage, and its state now. */
 interface Stage {
   key: 'plan' | 'rooms' | 'furniture' | 'assembly' | 'final';
@@ -1837,6 +1860,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   let accountLineIsHint = false;
   // The build is not shown to this browser: signed out, or signed in with another account (the service answers 404 to both).
   let locked: 'signed-out' | 'other' | null = null;
+  // Our server did not answer the last poll (ServiceAway): the page keeps the build as last seen and says it keeps asking.
+  let serviceAway = false;
   // The owner signed out here: the build's page does not ask them to sign in again by itself.
   let signedOutHere = false;
   // The owner pressed "Build my home" signed out: once signed in, the build starts (startAfterSignIn).
@@ -2476,6 +2501,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // and 404 that the build is another account's (or not there): the page says which and offers the way in (lockOut).
   async function failureOf(res: Response): Promise<Error> {
     const data: unknown = await res.json().catch(() => ({}));
+    if (serviceAwayStatus(res.status, (data as ServiceError).error)) return new ServiceAway();
     const message = (data as ServiceError).error || res.statusText;
     // The sign-in that a 401 opens needs the offer.
     await accountReady;
@@ -2492,7 +2518,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   }
 
   async function getJson(path: string): Promise<unknown> {
-    const res = await fetch(base() + path, {cache: 'no-store'});
+    // no network to our server: away, like a gateway's answer for it (a bug of ours is not taken for that)
+    const res = await fetch(base() + path, {cache: 'no-store'}).catch(() => {
+      throw new ServiceAway();
+    });
     if (!res.ok) throw await failureOf(res);
     return res.json();
   }
@@ -2534,6 +2563,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     try {
       const s = statusIn((await getJson('')) as BuildStatus);
       if (stale()) return;
+      serviceAway = false;
       const onTheWay = answered === 'plan' || answered === 'rooms';
       const asked =
         !!answered && s.waiting === answered && !(onTheWay && Date.now() - answeredAt > ANSWER_TAKEN_MS);
@@ -2628,6 +2658,13 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     } catch (e) {
       // Not shown to this browser: the page says why and waits for the owner to sign in (lockOut).
       if (locked || stale()) return;
+      // Our server is away for now: the build as last seen, and the page asks again (the build is not lost).
+      if (isServiceAway(e)) {
+        serviceAway = true;
+        if (screen === 'progress') renderProgress();
+        timer = setTimeout(poll, POLL_MS);
+        return;
+      }
       status = {...(status || {steps: [], rooms: [], has: {}}), error: messageOf(e)};
       if (switching) {
         switching = false;
@@ -3484,6 +3521,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   function ctaCard(): {key: string; html: string} {
     const s = shown();
     if (locked) return lockedCard();
+    if (serviceAway) {
+      return {
+        key: 'service-away',
+        html: `<div class="aib-card">
+          <span class="aib-card-ic"><i class="spin"></i></span>
+          <span class="aib-card-text"><b>${esc(t('No connection to our server'))}</b><small>${esc(t('We keep trying. Your build is not lost.'))}</small></span></div>`,
+      };
+    }
     if (s.severalFloors && floorsSplit(s.severalFloors)) {
       // Each floor is cut out of the sheet and read on its own: the page goes on to the first floor's build once they start.
       const labels = (s.severalFloors.boxes ?? []).map(

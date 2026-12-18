@@ -12,6 +12,7 @@ import {
   lineKey,
   offeredBuilds,
 } from './ai-build.ts';
+import {isServiceAway, ServiceAway, serviceAwayStatus} from './ai-build.ts';
 import {emptyPlan} from '../core/plan.ts';
 import type {Plan, Room} from '../core/types.ts';
 
@@ -182,4 +183,22 @@ test('an answer refused because the build went on is told from one that did not 
   assert.equal(buildMovedOn(new Error('the build waits at “rooms”, not “plan”')), true);
   assert.equal(buildMovedOn(new Error('Failed to fetch')), false);
   assert.equal(buildMovedOn(new Error('a correction of the plan needs words or pins')), false);
+});
+
+test('our server away is told apart from a refusal: the page keeps asking instead of "The build stopped"', () => {
+  // Cloudflare answering for a server that is down or restarting (530: the tunnel is down), and Home Assistant's proxy
+  assert.equal(serviceAwayStatus(530, undefined), true);
+  assert.equal(serviceAwayStatus(502, undefined), true);
+  assert.equal(serviceAwayStatus(504, undefined), true);
+  assert.equal(serviceAwayStatus(502, 'SERVICE_UNREACHABLE'), true);
+  // our server's own answers: a refusal or an error of ours is said as it is
+  assert.equal(serviceAwayStatus(500, 'BUILD_FAILED'), false);
+  assert.equal(serviceAwayStatus(409, 'the build is running'), false);
+  assert.equal(serviceAwayStatus(404, undefined), false);
+  assert.equal(isServiceAway(new ServiceAway()), true);
+  assert.equal(
+    isServiceAway(new TypeError('x is undefined')),
+    false,
+    'a bug of ours is not taken for the server away',
+  );
 });
