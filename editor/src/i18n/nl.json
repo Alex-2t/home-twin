@@ -2314,5 +2314,12 @@
  "Day-night blind": "Duo-rol­gor­dijn",
  "Home Twin {0} is out": "Home Twin {0} is uit",
  "Open updates": "Updates openen",
- "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Installeer het via Instellingen → Updates (of in HACS) en herstart daarna Home Assistant."
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Installeer het via Instellingen → Updates (of in HACS) en herstart daarna Home Assistant.",
+ "Share anonymous usage statistics?": "Anonieme gebruiksstatistieken delen?",
+ "The steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has, and how long the editor is open. Never names, places or photos.": "Welke stappen je zet, welke catalogusmeubels je plaatst, hoeveel kamers, lampen en apparaten je plattegrond heeft en hoe lang de editor open is. Nooit namen, plaatsen of foto’s.",
+ "Nothing is sent without your yes. You can change it any time in Settings (⋯).": "Zonder jouw ja wordt niets verstuurd. Je kunt het altijd wijzigen in Instellingen (⋯).",
+ "Share": "Delen",
+ "Don't share": "Niet delen",
+ "Share usage statistics": "Gebruiksstatistieken delen",
+ "Anonymous: the steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has. Never names, places or photos.": "Anoniem: welke stappen je zet, welke catalogusmeubels je plaatst, hoeveel kamers, lampen en apparaten je plattegrond heeft. Nooit namen, plaatsen of foto’s."
 }

@@ -9,7 +9,7 @@
 // from it. The release closed here is kept in this browser only: without it the popup may just come again.
 import {RELEASE} from '../gen/release.gen.js';
 import {getLang, t} from '../i18n/i18n.ts';
-import {el, esc, find} from './ui.ts';
+import {el, esc, find, whenNoOtherWindow} from './ui.ts';
 import {icon} from './icons.ts';
 import {holdFocus} from './keyboard.ts';
 
@@ -31,8 +31,6 @@ export interface WhatsNew {
 const CLOSED_STORE = 'home-twin:whats-new-closed';
 // The most releases the popup lists: someone far behind sees the newest ones.
 const MOST_RELEASES = 3;
-// How often the popup looks again whether another window (an answer to a report, the AI build) is still open.
-const WAIT_MS = 2000;
 // Home Assistant's own page of updates: a release in HACS is installed from there.
 const UPDATES_PAGE = '/config/updates';
 
@@ -162,34 +160,11 @@ function openWhatsNew(latest: string, releases: ReleaseNotes[]): void {
   };
 }
 
-// The windows the popup waits for: the editor's own (an answer to a report, a question), any dialog, and the AI build's
-// screens (ai-build.ts: one .aib while they are open, removed when they close).
-const OTHER_WINDOWS = '.keys, [role=dialog], .aib';
-
-/**
- * Whether another window is open over the editor: the popup waits for it. Only a window on the screen counts: the shell
- * keeps some hidden all the time (the keyboard shortcuts).
- */
-function anotherWindowOpen(): boolean {
-  const windows = [...document.querySelectorAll<HTMLElement>(OTHER_WINDOWS)];
-  return windows.some(other => other.getClientRects().length > 0);
-}
-
-/** Shows the popup once no other window is open. */
-function openWhenFree(latest: string, releases: ReleaseNotes[]): void {
-  if (!anotherWindowOpen()) return openWhatsNew(latest, releases);
-  const timer = setInterval(() => {
-    if (anotherWindowOpen()) return;
-    clearInterval(timer);
-    openWhatsNew(latest, releases);
-  }, WAIT_MS);
-}
-
 /** Asks the service at api whether a newer release is out, and tells of it once. Nothing where this editor is no release. */
 export async function tellOfNewerRelease(api: string): Promise<void> {
   if (!versionNumbers(RELEASE)) return;
   const whatsNew = await loadWhatsNew(api, getLang());
   const latest = whatsNew?.latest;
   if (!whatsNew || !latest || !shouldTell(whatsNew, RELEASE, readClosed())) return;
-  openWhenFree(latest, releasesSince(whatsNew, RELEASE));
+  whenNoOtherWindow(() => openWhatsNew(latest, releasesSince(whatsNew, RELEASE)));
 }

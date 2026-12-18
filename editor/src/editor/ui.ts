@@ -15,6 +15,30 @@ export function el<ElementType extends HTMLElement = HTMLElement>(html: string):
 // The characters esc replaces, and with what.
 const HTML_ESCAPES: Record<string, string> = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'};
 export const esc = (s: unknown): string => String(s).replace(/[&<>"]/g, c => HTML_ESCAPES[c]);
+// The windows a popup of its own (whats-new.ts, stats-ask.ts) waits for: the editor's own (an answer to a report, a
+// question), any dialog, and the AI build's screens (ai-build.ts: one .aib while they are open, removed when they close).
+const OTHER_WINDOWS = '.keys, [role=dialog], .aib';
+// How often a waiting popup looks again whether the other window is still open.
+const WINDOW_WAIT_MS = 2000;
+
+/**
+ * Whether another window is open over the editor. Only a window on the screen counts: the shell keeps some hidden all the
+ * time (the keyboard shortcuts).
+ */
+function anotherWindowOpen(): boolean {
+  const windows = [...document.querySelectorAll<HTMLElement>(OTHER_WINDOWS)];
+  return windows.some(other => other.getClientRects().length > 0);
+}
+
+/** Opens a popup of its own once no other window is open over the editor. */
+export function whenNoOtherWindow(open: () => void): void {
+  if (!anotherWindowOpen()) return open();
+  const timer = setInterval(() => {
+    if (anotherWindowOpen()) return;
+    clearInterval(timer);
+    open();
+  }, WINDOW_WAIT_MS);
+}
 // A hint (the bar above the plan, a wizard step) is our own words with a little inline markup, and the names it quotes come
 // from a plan file or from Home Assistant's floors and areas, where they can be any text. So a hint is never put into the
 // page as HTML as it is: it is parsed in an inert template (nothing in it loads or runs there), and new elements are built

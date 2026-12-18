@@ -1,4 +1,7 @@
 {
+ "0.6.3": [
+  "Usage statistics are off until you say yes: the editor asks once, and Settings (⋯) turns them on or off."
+ ],
  "0.6.2": [
   "The editor tells you when a newer Home Twin is out, with what changed and a button to Settings → Updates."
  ],

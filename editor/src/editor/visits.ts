@@ -14,6 +14,10 @@
 // when it changed, checked with the heartbeat and when the page goes out of sight; examples and published homes never.
 // While the page is in sight, a heartbeat ('here') every HEARTBEAT_SECONDS lets the developer's live view show who is in
 // the editor now; the service keeps it in memory only. A failed send is dropped: the editor never waits for it.
+// In Home Assistant's panel nothing goes until the user says yes (hacs/default#16050, 2026-12-18: statistics sent to the
+// developer's server have to be opt-in there, off by default): the editor asks once in each browser (stats-ask.ts), the
+// answer is kept in this browser, and Settings turns it on or off at once. Not asked yet, or no: nothing is told, no
+// heartbeat, and no visitor id is made; a no also forgets the id this browser had. On our site the statistics go as before.
 import {getLang} from '../i18n/i18n.ts';
 import type {OnboardingStepId, RoomKind} from '../core/types.ts';
 
@@ -72,8 +76,13 @@ export interface VisitNote {
   builder?: BuilderNote;
 }
 
+/** This browser's answer to "Share usage statistics?" in Home Assistant's panel. */
+export type StatsChoice = 'yes' | 'no';
+
 // Where this browser keeps its visitor id.
 const VISITOR_STORE = 'home-twin:visitor';
+// Where this browser keeps its answer to "Share usage statistics?".
+const CHOICE_STORE = 'home-twin:stats';
 const VISITOR_ID = /^[A-Za-z0-9_-]{8,40}$/;
 const VISITOR_BYTES = 12;
 // How often the page says it is still here while in sight.
@@ -83,8 +92,12 @@ const REF = /^[A-Za-z0-9._-]{1,40}$/;
 // At most this many card-and-room lines go in one note, so a note stays well under the service's MOST_VISIT_BYTES (2048).
 export const MOST_PLACED_PER_NOTE = 16;
 
-/** Where the events go; null until the editor starts telling them. */
+/** Where the events go; null until the editor starts. */
 let place: VisitPlace | null = null;
+/** Whether the events go now: on our site from the start, in Home Assistant's panel only after a yes. */
+let telling = false;
+/** The heartbeat's timer while the events go. */
+let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
 /** The kinds told on this page load. */
 const told = new Set<VisitEvent>();
 /** The pieces placed since the last 'furniture' note, by "card|room". */
@@ -113,6 +126,30 @@ export function visitorId(): string | null {
   } catch {
     return null;
   }
+}
+
+/** This browser's answer in Home Assistant's panel; null while not asked. Storage closed (a private window): no, unasked. */
+export function statsChoice(): StatsChoice | null {
+  try {
+    const kept = localStorage.getItem(CHOICE_STORE);
+    if (kept === 'yes' || kept === 'no') return kept;
+    return null;
+  } catch {
+    return 'no';
+  }
+}
+
+/** Keeps the answer and acts on it at once: yes starts telling, no stops it and forgets this browser's visitor id. */
+export function setStatsChoice(choice: StatsChoice): void {
+  try {
+    localStorage.setItem(CHOICE_STORE, choice);
+    if (choice === 'no') localStorage.removeItem(VISITOR_STORE);
+  } catch {
+    // storage closed: the answer holds for this page load only
+  }
+  if (!place) return;
+  if (choice === 'yes') beginTelling();
+  else stopTelling();
 }
 
 /** The domain of the site that linked here ("www.reddit.com"); none for our own site or no referrer. */
@@ -144,9 +181,9 @@ export function visitNote(event: VisitEvent, inHa: boolean, lang: string, first:
   return note;
 }
 
-/** Tells the service what the visitor did, once per kind on this page load; nothing before startVisits. */
+/** Tells the service what the visitor did, once per kind on this page load; nothing before startVisits or a yes in HA. */
 export function noteVisit(event: VisitEvent): void {
-  if (!place || told.has(event)) return;
+  if (!place || !telling || told.has(event)) return;
   const first = told.size === 0;
   told.add(event);
   send(visitNote(event, !!place.inHa, getLang(), first));
@@ -154,7 +191,7 @@ export function noteVisit(event: VisitEvent): void {
 
 /** Counts a piece placed by hand; the first one on this page load is told at once, the others with the next note. */
 export function notePlaced(card: string, room: RoomKind): void {
-  if (!place) return;
+  if (!telling) return;
   const key = `${card}|${room}`;
   const counted = placedSince.get(key);
   if (counted) counted.count += 1;
@@ -173,7 +210,7 @@ export function placedNotes(lines: PlacedCount[]): PlacedCount[][] {
 
 /** Tells the service the pieces placed since the last 'furniture' note, if there are any. */
 function tellPlaced(): void {
-  if (!place || !placedSince.size) return;
+  if (!place || !telling || !placedSince.size) return;
   const lines = [...placedSince.values()];
   placedSince.clear();
   told.add('furniture');
@@ -189,7 +226,7 @@ export function watchBuilder(read: () => BuilderNote | null): void {
 
 /** Tells the service where the visitor's own home stands in the builder, when it changed since the last note. */
 function tellBuilder(): void {
-  if (!place || !readBuilder) return;
+  if (!place || !telling || !readBuilder) return;
   let note: BuilderNote | null;
   try {
     note = readBuilder();
@@ -205,7 +242,7 @@ function tellBuilder(): void {
 
 /** Says the page is still here, when it is in sight. */
 function heartbeat(): void {
-  if (!place || document.visibilityState !== 'visible') return;
+  if (!place || !telling || document.visibilityState !== 'visible') return;
   send(visitNote('here', !!place.inHa, getLang(), false));
 }
 
@@ -220,7 +257,7 @@ function tellNow(): void {
 }
 
 function send(note: VisitNote): void {
-  if (!place) return;
+  if (!place || !telling) return;
   fetch(`${place.api || ''}/api/visits`, {
     method: 'POST',
     headers: {'content-type': 'application/json'},
@@ -229,12 +266,33 @@ function send(note: VisitNote): void {
   }).catch(() => {}); // the statistics only miss one event
 }
 
-/** Starts telling the service at `where` what the visitor does, tells it the editor is open, and beats while in sight. */
+/**
+ * Starts the statistics for the service at `where`. On our site they go at once; in Home Assistant's panel only when this
+ * browser said yes (setStatsChoice, then at once).
+ */
 export function startVisits(where: VisitPlace): void {
   if (place) return;
   place = where;
-  noteVisit('open');
-  setInterval(tellNow, HEARTBEAT_SECONDS * 1000);
   // out of sight: the pieces placed go before the page may be closed; back in sight: the heartbeat at once
   document.addEventListener('visibilitychange', tellNow);
+  const allowed = !where.inHa || statsChoice() === 'yes';
+  if (allowed) beginTelling();
+}
+
+/** Tells the service the editor is open, and beats while in sight. */
+function beginTelling(): void {
+  if (telling) return;
+  telling = true;
+  noteVisit('open');
+  heartbeatTimer = setInterval(tellNow, HEARTBEAT_SECONDS * 1000);
+}
+
+/** Stops at once: no heartbeat, and what was waiting to go is dropped. A yes later starts again from 'open'. */
+function stopTelling(): void {
+  telling = false;
+  clearInterval(heartbeatTimer);
+  heartbeatTimer = undefined;
+  told.clear();
+  placedSince.clear();
+  builderTold = '';
 }

@@ -1,4 +1,7 @@
 {
+ "0.6.3": [
+  "Las estadísticas de uso están desactivadas hasta que digas que sí: el editor pregunta una vez y en Ajustes (⋯) las activas o desactivas."
+ ],
  "0.6.2": [
   "El editor avisa cuando sale una versión nueva de Home Twin, con lo que cambió y un botón a Ajustes → Actualizaciones."
  ],

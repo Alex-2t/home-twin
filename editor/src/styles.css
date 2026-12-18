@@ -3024,9 +3024,10 @@ html[data-theme='dark'] .ul-thumb {
   color: var(--tx);
   white-space: pre-line;
 }
-/* a newer release of Home Twin (whats-new.ts): over the start screen too, as the editor starts; each release's number, then
-   its lines */
-.keys.whats-new {
+/* a newer release of Home Twin (whats-new.ts) and the question on the statistics (stats-ask.ts): over the start screen too,
+   as the editor starts; each release's number, then its lines */
+.keys.whats-new,
+.keys.stats-ask {
   z-index: 60;
 }
 .whats-new-release {

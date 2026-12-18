@@ -1,4 +1,7 @@
 {
+ "0.6.3": [
+  "Die Nutzungsstatistik ist aus, bis du zustimmst: Der Editor fragt einmal, und in den Einstellungen (⋯) schaltest du sie ein oder aus."
+ ],
  "0.6.2": [
   "Der Editor meldet, wenn eine neuere Version von Home Twin erschienen ist, mit den Änderungen und einer Schaltfläche zu Einstellungen → Updates."
  ],

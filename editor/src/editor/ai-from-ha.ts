@@ -8,6 +8,7 @@ import {offerFixWithAi} from './ai-after.ts';
 import {offerProblemReports} from './report-problem.ts';
 import {tellOfNewerRelease} from './whats-new.ts';
 import {startVisits} from './visits.ts';
+import {offerStatsChoice} from './stats-ask.ts';
 import type {Hass} from '../core/types.ts';
 import type {Editor} from './editor-types.ts';
 import type {AiPage} from './route.ts';
@@ -45,7 +46,9 @@ export async function aiBuildInPanel(ed: Editor, hass: Hass, at: AiPage | null =
   offerProblemReports(ed, {api, inHa: true});
   // a newer release of Home Twin, told once in the editor (never on the dashboards), where this one is a release
   void tellOfNewerRelease(api);
+  // the statistics only after a yes, asked once in this browser; Settings turns them on or off
   startVisits({api, inHa: true});
+  offerStatsChoice();
   // a floor of a home of several built with AI on its own (D-145)
   offerFloorBuilds(ed, {api, inHa: true});
   // the AI build's page by its address: a reload on it, Forward back to it

@@ -2314,5 +2314,12 @@
  "Day-night blind": "斑马帘",
  "Home Twin {0} is out": "Home Twin {0} 已发布",
  "Open updates": "打开更新",
- "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "在 设置 → 更新（或 HACS）中安装，然后重启 Home Assistant。"
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "在 设置 → 更新（或 HACS）中安装，然后重启 Home Assistant。",
+ "Share anonymous usage statistics?": "分享匿名使用统计？",
+ "The steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has, and how long the editor is open. Never names, places or photos.": "所走的步骤、放置的目录家具、平面图中房间、灯和设备的数量，以及编辑器打开的时长。绝不包含名称、位置或照片。",
+ "Nothing is sent without your yes. You can change it any time in Settings (⋯).": "未经同意不会发送任何内容。可随时在设置（⋯）中更改。",
+ "Share": "分享",
+ "Don't share": "不分享",
+ "Share usage statistics": "分享使用统计",
+ "Anonymous: the steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has. Never names, places or photos.": "匿名：所走的步骤、放置的目录家具、平面图中房间、灯和设备的数量。绝不包含名称、位置或照片。"
 }

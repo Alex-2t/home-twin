@@ -2314,5 +2314,12 @@
  "Day-night blind": "Dop­pel­rollo",
  "Home Twin {0} is out": "Home Twin {0} ist da",
  "Open updates": "Updates öffnen",
- "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Installieren Sie es unter Einstellungen → Updates (oder in HACS) und starten Sie dann Home Assistant neu."
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Installieren Sie es unter Einstellungen → Updates (oder in HACS) und starten Sie dann Home Assistant neu.",
+ "Share anonymous usage statistics?": "Anonyme Nutzungsstatistik teilen?",
+ "The steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has, and how long the editor is open. Never names, places or photos.": "Welche Schritte du machst, welche Katalogmöbel du platzierst, wie viele Räume, Leuchten und Geräte dein Grundriss hat und wie lange der Editor offen ist. Nie Namen, Orte oder Fotos.",
+ "Nothing is sent without your yes. You can change it any time in Settings (⋯).": "Ohne dein Ja wird nichts gesendet. Du kannst es jederzeit in den Einstellungen (⋯) ändern.",
+ "Share": "Teilen",
+ "Don't share": "Nicht teilen",
+ "Share usage statistics": "Nutzungsstatistik teilen",
+ "Anonymous: the steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has. Never names, places or photos.": "Anonym: welche Schritte du machst, welche Katalogmöbel du platzierst, wie viele Räume, Leuchten und Geräte dein Grundriss hat. Nie Namen, Orte oder Fotos."
 }

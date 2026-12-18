@@ -2314,5 +2314,12 @@
  "Day-night blind": "Persiana rolô dia e noite",
  "Home Twin {0} is out": "Saiu o Home Twin {0}",
  "Open updates": "Abrir atualizações",
- "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Instale em Configurações → Atualizações (ou no HACS) e depois reinicie o Home Assistant."
+ "Install it in Settings → Updates (or in HACS), then restart Home Assistant.": "Instale em Configurações → Atualizações (ou no HACS) e depois reinicie o Home Assistant.",
+ "Share anonymous usage statistics?": "Compartilhar estatísticas de uso anônimas?",
+ "The steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has, and how long the editor is open. Never names, places or photos.": "Os passos que você dá, os móveis do catálogo que você coloca, quantos cômodos, luzes e dispositivos sua planta tem e por quanto tempo o editor fica aberto. Nunca nomes, lugares ou fotos.",
+ "Nothing is sent without your yes. You can change it any time in Settings (⋯).": "Nada é enviado sem o seu sim. Você pode mudar isso a qualquer momento em Configurações (⋯).",
+ "Share": "Compartilhar",
+ "Don't share": "Não compartilhar",
+ "Share usage statistics": "Compartilhar estatísticas de uso",
+ "Anonymous: the steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has. Never names, places or photos.": "Anônimas: os passos que você dá, os móveis do catálogo que você coloca, quantos cômodos, luzes e dispositivos sua planta tem. Nunca nomes, lugares ou fotos."
 }

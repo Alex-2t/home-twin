@@ -1,4 +1,7 @@
 {
+ "0.6.3": [
+  "Les statistiques d’utilisation restent désactivées tant que vous n’acceptez pas : l’éditeur demande une fois, et Paramètres (⋯) les active ou les désactive."
+ ],
  "0.6.2": [
   "L’éditeur signale la sortie d’une nouvelle version de Home Twin, avec ce qui a changé et un bouton vers Paramètres → Mises à jour."
  ],

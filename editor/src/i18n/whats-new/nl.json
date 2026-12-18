@@ -1,4 +1,7 @@
 {
+ "0.6.3": [
+  "Gebruiksstatistieken staan uit tot je ja zegt: de editor vraagt het één keer, en in Instellingen (⋯) zet je ze aan of uit."
+ ],
  "0.6.2": [
   "De editor meldt wanneer er een nieuwere Home Twin is, met wat er veranderd is en een knop naar Instellingen → Updates."
  ],

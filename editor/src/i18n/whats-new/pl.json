@@ -1,4 +1,7 @@
 {
+ "0.6.3": [
+  "Statystyki użycia są wyłączone, dopóki się nie zgodzisz: edytor pyta raz, a w Ustawieniach (⋯) można je włączyć lub wyłączyć."
+ ],
  "0.6.2": [
   "Edytor informuje, gdy wyjdzie nowsza wersja Home Twin, pokazuje zmiany i ma przycisk do Ustawienia → Aktualizacje."
  ],

@@ -68,7 +68,7 @@ Editor (admins)  →  plan in Home Assistant  →  dashboard, cards (everyone)
 draw, furnish        .storage, backed up        live 3D, control, scenes
 ```
 
-Everything runs in your Home Assistant, and every computer and browser sees the same plan. The panel talks to our server through the integration. Each time it opens, it checks that **Build with AI** is available, asks whether a newer Home Twin is out, and asks whether a problem reported from this plan has an answer (by the plan's random id). It also counts how the editor is used, by a random id kept in your browser, with no IP address and no names or places from your plan:
+Everything runs in your Home Assistant, and every computer and browser sees the same plan. The panel talks to our server through the integration. Each time it opens, it checks that **Build with AI** is available, asks whether a newer Home Twin is out, and asks whether a problem reported from this plan has an answer (by the plan's random id). Usage statistics are off until you say yes: the panel asks once in each browser, and **Settings (⋯) → Share usage statistics** turns them on or off at any time. Until then, and after a no, nothing about how the editor is used is sent. With them on, it counts how the editor is used, by a random id kept in your browser, with no IP address and no names or places from your plan:
 - which steps you take;
 - which furniture you place by hand (its catalog card and the kind of room, such as "bedroom");
 - how far your plan has got: the steps done, whether the Home Twin dashboard is made, and how many rooms, pieces of furniture, lights, devices and sensors it has;
