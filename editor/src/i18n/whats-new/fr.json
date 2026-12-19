@@ -1,4 +1,9 @@
 {
+ "0.7.0": [
+  "Les maisons ont un toit : dans la nouvelle étape Extérieur, choisissez sa forme, sa pente, son débord et sa couverture, et il suit les murs.",
+  "L’aperçu et la carte montrent la maison de l’extérieur avec son toit ; en zoomant, le toit se soulève et laisse voir les pièces.",
+  "Un nouveau logement commence par une question, appartement ou maison ; Paramètres (⋯) permet de la changer ensuite."
+ ],
  "0.6.3": [
   "Les statistiques d’utilisation restent désactivées tant que vous n’acceptez pas : l’éditeur demande une fois, et Paramètres (⋯) les active ou les désactive."
  ],

@@ -66,6 +66,7 @@ import {
 import type {FloorPlace, SheetFloorBuild} from '../core/floor-build.ts';
 import {sheetFloorNaming, sheetLabel} from './storeys-ui.ts';
 import {
+  hasStoreys,
   lightOnStorey,
   shownStorey,
   storeyAreas,
@@ -1791,7 +1792,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // version and as "Restore previous plan" first, once per build). A floor of a home of several: into that floor alone,
   // kept as a version first, once per build; lined up over the floor next to it the first time it comes (or over what the
   // floor had, when it is built again), and that place kept with the floor (source.shift, source.turn).
-  async function takeHome(plan: Plan): Promise<void> {
+  async function takeHome(given: Plan): Promise<void> {
+    const plan = withHomeChoices(given);
     const floor = showBuiltFloor();
     if (!floor) {
       if (inHa && takenFor !== buildId && flows) {
@@ -1820,6 +1822,23 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     built.onboarding = {steps: {...ed.plan.onboarding?.steps}};
     for (const step of ['rect', 'split', 'open'] as const) recordStep(built, step, 'confirmed');
     ed.setPlan(built, {fit: false});
+  }
+
+  // The home's own choices, which the build does not make: a flat or a house, and its roof. A later round of the build open
+  // (the home after pins, a fix offered) keeps the ones made on it, as it keeps the furniture moved by hand.
+  function withHomeChoices(plan: Plan): Plan {
+    if (!buildId || ed.plan.source?.build !== buildId) return plan;
+    const kept: Plan = {...plan};
+    if (!kept.dwelling && ed.plan.dwelling) kept.dwelling = ed.plan.dwelling;
+    if (!kept.roof && ed.plan.roof) kept.roof = ed.plan.roof;
+    return kept;
+  }
+
+  // A home of one floor opens with "Flat or house?" (flows.ts askDwelling), once: its plan does not tell, and a house has
+  // the "Outside" step, its roof. A home of floors is a house.
+  function askDwelling(): void {
+    if (ed.plan.dwelling || hasStoreys(ed.plan)) return;
+    flows?.askDwelling();
   }
 
   // ---------- the address and the editor underneath ----------
@@ -4572,8 +4591,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       return;
     }
     if (builtFloor()) await takeHome(offered);
-    else if (inHa && flows) await flows.takePlan(offered, 'aiHome');
-    else ed.setPlan(offered, {fit: false});
+    else if (inHa && flows) await flows.takePlan(withHomeChoices(offered), 'aiHome');
+    else ed.setPlan(withHomeChoices(offered), {fit: false});
     if (buildId) markSource(ed, buildId, status?.rounds?.at(-1)?.round ?? 0);
     status = {...shown(), offer: 'taken'};
   }
@@ -4707,14 +4726,17 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     ed.amend();
     ed.setMain('plan');
     ed.view.home();
+    // asked last: over whatever the setup opens, which waits under it
     if (inHa) {
       ed.path.resume();
+      askDwelling();
       return;
     }
     ed.banner(
       t('Your plan is in the editor. Add furniture from the catalog, or a video for the AI to put in yours.'),
       [[t('Got it'), () => ed.banner(), true]],
     );
+    askDwelling();
   }
 
   // ---------- the end ----------
@@ -4843,12 +4865,15 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     // the rooms not linked, each lit and asked about with HA's areas above it, then the lights not placed, the devices, the
     // sensors and the summary. The steps the build did are done already (markBuiltSteps, D-136–D-138), and the setup's place
     // is kept with the plan, so a reload comes back to it.
+    // "Flat or house?" is asked last: over whatever the setup opens, which waits under it
     if (inHa) {
       ed.setMain('plan');
       ed.path.resume();
+      askDwelling();
       return;
     }
     ed.banner(t('Your home is ready. Change anything you like.'), [[t('Got it'), () => ed.banner(), true]]);
+    askDwelling();
   }
 
   // Back to the page it was opened from, as the browser's Back; opened by its address, to the start screen. A build that goes on

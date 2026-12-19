@@ -1,4 +1,9 @@
 {
+ "0.7.0": [
+  "Domy mają dach: w nowym kroku Na zewnątrz wybierz kształt, nachylenie, okap i pokrycie, a dach dopasuje się do ścian.",
+  "Podgląd i karta pokazują dom z zewnątrz z dachem; po przybliżeniu dach się unosi i odsłania pokoje.",
+  "Nowy dom zaczyna się od jednego pytania: mieszkanie czy dom; w Ustawieniach (⋯) można to później zmienić."
+ ],
  "0.6.3": [
   "Statystyki użycia są wyłączone, dopóki się nie zgodzisz: edytor pyta raz, a w Ustawieniach (⋯) można je włączyć lub wyłączyć."
  ],

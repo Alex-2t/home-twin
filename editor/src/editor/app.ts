@@ -28,6 +28,7 @@ import {openVersions} from './versions-panel.ts';
 import {haBacklights, mergePlanLights} from './ha.ts';
 import {
   anyRooms,
+  dwellingOf,
   hasStoreys,
   lightOnStorey,
   areaOnStorey,
@@ -43,6 +44,9 @@ import {createUnderlay} from './underlay.ts';
 import {drawPlan, drawGuides, readPalette} from './draw.ts';
 import {icon, fillIcons} from './icons.ts';
 import {roomsMode, drawRect} from './modes/rooms.ts';
+import {outsideMode} from './modes/outside.ts';
+import {roofIn3d, roofKey, roofShapes} from '../core/roof.ts';
+import {loadSkeleton, onSkeletonsCome, skeletonNow, skeletonsPending} from '../core/roof-skeleton.ts';
 import {furnitureMode} from './modes/furniture.ts';
 import {lightsMode} from './modes/lights.ts';
 import {$, el, esc, ask, banner, find, popover, setHintMarkup, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
@@ -111,7 +115,7 @@ import type {RoomView} from '../core/sensors.ts';
 import {noteAutoStep, setUpPictureButton} from './picture-panel.ts';
 import {dayNightTip} from './daynight-tip.ts';
 import {settleStairs} from './stairs-ui.ts';
-import type {DayNightMode, HaLayer, Lang, Plan, PlanLight, Point, UiState} from '../core/types.ts';
+import type {DayNightMode, Dwelling, HaLayer, Lang, Plan, PlanLight, Point, UiState} from '../core/types.ts';
 
 /** Safari's trackpad gesture: the two fingers' rotation in degrees and the pinch's scale. */
 interface GestureEvent extends UIEvent {
@@ -516,6 +520,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     lights: lightsMode(ed),
     devices: devicesMode(ed),
     sensors: sensorsMode(ed),
+    outside: outsideMode(ed),
   };
   ed.mode = ed.modes.rooms;
 
@@ -711,7 +716,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   };
   // the 3D's day or night follows the mode in the editor (set below, with day / night: showNight)
   let syncNight = (): void => {};
-  ed.setMode = id => {
+  ed.setMode = given => {
+    // a flat has no "Outside" step (an address or a step left open from when it was a house): its plan instead
+    const id = given === 'outside' && dwellingOf(ed.plan) !== 'house' ? 'rooms' : given;
     ed.cancelDrag?.();
     if (ed.mode.id !== id && ed.modes.lights.guardLeave?.(() => ed.setMode(id))) return;
     if (ed.tool !== 'select' && ed.mode.id !== id) ed.setTool('select');
@@ -725,6 +732,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       .forEach(b => b.classList.toggle('on', b.dataset.mode === id));
     document.body.dataset.mode = id;
     syncNight();
+    ed.mode.enter?.();
     ed.mode.refresh?.();
     ed.update();
     ed.refreshCursor?.();
@@ -842,6 +850,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     badge.textContent = `${done}/${L.length}`;
     badge.classList.toggle('done', done === L.length);
     syncEarlyStage();
+    syncOutsideStep();
     // the 3D window waits for the first room (D-111): it comes and goes with the rooms
     if (floatsReady && pipWaits() !== pipWaited) layout();
     ed.draw();
@@ -930,6 +939,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
           }
         }
       }
+      syncRoof(plan);
       // The “light does not leave the room” mask rebuilds the shaders — set it when the mouse is released.
       if (!ed.drag && keys.mask !== lk) {
         keys.mask = lk;
@@ -938,6 +948,53 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.status();
     });
   };
+  // A house has the "Outside" step, its roof; a flat has not: its button is hidden, and a home made a flat while the step is
+  // open goes to its plan.
+  let outsideStepShown: boolean | null = null;
+  function syncOutsideStep(): void {
+    const shown = dwellingOf(ed.plan) === 'house';
+    if (shown === outsideStepShown) return;
+    outsideStepShown = shown;
+    find($('modes'), '[data-mode=outside]').hidden = !shown;
+    if (!shown && ed.mode.id === 'outside') ed.setMode('rooms');
+    // and Preview's "Outside" goes inside
+    if (!shown && ed.outsideLook?.()) ed.setOutsideLook?.(false);
+    // the steps are one fewer or one more: their row is laid out again
+    if (floatsReady) placeFloats();
+  }
+  // ---------- the roof (core/roof.ts) ----------
+  // Built while it can be seen: in the "Outside" step and while the home is seen from outside (Preview's "Outside"). The
+  // skeleton's module is fetched the first time; the roof comes once it is there. A new outline's skeleton is worked out in
+  // the background (core/roof-skeleton.ts): the roof shown stays until it comes, then it is built again.
+  let roofBuilt = '';
+  const buildRoofAgain = (): void => ed.update();
+  function syncRoof(plan: Plan): void {
+    const wanted = ed.mode.id === 'outside' || ed.view.outsideViewOn();
+    const roof = plan.roof ?? null;
+    const key = wanted ? roofKey(plan, roof) : 'none';
+    if (key === roofBuilt) return;
+    if (!wanted || !roof) {
+      roofBuilt = key;
+      ed.view.setRoof(null);
+      return;
+    }
+    const skeletonOf = skeletonNow();
+    if (!skeletonOf) {
+      // not come (offline): the roof is asked for again with a later edit
+      loadSkeleton().then(
+        () => ed.update(),
+        () => {},
+      );
+      return;
+    }
+    const shapes = roofShapes(plan, roof, skeletonOf);
+    if (skeletonsPending()) {
+      onSkeletonsCome(buildRoofAgain);
+      return;
+    }
+    roofBuilt = key;
+    ed.view.setRoof(roofIn3d(shapes, roof));
+  }
   // Every item the furniture check finds, listed over the badge: a pick selects that item.
   function listConflicts(pill: HTMLElement): void {
     const items: PopoverItem[] = [...ed.conflicts].map(([id, why]) => {
@@ -1523,6 +1580,24 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     // fitted once the floors are built (the update draws on the next frame): the whole home, or the floor alone again
     requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
   };
+  // Preview's "Outside": the home seen from outside, its facades whole and its roof on; a home of several floors stands whole,
+  // as built (look.ts). Preview opens inside, on a floor: as planners do, a floor is seen open from above and the roof only
+  // from outside (the owner, 2026-12-17: on the second floor the roof hid everything). The outside view the "Outside" step
+  // had on is put back on leaving Preview.
+  let outsideLook = false;
+  let outsideViewBeforeLook = false;
+  ed.outsideLook = () => outsideLook;
+  ed.setOutsideLook = on => {
+    if (on === outsideLook) return;
+    outsideLook = on;
+    ed.view.setOutsideView(on);
+    // zoomed in, its roof lifts off: a closer look is a look inside
+    ed.view.setRoofLid(on);
+    ed.view.reframe();
+    ed.update();
+    // fitted once the roof is built (the update draws on the next frame): the home with its roof, or the floor again
+    requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
+  };
   const lookUI = createLook(ed, work);
   // the showcase (?show): the home panel offers nothing that changes the plan, and the editor's tools are hidden (styles.css)
   if (SHOWCASE) {
@@ -1925,11 +2000,13 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     // in Preview the notifications' dots and gear sit at the top right of the 3D: the modes end before them
     const gearL = look ? lookUI.topRight() : null;
     const modesR = gearL == null ? toprL : Math.min(toprL, gearL - work.getBoundingClientRect().left - 8);
-    // the modes do not fit (a tablet next to the “Preview” panel, a phone) — icons, a label only for the selected one; the name — in the tooltip;
+    // the modes nearly fit (a laptop with the 3D beside the plan) — “Preview” is its eye alone, so the steps keep their names;
+    // they do not fit (a tablet next to the “Preview” panel, a phone) — icons, a label only for the selected one; the name — in the tooltip;
     // still too wide (“Add to dashboard” is there too) — “Preview” and “Add to dashboard” are icons as well
     const M = $('modes');
-    M.classList.remove('compact', 'tight');
+    M.classList.remove('brief', 'compact', 'tight');
     const modesRoom = (innerWidth <= 760 ? W - 24 : Math.min(W - R, modesR) - brandR) - 8;
+    if (M.scrollWidth > modesRoom) M.classList.add('brief');
     if (M.scrollWidth > modesRoom) M.classList.add('compact');
     if (M.scrollWidth > modesRoom) M.classList.add('tight');
     put(M, pinL, W - R, brandR, modesR);
@@ -2109,6 +2186,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     furniture: () => path.cur() !== 'fin',
     sensors: () => path.cur() !== 'fin',
     devices: () => path.cur() !== 'fin',
+    // the roof's settings are the step: its panel is open
+    outside: () => true,
     lights: () =>
       path.cur() !== 'fin' && !ed.modes.lights.wizardOn?.() && ed.plan.lights.some(l => !l.placed && !l.skip),
   };
@@ -2992,6 +3071,15 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       )
         ed.showStorey(wholeFrom);
     }
+    // Preview opens inside (ed.setOutsideLook); leaving it gives back the outside view the step had
+    if (v) {
+      outsideViewBeforeLook = ed.view.outsideViewOn();
+      ed.view.setOutsideView(false);
+    } else {
+      outsideLook = false;
+      ed.view.setRoofLid(false);
+      ed.view.setOutsideView(outsideViewBeforeLook);
+    }
     look = v;
     document.body.dataset.look = v ? 'on' : '';
     syncNight();
@@ -3185,7 +3273,29 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ? t('For this floor: ceiling lights, curtains and tall cabinets follow it')
       : t('For the whole home: ceiling lights, curtains and tall cabinets follow it');
     ($('wall-each') as HTMLInputElement).checked = !!ui.wallEach;
+    const dwelling = dwellingOf(ed.plan);
+    for (const button of document.querySelectorAll<HTMLElement>('#dwelling-seg [data-dw]'))
+      button.classList.toggle('on', button.dataset.dw === dwelling);
   };
+  // A flat or a house (plan.dwelling, asked as the home is started): a house has the "Outside" step, its roof. The home's own,
+  // so it is changed through the history, as the walls' thicknesses are. Made here, not in shell.html: "Flat" is a roof's form
+  // there too, so the word needs its own key.
+  {
+    const row = el(`<div class="menu-row"><span>${esc(t('Home type'))}</span>
+      <div id="dwelling-seg" class="seg" title="${esc(t('A house has the Outside step: its roof'))}">
+        <button data-dw="flat">${esc(t('Flat|home'))}</button><button data-dw="house">${esc(t('House|short'))}</button>
+      </div></div>`);
+    find($('menu'), '#wall-outer').closest('.menu-row')!.before(row);
+    for (const button of row.querySelectorAll<HTMLElement>('[data-dw]')) {
+      button.onclick = () => {
+        const picked: Dwelling = button.dataset.dw === 'house' ? 'house' : 'flat';
+        if (picked === dwellingOf(ed.plan)) return;
+        ed.plan.dwelling = picked;
+        ed.commit();
+        ed.syncSettings();
+      };
+    }
+  }
   // Per-wall thickness is off: two shared thicknesses are enough 99% of the time. When on, it shows the thickness in the wall menu and a handle.
   // This is a user setting (not a plan one): thicknesses from the plan (for example, from an AI draft) are always visible in 3D.
   ed.prefs = {

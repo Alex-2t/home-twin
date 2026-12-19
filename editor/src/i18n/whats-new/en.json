@@ -1,4 +1,9 @@
 {
+ "0.7.0": [
+  "Houses get a roof: in the new Outside step pick its form, slope, eaves and covering, and it follows the walls.",
+  "Preview and the card show a house from outside with its roof; zoom in and the roof lifts off to show the rooms.",
+  "A new home starts with one question, flat or house; Settings (⋯) changes it later."
+ ],
  "0.6.3": [
   "Usage statistics are off until you say yes: the editor asks once, and Settings (⋯) turns them on or off."
  ],

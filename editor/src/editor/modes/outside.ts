@@ -1,0 +1,671 @@
+// "Outside": a house from outside, a step of its own after the sensors (a flat has none). The 3D turns to the home seen from
+// outside; the side panel sets its roof. A form picked puts a roof over the home at
+// once, following its walls (core/roof.ts: the top floor and every part no floor covers, an outdoor room with walls all round
+// covered, one with a railing or a garden left open); the plan shows it as a roof plan (its eaves, ridges and hips, valleys
+// dashed, the ends' kinds marked) and the panel sets its slope, whether it is broken (steep below, gentle above: a gambrel or
+// a mansard), its eaves, its covering and the covering's colour (a flat roof: its deck). A wing's end pressed on the plan
+// offers its four kinds as pictures beside it (a gable, a hip, a half-hip, a Dutch gable); on a shed roof the wall pressed
+// is the one it slopes down to. An outdoor room pressed is covered by the roof or left open (a patio's frame left bare as a
+// pergola, an open terrace given a roof). As the market's planners that do roofs best (Live Home 3D's roof assistant,
+// Homestyler's "Auto Add Roof", Home Designer's per-wall gables and Dutch gables, SketchUp's Instant Roof).
+
+import {N, t} from '../../i18n/i18n.ts';
+import {coveredUsually, outdoorParts, roofShapes, type OutdoorPart} from '../../core/roof.ts';
+import {
+  roofSettings,
+  usualOverhang,
+  usualPitch,
+  type RoofEdge,
+  type RoofShape,
+} from '../../core/roof-shape.ts';
+import {loadSkeleton, onSkeletonsCome, skeletonNow, skeletonsPending} from '../../core/roof-skeleton.ts';
+import {
+  COVERING_ORDER,
+  COVERINGS,
+  coveringOf,
+  DECK_ORDER,
+  DECKS,
+  deckOf,
+  roofColour,
+} from '../../core/roof-coverings.ts';
+import {coveringSample, deckSample} from '../../core/roof3d.ts';
+import {hexNum, isHex, snapColor} from '../../core/color.ts';
+import {shownStorey, storeysOf} from '../../core/storeys.ts';
+import {pointIn} from '../../core/geometry.ts';
+import {$, closePop, el, esc, panelPop} from '../ui.ts';
+import {FONT, pal} from '../draw.ts';
+import type {Point, RoofCovering, RoofDeck, RoofEndKind, RoofForm, RoofPlan} from '../../core/types.ts';
+import type {Editor, OutsideMode} from '../editor-types.ts';
+
+/** How near (screen pixels) a press must be to a wall of the roof to be that wall's. */
+const EDGE_REACH = 14;
+
+/** A wing's end may lie this far from its mark and still be the same end, metres (core/roof-shape.ts END_REACH). */
+const SAME_END = 1.2;
+
+const FORMS: Array<[form: RoofForm, label: string, picture: string]> = [
+  ['gable', N('Gable roof'), '<path d="M4 15 L16 5 L28 15"/><path d="M7 13 V22 H25 V13"/>'],
+  ['hip', N('Hip roof'), '<path d="M3 13 L10 6 H22 L29 13 Z"/><path d="M6 13 V22 H26 V13"/>'],
+  ['shed', N('Shed roof'), '<path d="M4 13 L28 6"/><path d="M6 12.5 V22 H26 V7"/>'],
+  ['flat', N('Flat roof'), '<path d="M4 9 H28"/><path d="M5 9 V22 H27 V9"/><path d="M5 11 H27"/>'],
+];
+
+/** A broken roof's picture: its end, steep below and gentle above. */
+const BROKEN_PICTURE = '<path d="M4 15 L8 8 L16 4 L24 8 L28 15"/><path d="M7 13 V22 H25 V13"/>';
+
+/** The home's long side in an end's picture, going back to the right from the end in front. */
+const END_SIDE = '<path d="M4 24 H16 L28 19 V10"/>';
+
+/** The upright part of an end, shaded so it reads as a wall, not a slope. */
+function endWall(path: string): string {
+  return `<path d="${path}" fill="currentColor" fill-opacity=".3" stroke="none"/>`;
+}
+
+/** A wing end's kinds, each with its picture: the home seen from that end, a little from the side. */
+const END_KINDS: Array<[kind: RoofEndKind, label: string, picture: string]> = [
+  [
+    'gable',
+    N('Gable end'),
+    endWall('M4 24 H16 V15 L10 6 L4 15 Z') +
+      END_SIDE +
+      '<path d="M4 24 V15 L10 6 L16 15 V24"/><path d="M10 6 L22 1 L28 10 L16 15"/>',
+  ],
+  [
+    'hip',
+    N('Hip end'),
+    endWall('M4 24 H16 V15 H4 Z') +
+      END_SIDE +
+      '<path d="M4 24 V15 H16 V24"/><path d="M4 15 L14.2 4.3 L16 15"/><path d="M14.2 4.3 L22 1 L28 10 L16 15"/>',
+  ],
+  [
+    'halfHip',
+    N('Half-hip'),
+    endWall('M4 24 H16 V15 L12.4 9.6 H7.6 L4 15 Z') +
+      END_SIDE +
+      '<path d="M4 24 V15 L7.6 9.6 H12.4 L16 15 V24"/><path d="M7.6 9.6 L11.7 5.3 L12.4 9.6"/><path d="M11.7 5.3 L22 1 L28 10 L16 15"/>',
+  ],
+  [
+    'dutch',
+    N('Dutch gable'),
+    endWall('M4 24 H16 V15 H4 Z') +
+      endWall('M9.6 9.1 L12.3 5 L15 9.1 Z') +
+      END_SIDE +
+      '<path d="M4 24 V15 H16 V24"/><path d="M4 15 L9.6 9.1 H15 L16 15"/><path d="M9.6 9.1 L12.3 5 L15 9.1"/><path d="M12.3 5 L22 1 L28 10 L16 15"/>',
+  ],
+];
+
+const PITCHES = [15, 25, 35, 45];
+
+/** Where the roof plan's light comes from: the top left (plan, unit). */
+const LIGHT: Point = [-Math.SQRT1_2, Math.SQRT1_2];
+
+/** The colour the roof plan shows the roof in: its covering's, or a flat roof's deck's. */
+function planColour(plan: RoofPlan): string {
+  if (plan.form === 'flat') return DECKS[deckOf(plan)].colour;
+  return roofColour(plan);
+}
+
+/** A covering's or a deck's look in small: its greyscale picture tinted with the colour. */
+function sampleStyle(picture: string, colour: string): string {
+  return `background-color:${colour};background-image:url(${picture});background-size:48px 48px;background-blend-mode:multiply`;
+}
+
+function rgbOf(hex: string): [number, number, number] {
+  const value = parseInt(hex.slice(1), 16);
+  return [value >> 16, (value >> 8) & 255, value & 255];
+}
+const OVERHANGS = [0, 0.3, 0.5, 0.8];
+
+function middleOf(edge: RoofEdge): Point {
+  return [(edge.a[0] + edge.b[0]) / 2, (edge.a[1] + edge.b[1]) / 2];
+}
+
+/** The middle of an outline's bounding box (plan metres). */
+function boxMiddle(polygon: Point[]): Point {
+  const xs = polygon.map(([x]) => x);
+  const ys = polygon.map(([, y]) => y);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+}
+
+/** The distance from p to the segment a..b (screen pixels in, pixels out). */
+function toSegment(p: Point, a: Point, b: Point): number {
+  const ab: Point = [b[0] - a[0], b[1] - a[1]];
+  const span = ab[0] * ab[0] + ab[1] * ab[1] || 1;
+  const along = Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / span));
+  return Math.hypot(p[0] - a[0] - ab[0] * along, p[1] - a[1] - ab[1] * along);
+}
+
+/** The floor the roof stands on: the top one. */
+function topFloor(ed: Editor): string | null {
+  const floors = storeysOf(ed.plan);
+  if (floors.length < 2) return null;
+  return floors.reduce((top, floor) => (floor.level > top.level ? floor : top)).id;
+}
+
+export function outsideMode(ed: Editor): OutsideMode {
+  const m = {id: 'outside'} as OutsideMode; // its members are set below, before app.ts calls any
+  let shapes: RoofShape[] = [];
+  let shapesKey = '';
+  let hovered: RoofEdge | null = null;
+  let hoveredPart: string | null = null;
+  let outsideBefore = false;
+
+  const roof = (): RoofPlan | null => ed.plan.roof ?? null;
+
+  const drawAgain = (): void => ed.update();
+
+  /**
+   * The roof's shapes for the plan as it is (worked out again only when it changed). While a new outline's skeleton is worked
+   * out in the background (core/roof-skeleton.ts), the shapes drawn stay as they were, and are worked out again once it comes.
+   */
+  function currentShapes(): RoofShape[] {
+    const plan = roof();
+    const skeletonOf = skeletonNow();
+    if (!plan || !skeletonOf) return [];
+    const key = JSON.stringify([plan, ed.plan.rooms, ed.plan.wall, ed.plan.storey?.id]);
+    if (key === shapesKey) return shapes;
+    const worked = roofShapes(ed.plan, plan, skeletonOf);
+    if (skeletonsPending()) {
+      onSkeletonsCome(drawAgain);
+      return shapes;
+    }
+    shapesKey = key;
+    shapes = worked;
+    return shapes;
+  }
+
+  /** Changes the roof and keeps it as a step of the history. */
+  function change(patch: Partial<RoofPlan>): void {
+    const plan = roof();
+    if (!plan) return;
+    ed.plan.roof = {...plan, ...patch};
+    ed.commit();
+    m.refresh();
+  }
+
+  /**
+   * A covering picked: its colour stays when the new covering comes in it too (graphite metal tiles to a graphite box
+   * profile), otherwise the roof takes the covering's usual colour.
+   */
+  function pickCovering(covering: RoofCovering): void {
+    const plan = roof();
+    if (!plan || coveringOf(plan) === covering) return;
+    const colours = COVERINGS[covering].colours;
+    const kept = plan.color && colours.some(([, hex]) => hex === plan.color) ? plan.color : undefined;
+    const usual = colours[0][1];
+    change({covering: covering === 'tiles' ? undefined : covering, color: kept === usual ? undefined : kept});
+  }
+
+  /** A colour picked for the covering: one of its own swatches, or any colour (one practically a swatch is that swatch). */
+  function pickColour(colour: string): void {
+    const plan = roof();
+    if (!plan) return;
+    const colours = COVERINGS[coveringOf(plan)].colours;
+    const snapped = snapColor(
+      colour,
+      colours.map(([, hex]): [string, number] => [hex, hexNum(hex)]),
+    );
+    if (snapped === roofColour(plan)) return;
+    change({color: snapped === colours[0][1] ? undefined : snapped});
+  }
+
+  /** A flat roof's deck picked. */
+  function pickDeck(deck: RoofDeck): void {
+    const plan = roof();
+    if (!plan || deckOf(plan) === deck) return;
+    change({deck: deck === 'bitumen' ? undefined : deck});
+  }
+
+  /** A form picked in the panel: the roof takes it at its usual slope and eaves, or the home gets a roof of that form. */
+  function pickForm(form: RoofForm): void {
+    const plan = roof();
+    if (plan?.form === form) return;
+    if (!plan) {
+      ed.versions.mark('before', 'roof');
+      ed.plan.roof = {form};
+      ed.commit();
+      m.refresh();
+      return;
+    }
+    change({form, pitch: undefined, overhang: undefined});
+  }
+
+  /** The kind a wing's end is now, as the roof's shape has it. */
+  function endKindOf(edge: RoofEdge): RoofEndKind {
+    if (edge.role === 'gable' || edge.role === 'halfHip' || edge.role === 'dutch') return edge.role;
+    return 'hip';
+  }
+
+  /** A wing's end given a kind; its mark is kept only where it differs from the form. */
+  function setEnd(edge: RoofEdge, kind: RoofEndKind): void {
+    const plan = roof();
+    if (!plan) return;
+    const middle = middleOf(edge);
+    const others = (plan.ends ?? []).filter(
+      end => Math.hypot(end.at[0] - middle[0], end.at[1] - middle[1]) > SAME_END,
+    );
+    const ends = kind === plan.form ? others : [...others, {at: middle, kind}];
+    change({ends: ends.length ? ends : undefined});
+  }
+
+  /** A wing's end pressed: its kinds as pictures beside the pointer (a broken roof's end is upright or sloping only). */
+  function chooseEnd(edge: RoofEdge, x: number, y: number): void {
+    const plan = roof();
+    if (!plan) return;
+    const now = endKindOf(edge);
+    const kinds = END_KINDS.filter(([kind]) => !plan.broken || kind === 'gable' || kind === 'hip');
+    const box = el(`<div class="roof-forms roof-ends"></div>`);
+    for (const [kind, label, picture] of kinds) {
+      const chosen = kind === now;
+      const button = el(
+        `<button class="${chosen ? 'on' : ''}" aria-pressed="${chosen}"><svg viewBox="0 0 32 26" width="38" height="31" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">${picture}</svg><span>${esc(t(label))}</span></button>`,
+      );
+      button.onclick = () => {
+        closePop();
+        if (kind !== now) setEnd(edge, kind);
+      };
+      box.append(button);
+    }
+    // the popup opens at a point: a mark there for it to hang from, gone once it is placed
+    const anchor = el(`<span class="roof-end-anchor" style="left:${x}px;top:${y}px"></span>`);
+    document.body.append(anchor);
+    panelPop(anchor, box, 'roof-end-pop');
+    anchor.remove();
+  }
+
+  /** The wall under the pointer that a press would change; null: none there. */
+  function edgeAt(point: Point): RoofEdge | null {
+    const plan = roof();
+    if (!plan || plan.form === 'flat') return null;
+    const screen = ed.v.S(point);
+    let best: RoofEdge | null = null;
+    let nearest = EDGE_REACH;
+    for (const shape of currentShapes()) {
+      for (const edge of shape.edges) {
+        if (plan.form !== 'shed' && !edge.canGable) continue;
+        const away = toSegment(screen, ed.v.S(edge.a), ed.v.S(edge.b));
+        if (away < nearest) {
+          nearest = away;
+          best = edge;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** The outdoor room under the pointer that a press would cover or open; null: none there. */
+  function partAt(point: Point): OutdoorPart | null {
+    const plan = roof();
+    if (!plan) return null;
+    return outdoorParts(ed.plan, plan).find(part => pointIn(point, part.room.polygon)) ?? null;
+  }
+
+  /** An outdoor room pressed: the roof covers it or leaves it open; the choice is kept only where it differs from its kind's. */
+  function turnPart(part: OutdoorPart): void {
+    const plan = roof();
+    if (!plan) return;
+    const wanted = !part.covered;
+    const rooms = {...plan.rooms};
+    if (wanted === coveredUsually(part.room)) delete rooms[part.key];
+    else rooms[part.key] = wanted;
+    change({rooms: Object.keys(rooms).length ? rooms : undefined});
+  }
+
+  m.down = (event, point) => {
+    const edge = edgeAt(point);
+    if (edge) {
+      const plan = roof()!; // edgeAt finds an edge only on a roof
+      if (plan.form === 'shed') change({low: middleOf(edge)});
+      else chooseEnd(edge, event.clientX, event.clientY);
+      return true;
+    }
+    const part = partAt(point);
+    if (!part) return false;
+    turnPart(part);
+    return true;
+  };
+  m.move = (_event, point) => {
+    const edge = edgeAt(point);
+    const part = edge ? null : partAt(point);
+    const partKey = part?.key ?? null;
+    if (edge === hovered && partKey === hoveredPart) return;
+    hovered = edge;
+    hoveredPart = partKey;
+    ed.v.cv.style.cursor = edge || part ? 'pointer' : '';
+    ed.draw();
+  };
+  m.up = () => {};
+  m.deselect = () => {};
+  m.key = () => {};
+  m.anchor = () => null;
+  m.reset = () => {
+    hovered = null;
+    hoveredPart = null;
+  };
+  m.dragCursor = () => null;
+  m.cancelDrag = () => {};
+  m.leave = () => {
+    hovered = null;
+    hoveredPart = null;
+    ed.v.cv.style.cursor = '';
+    ed.view.setOutsideView(outsideBefore);
+  };
+  m.enter = () => {
+    // the roof stands on the top floor: the plan shows that one, and the 3D the whole home from outside
+    const top = topFloor(ed);
+    if (top && top !== shownStorey(ed.plan).id) ed.showStorey(top);
+    outsideBefore = ed.view.outsideViewOn();
+    ed.view.setOutsideView(true);
+    // the skeleton's module is fetched the first time: the plan and the 3D are drawn again once it is there
+    if (!skeletonNow())
+      loadSkeleton().then(
+        () => ed.update(),
+        () => {},
+      );
+  };
+
+  // ---------- the roof plan over the plan ----------
+  m.draw = () => {
+    const g = ed.v.ctx;
+    const plan = roof();
+    if (!plan) return;
+    const v = ed.v;
+    const line = (a: Point, b: Point): void => {
+      const [ax, ay] = v.S(a);
+      const [bx, by] = v.S(b);
+      g.beginPath();
+      g.moveTo(ax, ay);
+      g.lineTo(bx, by);
+      g.stroke();
+    };
+    g.save();
+    for (const shape of currentShapes()) {
+      // the roof seen from above, as a roof plan: each slope in the covering's colour, lit from the top left (the slopes
+      // facing it lighter), so its shape reads at a glance; the walls under it show faintly through
+      // (a dark covering lifted towards grey, or a slate or metal roof would vanish on the dark plan)
+      const [red, green, blue] = rgbOf(planColour(plan)).map(value => value * 0.7 + 150 * 0.3);
+      for (const plane of shape.planes) {
+        const down = [-plane.up[0], -plane.up[1]];
+        const facing = plane.slope ? down[0] * LIGHT[0] + down[1] * LIGHT[1] : 0.3;
+        const light = 0.78 + 0.32 * facing;
+        g.fillStyle = `rgba(${Math.round(red * light)},${Math.round(green * light)},${Math.round(blue * light)},0.82)`;
+        g.beginPath();
+        v.path(
+          plane.points.map(([x, y]): Point => [x, y]),
+          true,
+        );
+        for (const hole of plane.holes)
+          v.path(
+            hole.map(([x, y]): Point => [x, y]),
+            true,
+          );
+        g.fill('evenodd');
+      }
+      g.strokeStyle = 'rgba(255,255,255,0.75)';
+      g.lineWidth = 1.5;
+      g.setLineDash([]);
+      g.beginPath();
+      for (const ring of shape.outline) v.path(ring, true);
+      g.stroke();
+      // ridges and hips solid, valleys dashed
+      g.lineWidth = 1.5;
+      for (const [a, b] of shape.ridges) line([a[0], a[1]], [b[0], b[1]]);
+      g.strokeStyle = 'rgba(0,0,0,0.45)';
+      g.setLineDash([5, 4]);
+      for (const [a, b] of shape.valleys) line([a[0], a[1]], [b[0], b[1]]);
+      g.setLineDash([]);
+      // the walls a press changes: an end that is not a plain hip (or a shed's low wall) bold, the others a thin dash; the one
+      // under the pointer lit
+      for (const edge of shape.edges) {
+        const marked =
+          edge.role === 'gable' || edge.role === 'halfHip' || edge.role === 'dutch' || edge.role === 'low';
+        const pressable = plan.form === 'shed' || edge.canGable;
+        if (!marked && !pressable) continue;
+        const lit = hovered === edge;
+        g.strokeStyle = lit ? pal.acc2 || pal.acc : pal.acc;
+        g.lineWidth = marked ? 6 : lit ? 5 : 2.5;
+        g.globalAlpha = marked || lit ? 1 : 0.55;
+        g.setLineDash(marked || lit ? [] : [4, 4]);
+        g.lineCap = 'round';
+        line(edge.a, edge.b);
+        g.globalAlpha = 1;
+        g.setLineDash([]);
+        if (marked || lit) {
+          const [x, y] = v.S(middleOf(edge));
+          const named = END_KINDS.find(([kind]) => kind === edge.role)?.[1];
+          const label =
+            edge.role === 'low'
+              ? t('Low side')
+              : lit && plan.form !== 'shed'
+                ? t('Choose the end')
+                : t(named ?? 'Hip end');
+          chip(label, x, y - 13.5, pal.acc);
+        }
+      }
+    }
+    // the outdoor rooms: one left open outlined and named so, the one under the pointer lit with what a press does
+    for (const part of outdoorParts(ed.plan, plan)) {
+      const lit = hoveredPart === part.key;
+      if (part.covered && !lit) continue;
+      g.strokeStyle = lit ? pal.acc : 'rgba(255,255,255,0.55)';
+      g.lineWidth = lit ? 2.5 : 1.5;
+      g.setLineDash(part.covered ? [] : [6, 5]);
+      g.beginPath();
+      v.path(part.room.polygon, true);
+      g.stroke();
+      g.setLineDash([]);
+      const [x, y] = v.S(boxMiddle(part.room.polygon));
+      const label = lit ? (part.covered ? t('Leave it open') : t('Put under the roof')) : t('No roof');
+      chip(label, x, y, lit ? pal.acc : 'rgba(20,22,26,0.82)');
+    }
+    g.restore();
+
+    /** A label in a rounded chip, its middle at x, y (screen pixels). */
+    function chip(label: string, x: number, y: number, colour: string): void {
+      g.font = `600 11px ${FONT}`;
+      const width = g.measureText(label).width + 14;
+      g.fillStyle = colour;
+      g.beginPath();
+      g.roundRect(x - width / 2, y - 8.5, width, 17, 8);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(label, x, y);
+    }
+  };
+
+  /** The roof's name in the panel's title: its form's, a broken one's (gambrel, mansard), a hip on a square's (pyramid). */
+  function roofName(plan: RoofPlan): string | undefined {
+    if (plan.broken && plan.form === 'gable') return N('Gambrel roof');
+    if (plan.broken && plan.form === 'hip') return N('Mansard roof');
+    if (plan.form === 'hip' && pyramid()) return N('Pyramid roof');
+    return FORMS.find(([form]) => form === plan.form)?.[1];
+  }
+
+  /** Every part of the roof stands on a square: a hip roof there comes to a point. */
+  function pyramid(): boolean {
+    const all = currentShapes();
+    if (!all.length) return false;
+    return all.every(shape => {
+      const ring = shape.outline[0];
+      if (shape.outline.length !== 1 || ring.length !== 4) return false;
+      const sides = ring.map((point, i) => {
+        const next = ring[(i + 1) % 4];
+        return Math.hypot(next[0] - point[0], next[1] - point[1]);
+      });
+      const diagonals = [
+        Math.hypot(ring[2][0] - ring[0][0], ring[2][1] - ring[0][1]),
+        Math.hypot(ring[3][0] - ring[1][0], ring[3][1] - ring[1][1]),
+      ];
+      return (
+        Math.max(...sides) / Math.min(...sides) < 1.05 &&
+        Math.max(...diagonals) / Math.min(...diagonals) < 1.02
+      );
+    });
+  }
+
+  // ---------- the side panel ----------
+  m.refresh = () => {
+    if (ed.mode !== m) return;
+    const plan = roof();
+    $('tools').innerHTML = '';
+    const side = $('side-body');
+    side.innerHTML = '';
+    ed.sideHead(t('Outside'));
+    const box = el(`<div class="roof-panel"></div>`);
+    const formLabel = plan ? roofName(plan) : undefined;
+    box.append(
+      el(
+        `<div class="roof-title"><b>${esc(t('Roof'))}</b>${formLabel ? `<span>${esc(t(formLabel))}</span>` : ''}</div>`,
+      ),
+    );
+    // the form, each with its picture; with no roof yet, picking one puts it on
+    const forms = el(`<div class="roof-forms"></div>`);
+    for (const [form, label, picture] of FORMS) {
+      const chosen = form === plan?.form;
+      const button = el(
+        `<button class="${chosen ? 'on' : ''}" aria-pressed="${chosen}"><svg viewBox="0 0 32 26" width="32" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${picture}</svg><span>${esc(t(label))}</span></button>`,
+      );
+      button.onclick = () => pickForm(form);
+      forms.append(button);
+    }
+    box.append(forms);
+    if (plan && (plan.form === 'gable' || plan.form === 'hip')) {
+      const broken = !!plan.broken;
+      const toggle = el(
+        `<button class="roof-broken ${broken ? 'on' : ''}" aria-pressed="${broken}" title="${esc(t('Steep below, gentle above: room for an attic.'))}"><svg viewBox="0 0 32 26" width="30" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${BROKEN_PICTURE}</svg><span>${esc(t('Broken (attic)'))}</span></button>`,
+      );
+      toggle.onclick = () =>
+        change({broken: broken ? undefined : true, pitch: undefined, overhang: undefined});
+      box.append(toggle);
+    }
+    if (!plan) {
+      box.append(el(`<p class="roof-hint">${esc(t('Pick a form: the roof follows the walls.'))}</p>`));
+      side.append(box);
+      return;
+    }
+    const settings = roofSettings(plan);
+    if (plan.form !== 'flat') {
+      // the slope: the usual steps, and finer with the slider
+      const slope = el(
+        `<div class="roof-row"><span class="roof-label">${esc(t('Slope'))}</span><b>${Math.round(settings.pitch)}°</b></div>`,
+      );
+      box.append(slope);
+      const steps = el(`<div class="seg roof-seg"></div>`);
+      for (const pitch of PITCHES) {
+        const button = el(
+          `<button class="${Math.round(settings.pitch) === pitch ? 'on' : ''}">${pitch}°</button>`,
+        );
+        button.onclick = () => change({pitch: pitch === usualPitch(plan) ? undefined : pitch});
+        steps.append(button);
+      }
+      box.append(steps);
+      const slider = el(
+        `<input class="roof-slider" type="range" min="5" max="60" step="1" value="${Math.round(settings.pitch)}" aria-label="${esc(t('Slope'))}">`,
+      ) as HTMLInputElement;
+      slider.oninput = () => {
+        slope.querySelector('b')!.textContent = `${slider.value}°`; // the row above holds it
+      };
+      slider.onchange = () => change({pitch: Number(slider.value)});
+      box.append(slider);
+      // the eaves, their reach shown as the slope's is: a shed's or a broken roof's usual reach is none of the steps
+      const reach = settings.overhang ? t('{0} cm', Math.round(settings.overhang * 100)) : t('None');
+      box.append(
+        el(
+          `<div class="roof-row"><span class="roof-label">${esc(t('Eaves'))}</span><b>${esc(reach)}</b></div>`,
+        ),
+      );
+      const eaves = el(`<div class="seg roof-seg"></div>`);
+      for (const overhang of OVERHANGS) {
+        const label = overhang ? t('{0} cm', Math.round(overhang * 100)) : t('None');
+        const button = el(
+          `<button class="${Math.abs(settings.overhang - overhang) < 0.01 ? 'on' : ''}">${esc(label)}</button>`,
+        );
+        button.onclick = () => change({overhang: overhang === usualOverhang(plan) ? undefined : overhang});
+        eaves.append(button);
+      }
+      box.append(eaves);
+    }
+    if (plan.form === 'flat') {
+      // a flat roof's deck
+      box.append(el(`<div class="roof-row"><span class="roof-label">${esc(t('Covering'))}</span></div>`));
+      const decks = el(`<div class="roof-coverings"></div>`);
+      const deck = deckOf(plan);
+      for (const kind of DECK_ORDER) {
+        const look = DECKS[kind];
+        const chosen = kind === deck;
+        const button = el(
+          `<button class="${chosen ? 'on' : ''}" aria-pressed="${chosen}"><i style="${sampleStyle(deckSample(kind), look.colour)}"></i><span>${esc(t(look.label))}</span></button>`,
+        );
+        button.onclick = () => pickDeck(kind);
+        decks.append(button);
+      }
+      box.append(decks);
+    } else {
+      // the covering, each in small in the roof's colour (the one chosen) or its usual one
+      box.append(el(`<div class="roof-row"><span class="roof-label">${esc(t('Covering'))}</span></div>`));
+      const coverings = el(`<div class="roof-coverings"></div>`);
+      const covering = coveringOf(plan);
+      for (const kind of COVERING_ORDER) {
+        const look = COVERINGS[kind];
+        const chosen = kind === covering;
+        const colour = chosen ? roofColour(plan) : look.colours[0][1];
+        const button = el(
+          `<button class="${chosen ? 'on' : ''}" aria-pressed="${chosen}"><i style="${sampleStyle(coveringSample(kind), colour)}"></i><span>${esc(t(look.label))}</span></button>`,
+        );
+        button.onclick = () => pickCovering(kind);
+        coverings.append(button);
+      }
+      box.append(coverings);
+      // its colour: the colours it is sold in, and any other
+      const colourNow = roofColour(plan);
+      const colours = COVERINGS[covering].colours;
+      const swatchName = colours.find(([, hex]) => hex === colourNow)?.[0];
+      box.append(
+        el(
+          `<div class="roof-row"><span class="roof-label">${esc(t('Color'))}</span><span class="roof-colour-name">${esc(swatchName ? t(swatchName) : t('Custom color'))}</span></div>`,
+        ),
+      );
+      const swatches = el(`<div class="roof-colours"></div>`);
+      for (const [name, hex] of colours) {
+        const chosen = hex === colourNow;
+        const button = el(
+          `<button class="sw ${chosen ? 'on' : ''}" title="${esc(t(name))}" aria-label="${esc(t(name))}" aria-pressed="${chosen}" style="background:${hex}"></button>`,
+        );
+        button.onclick = () => pickColour(hex);
+        swatches.append(button);
+      }
+      const own = !swatchName;
+      const picker = el(
+        `<label class="sw own ${own ? 'on' : ''}" title="${esc(t('Custom color'))}"${own ? ` style="background:${colourNow}"` : ''}><input type="color" value="${isHex(colourNow) ? colourNow.toLowerCase() : '#808080'}"></label>`,
+      );
+      // the input is in the markup above
+      picker.querySelector('input')!.onchange = event => pickColour((event.target as HTMLInputElement).value);
+      swatches.append(picker);
+      box.append(swatches);
+    }
+    // what a press on the plan does, in one line
+    const hint =
+      plan.form === 'shed'
+        ? t('Click the wall the roof slopes down to.')
+        : plan.form === 'flat'
+          ? ''
+          : t("Click a wing's end on the plan to choose its shape.");
+    if (hint) box.append(el(`<p class="roof-hint">${esc(hint)}</p>`));
+    if (outdoorParts(ed.plan, plan).length)
+      box.append(
+        el(`<p class="roof-hint">${esc(t('Click a terrace or a patio to cover it or leave it open.'))}</p>`),
+      );
+    const remove = el(`<button class="roof-remove">${esc(t('Remove the roof'))}</button>`);
+    remove.onclick = () => {
+      ed.versions.mark('before', 'roof');
+      delete ed.plan.roof;
+      ed.commit();
+      m.refresh();
+    };
+    box.append(remove);
+    side.append(box);
+  };
+  return m;
+}

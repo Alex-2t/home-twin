@@ -3,13 +3,13 @@
 A home is one JSON plan (D-005): its rooms, openings, furniture, lights, sensors, devices and settings. Its shape is declared in
 `editor/src/core/types.ts` (the sections "the plan file"). Plans are kept in many places, and each of them outlives a release:
 
-| Where | Written by | Read by |
-|---|---|---|
-| Home Assistant, `.storage/home_twin.plan` | the editor in the HA panel | the panel, the dashboard card |
-| The browser (the plan, undo steps, version history) | the editor | the editor |
-| A plan file the user downloaded | the editor | any later editor |
-| The AI build service (`home.json` of a build) | the service | the editor in HA or on the site |
-| The gallery's published homes | the service | the editor in HA or on the site |
+| Where                                               | Written by                 | Read by                         |
+| --------------------------------------------------- | -------------------------- | ------------------------------- |
+| Home Assistant, `.storage/home_twin.plan`           | the editor in the HA panel | the panel, the dashboard card   |
+| The browser (the plan, undo steps, version history) | the editor                 | the editor                      |
+| A plan file the user downloaded                     | the editor                 | any later editor                |
+| The AI build service (`home.json` of a build)       | the service                | the editor in HA or on the site |
+| The gallery's published homes                       | the service                | the editor in HA or on the site |
 
 So a plan written today must open in every later editor, and an older editor must never spoil a plan a newer one wrote (D-121).
 
@@ -77,10 +77,10 @@ catalog). New old shapes go into `FORMAT_STEPS` instead.
 
 ## Versions of the format
 
-| Version | What changed |
-|---|---|
-| 0 | Files from before versions: no `version`, openings may be given by their ends only. |
-| 1 | Readings live in `plan.sensors`, not on the room (`room.sens`, D-033). The format of the first release. |
+| Version | What changed                                                                                            |
+| ------- | ------------------------------------------------------------------------------------------------------- |
+| 0       | Files from before versions: no `version`, openings may be given by their ends only.                     |
+| 1       | Readings live in `plan.sensors`, not on the room (`room.sens`, D-033). The format of the first release. |
 
 Additions within version 1, no step needed (an older plan reads as it did):
 
@@ -104,3 +104,20 @@ Additions within version 1, no step needed (an older plan reads as it did):
   rope), `stand` (on an oak stand), `urn` (a classical footed urn) or `concrete` (a square planter); without it, or with one
   the editor does not know, the plant stands in its own ceramic pot, as before. Its `v` may also be `olive`, `peaceLily` or
   `spider`.
+- **A roof (2026-12-17).** `roof` is the home's roof, set in the "Outside" step: `form` (`gable`, `hip`,
+  `shed` or `flat`), and optionally `pitch` (degrees; the form's usual one without it), `overhang` (the eaves, metres),
+  `covering` (`shingles`, `tiles` for clay tiles, `concrete` tiles, `metalTiles` for steel pressed as tiles, `profiled` for
+  a box-profile sheet, `metal` for standing seam, `corrugated` for a wavy sheet, or `slate`; clay tiles without it), `color`
+  (the covering's colour, `#rrggbb`; the covering's usual one without it), on a flat roof `deck` (`bitumen`, `membrane`,
+  `gravel` or `green`; bitumen without it), on a gable or hip roof `broken` (`true`: each slope steep up to a break and
+  gentle above it, a gambrel or mansard roof, `pitch` being the gentle one), `ends` (a wing's end of its own shape: `at`, a
+  point on that end's wall, and `kind`: `gable`, `hip`, `halfHip` for a gable cut off at the top by a small hip, or `dutch`
+  for a hip with a small gable at the top; a broken roof reads `halfHip` as `gable` and `dutch` as `hip`), on a shed roof
+  `low` (a point on the wall it slopes down to), and `rooms`: an outdoor room the roof covers (`true`) or leaves open
+  (`false`) against the usual (one with walls all round covered, one with a railing at some edge or a garden open), keyed
+  by `"<floor id>/<room id>"`. Its shape is not kept: it is built from the walls each time. Without it the home has no
+  roof, as before.
+- **A flat or a house (2026-12-17).** `dwelling` is `flat` (a flat in a building) or `house` (a house of its own, which
+  has the "Outside" step and a roof). It is asked with the floors when a home is started and changed in the settings.
+  Without it, or with a value the editor does not know, a home with a `roof` or more than one floor is a house and any
+  other a flat.

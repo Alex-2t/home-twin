@@ -19,7 +19,7 @@ import type {
 } from './types.ts';
 
 // What a room outdoors is named by (OUTDOOR below).
-type OutdoorKind = 'loggia' | 'terrace' | 'patio' | 'garden' | 'porch';
+export type OutdoorKind = 'loggia' | 'terrace' | 'patio' | 'garden' | 'porch';
 
 // The room kind from its name, for the icon; in the ten UI languages (D-036). Order matters: a “kids bedroom” is a kids' room,
 // a “kitchen-living room” is a kitchen, a “dining terrace” is outdoors.
@@ -197,9 +197,16 @@ export function numberAlike(names: string[]): string[] {
 export function kindName(text: string | null | undefined, tr: (s: string) => string): string {
   const kind = roomKind(text);
   if (kind !== 'balcony') return tr(KIND_NAME[kind]);
+  const outdoor = outdoorKind(text);
+  return tr(outdoor ? OUTDOOR_NAME[outdoor] : KIND_NAME.balcony);
+}
+
+/** What an outdoor room is by its name (a terrace, a porch…); null: not outdoors, or a balcony by no other name. */
+export function outdoorKind(text: string | null | undefined): OutdoorKind | null {
+  if (roomKind(text) !== 'balcony') return null;
   const lower = String(text || '').toLowerCase();
   const outdoor = OUTDOOR.find(([, pattern]) => pattern.test(lower));
-  return tr(outdoor ? OUTDOOR_NAME[outdoor[0]] : KIND_NAME.balcony);
+  return outdoor ? outdoor[0] : null;
 }
 
 // Room climate: each quantity comes from the sensor the user placed on this room's wall, otherwise from the best sensor of its

@@ -311,6 +311,22 @@ const FRONT = '../custom_components/home_twin/frontend/';
 // --serve rebuilds the files one at a time: build.json is written again after each
 const watching = process.argv.includes('--serve');
 
+// The roof's straight skeleton (core/roof-skeleton.ts): CGAL compiled to WebAssembly, 1.7 MB, so not in the bundles but a
+// file beside them, fetched only where a home has a roof: beside the page (dist/) and beside the panel and the card (FRONT).
+// Built from core/roof-skeleton-worker.ts, which runs it in a background worker; node's "module" is only asked for in node.
+const ROOF_SKELETON_FILE = 'roof-skeleton.js';
+esbuild.buildSync({
+  entryPoints: ['src/core/roof-skeleton-worker.ts'],
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: ['es2022', 'safari15.4'],
+  external: ['module'],
+  outfile: 'dist/' + ROOF_SKELETON_FILE,
+  logLevel: 'warning',
+});
+fs.copyFileSync('dist/' + ROOF_SKELETON_FILE, FRONT + ROOF_SKELETON_FILE);
+
 // build.json beside the files: every file's sha256 and the build id made from them. The integration serves each build at its own
 // address and takes a new one up only once the files on disk match this list, so an update half done is never served (serve.py,
 // D-097). The id is made the way serve.py makes it: the sha256 of the "name:sha256" lines in name order, its first 12 characters.

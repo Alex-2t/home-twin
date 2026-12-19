@@ -1,4 +1,9 @@
 {
+ "0.7.0": [
+  "Le case hanno un tetto: nel nuovo passo Esterno scegli forma, pendenza, sporgenza e copertura, e il tetto segue i muri.",
+  "L’anteprima e la scheda mostrano la casa da fuori con il tetto; avvicinandoti, il tetto si solleva e mostra le stanze.",
+  "Una nuova abitazione inizia con una domanda, appartamento o casa; in Impostazioni (⋯) la cambi dopo."
+ ],
  "0.6.3": [
   "Le statistiche d’uso restano spente finché non dici di sì: l’editor lo chiede una volta e in Impostazioni (⋯) le attivi o disattivi."
  ],

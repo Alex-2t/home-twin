@@ -2653,6 +2653,14 @@ html[data-theme='dark'] .ul-thumb {
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
+/* a flat or a house, over the floors: two choices in a row, each its picture and its name, picked as a floor is */
+.area-dwelling {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.area-dwelling button,
 .storey-count button {
   display: grid;
   justify-items: center;
@@ -2672,22 +2680,37 @@ html[data-theme='dark'] .ul-thumb {
     color 0.15s,
     transform 0.15s;
 }
+.area-dwelling button:hover,
 .storey-count button:hover {
   border-color: color-mix(in srgb, var(--acc) 60%, transparent);
   color: var(--tx);
 }
+.area-dwelling button:active,
 .storey-count button:active {
   transform: scale(0.97);
 }
+.area-dwelling button[aria-pressed='true'],
 .storey-count button[aria-pressed='true'] {
   border-color: var(--acc);
   background: color-mix(in srgb, var(--acc) 12%, var(--panel-solid, var(--chip)));
   box-shadow: 0 0 0 1px var(--acc);
   color: var(--acc);
 }
+.area-dwelling button:focus-visible,
 .storey-count button:focus-visible {
   outline: 2px solid var(--acc);
   outline-offset: 2px;
+}
+/* after the tiles' look: a row, not a column */
+.area-dwelling button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 500;
 }
 .storey-n {
   color: var(--tx);
@@ -5061,6 +5084,12 @@ a.gcard:focus-visible {
     gap: 5px;
   }
 }
+/* the modes nearly fit: “Preview” goes to its eye first (placeFloats), so the steps keep their names */
+.modes.brief #look-btn:not(.on) {
+  font-size: 0;
+  gap: 0;
+  padding: 0 10px;
+}
 .modes.compact button {
   font-size: 0;
   gap: 0;
@@ -5104,7 +5133,7 @@ body:not([data-look='on']) #board-btn {
     gap: 4px;
   }
   .modes em {
-    padding: 1px 4px;
+    padding: 1px 6px;
   }
   .side {
     top: 128px;
@@ -9390,4 +9419,220 @@ button.pic-reload-btn {
 .aib-screen.aib-floors .aib-step::after,
 .aib-screen.aib-free:not(.aib-free-ready) .aib-step[data-stage='plan']::after {
   display: none;
+}
+
+/* the "Outside" step's panel (modes/outside.ts): the roof's form as four pictures, the slope and eaves, the
+   covering (each a strip of its pattern over its name, so a long name has the button's width) and its colour, a hint. Two to a row, and a long name ("Single-pitch" in some languages) wraps inside its button. */
+.roof-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px 6px;
+}
+.roof-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.roof-title b {
+  font-weight: 600;
+}
+.roof-title span {
+  color: var(--mut);
+  font-size: 12.5px;
+}
+.roof-forms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.roof-forms button {
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 6px 6px;
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--mut);
+  font-size: 12.5px;
+  text-align: center;
+}
+.roof-forms button.on {
+  background: var(--acc);
+  color: var(--acc-tx);
+}
+.roof-forms button,
+.roof-coverings button {
+  height: auto;
+  min-height: 40px;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+.roof-forms svg {
+  flex: none;
+  width: 30px;
+  height: 24px;
+}
+/* a broken roof (gambrel, mansard): a switch under the forms */
+.roof-broken {
+  height: auto;
+  min-height: 36px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--mut);
+  font-size: 12.5px;
+  white-space: normal;
+  text-align: left;
+}
+.roof-broken svg {
+  flex: none;
+  width: 26px;
+  height: 21px;
+}
+.roof-broken.on {
+  box-shadow: inset 0 0 0 2px var(--acc);
+  color: var(--tx);
+}
+/* a wing end's kinds, beside the end pressed on the plan: the point the popup hangs from, and its four pictures */
+.roof-end-anchor {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.roof-end-pop {
+  padding: 8px;
+}
+.roof-end-pop .roof-ends {
+  width: 220px;
+}
+/* an end's picture is the home seen from it: larger, so its few lines tell the kinds apart */
+.roof-end-pop .roof-ends svg {
+  width: 38px;
+  height: 31px;
+}
+.roof-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+.roof-label {
+  color: var(--sub);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.roof-seg button {
+  flex: 1;
+}
+.roof-slider {
+  width: 100%;
+  accent-color: var(--acc);
+}
+.roof-coverings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.roof-coverings button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 5px 6px 6px;
+  border-radius: 9px;
+  background: var(--chip);
+  font-size: 12px;
+  text-align: center;
+}
+.roof-coverings button.on {
+  box-shadow: inset 0 0 0 2px var(--acc);
+  color: var(--tx);
+}
+.roof-coverings i {
+  height: 13px;
+  border-radius: 4px;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+/* the panel is narrower on a phone: two in a row would break a one-word name (Metal tiles in Russian) in two, so one in a
+   row there, the name on the left and its pattern filling the rest */
+@media (max-width: 760px) {
+  .roof-coverings {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .roof-coverings button {
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: 10px;
+    min-height: 34px;
+    padding: 6px 8px 6px 10px;
+    text-align: left;
+  }
+  .roof-coverings i {
+    flex: 1;
+    min-width: 40px;
+    height: 16px;
+  }
+}
+.roof-colour-name {
+  color: var(--mut);
+  font-size: 12px;
+}
+.roof-colours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 6px;
+  padding: 2px 2px 0;
+}
+.roof-colours .sw {
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  margin: 0;
+}
+.roof-colours .sw:not(.on) {
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.roof-colours .sw.own {
+  position: relative;
+  display: inline-block;
+  cursor: pointer;
+}
+.roof-colours .sw.own:not([style]) {
+  background: conic-gradient(#e35d5d, #e3c25d, #5de38a, #5db8e3, #9a5de3, #e35d5d);
+}
+.roof-colours .sw.own input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.roof-hint {
+  margin: 2px 0 0;
+  color: var(--mut);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.roof-remove {
+  align-self: flex-start;
+  /* room round its text for the background under the pointer; the text stays in line with the hint above */
+  padding: 4px 8px;
+  margin-left: -8px;
+  color: var(--bad);
+  font-size: 12.5px;
+  background: none;
 }

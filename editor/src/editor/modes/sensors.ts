@@ -235,7 +235,7 @@ export function sensorsMode(ed: Editor): SensorsMode {
   const PH = 20;
   const VG = 3;
   const pw = (g: CanvasRenderingContext2D, sp: PlacedSensor): number =>
-    g.measureText(sp.items[0].text).width + 10;
+    g.measureText(sp.items[0].text).width + 14;
   function plateAt(
     g: CanvasRenderingContext2D,
     sp: PlacedSensor,

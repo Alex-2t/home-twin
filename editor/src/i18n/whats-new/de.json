@@ -1,4 +1,9 @@
 {
+ "0.7.0": [
+  "Häuser bekommen ein Dach: Im neuen Schritt Außen wählst du Form, Neigung, Dachüberstand und Eindeckung, und es folgt den Wänden.",
+  "Vorschau und Karte zeigen ein Haus von außen mit Dach; zoomst du hinein, hebt sich das Dach und zeigt die Räume.",
+  "Ein neues Zuhause beginnt mit einer Frage, Wohnung oder Haus; in den Einstellungen (⋯) änderst du es später."
+ ],
  "0.6.3": [
   "Die Nutzungsstatistik ist aus, bis du zustimmst: Der Editor fragt einmal, und in den Einstellungen (⋯) schaltest du sie ein oder aus."
  ],

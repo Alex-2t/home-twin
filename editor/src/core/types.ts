@@ -654,6 +654,69 @@ export interface Plan {
    */
   storey?: StoreyFacts;
   storeys?: Storey[];
+  /**
+   * What the home is: a flat in a building, or a house of its own, which has the "Outside" step and its roof. Asked with its
+   * floors when it is started, changed in the settings. None (a plan from before it was asked): see core/storeys.ts
+   * dwellingOf.
+   */
+  dwelling?: Dwelling;
+  /** The home's roof (core/roof-shape.ts): one for the whole home, over every floor's part open to the sky. None: no roof. */
+  roof?: RoofPlan;
+}
+
+/** A flat in a building, or a house of its own. */
+export type Dwelling = 'flat' | 'house';
+
+/** A roof's form: gable (the wings' ends upright), hip (sloping on every side), shed (one slope), flat (with a parapet). */
+export type RoofForm = 'gable' | 'hip' | 'shed' | 'flat';
+
+/**
+ * What covers a roof's slopes (core/roof-coverings.ts): asphalt shingles, clay tiles, concrete tiles, metal tiles (steel
+ * sheets pressed as rows of tiles), a box-profile sheet (trapezoid ribs), standing-seam metal, a corrugated sheet (waves:
+ * fibre cement, bitumen or steel) or slate.
+ */
+export type RoofCovering =
+  'shingles' | 'tiles' | 'concrete' | 'metalTiles' | 'profiled' | 'metal' | 'corrugated' | 'slate';
+
+/**
+ * A wing's end: upright (a gable), sloping (a hip), a gable with its top sloping (a half-hip), or a hip with its top upright
+ * (a Dutch gable).
+ */
+export type RoofEndKind = 'gable' | 'hip' | 'halfHip' | 'dutch';
+
+/** What a flat roof's deck is: bitumen, a light membrane, gravel, or plants (sedum). */
+export type RoofDeck = 'bitumen' | 'membrane' | 'gravel' | 'green';
+
+/** The roof as the person sets it (modes/roof.ts); its shape follows the walls (core/roof-shape.ts). */
+export interface RoofPlan {
+  form: RoofForm;
+  /** The slope, degrees (none: the form's usual one). */
+  pitch?: number;
+  /** How far the eaves reach past the walls, metres (none: the form's usual). */
+  overhang?: number;
+  /** What covers the slopes (none: clay tiles). */
+  covering?: RoofCovering;
+  /** The covering's colour, '#rrggbb' (none: the covering's usual one). */
+  color?: string;
+  /** A flat roof's deck (none: bitumen). */
+  deck?: RoofDeck;
+  /**
+   * A gable or hip roof broken (gambrel, mansard): each slope steep up to a break, gentle above it (`pitch` is the gentle
+   * one), for an attic room under it.
+   */
+  broken?: boolean;
+  /**
+   * Wing ends set apart from the form: the end nearest to `at` (plan metres, the middle of its wall). Kept by place, so they
+   * stay with their wall while the plan is edited.
+   */
+  ends?: {at: Point; kind: RoofEndKind}[];
+  /**
+   * An outdoor room the roof covers (true) or leaves open (false) against the usual (one with walls all round covered; one
+   * with a railing at some edge, or a garden, open), by "floor id/room id" (core/roof.ts roomKey).
+   */
+  rooms?: Record<string, boolean>;
+  /** A shed roof: it slopes down to the wall nearest to this point (none: the longest wall). */
+  low?: Point;
 }
 
 /**
@@ -1528,7 +1591,7 @@ export type Lang = 'en' | 'de' | 'fr' | 'nl' | 'es' | 'zh' | 'it' | 'pl' | 'pt' 
 export type DayNightMode = 'auto' | 'day' | 'night';
 
 /** The editor's steps that have a side panel. */
-export type SidePanel = 'rooms' | 'furniture' | 'lights' | 'devices' | 'sensors';
+export type SidePanel = 'rooms' | 'furniture' | 'lights' | 'devices' | 'sensors' | 'outside';
 
 /** Where a project is in the guided steps (ui.wiz[planId]); each flag: that step is on. */
 export interface WizardProgress {

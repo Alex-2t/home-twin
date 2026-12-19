@@ -256,6 +256,8 @@ export interface EditorMode {
   cancelDrag(): void;
   /** Leaving the mode. */
   leave?(): void;
+  /** Coming into the mode (after the one before left). */
+  enter?(): void;
   /** Esc: closes the mode's question or half-drawn shape; true: there was one. */
   closeHint?(): boolean;
   /** The mode's guided step is on. */
@@ -376,12 +378,18 @@ export interface SensorsMode extends EditorMode {
 }
 
 /** The modes by id (ed.modes). */
+/** "Outside" (modes/outside.ts): a house's roof, a step of its own after the sensors; a flat has none. */
+export interface OutsideMode extends EditorMode {
+  id: 'outside';
+}
+
 export interface EditorModes {
   rooms: RoomsMode;
   furniture: FurnitureMode;
   lights: LightsMode;
   devices: DevicesMode;
   sensors: SensorsMode;
+  outside: OutsideMode;
 }
 
 // ---------- versions (app.ts over versions.ts) ----------
@@ -457,6 +465,8 @@ export interface EditorFlows {
    * many floors it has is asked in it too (D-145); after: what follows once the area is taken for a plan with rooms.
    */
   askArea(o?: {fromBack?: boolean; floors?: boolean; after?: () => void}): void;
+  /** "Flat or house?" for a home that came with no answer (one floor built by the AI): the answer is the plan's dwelling. */
+  askDwelling(): void;
   /** Scale from a wall: two clicks on the photo and a length; step: as a guided step. */
   calibrate(o?: {step?: boolean}): void;
   rotatePlan(): void;
@@ -535,6 +545,12 @@ export interface Editor {
   /** How the whole home stands, stacked or side by side (plan-scene.ts WholeHomeLayout): the viewer's choice, kept in the browser. */
   wholeLayout?(): WholeHomeLayout;
   setWholeLayout?(layout: WholeHomeLayout): void;
+  /**
+   * Preview's "Outside": the home seen from outside, its facades whole and its roof on. Preview opens inside;
+   * picking a floor, side by side or a room, or leaving Preview, ends it.
+   */
+  outsideLook?(): boolean;
+  setOutsideLook?(on: boolean): void;
   /** What covers the 3D has changed (Preview's floating floor switch came or went): the model is fitted beside it again. */
   insets3d?(): void;
   /** The floors changed (a floor added, renamed or taken away): `next` becomes the plan, as an edit. */
@@ -818,6 +834,9 @@ export type LookEditor = Pick<
   setWholeHome?(on: boolean): void;
   wholeLayout?(): WholeHomeLayout;
   setWholeLayout?(layout: WholeHomeLayout): void;
+  /** The home seen from outside with its roof (Editor.outsideLook): the editor's Preview and the card have it. */
+  outsideLook?(): boolean;
+  setOutsideLook?(on: boolean): void;
   /** What covers the 3D has changed (the floating floor switch came or went): the model is fitted beside it again. */
   insets3d?(): void;
 };

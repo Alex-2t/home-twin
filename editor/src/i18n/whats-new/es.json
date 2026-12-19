@@ -1,4 +1,9 @@
 {
+ "0.7.0": [
+  "Las casas tienen tejado: en el nuevo paso Exterior eliges su forma, pendiente, alero y cubierta, y sigue las paredes.",
+  "La vista previa y la tarjeta muestran la casa desde fuera con su tejado; al acercarte, el tejado se levanta y deja ver las habitaciones.",
+  "Una vivienda nueva empieza con una pregunta, piso o casa; en Ajustes (⋯) lo cambias después."
+ ],
  "0.6.3": [
   "Las estadísticas de uso están desactivadas hasta que digas que sí: el editor pregunta una vez y en Ajustes (⋯) las activas o desactivas."
  ],

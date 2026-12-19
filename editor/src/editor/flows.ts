@@ -6,6 +6,7 @@ import {
   anyRooms,
   boxOf,
   cardFloor,
+  dwellingOf,
   fitOver,
   hasStoreys,
   shownStorey,
@@ -45,7 +46,7 @@ import {openRepo, starAskOnce} from './star-ask.ts';
 import type {ExampleInfo} from './example-info.ts';
 import type {GalleryHome, GalleryView} from './gallery.ts';
 import type {HeldFocus} from './keyboard.ts';
-import type {Outline, Plan, PlanInput, Point, Room, UnderlayPlace, Vector} from '../core/types.ts';
+import type {Dwelling, Outline, Plan, PlanInput, Point, Room, UnderlayPlace, Vector} from '../core/types.ts';
 import type {Underlay} from './underlay.ts';
 import type {AiPage, Route, RoutePage, Router} from './route.ts';
 import type {
@@ -75,6 +76,8 @@ export interface FlowsExample {
 
 /** An example whose plan has its rooms, as every generated example has. */
 type RoomedExample = FlowsExample & {plan: PlanInput & Pick<Plan, 'rooms'>};
+/** What tells a plan's rooms apart: the rooms of the floor shown, and the other floors' (an example's, a published home's). */
+type RoomsOfFloors = Pick<Plan, 'rooms' | 'storey' | 'storeys'>;
 
 export interface FlowsOptions {
   examples?: FlowsExample[];
@@ -302,6 +305,7 @@ export function createFlows(
     lights: 'lights',
     devices: 'devices',
     sensors: 'sensors',
+    outside: 'outside',
   };
   // PAGE's keys are the modes
   const MODE = Object.fromEntries(Object.entries(PAGE).map(([m, p]) => [p, m])) as Record<string, ModeId>;
@@ -1121,16 +1125,26 @@ export function createFlows(
     }
   };
   // a plan is an example while its rooms are those of an example: playing with one (furniture, lights) is not your work, so it never
-  // takes the backup slot from your own plan; the rooms redrawn — it has become yours
-  const roomsKey = (p: Pick<Plan, 'rooms'>): string => JSON.stringify(p.rooms.map(r => r.polygon));
+  // takes the backup slot from your own plan; the rooms redrawn — it has become yours. A home of several floors is known by the
+  // rooms of every floor, whichever is shown: another floor shown (or the top one, by the "Outside" step) is still the example,
+  // where before it passed for your own plan and could take your plan's place in the backup slot.
+  const roomsKey = (p: RoomsOfFloors): string => {
+    if (!hasStoreys(p)) return JSON.stringify(p.rooms.map(room => room.polygon));
+    const shown = shownStorey(p).id;
+    const floors = storeysOf(p).map(floor => {
+      const rooms =
+        floor.id === shown ? p.rooms : (p.storeys?.find(storey => storey.id === floor.id)?.rooms ?? []);
+      return rooms.map(room => room.polygon);
+    });
+    return JSON.stringify(floors);
+  };
   const exKeys = examples.map(x => roomsKey(x.plan));
-  const exampleOf = (p: Pick<Plan, 'rooms'>): RoomedExample | null =>
-    examples[exKeys.indexOf(roomsKey(p))] || null;
-  const isDemo = (p: Pick<Plan, 'rooms'>): boolean => !!exampleOf(p);
+  const exampleOf = (p: RoomsOfFloors): RoomedExample | null => examples[exKeys.indexOf(roomsKey(p))] || null;
+  const isDemo = (p: RoomsOfFloors): boolean => !!exampleOf(p);
   // A home opened from the gallery that is not an example (D-113) is played with the same way while its rooms are as
   // published: its rooms' fingerprint is kept (PUBLISHED_OPENED). It is not an example otherwise: it has no address of its
   // own, and Back does not swap it for your plan.
-  function fingerprint(p: Pick<Plan, 'rooms'>): string {
+  function fingerprint(p: RoomsOfFloors): string {
     const text = roomsKey(p);
     let hash = 0x811c9dc5; // FNV-1a, 32 bits
     for (let i = 0; i < text.length; i++) {
@@ -1148,7 +1162,7 @@ export function createFlows(
       return [];
     }
   }
-  function rememberPublished(p: Pick<Plan, 'rooms'>): void {
+  function rememberPublished(p: RoomsOfFloors): void {
     const key = fingerprint(p);
     const others = openedPublished().filter(other => other !== key);
     const list = [key, ...others].slice(0, PUBLISHED_OPENED_MAX);
@@ -1156,10 +1170,10 @@ export function createFlows(
       localStorage.setItem(PUBLISHED_OPENED, JSON.stringify(list));
     } catch {}
   }
-  function isPublished(p: Pick<Plan, 'rooms'>): boolean {
+  function isPublished(p: RoomsOfFloors): boolean {
     return p.rooms.length > 0 && openedPublished().includes(fingerprint(p));
   }
-  const isPlaything = (p: Pick<Plan, 'rooms'>): boolean => isDemo(p) || isPublished(p);
+  const isPlaything = (p: RoomsOfFloors): boolean => isDemo(p) || isPublished(p);
   const worth = (): boolean => (anyRooms(ed.plan) || ed.underlay.ready) && !isPlaything(ed.plan);
   // a ready photo is placed: a and b are there
   const photoOf = (u: Underlay): UnderlayPlace | null =>
@@ -1276,6 +1290,10 @@ export function createFlows(
     const asksFloors = floors && !has && !hasStoreys(ed.plan);
     const suggested = suggestedFloors(ed);
     const pick: FloorPick = {count: suggested.count, basement: suggested.basement};
+    // A flat or a house (plan.dwelling), asked with the floors: a house has the "Outside" step, its roof. Until it is
+    // picked it follows the floors: a house from two floors on or with a basement, else a flat, as most homes drawn are.
+    let dwelling: Dwelling = suggested.count > 1 || suggested.basement ? 'house' : 'flat';
+    let dwellingPicked = false;
     // a home of several floors: the area of the floor being drawn, not the whole home's
     const severalNow = (): boolean => (asksFloors ? pick.count > 1 || pick.basement : hasStoreys(ed.plan));
     // the floor drawn first is the ground one: the last but the basement in the names, which go from the top down
@@ -1307,11 +1325,17 @@ export function createFlows(
       const basement = pick.basement ? 1 : 0;
       return `${floorGlyph(count + basement, count - 1, basement, 36)}<span class="storey-n">${count}</span>`;
     };
-    // A basement can be ticked for a house (two floors or more), and is ticked already when Home Assistant has a floor
-    // under the ground; a flat of one floor is not asked about one.
-    const basementRow = `<label class="area-balc area-basement"${suggested.haBasement || pick.count > 1 ? '' : ' hidden'}><input type="checkbox"${pick.basement ? ' checked' : ''}>${esc(suggested.haBasement ? basementLabel(suggested.haBasement) : t('Basement'))}</label>`;
+    // A basement can be ticked for a house (picked as one, or of two floors or more), and is ticked already when Home
+    // Assistant has a floor under the ground; a flat of one floor is not asked about one.
+    const basementOffered = (): boolean =>
+      !!suggested.haBasement || pick.count > 1 || pick.basement || dwelling === 'house';
+    const basementRow = `<label class="area-balc area-basement"${basementOffered() ? '' : ' hidden'}><input type="checkbox"${pick.basement ? ' checked' : ''}>${esc(suggested.haBasement ? basementLabel(suggested.haBasement) : t('Basement'))}</label>`;
+    const dwellingButton = (kind: Dwelling, glyph: 'building' | 'house', label: string): string =>
+      `<button type="button" data-dw="${kind}" aria-pressed="${dwelling === kind}">${icon(glyph, 18)}<span>${esc(label)}</span></button>`;
     const floorsRow = asksFloors
-      ? `<div class="area-floors"><b class="area-title">${esc(t('How many floors?'))}</b>
+      ? `<div class="area-floors"><b class="area-title">${esc(t('Flat or house?'))}</b>
+      <div class="area-dwelling" role="group" aria-label="${esc(t('Flat or house?'))}">${dwellingButton('flat', 'building', t('Flat|home'))}${dwellingButton('house', 'house', t('House'))}</div>
+      <b class="area-title">${esc(t('How many floors?'))}</b>
       <div class="storey-count" role="group" aria-label="${esc(t('Floors'))}">${[1, 2, 3, 4]
         .map(
           count =>
@@ -1337,7 +1361,10 @@ export function createFlows(
         button.setAttribute('aria-pressed', String(count === pick.count));
         button.innerHTML = tile(count);
       }
-      if (basementBox) basementBox.hidden = !suggested.haBasement && pick.count < 2 && !pick.basement;
+      if (basementBox) basementBox.hidden = !basementOffered();
+      if (!dwellingPicked) dwelling = pick.count > 1 || pick.basement ? 'house' : 'flat';
+      for (const button of box.querySelectorAll<HTMLButtonElement>('.area-dwelling [data-dw]'))
+        button.setAttribute('aria-pressed', String(button.dataset.dw === dwelling));
       balconyShown();
       find(box, '.area-main').textContent = title();
       find(box, '.area-lead').textContent = lead();
@@ -1348,6 +1375,13 @@ export function createFlows(
         pick.count = Number(button.dataset.n);
         floorsPicked();
         inp.focus();
+      };
+    }
+    for (const button of box.querySelectorAll<HTMLButtonElement>('.area-dwelling [data-dw]')) {
+      button.onclick = () => {
+        dwelling = button.dataset.dw === 'house' ? 'house' : 'flat';
+        dwellingPicked = true;
+        floorsPicked();
       };
     }
     const basement = box.querySelector<HTMLInputElement>('.area-basement input');
@@ -1369,7 +1403,10 @@ export function createFlows(
     bal.checked = ed.plan.docBalcony ?? lastBalcony !== '0';
     // a balcony is a flat's: a house (two floors or more, or a floor added to a home) is not asked about one (the walks of
     // 12.12: "Balcony is included", ticked, on a house's ground floor and on a basement), and its area never takes one off
-    const house = (): boolean => hasStoreys(ed.plan) || pick.count > 1;
+    const house = (): boolean =>
+      hasStoreys(ed.plan) ||
+      pick.count > 1 ||
+      (asksFloors ? dwelling === 'house' : dwellingOf(ed.plan) === 'house');
     const balconyLabel = find(box, '.area-balc:not(.area-basement)');
     const balconyShown = (): void => {
       balconyLabel.hidden = house();
@@ -1384,7 +1421,9 @@ export function createFlows(
     // the dialog goes on with the setup: the floors picked are made first, the area is then the ground floor's
     const goOn = (): void => {
       closeBox();
-      if (asksFloors) makeFloors(ed, pick);
+      if (!asksFloors) return;
+      ed.plan.dwelling = dwelling;
+      makeFloors(ed, pick);
     };
     setTimeout(() => {
       inp.focus();
@@ -2332,6 +2371,31 @@ export function createFlows(
       return;
     }
     await f.takePlan(plan, 'file');
+  };
+  // A home of one floor built by the AI (ai-build.ts): whether it is a flat or a house its plan does not tell, and the build
+  // does not ask, so it is asked as the home opens, as the start asks it (askArea). A house has the "Outside" step, its roof;
+  // Esc keeps it a flat. Either answer is the plan's, so it is not asked again; Settings changes it.
+  f.askDwelling = () => {
+    const button = (kind: Dwelling, glyph: 'building' | 'house', label: string): string =>
+      `<button type="button" data-dw="${kind}">${icon(glyph, 18)}<span>${esc(label)}</span></button>`;
+    const box =
+      el(`<div class="keys area-ask"><div class="keys-box glass area-box" role="dialog" aria-label="${esc(t('Flat or house?'))}">
+      <b class="area-title">${esc(t('Flat or house?'))}</b>
+      <div class="area-dwelling" role="group">${button('flat', 'building', t('Flat|home'))}${button('house', 'house', t('House'))}</div>
+      </div></div>`);
+    document.body.append(box);
+    const picked = (kind: Dwelling): void => {
+      held.release();
+      box.remove();
+      ed.plan.dwelling = kind;
+      ed.commit();
+    };
+    const held = holdFocus(box, {
+      first: find<HTMLButtonElement>(box, '[data-dw=flat]'),
+      onEscape: () => picked('flat'),
+    });
+    for (const choice of box.querySelectorAll<HTMLButtonElement>('[data-dw]'))
+      choice.onclick = () => picked(choice.dataset.dw === 'house' ? 'house' : 'flat');
   };
   f.takePlan = async (plan, why) => {
     ed.versions.mark('before', why);

@@ -9,6 +9,7 @@
 // with ?room=, which the whole card opens.
 import {
   cardFloor,
+  dwellingOf,
   floorNamed,
   hasStoreys,
   shownStorey,
@@ -17,6 +18,8 @@ import {
   withStoreyShown,
 } from './core/storeys.ts';
 import {createView} from './core/scene.ts';
+import {roofIn3d, roofKey, roofShapes} from './core/roof.ts';
+import {loadSkeleton, onSkeletonsCome, skeletonNow, skeletonsPending} from './core/roof-skeleton.ts';
 import {migrate} from './core/plan.ts';
 import {syncRuns} from './core/runs.ts';
 import {syncFurnStrips} from './core/fixtures.ts';
@@ -97,7 +100,9 @@ type SubscribePlan = (
 ) => Promise<() => void>;
 
 /** What a drawn part of the scene was last drawn from (JSON): the home view, the lights, the walls, the room mask. */
-type DrawnKeys = Partial<Record<'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit', string>>;
+type DrawnKeys = Partial<
+  Record<'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit' | 'roof', string>
+>;
 
 let models: Promise<void> | null = null; // furniture models: loaded once per page for every card
 const esc = (s: unknown): string => {
@@ -354,6 +359,21 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     view.reframe();
     setPlan(ed.plan);
   };
+  // The home from outside, its facades whole and its roof on, as the editor's Preview shows it (editor/app.ts): look.ts offers
+  // it where the home is a house with a roof. A home of several floors stands whole for it, as built (look.ts).
+  let outsideLook = false;
+  ed.outsideLook = () => outsideLook;
+  ed.setOutsideLook = on => {
+    if (on === outsideLook) return;
+    outsideLook = on;
+    view.setOutsideView(on);
+    // zoomed in, its roof lifts off: a closer look is a look inside
+    view.setRoofLid(on);
+    view.reframe();
+    setPlan(ed.plan);
+    // fitted once the roof is built (the plan draws on the next frame): the home with its roof, or the floor again
+    requestAnimationFrame(() => requestAnimationFrame(() => view.home()));
+  };
   function setPlan(p: PlanInput | null): void {
     const read = migrate(p || {});
     // the viewer's pick, else the floor the card is set to, else the entrance floor (or the nearest one with rooms): never the
@@ -414,6 +434,42 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       keys.mask = lk;
       view.applyMask(plan.rooms.filter(r => !r.solid));
     }
+    syncRoof(plan);
+  }
+  // The roof, built while the home is seen from outside (editor/app.ts syncRoof): its skeleton's module (core/roof-skeleton.ts,
+  // beside this file) is fetched the first time, so a card of a home with no roof never loads it. A new outline's skeleton is
+  // worked out in the background: the roof shown stays until it comes, then it is built again. A home made a flat in the
+  // editor since is seen inside again.
+  function syncRoof(plan: Plan): void {
+    if (outsideLook && (!plan.roof || dwellingOf(plan) !== 'house')) {
+      ed.setOutsideLook?.(false);
+      return;
+    }
+    const wanted = view.outsideViewOn();
+    const roof = plan.roof ?? null;
+    const key = wanted && roof ? roofKey(plan, roof) : 'none';
+    if (key === keys.roof) return;
+    if (!wanted || !roof) {
+      keys.roof = key;
+      view.setRoof(null);
+      return;
+    }
+    const skeletonOf = skeletonNow();
+    if (!skeletonOf) {
+      // not come (offline): asked for again with the next change of the plan
+      loadSkeleton().then(
+        () => sync(),
+        () => {},
+      );
+      return;
+    }
+    const shapes = roofShapes(plan, roof, skeletonOf);
+    if (skeletonsPending()) {
+      onSkeletonsCome(sync);
+      return;
+    }
+    keys.roof = key;
+    view.setRoof(roofIn3d(shapes, roof));
   }
   // The walls, as the editor builds them (editor/app.ts): if they fail to build, the card keeps the ones it has (tryPlanWalls
   // says why in the console), instead of stopping everything after them (the lights' room mask).

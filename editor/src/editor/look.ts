@@ -20,6 +20,7 @@
 // Not yet: TV.
 //   open() / close(); esc() — one step back; insets() — {right, bottom}: what covers the 3D; room(id) — a room's screen
 import {
+  dwellingOf,
   floorPlace,
   hasStoreys,
   shownStorey,
@@ -340,6 +341,8 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .card-off{display:none!important}
 .overview-h{display:flex;align-items:center;gap:6px;min-width:0}.overview-h h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .floor-row{display:flex;gap:6px;align-items:stretch;margin:12px 0 2px}.floor-row[hidden]{display:none!important}
+.view-wait{position:absolute;inset:0 var(--panel-w,0px) 0 0;z-index:5;display:grid;place-items:center;pointer-events:none;background:color-mix(in srgb,var(--paper) 16%,transparent)}.view-wait[hidden]{display:none}
+.view-wait>span{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--card) 82%,transparent);box-shadow:0 8px 28px rgba(0,0,0,.25)}.view-wait .loader{width:26px;height:26px;border-width:3px;border-color:color-mix(in srgb,var(--ink) 16%,transparent);border-top-color:var(--ink);will-change:transform}
 .floor-float{position:absolute;z-index:6;margin:0;right:calc(var(--panel-w,0px) + 14px);top:max(86px,calc(50% - 110px));flex-direction:column;align-items:stretch;padding:5px;gap:5px;border-radius:16px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);box-shadow:0 8px 28px rgba(0,0,0,.3);pointer-events:auto}
 .floor-float .floor-switch{flex-direction:column;gap:3px;background:transparent;padding:0;overflow:visible}
 .floor-float .floor-tab{display:flex;align-items:center;gap:7px;text-align:left;padding:9px 13px;border-radius:11px;font-size:13.5px}
@@ -473,7 +476,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   root.innerHTML = `<style>${CARD_CSS}\n${OWN}</style>
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
       <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div>${NOTES_MARKUP()}</div>
-        <div class="view-controls"></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav>
+        <div class="view-controls"></div><div class="view-wait" role="status" aria-label="${escape(t('Loading…'))}" hidden><span><i class="loader"></i></span></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
       <aside class="sidebar" aria-label="${escape(t('Home controls'))}">
         <div class="panel-navigation" hidden><button class="nav-round" data-action="back" aria-label="${escape(t('Back'))}">${icon('arrow')}</button><span class="panel-path"></span>
@@ -2448,16 +2451,77 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function floorLit(floor: string): boolean {
     return storeyLights(ed.plan, floor).some(light => light.placed && lampLit(light));
   }
+  // Another floor, the whole home or the home from outside is built anew (its walls, its furniture, the shaders for it): half a
+  // second on a laptop, seconds on a tablet, the page standing still meanwhile (the owner, 2026-12-18: "everything freezes").
+  // The tab pressed lights at once and a spinner over the 3D says it is coming: both are painted first (two frames), then the
+  // switch is made, and the spinner goes once the frames come evenly again. It turns on the compositor, so it keeps turning
+  // while the page is busy.
+  let switching = false;
+  function switchView(pressed: HTMLElement, change: () => void): void {
+    const wait = root.querySelector<HTMLElement>('.view-wait');
+    if (switching) return;
+    if (!wait) {
+      change();
+      return;
+    }
+    switching = true;
+    // at once, with no fade: a fade is the page's to run, and it would stand half done while the page is busy
+    const row = pressed.closest('.floor-row') ?? pressed.parentElement;
+    for (const tab of row?.querySelectorAll<HTMLElement>('[data-action]') ?? []) {
+      tab.style.transition = 'none';
+      tab.classList.toggle('on', tab === pressed);
+    }
+    wait.hidden = false;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        try {
+          change();
+        } finally {
+          whenFramesEven(() => {
+            wait.hidden = true;
+            switching = false;
+          });
+        }
+      }),
+    );
+  }
+  // Two frames in a row close together after the third at least (the new view is built on the frame after the switch and its
+  // shaders made on the one after that), or ten seconds at most.
+  function whenFramesEven(done: () => void): void {
+    const EVEN_GAP = 50;
+    const AT_LEAST = 3;
+    const AT_MOST = 10000;
+    const started = performance.now();
+    let frames = 0;
+    let evenRun = 0;
+    let last = started;
+    const frame = (now: number): void => {
+      frames++;
+      evenRun = now - last < EVEN_GAP ? evenRun + 1 : 0;
+      last = now;
+      if ((frames >= AT_LEAST && evenRun >= 2) || now - started > AT_MOST) done();
+      else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+  // Preview's "Outside" (ed.setOutsideLook): offered where the home is a house with a roof, over its top floor
+  function outsideOffered(): boolean {
+    return !!ed.setOutsideLook && !!ed.plan.roof && dwellingOf(ed.plan) === 'house';
+  }
   function floorRow(column: boolean): string {
-    const whole = !!ed.wholeHome?.();
-    const shown = whole ? 'whole' : shownStorey(ed.plan).id;
+    const outside = !!ed.outsideLook?.();
+    // the home from outside stands whole too (app.ts): its tab is the one on, not side by side's
+    const whole = !outside && !!ed.wholeHome?.();
+    const shown = outside ? 'outside' : whole ? 'whole' : shownStorey(ed.plan).id;
+    const several = hasStoreys(ed.plan);
     const storeys = storeysOf(ed.plan);
     const belowGround = storeys.filter(floor => floor.level < 0).length;
     const tabs = [
       // the floating column lists the floors as they stand, the top one first; the panel's row reads from the ground up
       ...(column ? storeys : [...storeys].reverse()).map(storey => ({
         id: storey.id,
-        name: storey.name,
+        // a home of one floor: that floor is "Inside", beside "Outside"
+        name: several ? storey.name : t('Inside'),
         at: storeys.indexOf(storey),
       })),
     ];
@@ -2469,13 +2533,19 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         return `<button class="floor-tab${floor.id === shown ? ' on' : ''}" role="tab" aria-selected="${floor.id === shown}" data-action="floor" data-floor="${escape(floor.id)}"${title}>${floorGlyph(storeys.length, floor.at, belowGround, 18)}<span>${escape(floor.name)}</span>${lit ? '<i class="floor-lit" aria-hidden="true"></i>' : ''}</button>`;
       })
       .join('');
+    // the home from outside, as the roof is over the top floor: first in the column, last in the row
+    const outsideTab = outsideOffered()
+      ? `<button class="floor-tab${outside ? ' on' : ''}" role="tab" aria-selected="${outside}" data-action="outside">${floorGlyph(storeys.length, 'outside', belowGround, 18)}<span>${escape(t('Outside'))}</span></button>`
+      : '';
+    const switchTabs = column ? outsideTab + floors : floors + outsideTab;
     // the whole home's floors side by side, on and off: off, the floor shown before it again
     const sideBySide = escape(t('All floors side by side'));
-    const layouts = ed.setWholeLayout
-      ? `<button class="layout-tab${whole ? ' on' : ''}" aria-pressed="${whole}" data-action="whole-layout" title="${sideBySide}" aria-label="${sideBySide}">${SIDE_BY_SIDE_SVG}<span>${escape(t('Side by side'))}</span></button>`
-      : '';
+    const layouts =
+      ed.setWholeLayout && several
+        ? `<button class="layout-tab${whole ? ' on' : ''}" aria-pressed="${whole}" data-action="whole-layout" title="${sideBySide}" aria-label="${sideBySide}">${SIDE_BY_SIDE_SVG}<span>${escape(t('Side by side'))}</span></button>`
+        : '';
     return (
-      `<div class="floor-switch" role="tablist" aria-label="${escape(t('Floors'))}">${floors}</div>` +
+      `<div class="floor-switch" role="tablist" aria-label="${escape(t('Floors'))}">${switchTabs}</div>` +
       (layouts
         ? `<div class="whole-layout" role="group" aria-label="${escape(t('How the floors stand'))}">${layouts}</div>`
         : '')
@@ -2501,12 +2571,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     // NavVis); the two layouts under it while the whole home is shown. The model fits beside it (insets). On a phone, where the
     // panel sits right under a small 3D, the panel's alone (CSS, the container query on .floor-float).
     const several = hasStoreys(ed.plan);
-    const whole = !!ed.wholeHome?.();
+    const whole = !!ed.wholeHome?.() && !ed.outsideLook?.();
+    // a home of one floor with a roof has the switch too: "Outside" and "Inside"
+    const switchShown = several || outsideOffered();
     for (const row of root.querySelectorAll<HTMLElement>('.floor-row')) {
       const column = row.classList.contains('floor-float');
-      row.hidden = !several || (column && !ed.setWholeHome);
+      row.hidden = !switchShown || (column && !ed.setWholeHome);
       row.classList.toggle('whole-on', whole);
-      row.innerHTML = several ? floorRow(column) : '';
+      row.innerHTML = switchShown ? floorRow(column) : '';
     }
     const floatWidth = floatInset();
     if (floatWidth !== lastFloatInset) {
@@ -2628,6 +2700,12 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   // a room — the room screen in the panel, the camera flies to it, an outline on the floor (like selectRoom in 3d_floor)
   function selectRoom(id: string): void {
+    // a room is seen from inside: the home from outside opens again, then the room is flown to (after its fit of the home)
+    if (ed.outsideLook?.()) {
+      ed.setOutsideLook?.(false);
+      requestAnimationFrame(() => requestAnimationFrame(() => selectRoom(id)));
+      return;
+    }
     // a room of the whole home (`floor|room`): its floor shown, then the room on it, as on any floor
     const [floor, own] = id.includes('|') ? id.split('|') : [null, id];
     if (floor) {
@@ -2775,22 +2853,41 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     } else if (a === 'home') goHome();
     else if (a === 'floor') {
       const floor = b.dataset.floor;
-      if (floor && (ed.wholeHome?.() || floor !== shownStorey(ed.plan).id)) {
-        // another floor: the whole of it, from the overview
-        goHome();
-        ed.setWholeHome?.(false);
-        // after the overview: its flight home is stopped and the floor's walls fit the view (ed.showStorey reframes)
-        if (floor !== shownStorey(ed.plan).id) ed.showStorey?.(floor);
-        render();
+      if (floor && (ed.wholeHome?.() || ed.outsideLook?.() || floor !== shownStorey(ed.plan).id)) {
+        switchView(b, () => {
+          // another floor: the whole of it, from the overview, open from above
+          goHome();
+          ed.setOutsideLook?.(false);
+          ed.setWholeHome?.(false);
+          // after the overview: its flight home is stopped and the floor's walls fit the view (ed.showStorey reframes)
+          if (floor !== shownStorey(ed.plan).id) ed.showStorey?.(floor);
+          render();
+        });
       }
     } else if (a === 'whole-layout') {
-      goHome();
-      if (ed.wholeHome?.()) ed.setWholeHome?.(false);
-      else {
-        ed.setWholeLayout?.('apart');
-        ed.setWholeHome?.(true);
+      switchView(b, () => {
+        goHome();
+        if (ed.wholeHome?.() && !ed.outsideLook?.()) ed.setWholeHome?.(false);
+        else {
+          ed.setOutsideLook?.(false);
+          ed.setWholeLayout?.('apart');
+          ed.setWholeHome?.(true);
+        }
+        render();
+      });
+    } else if (a === 'outside') {
+      // the home from outside: a home of several floors stacked as built, under its roof
+      if (!ed.outsideLook?.()) {
+        switchView(b, () => {
+          goHome();
+          if (hasStoreys(ed.plan)) {
+            ed.setWholeLayout?.('stacked');
+            ed.setWholeHome?.(true);
+          }
+          ed.setOutsideLook?.(true);
+          render();
+        });
       }
-      render();
     } else if (a === 'night') {
       ed.toggleNight?.();
       render();

@@ -5,7 +5,7 @@
 // plan before (no new format version: an older editor shows the floor on top and keeps the others as they are).
 
 import {WALL, area, joinGrown, offset} from './geometry.ts';
-import type {HaFloor, Outline, Plan, Storey, StoreyFacts, StoreyPart} from './types.ts';
+import type {Dwelling, HaFloor, Outline, Plan, Storey, StoreyFacts, StoreyPart} from './types.ts';
 
 /** The parts each floor has its own of (types.ts StoreyPart), swapped together when another floor is shown. */
 export const STOREY_PARTS: readonly StoreyPart[] = [
@@ -44,6 +44,16 @@ export function allRooms(plan: Pick<Plan, 'rooms' | 'storeys'>): Plan['rooms'] {
 /** Whether the home has more than one floor. */
 export function hasStoreys(plan: Pick<Plan, 'storeys'>): boolean {
   return (plan.storeys?.length ?? 0) > 0;
+}
+
+/**
+ * Whether the home is a flat or a house: as the plan says, and for a plan from before it was asked, a house when it has a
+ * roof or more than one floor (a basement counts), else a flat, as most homes drawn are.
+ */
+export function dwellingOf(plan: Pick<Plan, 'dwelling' | 'roof' | 'storeys'>): Dwelling {
+  // a value this editor does not know (a newer one's) reads as not said
+  if (plan.dwelling === 'flat' || plan.dwelling === 'house') return plan.dwelling;
+  return plan.roof || hasStoreys(plan) ? 'house' : 'flat';
 }
 
 /** The floor the plan's own lists are. */

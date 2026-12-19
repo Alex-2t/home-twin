@@ -1,5 +1,5 @@
 // The editor's address (D-066): the page that is open, so a reload, Back / Forward and a link keep it. Pages: the start screen, a mode
-// (plan, furniture, lights, devices, sensors) or Preview; in the standalone editor also an example and the gallery (D-113).
+// (plan, furniture, lights, devices, sensors, outside) or Preview; in the standalone editor also an example and the gallery (D-113).
 //   standalone (hashRouter): a hash — it works on any static hosting (the online demo) without server rules
 //     (none) — the start screen · #/plan … #/preview — your plan · #/example/<id>/<page> — an example (no page — Preview, an example opens in it)
 //     · #/gallery — the gallery of homes · #/home/<id> — a home the gallery publishes, opened in Preview (a link to share it)
@@ -8,7 +8,7 @@
 // listen(cb) — the address was changed from outside (Back / Forward, a typed or followed link).
 // The AI build is a page of its own over the editor, a step in the history too: Back closes it, Forward opens it again.
 //   standalone: ?ai=new — the upload, ?build=<id> — a build (beside the editor's hash) · Home Assistant: /home-twin/ai, /home-twin/ai/<id>
-export const PAGES = ['plan', 'furniture', 'lights', 'devices', 'sensors', 'preview'] as const;
+export const PAGES = ['plan', 'furniture', 'lights', 'devices', 'sensors', 'outside', 'preview'] as const;
 
 /** A page in the address. */
 export type RoutePage = (typeof PAGES)[number];

@@ -247,7 +247,7 @@ function drawFloorBelowName(ed: Editor): void {
   ctx.save();
   ctx.font = `600 10.5px ${FONT}`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0.06em';
-  const width = ctx.measureText(text).width + 10;
+  const width = ctx.measureText(text).width + 14;
   const height = 16;
   const gap = 6;
   // each corner's label: over a top corner, under a bottom one; at a left corner from its left, at a right one to its right
@@ -295,7 +295,7 @@ function drawFloorBelowName(ed: Editor): void {
   ctx.fillStyle = alpha(pal.label2, 0.9);
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText(text, x + 5, y + height / 2 + 0.5);
+  ctx.fillText(text, x + 7, y + height / 2 + 0.5);
   ctx.restore();
 }
 
@@ -933,7 +933,7 @@ export function dimLabel(
 ): [number, number, number, number] {
   const {ctx} = v;
   ctx.font = `600 11px ${FONT}`;
-  const w = ctx.measureText(text).width + 10;
+  const w = ctx.measureText(text).width + 14;
   ctx.fillStyle = pal.acc;
   ctx.beginPath();
   ctx.roundRect(X - w / 2, Y - 9, w, 18, 6);

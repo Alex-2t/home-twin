@@ -239,6 +239,20 @@ export interface SceneView {
   project(point: Point, z?: number): [number, number];
   /** The view as it is now, drawn once more. */
   snapshot(): HTMLCanvasElement;
+  /** The home seen from outside (every facade and the roof shown), or cut away as usual. */
+  setOutsideView(on: boolean): void;
+  /** Whether the home is seen from outside now. */
+  outsideViewOn(): boolean;
+  /** Told each time the home starts or stops being seen from outside (Preview's "Outside", the "Outside" step). */
+  onOutsideView(listener: (on: boolean) => void): void;
+  /** The home's own roof (core/roof.ts), shown when the home is seen from outside; null: none. */
+  setRoof(roof: THREE.Object3D | null): void;
+  /**
+   * Whether zooming into the home seen from outside lifts its roof off like a dollhouse's lid (and zooming out puts it back):
+   * Preview's and the card's "Outside", where a closer look is a look inside. The "Outside" step keeps the roof on: its
+   * covering is looked at up close there.
+   */
+  setRoofLid(on: boolean): void;
   /**
    * The home seen from a person's eye inside it (the AI build's check against the video: our room from where a frame was
    * filmed), drawn once and handed over at once: every wall and tall thing shown, as inside a room.
@@ -1092,6 +1106,17 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const sunDir = new THREE.Vector3();
   // the sun through the windows: its way from the home's middle (set with the walls), and the unseen shell casting its shadow
   const windowSunWay = new THREE.Vector3(0, 1, 0);
+  // the home seen from outside (its facades whole, its roof on) and its roof
+  let outsideView = false;
+  let homeRoof: THREE.Object3D | null = null;
+  // Zoomed into the home seen from outside, its roof lifts off like a dollhouse's lid: the top floor's rooms show over its
+  // whole facades. Zoomed back out, the roof is put back (setRoofLid: Preview's and the card's "Outside").
+  let roofLid = false;
+  let roofLifted = false;
+  // It lifts once the view is zoomed in this far past the home fitted whole (zoom 1), and is put back under the lower mark:
+  // between the two it stays as it is, so a hand resting near one mark does not make it flicker.
+  const ROOF_LIFT_ZOOM = 1.5;
+  const ROOF_BACK_ZOOM = 1.3;
   let sunShell: THREE.Group | null = null;
   // The shading map is recomputed with the walls (~20 ms). Edits come in a stream (dragging a corner or a wall), so the map is coarse (8 cm, 4 times
   // faster) and precise 200 ms after the last edit: the shadow always matches the walls, and the frame does not stutter.
@@ -1276,9 +1301,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const box = new THREE.Box3().setFromObject(shown);
     if (below.children.length) {
       box.union(new THREE.Box3().setFromObject(below));
-      // the whole home seen at once fits every floor
-      if (!wholeBelow) box.min.y = Math.max(box.min.y, -STOREY_SLAB - BELOW_IN_FIT);
+      // the whole home seen at once fits every floor, and so does the home seen from outside: its ground floor was cut off
+      if (!wholeBelow && !outsideView) box.min.y = Math.max(box.min.y, -STOREY_SLAB - BELOW_IN_FIT);
     }
+    // the home seen from outside fits its roof too, lifted or not: its ridge went past the view's edge
+    if (homeRoof && outsideView) box.union(new THREE.Box3().setFromObject(homeRoof));
     return box;
   };
   // The whole home seen at once (LowerStorey.whole): the floors under the one shown open, their facades and their tall
@@ -1782,7 +1809,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // Until the camera has been moved by hand, the view fits the whole plan.
     if (!framed || !userMoved) {
       framed = true;
-      if (saved && !wholeBelow) applyView(saved);
+      // the view saved is one floor's from inside: the whole home, or the home from outside, is fitted whole
+      if (saved && !wholeBelow && !outsideView) applyView(saved);
       else frame(box);
     }
   }
@@ -3458,8 +3486,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   // “Home”: smoothly to the saved view; with none, to the old angle with the whole model
   function goHome(): void {
-    // the whole home at once is fitted whole, not taken to the home view saved for one floor
-    if (!saved || wholeBelow) {
+    // the whole home at once, or the home from outside with its roof, is fitted whole, not taken to the home view saved for
+    // one floor
+    if (!saved || wholeBelow || outsideView) {
       focus(null);
       return;
     }
@@ -4357,6 +4386,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (!(grab || tweening || damping || camChanged) && sunToward(dir)) dirty = Math.max(dirty, 1);
     if (fast || (calm && now - drawnAt >= 41)) dirty = Math.max(dirty, 1);
     if (fitPixelRatio(now)) dirty = Math.max(dirty, 1);
+    if (liftRoofByZoom()) dirty = Math.max(dirty, 1);
     lastLoopAt = now;
     drewLastLoop = dirty > 0;
     if (dirty <= 0) {
@@ -4366,7 +4396,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     dirty--;
     drawnAt = now;
     for (const s of sides) {
-      showForView(s.grp, s.out.dot(dir) > -0.25);
+      showForView(s.grp, outsideView || s.out.dot(dir) > -0.25);
       AOU.htAoVis.value.setComponent(SIDE_AO[s.id], s.grp.visible ? 1 : 0);
     }
     for (const o of labels.values())
@@ -4380,7 +4410,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       if (o.userData.tall) showForView(o, faces(o.rotation.y));
       for (const q of o.userData.parts || []) showForView(q, faces(q.userData.ry));
     }
-    for (const s of belowSides) showForView(s.grp, s.out.dot(dir) > -0.25);
+    for (const s of belowSides) showForView(s.grp, outsideView || s.out.dot(dir) > -0.25);
     renderer.shadowMap.needsUpdate = shadows.takeUpdate();
     // a robot vacuum on its way moves a solid thing: the still frames' occlusion no longer fits
     if (driving) sceneVersion += 1;
@@ -4485,7 +4515,58 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       ((1 - projected.y) / 2) * (host.clientHeight || 1),
     ];
   }
+  const outsideViewListeners: Array<(on: boolean) => void> = [];
+  function setOutsideView(on: boolean): void {
+    const changed = on !== outsideView;
+    outsideView = on;
+    roofLifted = false;
+    if (homeRoof) homeRoof.visible = on;
+    redraw();
+    if (!changed) return;
+    for (const listener of outsideViewListeners) listener(on);
+  }
+  /** The roof lifted or put back for the zoom now (setRoofLid); true: it changed, the frame is drawn again. */
+  function liftRoofByZoom(): boolean {
+    const mark = roofLifted ? ROOF_BACK_ZOOM : ROOF_LIFT_ZOOM;
+    const lifted = roofLid && outsideView && camera.zoom > mark;
+    if (lifted === roofLifted) return false;
+    roofLifted = lifted;
+    if (homeRoof) showForView(homeRoof, outsideView && !lifted);
+    return true;
+  }
+  function setRoofLid(on: boolean): void {
+    roofLid = on;
+    if (liftRoofByZoom()) redraw();
+  }
+  function setRoof(roof: THREE.Object3D | null): void {
+    if (homeRoof) {
+      scene.remove(homeRoof);
+      // its materials are shared by every roof (core/roof3d.ts): only its geometry goes with it
+      homeRoof.traverse(part => {
+        if (part instanceof THREE.Mesh) part.geometry.dispose();
+      });
+    }
+    homeRoof = roof;
+    if (roof) {
+      roof.visible = outsideView && !roofLifted;
+      scene.add(roof);
+    }
+    // As the walls do: until the camera is moved by hand, the view fits the home, now with its roof (it may come after the
+    // walls, once the roof's module has loaded).
+    if (roof?.visible && model && framed && !userMoved) {
+      tween = null;
+      frame(modelBox(model));
+    }
+    redraw();
+  }
   const api = {
+    setOutsideView,
+    outsideViewOn: () => outsideView,
+    onOutsideView: (listener: (on: boolean) => void) => {
+      outsideViewListeners.push(listener);
+    },
+    setRoof,
+    setRoofLid,
     renderer,
     scene,
     pause,

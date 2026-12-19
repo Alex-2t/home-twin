@@ -83,7 +83,7 @@ test('a file of a newer format is refused with its own error, so the user is tol
 const TYPES = path.resolve(import.meta.dirname, 'types.ts');
 const FROM = '// ---------- the plan file: rooms and openings ----------';
 const TO = "// ---------- what the plan's geometry gives back ----------";
-const FORMAT_FINGERPRINT = '18975b73c84c';
+const FORMAT_FINGERPRINT = '22ec8d3d5e2d';
 
 function formatFingerprint(): string {
   const source = fs.readFileSync(TYPES, 'utf8');

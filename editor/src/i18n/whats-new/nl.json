@@ -1,4 +1,9 @@
 {
+ "0.7.0": [
+  "Huizen krijgen een dak: in de nieuwe stap Buiten kies je vorm, helling, overstek en dakbedekking, en het volgt de muren.",
+  "Het voorbeeld en de kaart tonen een huis van buiten met zijn dak; zoom je in, dan gaat het dak eraf en zie je de kamers.",
+  "Een nieuwe woning begint met één vraag, appartement of huis; in Instellingen (⋯) pas je het later aan."
+ ],
  "0.6.3": [
   "Gebruiksstatistieken staan uit tot je ja zegt: de editor vraagt het één keer, en in Instellingen (⋯) zet je ze aan of uit."
  ],
