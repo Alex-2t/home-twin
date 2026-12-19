@@ -355,8 +355,8 @@ export interface DevicesMode extends EditorMode {
   available(): boolean;
   /** For browser tests: the device waiting for a click on the plan. */
   placing(): HaDevice | null;
-  /** For the guided question: how many of each the model can show. */
-  counts(): {ac: number; cover: number; contact: number};
+  /** For the guided question: how many of each the model can show, and the switches set up here (D-147). */
+  counts(): {ac: number; cover: number; contact: number; switch: number};
   /** Starts the devices step: places what it can, then the mode. */
   begin(): void;
 }

@@ -113,6 +113,7 @@ import {recordStep} from './wizard-state.ts';
 import {parseSearchAi} from './route.ts';
 import {noteVisit} from './visits.ts';
 import {PLACEABLE, autoPlace, deviceKind} from '../core/devices.ts';
+import {autoBindSwitches, deviceSwitches} from '../core/switches.ts';
 import {recommend} from '../core/sensors.ts';
 import type {EarlierRound, Pin, PinNotes, PinRetry, PinRound, ReportView, VideoQuestion} from './ai-pins.ts';
 import {
@@ -4821,10 +4822,12 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
   // rooms" go to the first one left; the Lights step asks only about the lights not placed.
   // In Home Assistant the rest of the owner's home goes in by itself too (D-138), now that the rooms are linked: each device
   // onto the air conditioner or the curtains the video showed in its area's room (none is hung where the video showed none:
-  // the Devices step offers those), and the readings an HA area card shows — temperature, humidity, CO₂ — on the walls of
+  // the Devices step offers those), each switch onto the one item of its kind in its room (a towel rail's onto the towel
+  // rail), and the readings an HA area card shows — temperature, humidity, CO₂ — on the walls of
   // each linked room, as the Sensors step would put them.
   function placeOwnersThings(): void {
     autoPlace(ed.plan, haDevices(ed), entity => ed.ha.entity(entity), {seenOnly: true});
+    autoBindSwitches(ed.plan, deviceSwitches(ed.plan, ed.ha.switches?.() ?? [])); // D-147: onto the one item of its kind
     if (!ed.plan.sensors.length)
       for (const reading of recommend(ed.plan, ed.sensorCtx()))
         ed.plan.sensors.push({

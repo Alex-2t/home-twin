@@ -4,18 +4,33 @@ import * as THREE from 'three';
 import pc from 'polygon-clipping';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {STOREY_SLAB, WALL, pointIn, underStairs} from './geometry.ts';
+import {STOREY_SLAB, WALL, openingOut, pointIn, underStairs} from './geometry.ts';
 import {outline as itemOutline} from './layout.ts';
 import {trimBoxes} from './trim.ts';
+import {OPENING} from './plan.ts';
 import {formFor, lineForm, shadeOf, housingOf, lampStyleOf} from './fixtures.ts';
 import {isHex, hexNum, shadeHex} from './color.ts';
 import {makeObject} from './furniture3d.ts';
 import {partsKey} from './parts.ts';
 import {createAirflow} from './airflow.ts';
+import {
+  GARAGE_DOOR,
+  LONGEST_FRAME_MS,
+  garageDoorMoving,
+  garageDoorShape,
+  isGarageDoor,
+  liftsOut,
+  stepGarageDoor,
+} from './garage-door.ts';
+import type {GarageDoorMotion} from './garage-door.ts';
+import {buildGarageDoor, garageDoorSpot} from './garage-door3d.ts';
+import type {GarageDoor3d} from './garage-door3d.ts';
 import {createRoomGlow} from './room-glow.ts';
 import {zOf, byId} from './catalog.ts';
 import {COVER_TRAVEL_MS} from './devices.ts';
-import type {VacuumSpot} from './devices.ts';
+import type {GarageDoorState, VacuumSpot} from './devices.ts';
+import type {SwitchMark, SwitchPower} from './switches.ts';
+import {switchIconPaths} from './switch-icons.ts';
 import {
   cleaningRoute,
   dockSpot,
@@ -177,7 +192,11 @@ export interface SceneView {
   /** Turns the camera round the target by an angle in radians; false while a flight is on. */
   spin(angle: number): boolean;
   setClimate(list: ClimateSpot[]): void;
+  /** Switches of nothing the catalog has (D-147): each stands as its icon on the plan, on or off. */
+  setSwitchMarks(list: SwitchMark[]): void;
   setContacts(list: ContactSpot[]): void;
+  /** Garage doors (D-148): how far HA says each is open, by its opening; a garage door not in the list stays shut. */
+  setGarageDoors(list: GarageDoorState[]): void;
   /** Robot vacuums: each drives round the home from its dock while HA says it is cleaning (vacuum-route.ts). */
   setVacuums(list: VacuumSpot[]): void;
   /** To a saved view, smoothly; none: home. */
@@ -1612,6 +1631,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // another home may be lighter: the next move tries the full resolution again
     resolution.reset();
     dropRoomFx();
+    // the garage doors are built again with the walls (their meshes go with the old model)
+    garageDoors.clear();
     if (model) {
       scene.remove(model);
       model.traverse(o => {
@@ -1776,6 +1797,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       m.position.set((ax + bx) / 2, (bottom + top) / 2, -(ay + by) / 2);
       m.rotation.y = Math.atan2(by - ay, bx - ax);
     });
+    buildGarageDoors(roomList, openingList, plan2d, facadeOf, model);
     scene.add(model);
     bakeShade(plan2d);
     bakeWalls(roomList);
@@ -1829,6 +1851,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const [id, o] of objs)
       if (!keep.has(id)) {
         furn.remove(o);
+        running.delete(o);
         objs.delete(id);
         coverMotions.delete(id);
         coverShown.delete(id);
@@ -1859,11 +1882,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       it.z,
       it.geo?.key,
       partsKey(it.parts),
+      // a switch powering it adds its on-look (power-looks.ts); on and off only change it in place
+      it.power ? 'powered' : '',
     ].join('|');
     let o = objs.get(it.id);
     if (!o || o.userData.key !== key) {
       if (o) {
         furn.remove(o);
+        running.delete(o);
         o.traverse(m => isMesh(m) && m.geometry.dispose());
       }
       o = makeObject(it);
@@ -1874,6 +1900,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     o.userData.id = it.id; // pick() names the item under the pointer
     // curtains and blinds are not built again as they move: they are set to where they have got to (D-122)
     o.userData.setOpen?.(it.open);
+    showPower(o, it);
     // a built-in wardrobe (it.geo) is built directly in plan coordinates; it hides piece by piece, each wall has its own
     if (it.geo) {
       o.position.set(0, 0, 0);
@@ -3868,6 +3895,130 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         airs.delete(id);
       }
   }
+  // Switches (D-147). An appliance whose switch is in Home Assistant shows it by its own look (a kettle's ring, a TV's
+  // screen: furniture3d.ts setPower); one with no such look yet, and a switch of nothing the catalog has (a pump: its spot on
+  // the plan), stand as the switch's icon in a round chip over it: pale with a grey icon when off, warm with a white icon
+  // and a soft glow when on, faded when Home Assistant does not answer. The same pixels at any zoom; hidden by what stands
+  // in front, as a lamp's glow is.
+  const ICON_PX = 30;
+  const ICON_LIFT_M = 0.18;
+  const ICON_MARK_HEIGHT_M = 1.1;
+  const iconTextures = new Map<string, THREE.CanvasTexture>();
+  function switchIconTexture(power: SwitchPower): THREE.CanvasTexture {
+    const key = power.icon + (power.on ? ':on' : ':off');
+    const known = iconTextures.get(key);
+    if (known) return known;
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const g = canvas.getContext('2d')!; // a canvas always has a 2D context
+    const middle = size / 2;
+    const radius = size * 0.3;
+    if (power.on) {
+      const glow = g.createRadialGradient(middle, middle, radius * 0.9, middle, middle, size / 2);
+      glow.addColorStop(0, 'rgba(255,178,64,0.55)');
+      glow.addColorStop(1, 'rgba(255,178,64,0)');
+      g.fillStyle = glow;
+      g.fillRect(0, 0, size, size);
+    }
+    g.beginPath();
+    g.arc(middle, middle, radius, 0, Math.PI * 2);
+    g.fillStyle = power.on ? '#ffa930' : 'rgba(246,246,243,0.94)';
+    g.fill();
+    g.lineWidth = 3;
+    g.strokeStyle = power.on ? '#ffd28a' : 'rgba(120,124,132,0.55)';
+    g.stroke();
+    const iconSize = radius * 1.15;
+    g.save();
+    g.translate(middle - iconSize / 2, middle - iconSize / 2);
+    g.scale(iconSize / 24, iconSize / 24);
+    g.lineWidth = 2;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.strokeStyle = power.on ? '#ffffff' : '#5c6068';
+    for (const d of switchIconPaths(power.icon)) g.stroke(new Path2D(d));
+    g.restore();
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    iconTextures.set(key, texture);
+    return texture;
+  }
+  // a sprite of the same pixels at any zoom: its size is set from the camera before each draw
+  function keepIconPixels(icon: THREE.Sprite, cam: THREE.Camera): void {
+    const height = host.clientHeight || 1;
+    let worldPerPixel: number;
+    if (cam instanceof THREE.OrthographicCamera) worldPerPixel = (cam.top - cam.bottom) / cam.zoom / height;
+    else if (cam instanceof THREE.PerspectiveCamera) {
+      const distance = icon.getWorldPosition(new THREE.Vector3()).distanceTo(cam.position);
+      worldPerPixel = (2 * distance * Math.tan((cam.fov * Math.PI) / 360)) / height;
+    } else return;
+    icon.scale.setScalar((ICON_PX / 0.6) * worldPerPixel); // the chip is 60 % of the picture, its glow the rest
+    icon.updateMatrixWorld();
+  }
+  function switchIcon(): THREE.Sprite {
+    const icon = new THREE.Sprite(
+      new THREE.SpriteMaterial({transparent: true, depthWrite: false, toneMapped: false}),
+    );
+    icon.raycast = () => {};
+    icon.renderOrder = 6;
+    icon.onBeforeRender = (_renderer, _scene, cam) => keepIconPixels(icon, cam);
+    return icon;
+  }
+  function showSwitchIcon(icon: THREE.Sprite, power: SwitchPower): void {
+    icon.material.map = switchIconTexture(power);
+    icon.material.opacity = power.ok ? 1 : 0.45;
+    icon.material.needsUpdate = true;
+  }
+  // an item a switch powers: its own look, or its switch's icon over it
+  function showPower(o: THREE.Object3D, it: Item3d): void {
+    let icon = o.userData.switchIcon as THREE.Sprite | undefined;
+    const ownLook = o.userData.setPower as ((on: boolean) => void) | undefined;
+    if (ownLook) ownLook(!!it.power?.on && !!it.power.ok);
+    const wantIcon = !!it.power && !ownLook;
+    if (!wantIcon) {
+      if (icon) {
+        o.remove(icon);
+        icon.material.dispose();
+        delete o.userData.switchIcon;
+      }
+    } else {
+      if (!icon) {
+        icon = switchIcon();
+        o.userData.switchIcon = icon;
+        o.add(icon);
+      }
+      icon.position.set(0, zOf(it) + it.h + ICON_LIFT_M, 0);
+      showSwitchIcon(icon, it.power!);
+    }
+    if (it.power?.on && it.power.ok && o.userData.tickPower) running.add(o);
+    else running.delete(o);
+  }
+  // the appliances that move while on (a drum turning, steam rising): their frames go with the airflow's
+  const running = new Set<THREE.Object3D>();
+  const markGrp = new THREE.Group();
+  scene.add(markGrp);
+  const marks = new Map<string, THREE.Sprite>();
+  function setSwitchMarks(list: SwitchMark[]): void {
+    const keep = new Set<string>();
+    for (const mark of list) {
+      let icon = marks.get(mark.id);
+      if (!icon) {
+        icon = switchIcon();
+        marks.set(mark.id, icon);
+        markGrp.add(icon);
+      }
+      keep.add(mark.id);
+      icon.position.set(mark.at[0], ICON_MARK_HEIGHT_M, -mark.at[1]);
+      showSwitchIcon(icon, mark);
+    }
+    for (const [id, icon] of marks) {
+      if (keep.has(id)) continue;
+      markGrp.remove(icon);
+      icon.material.dispose();
+      marks.delete(id);
+    }
+    redraw();
+  }
   // Contact sensor: an open door or window is written on its wall, above it, in the readings' own paint (D-033): a small caption
   // (“DOOR”, “WINDOW”) and “Open” in amber, as “TEMP. 23.1°” is (the owner: an open door is a small thing and must not take the
   // eye — the opening used to glow and breathe, then a round badge floated over it). On each face of the wall that is a room's,
@@ -3994,6 +4145,85 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         dropContact(o);
         opens.delete(id);
       }
+  }
+  // Garage doors (D-148): built with the walls, each in its opening on the side it lifts into; HA's garage door opens it. The
+  // sections still in the wall's plane hide with its facade, as a window's glass does; the tracks, the opener and the sections
+  // lifted under the ceiling stay. How far each is drawn open outlives the walls being built again (garageMotions).
+  const garageDoors = new Map<string, GarageDoor3d>();
+  const garageMotions = new Map<string, GarageDoorMotion>();
+  let garagesSteppedAt = 0;
+  // the face of the wall the door stands against is found above the opening, where the wall goes on
+  const FACE_PROBE_ABOVE_M = 0.05;
+  function buildGarageDoors(
+    roomList: Room[],
+    openingList: PlacedOpening[],
+    walls: WallPlan,
+    facadeOf: (side: FacadeSideId | null | undefined) => THREE.Group | undefined,
+    parent: THREE.Group,
+  ): void {
+    openingList.forEach((opening, index) => {
+      if (!isGarageDoor(opening)) return;
+      const bottom = opening.bottom ?? OPENING.door.bottom;
+      const top = opening.top ?? OPENING.door.top;
+      const shape = garageDoorShape(bottom, top, walls.height);
+      const outOfRoom = openingOut(roomList, opening);
+      const into: Vector = liftsOut(opening) ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
+      const middle: Point = [(opening.a[0] + opening.b[0]) / 2, (opening.a[1] + opening.b[1]) / 2];
+      // no wall above it (a door up to the ceiling): the wall's usual faces from the room's edge
+      const usualFace = liftsOut(opening) ? WALL.outer - WALL.inner : WALL.inner;
+      const face = faceAt(middle, into, top + FACE_PROBE_ABOVE_M) ?? usualFace;
+      const offset = face + GARAGE_DOOR.faceGap + GARAGE_DOOR.thickness / 2;
+      const door = buildGarageDoor(garageDoorSpot(opening.a, opening.b, into, offset, shape));
+      for (const group of [door.upright, door.away])
+        group.traverse(part => {
+          // a tap on the door picks the garage behind it, as a tap through a window does
+          part.raycast = () => {};
+        });
+      (facadeOf(walls.openingSide[index]) ?? parent).add(door.upright);
+      parent.add(door.away);
+      door.set(garageMotions.get(opening.id)?.shown ?? 0);
+      garageDoors.set(opening.id, door);
+    });
+  }
+  function setGarageDoors(list: GarageDoorState[]): void {
+    const now = performance.now();
+    const anyMoving = [...garageMotions.values()].some(garageDoorMoving);
+    for (const [id, door] of garageDoors) {
+      const state = list.find(each => each.opening === id);
+      const reported = Math.max(0, Math.min(1, state?.open ?? 0));
+      const heading = state?.heading ?? 0;
+      const motion = garageMotions.get(id);
+      // drawn for the first time, or with reduced motion: where HA says it is, at once
+      if (!motion || reducedMotion()) {
+        garageMotions.set(id, {shown: reported, velocity: 0, reported, reportedAt: now, heading: 0});
+        door.set(reported);
+        continue;
+      }
+      if (motion.reported !== reported) motion.reportedAt = now;
+      motion.reported = reported;
+      motion.heading = heading;
+    }
+    const nowMoving = [...garageMotions.values()].some(garageDoorMoving);
+    if (nowMoving && !anyMoving) {
+      garagesSteppedAt = now;
+      redraw();
+    }
+  }
+  // one frame of every garage door on its way; → whether any is still moving
+  function stepGarageDoors(): boolean {
+    const now = performance.now();
+    const frameMs = Math.min(LONGEST_FRAME_MS, now - garagesSteppedAt);
+    garagesSteppedAt = now;
+    let moving = false;
+    for (const [id, motion] of garageMotions) {
+      const door = garageDoors.get(id);
+      if (!door || !garageDoorMoving(motion)) continue;
+      const stillMoving = stepGarageDoor(motion, now, frameMs);
+      door.set(motion.shown);
+      moving ||= stillMoving;
+    }
+    if (moving) shadows.markChanged();
+    return moving;
   }
   // Robot vacuums (D-125). HA tells what a robot is doing, not where it is: while it says “cleaning”, the robot on the model backs
   // off its dock and sweeps the rooms in lanes on a route of its own (vacuum-route.ts), around the furniture, and comes back;
@@ -4207,6 +4437,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         a.tick(dt);
         moving = true;
       }
+    for (const o of running) {
+      (o.userData.tickPower as (seconds: number) => void)(dt);
+      moving = true;
+    }
     // an open door's label hides with its facade
     for (const o of opens.values())
       for (const plane of o.planes) {
@@ -4377,8 +4611,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const camChanged = camMoved();
     const calm = tickDevices();
     const covering = stepCovers();
+    const lifting = stepGarageDoors();
     const driving = stepRovers();
-    const fast = tweening || damping || glowing || camChanged || covering || driving;
+    const fast = tweening || damping || glowing || camChanged || covering || lifting || driving;
     // the sun stays while the view moves (by hand, damping out or flying) and comes after it once it is still
     camera.getWorldDirection(dir);
     dir.y = 0;
@@ -4588,7 +4823,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     moved: () => userMoved,
     spin,
     setClimate,
+    setSwitchMarks,
     setContacts,
+    setGarageDoors,
     setVacuums,
     flyTo,
     setOutline,

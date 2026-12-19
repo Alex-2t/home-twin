@@ -375,7 +375,7 @@ test('dragged: an air conditioner moves along the wall as the same item, a cover
   assert.equal(moveTo(p, devs[2], {opening: 'op_2'}), false); // a cover onto a door: no
 });
 
-test('a thermostat (heating only) is not an air conditioner and not in the model; gates, a wicket gate, a damper are not covers', () => {
+test('a thermostat (heating only) is not an air conditioner and not in the model; gates, a wicket gate, a damper are not covers; a garage door’s opener goes on its door', () => {
   const heat = {entity: 'climate.floor', name: 'Floor heating', area: 'kitchen', domain: 'climate'};
   const split = {entity: 'climate.a', name: 'Climate', area: 'kitchen', domain: 'climate'};
   const E: Record<string, HassEntityState> = {
@@ -386,15 +386,17 @@ test('a thermostat (heating only) is not an air conditioner and not in the model
   assert.equal(deviceKind(split, E['climate.a']), 'ac');
   assert.equal(deviceKind(heat), 'heat');
   assert.equal(deviceKind({domain: 'climate', name: 'Air conditioner in the boiler room'}), 'ac'); // without a state: by name
+  for (const c of [{cls: 'gate', name: 'Gate'}, {cls: 'damper'}, {cls: 'awning'}, {name: 'Wicket gate'}])
+    assert.equal(deviceKind({domain: 'cover', ...c}), null, JSON.stringify(c));
+  // a garage door's opener (D-148): on its door, open or shut, as the door's sensor is; a blind in the garage is a blind
   for (const c of [
     {cls: 'garage', name: 'Garage'},
-    {cls: 'gate', name: 'Gate'},
-    {cls: 'damper'},
-    {cls: 'awning'},
-    {name: 'Wicket gate'},
+    {cls: 'garage', name: 'Main entrance'},
     {name: 'Garage door'},
+    {cls: 'door', name: 'Гараж'}, // allow-cyrillic
   ])
-    assert.equal(deviceKind({domain: 'cover', ...c}), null, JSON.stringify(c));
+    assert.equal(deviceKind({domain: 'cover', ...c}), 'contact', JSON.stringify(c));
+  assert.notEqual(deviceKind({domain: 'cover', name: 'Garage blind'}), 'contact');
   const p = plan();
   const gate = {entity: 'cover.gate', name: 'Gate', area: 'kitchen', domain: 'cover', cls: 'gate'};
   assert.equal(
@@ -570,4 +572,84 @@ test('a device whose own area has no free item keeps the place it had; rooms not
   q.rooms[1].area = 'kitchen';
   assert.equal(replaceAfterRelink(q, [], units), 0);
   assert.equal(recOf(q, 'climate.kitchen')!.furn, 'ac_a');
+});
+
+test('a garage door’s opener and sensor (D-148): onto the door drawn as a garage door; the opener says how far it is open in 3D', () => {
+  // a garage with a wide door out that is not marked, a narrower one marked as the garage door, and a window
+  const p = migrate({
+    rooms: [
+      {
+        id: 'g',
+        name: 'Garage',
+        area: 'garage',
+        polygon: [
+          [0, 0],
+          [6, 0],
+          [6, 4],
+          [0, 4],
+        ],
+      },
+    ],
+    openings: [
+      {kind: 'door', a: [0.5, 0], b: [3.5, 0]},
+      {kind: 'door', a: [6, 0.8], b: [6, 3.2], garage: true},
+      {kind: 'window', a: [2, 4], b: [3.5, 4]},
+    ],
+  });
+  const [wide, marked, window] = p.openings.map(o => o.id);
+  const opener: HaDevice = {
+    entity: 'cover.garage',
+    name: 'Door',
+    area: 'garage',
+    domain: 'cover',
+    cls: 'garage',
+  };
+  const sensor: HaDevice = {
+    entity: 'binary_sensor.garage',
+    name: 'Garage door',
+    area: 'garage',
+    domain: 'binary_sensor',
+    cls: 'garage_door',
+  };
+  autoPlace(p, [opener, sensor]);
+  assert.equal(recOf(p, 'cover.garage')?.opening, marked, 'the door drawn as a garage door, not the widest');
+  assert.equal(
+    recOf(p, 'binary_sensor.garage')?.opening,
+    wide,
+    'the marked one is taken: the widest door out',
+  );
+  // by hand: onto a door only
+  assert.equal(placeOn(p, opener, {opening: window}), null);
+  assert.ok(placeOn(p, opener, {opening: marked}));
+  placeOn(p, sensor, {opening: marked});
+  const states: Record<string, HassEntityState> = {
+    'cover.garage': {state: 'opening', attributes: {current_position: 40}},
+    'binary_sensor.garage': {state: 'on', attributes: {}},
+  };
+  const ha = {devices: () => [sensor, opener], entity: (e: string) => states[e] || null};
+  assert.deepEqual(liveScene(p, ha).garages, [{opening: marked, open: 0.4, heading: 1}]);
+  p.devices!.reverse();
+  assert.deepEqual(
+    liveScene(p, ha).garages,
+    [{opening: marked, open: 0.4, heading: 1}],
+    'whichever is bound first',
+  );
+  p.devices!.reverse();
+  // its open label is there as a sensor's is
+  assert.deepEqual(
+    liveScene(p, ha).contacts.map(c => [c.id, c.open]),
+    [
+      ['cover.garage', true],
+      ['binary_sensor.garage', true],
+    ],
+  );
+  // the sensor alone: open or shut; an opener HA does not answer for: shut
+  states['cover.garage'] = {state: 'unavailable', attributes: {}};
+  assert.deepEqual(liveScene(p, {...ha, devices: () => [sensor]}).garages, [{opening: marked, open: 1}]);
+  assert.deepEqual(liveScene(p, {...ha, devices: () => [opener]}).garages, [
+    {opening: marked, open: 0, heading: 0},
+  ]);
+  // a door that is not a garage door: its sensor shows "Open", nothing lifts
+  delete p.openings[1].garage;
+  assert.deepEqual(liveScene(p, ha).garages, []);
 });

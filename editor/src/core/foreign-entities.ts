@@ -57,5 +57,6 @@ export function dropForeignEntities(plan: Plan, hasEntity: HasEntity): Plan {
     }),
     sensorSkip: plan.sensorSkip.filter(hasEntity),
     devices: plan.devices.filter(device => hasEntity(device.entity)),
+    ...(plan.switches ? {switches: plan.switches.filter(note => hasEntity(note.entity))} : {}),
   };
 }

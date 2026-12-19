@@ -35,6 +35,7 @@ import {buttonsThatFit, tileButtons} from '../look/tile-buttons.ts';
 import {t, N, getLang, locale, num as fmtNum, clock} from '../i18n/i18n.ts';
 import {inHomeTemperature, overview} from '../core/overview.ts';
 import {acView, coverView} from '../core/devices.ts';
+import {wattsText} from '../core/switches.ts';
 import {metricOf, isClimate, fitsAuto} from '../core/sensors.ts';
 import {
   activeChips,
@@ -105,6 +106,7 @@ import type {
   RoomClimate,
   RoomCover,
   RoomKind,
+  RoomSwitch,
   SceneSetting,
   Vector,
 } from '../core/types.ts';
@@ -2354,8 +2356,75 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     lights: r.lamps.length
       ? `${lightsHead(r)}<div class="tiles light-tiles">${r.lamps.map(l => lightTileOf(l, r)).join('')}</div>`
       : '',
+    switches: switchTiles(r),
     extras: extras(r),
   });
+  // "Devices" of a room (D-147): a tile for each switch of its areas that is not a light (a towel rail, a kettle, a
+  // router), with its kind's icon and what its device draws; one in the room's own "Favorites" is not shown twice.
+  function switchTiles(r: LookRoom): string {
+    const inFavorites = new Set(
+      layout(r.id)
+        .filter(isFav)
+        .flatMap(card => card.entities),
+    );
+    const shown = r.dev.switches.filter(sw => !inFavorites.has(sw.entity));
+    if (!shown.length) return '';
+    const label = `<div class="section-label">${escape(t('Devices'))}</div>`;
+    return `${label}<div class="tiles switch-tiles">${shown.map(sw => switchTile(sw, r)).join('')}</div>`;
+  }
+  function switchTile(sw: RoomSwitch, r: LookRoom): string {
+    const busy = pend.has(sw.entity);
+    const asking = ask?.entity === sw.entity && ask.action === 'switch-off';
+    const drawing = sw.on && sw.watts != null && sw.watts > 0;
+    const onText = drawing
+      ? `${t('On|entity')} · ${wattsText(sw.watts!, (value, digits) => fmtNum(value, digits))}`
+      : t('On|entity');
+    const text = !sw.ok
+      ? t('Unavailable')
+      : busy
+        ? t('Sending command…')
+        : asking
+          ? t('Tap again to turn off')
+          : sw.on
+            ? onText
+            : t('Off|entity');
+    const classes = ['tile', 'switch'];
+    if (sw.on) classes.push('on');
+    if (!sw.ok) classes.push('unavailable');
+    if (asking) classes.push('confirm');
+    const usable = sw.ok && !busy;
+    return `<button class="${classes.join(' ')}" data-action="switch" data-id="${escape(sw.entity)}" data-highlight="${escape(r.id)}" aria-pressed="${sw.on}" ${usable ? '' : 'disabled'}
+      aria-label="${escape(sw.name)}: ${escape(text)}"><span class="tile-chip">${icon(sw.icon)}</span><span class="tile-text"><strong>${escape(sw.name)}</strong><small>${escape(text)}</small></span></button>`;
+  }
+  // A switch's tile tapped: on or off. One that must stay on (a fridge, the router) turns off only on a second tap within 4
+  // seconds, the tile red while it asks, as the water valve does.
+  function switchPress(id: string): void {
+    const sw = model()
+      .rooms.flatMap(room => room.dev.switches)
+      .find(candidate => candidate.entity === id);
+    if (!sw?.ok || pend.has(id)) return;
+    const turnOff = sw.on;
+    if (turnOff && sw.ask) {
+      clearTimeout(askT);
+      const askedAlready = ask?.entity === id && ask.action === 'switch-off';
+      if (!askedAlready) {
+        ask = {entity: id, action: 'switch-off'};
+        askT = setTimeout(() => {
+          ask = null;
+          render();
+        }, 4000);
+        render();
+        return;
+      }
+      ask = null;
+    }
+    pend.add(id);
+    render();
+    Promise.resolve(call('switch', turnOff ? 'turn_off' : 'turn_on', {entity_id: id})).finally(() => {
+      pend.delete(id);
+      render();
+    });
+  }
   // by the room layout (room.panel): order, removed parts, “Favorites” — with a caption and tiles, like “Lighting”
   function roomPanel(M: LookModel): string {
     const r = M.rooms.find(x => x.id === cur());
@@ -2955,6 +3024,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         },
       );
     else if (a === 'water') waterPress(id);
+    else if (a === 'switch') switchPress(id);
     else if (a === 'vacuum-open') openVacuum(id);
     else if (a === 'stats-open')
       openStats(b.dataset.section as SectionId); // a statistics tile names its section

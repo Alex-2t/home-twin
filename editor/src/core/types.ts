@@ -179,6 +179,8 @@ export interface Opening {
   glass?: boolean;
   /** false: an opening without a leaf (a doorway). */
   leaf?: boolean;
+  /** A sectional garage door (D-148): it lifts up under the ceiling as it opens; its swing says which side it lifts into. */
+  garage?: boolean;
   /** The ends an opening came with from a file without `at`; kept as they were, not moved with the wall. */
   a?: Point;
   b?: Point;
@@ -569,6 +571,45 @@ export interface PlanDevice {
   made?: boolean;
 }
 
+/**
+ * What a Home Assistant switch powers (core/switches.ts): a light, a TV or computer, ventilation (a hood, an extractor fan),
+ * heating (a towel rail, a radiator, a heated floor), the laundry or dishes, a water heater, a kitchen appliance, an air
+ * purifier or humidifier, a fridge or freezer, the network, a pump or watering, an aquarium, or something else.
+ */
+export type SwitchKind =
+  | 'light'
+  | 'media'
+  | 'vent'
+  | 'heat'
+  | 'laundry'
+  | 'boiler'
+  | 'kitchen'
+  | 'air'
+  | 'cold'
+  | 'network'
+  | 'water'
+  | 'aquarium'
+  | 'other';
+
+/**
+ * What the owner told of a Home Assistant switch (plan.switches[]): what it powers, whether to ask before it is turned off,
+ * and the item on the plan it powers. A switch with nothing told has no entry: its kind is guessed from its name and icon.
+ */
+export interface PlanSwitch {
+  /** 'switch.…' */
+  entity: string;
+  /** What it powers, as the owner chose; none: guessed each time. */
+  kind?: SwitchKind;
+  /** Ask before it is turned off, as the owner set it; none: by its kind (a fridge, the network, an aquarium ask). */
+  ask?: boolean;
+  /** The item on the plan it powers (a towel rail, a hood): in 3D the item shows whether the switch is on. */
+  furn?: string;
+  /** Its item was put on the plan for it (its kettle): taking the switch off the plan takes the item away too. */
+  made?: boolean;
+  /** Where its icon stands on the plan, metres, for a switch of nothing the catalog has (a pump): on or off in 3D. */
+  at?: Point;
+}
+
 // ---------- the plan file: the plan ----------
 
 /** A step of the guided path (wizard-path.ts) and how far it is. */
@@ -622,6 +663,8 @@ export interface Plan {
   /** HA sensors marked "Don't show": their entity ids. */
   sensorSkip: string[];
   devices: PlanDevice[];
+  /** What the owner told of Home Assistant's switches (core/switches.ts); none: nothing told yet. */
+  switches?: PlanSwitch[];
   /**
    * The plan's walls, metres: the exterior thickness (none: geometry.ts OUTER), the partitions' (none: 10 cm) and the height from
    * the floor to the ceiling, one for the whole home (none: geometry.ts WALL.height, 2.6 m; ceilingOf).
@@ -745,6 +788,7 @@ export type StoreyPart =
   | 'sensors'
   | 'sensorSkip'
   | 'devices'
+  | 'switches'
   | 'onboarding'
   | 'docArea'
   | 'docBalcony'
@@ -1125,6 +1169,24 @@ export interface RoomDevices {
   acs: RoomAc[];
   covers: RoomCover[];
   contacts: RoomContact[];
+  /** The switches of the room's area that are not its lights (core/switches.ts roomSwitches). */
+  switches: RoomSwitch[];
+}
+
+/** A switch on a room's page: its entity, name and kind, what it shows now, and whether it asks before turning off. */
+export interface RoomSwitch {
+  entity: string;
+  name: string;
+  /** What it powers; null: not known. */
+  kind: SwitchKind | null;
+  /** The dashboard's icon (look/icons.ts). */
+  icon: string;
+  /** Home Assistant answers for it. */
+  ok: boolean;
+  on: boolean;
+  /** What its device draws now, W; null: no power sensor, or no reading. */
+  watts: number | null;
+  ask: boolean;
 }
 
 /** A lamp of a room in the overview. */
@@ -1163,6 +1225,8 @@ export interface HassLocale {
 /** An entity's attributes; the ones the code reads are named, the rest are open. */
 export interface HassAttributes {
   friendly_name?: string;
+  /** The icon Home Assistant shows ('mdi:kettle'): the owner's own, copied into the state. */
+  icon?: string;
   /** The demo layer passes its sensors' null unit and class on as they are. */
   unit_of_measurement?: string | null;
   device_class?: string | null;
@@ -1224,6 +1288,8 @@ export interface HassEntityEntry {
   entity_category?: string | null;
   /** The integration that made it ('met' for the met.no weather). */
   platform?: string;
+  /** The icon the owner gave it ('mdi:kettle'). */
+  icon?: string | null;
 }
 
 /** A device registry entry (hass.devices[device_id]). */
@@ -1232,6 +1298,9 @@ export interface HassDeviceEntry {
   area_id?: string | null;
   manufacturer?: string | null;
   model?: string | null;
+  /** Its name, as its integration gave it and as the owner renamed it. */
+  name?: string | null;
+  name_by_user?: string | null;
 }
 
 /** An area registry entry (hass.areas[area_id]). */
@@ -1331,6 +1400,16 @@ export interface HaSwitch {
   entity: string;
   name: string;
   area: string | null;
+  /** The icon Home Assistant shows for it ('mdi:kettle'): the owner's own, or its integration's. */
+  icon?: string | null;
+  /** Its device class is outlet: a plug or a socket, whatever is plugged in. */
+  outlet?: boolean;
+  /** Its device's name in Home Assistant ("Kitchen plug"). */
+  device?: string | null;
+  /** The power sensor (W) of its device, when the device has this one switch: what the switch powers draws now. */
+  power?: string | null;
+  /** An option of a richer device (an air conditioner's "Sleep", a camera's "Privacy"), not a thing of its own. */
+  part?: boolean;
 }
 
 /** A numeric sensor (sensor domain) as sensors() lists it. */

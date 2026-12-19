@@ -4361,6 +4361,18 @@ a.gcard:focus-visible {
   font-size: 12px;
   margin-left: auto;
 }
+/* a switch offered as a light: on hover, "Not a light" sends it to Devices (D-147) */
+.row.relay .not-light {
+  display: none;
+  width: 24px;
+  padding: 0;
+  margin-left: 0;
+  color: var(--mut);
+}
+.row.relay:hover .not-light,
+.row.relay .not-light:focus-visible {
+  display: inline-flex;
+}
 .ctx .ib.grip {
   margin-left: auto;
   width: 24px;
@@ -5340,6 +5352,105 @@ body[data-look='on']
   display: grid;
   place-items: center;
   color: var(--acc);
+}
+/* a switch (D-147): the chip of what it powers, accented while it is not known; the choice in a grid of two columns */
+.row.device.switch small {
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The row's chip holds the kind's short name ("Kitchen") whole and the state its word; a long name of the switch gives
+   way ("Washing mach…"). The chip is a block, so a word too long for it ends in "…" (a flex button cuts both ends). */
+.row.device.switch small {
+  flex-shrink: 0;
+}
+button.chip.kind {
+  display: block;
+  flex: none;
+  height: 22px;
+  line-height: 22px;
+  text-align: left;
+  max-width: 84px;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: var(--chip);
+  color: var(--mut);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.chip.kind:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
+button.chip.kind.unknown {
+  background: var(--acc2);
+  color: var(--acc);
+}
+.ctx button.chip.kind {
+  height: 26px;
+  line-height: 26px;
+  max-width: 160px;
+  font-size: 12px;
+}
+.kind-pop {
+  width: 340px;
+}
+.kind-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-top: 6px;
+}
+.kind-grid button {
+  justify-content: flex-start;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  text-align: left;
+}
+.kind-grid button .ic {
+  flex: none;
+  color: var(--mut);
+}
+.kind-grid button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kind-grid button.cur {
+  background: var(--acc2);
+  color: var(--acc);
+}
+.kind-grid button.cur .ic {
+  color: var(--acc);
+}
+.kind-pop .ask-first {
+  padding: 0 4px 0 8px;
+}
+/* what to click while a switch is put on its item: under its row, where the eye is */
+.switch-placing {
+  margin: 2px 4px 8px 36px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--acc2);
+  color: var(--tx);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.switch-placing button,
+.switch-lights button {
+  padding: 0;
+  height: auto;
+  background: none;
+  border: 0;
+  color: var(--acc);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 .tools .hint {
   padding: 0 8px;

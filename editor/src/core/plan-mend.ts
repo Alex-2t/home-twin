@@ -143,6 +143,7 @@ export class PlanMender {
     this.mendLights(plan);
     this.mendSensors(plan);
     this.mendDevices(plan);
+    this.mendSwitches(plan);
     this.mendPlanFields(plan);
     return this.notes;
   }
@@ -236,6 +237,7 @@ export class PlanMender {
       this.dropField(opening, 'openings', 'swing', isNumber);
       this.dropField(opening, 'openings', 'glass', x => typeof x === 'boolean');
       this.dropField(opening, 'openings', 'leaf', x => typeof x === 'boolean');
+      this.dropField(opening, 'openings', 'garage', x => typeof x === 'boolean');
       return true;
     });
     this.uniqueIds(
@@ -386,6 +388,30 @@ export class PlanMender {
       return true;
     });
     plan.sensorSkip = (plan.sensorSkip as unknown[]).filter(isText);
+  }
+
+  // What the owner told of switches (D-147): an entry needs its switch; a field of the wrong type goes; one entry a switch.
+  private mendSwitches(plan: JsonObject): void {
+    if (plan.switches === undefined) return;
+    if (!Array.isArray(plan.switches)) {
+      delete plan.switches;
+      this.note('switches', '', 'not a list: removed');
+      return;
+    }
+    const seen = new Set<string>();
+    plan.switches = this.entries('switches', plan.switches, entry => {
+      if (!isText(entry.entity) || seen.has(entry.entity)) {
+        this.note('switches', entry.entity, 'no switch, or one told twice: left out');
+        return false;
+      }
+      seen.add(entry.entity);
+      this.dropField(entry, 'switches', 'kind', isText);
+      this.dropField(entry, 'switches', 'ask', x => typeof x === 'boolean');
+      this.dropField(entry, 'switches', 'furn', isText);
+      this.dropField(entry, 'switches', 'made', x => typeof x === 'boolean');
+      this.dropField(entry, 'switches', 'at', isPoint);
+      return true;
+    });
   }
 
   private mendPlanFields(plan: JsonObject): void {

@@ -3,6 +3,7 @@ import {t} from '../i18n/i18n.ts';
 import pc from 'polygon-clipping';
 import {WALL, area, openingCoords, openingOut, pointIn, centroid, poly} from './geometry.ts';
 import {roomWalls, roomAt, uniqueName, swingOf} from './plan.ts';
+import {isGarageDoor} from './garage-door.ts';
 import {byId, isStairs, zOf, lArms, nameOf} from './catalog.ts';
 import {isRun, runGeo} from './runs.ts';
 import {giveSeenBack} from './seen-lamps.ts';
@@ -423,7 +424,8 @@ function doorZones(plan: Plan): DoorZone[] {
     .map(o => {
       const l = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]) || 1;
       const n = openingOut(plan.rooms, o); // n points out of the opening's room
-      const leaf = !(o.leaf === false || (o.swing == null && l > 1.15));
+      // a garage door lifts up out of the way (D-148): only its doorway is kept clear, as an opening's
+      const leaf = !(o.leaf === false || (o.swing == null && l > 1.15) || isGarageDoor(o));
       const inn = swingOf(o).out ? n : [-n[0], -n[1]];
       const f = leaf ? Math.min(l, 1) + 0.05 : 0.3;
       const b = 0.3;

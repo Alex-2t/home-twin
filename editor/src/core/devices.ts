@@ -1,7 +1,8 @@
-// Devices in the model (D-048): air conditioners, curtains and blinds, window and door sensors. Data only: what the device is, what it is
-// attached to, how to place it automatically, what to show in 3D and in the panel.
+// Devices in the model (D-048): air conditioners, curtains and blinds, window and door sensors, garage doors. Data only: what the device
+// is, what it is attached to, how to place it automatically, what to show in 3D and in the panel.
 // plan.devices: [{id, entity, furn?, opening?, made?}]: furn is a furniture item (air conditioner, curtains, roller blind), opening is
-// an opening (contact sensor); made means the item was placed together with the device: remove the device and it goes too.
+// an opening (a contact sensor, a garage door's opener); made means the item was placed together with the device: remove the device
+// and it goes too.
 // Devices and their states come from the HA layer (editor/ha.ts): devices() → [{entity, name, area, domain, cls}], entity(e) → {state, attributes}.
 import {t} from '../i18n/i18n.ts';
 import {WALL, area, pointIn, openingCoords} from './geometry.ts';
@@ -10,6 +11,7 @@ import {fitNewItem} from './ceiling.ts';
 import {roomOfArea} from './sensors.ts';
 import {wallInfo, OPENING} from './plan.ts';
 import {roomKind} from './overview.ts';
+import {isGarageDoor} from './garage-door.ts';
 import type {
   AcView,
   ContactView,
@@ -54,10 +56,17 @@ interface OpeningSide {
   s0: number;
   s1: number;
 }
-/** Where a device is put by hand: an edge of a room (at t metres along it), or an opening. */
+/** Where a device is put by hand: an edge of a room (at t metres along it), an opening, or (a switch, D-147) an item. */
 export type DeviceTarget =
-  | {room: string; edge: number; t: number; opening?: undefined}
-  | {opening: string; room?: undefined; edge?: undefined; t?: undefined};
+  | {room: string; edge: number; t: number; opening?: undefined; furn?: undefined}
+  | {opening: string; room?: undefined; edge?: undefined; t?: undefined; furn?: undefined}
+  | {furn: string; room?: undefined; edge?: undefined; t?: undefined; opening?: undefined};
+/** A garage door in 3D (D-148): its opening, how far HA says it is open (0–1), and 1 or -1 while its opener runs. */
+export interface GarageDoorState {
+  opening: string;
+  open: number;
+  heading?: -1 | 0 | 1;
+}
 /** What the 3D view shows of the devices (liveScene). */
 export interface LiveScene {
   /** How open each cover's item is, 0–1, by the item's id. */
@@ -79,6 +88,8 @@ export interface LiveScene {
   }>;
   /** Each robot vacuum with a dock on the plan: its entity, its dock item, what HA says it is doing and since when. */
   vacuums: VacuumSpot[];
+  /** Each garage door of the plan a device is on (D-148): how far it is open. */
+  garages: GarageDoorState[];
 }
 /**
  * A robot vacuum on the model: its entity, its dock (a robotVacuum item), HA's state (cleaning, returning, docked, paused, idle,
@@ -108,6 +119,8 @@ export function deviceKind(d: DeviceInfo, x?: EntityState | null): DeviceKind | 
     if (Array.isArray(m) && m.length) return m.some(k => COOLS.includes(k)) ? 'ac' : 'heat';
     return HEAT_NAME.test(d.name || '') && !AC_NAME.test(d.name || '') ? 'heat' : 'ac';
   }
+  // a garage door's opener goes on its door, as the door's contact sensor does: open or shut, and the door lifts in 3D (D-148)
+  if (isGarageCover(d)) return 'contact';
   if (d.domain === 'cover') return coverModel(d) ? 'cover' : null;
   return d.domain === 'binary_sensor' && CONTACT.has(d.cls) ? 'contact' : null;
 }
@@ -130,6 +143,16 @@ const NOT_WINDOW =
 const VALVE =
   /(?:^|[^а-яё])кран|вентиль|клапан|задвижк|valve|faucet|\btap\b|wasserhahn|absperr|robinet|vanne|válvula|llave de paso|rubinetto|valvola|waterkraan|afsluiter|zawór|kurek|阀/i;
 const GAS = /газ|\bgas\b|\bgaz\b|燃气/i;
+const GARAGE = /гараж|garag|garaż|车库/i;
+// A garage door's opener (D-148): a cover of class garage, or one of no class or class door named for a garage in any of the UI
+// languages ("Garage door"), not a blind in the garage. A gate is not one: it has no door on the plan.
+export const isGarageCover = (d: DeviceInfo): boolean =>
+  d.domain === 'cover' &&
+  (d.cls === 'garage' ||
+    ((!d.cls || d.cls === 'door') && GARAGE.test(d.name || '') && !BLINDS.test(d.name || '')));
+// A device that only goes on a door: a door's or a garage door's sensor, a garage door's opener.
+const onDoorOnly = (d: DeviceInfo): boolean =>
+  ['door', 'garage_door'].includes(d.cls ?? '') || isGarageCover(d);
 // (A device without a class looks up '': in no list, as with undefined. The same in placeOn and moveTo.)
 export const coverModel = (d: Partial<Pick<HaDevice, 'name' | 'cls'>>): 'blind' | 'curtains' | null =>
   ['garage', 'gate', 'door', 'damper', 'window', 'awning'].includes(d.cls ?? '')
@@ -440,7 +463,6 @@ export function shareStackedCovers(plan: DevicePlan): number {
   return shared;
 }
 
-const GARAGE = /гараж|garag|garaż|车库/i;
 const ENTRY =
   /входн|парадн|front|entrance|entry|main door|haustür|eingang|entrée|porte d'entrée|entrada|puerta principal|ingresso|porta d'ingresso|voordeur|wejści|入户|大门|前门|正门/i;
 // A contact sensor: an opening of the right kind in the room of its area. If there are several, go by the name: “front/entrance” means the exterior door,
@@ -467,10 +489,14 @@ function contactOpening(
     }
   });
   if (ENTRY.test(name) && outer.length === 1) return outer[0];
-  // a garage door: the widest door out (the garage's other doors lead into the house or the garden)
-  if (d.cls === 'garage_door' || GARAGE.test(name)) {
-    if (outer.length)
-      return outer.reduce((a, b) => (Math.abs(b.at.s1 - b.at.s0) > Math.abs(a.at.s1 - a.at.s0) ? b : a));
+  // a garage door: the door drawn as a garage door (D-148), else the widest door out (the garage's other doors lead into the
+  // house or the garden)
+  if (d.cls === 'garage_door' || isGarageCover(d) || GARAGE.test(name)) {
+    const widest = (list: Opening[]): Opening =>
+      list.reduce((a, b) => (Math.abs(b.at.s1 - b.at.s0) > Math.abs(a.at.s1 - a.at.s0) ? b : a));
+    const garageDoors = cand.filter(isGarageDoor);
+    if (garageDoors.length) return widest(garageDoors);
+    if (outer.length) return widest(outer);
   }
   // a balcony, terrace, patio or garden door: the door into that room; such a room is not drawn — the room's only door out
   if (roomKind(name) === 'balcony') {
@@ -642,11 +668,7 @@ export function placeOn(plan: DevicePlan, d: HaDevice, target: DeviceTarget): Pl
     const o = plan.openings.find(x => x.id === target.opening);
     if (!o) return null;
     if (k === 'contact') {
-      if (
-        (d.cls === 'window' && o.kind !== 'window') ||
-        (['door', 'garage_door'].includes(d.cls ?? '') && o.kind !== 'door')
-      )
-        return null;
+      if ((d.cls === 'window' && o.kind !== 'window') || (onDoorOnly(d) && o.kind !== 'door')) return null;
       rec = {opening: o.id};
     } else if (k === 'cover') {
       if (!coverFits(o)) return null;
@@ -690,11 +712,7 @@ export function moveTo(plan: DevicePlan, d: HaDevice, target: DeviceTarget): boo
   const o = plan.openings.find(x => x.id === target.opening);
   if (!o) return false;
   if (k === 'contact') {
-    if (
-      (d.cls === 'window' && o.kind !== 'window') ||
-      (['door', 'garage_door'].includes(d.cls ?? '') && o.kind !== 'door')
-    )
-      return false;
+    if ((d.cls === 'window' && o.kind !== 'window') || (onDoorOnly(d) && o.kind !== 'door')) return false;
     rec.opening = o.id;
     return true;
   }
@@ -783,9 +801,11 @@ export function coverView(x: EntityState | null | undefined): CoverView {
     closing: x.state === 'closing',
   };
 }
+// A contact sensor is open while on; a garage door's opener (a cover) while it is not shut: open, opening or closing.
+const COVER_NOT_SHUT = ['open', 'opening', 'closing'];
 export const contactView = (x: EntityState | null | undefined): ContactView => ({
   ok: !!x && !['unavailable', 'unknown'].includes(x.state),
-  open: x?.state === 'on',
+  open: x?.state === 'on' || COVER_NOT_SHUT.includes(x?.state ?? ''),
 });
 
 // What to show in 3D: for covers, how open they are (per item); for air conditioners, the airflow; for openings, whether they are open.
@@ -794,7 +814,14 @@ export function liveScene(
   plan: DevicePlan,
   ha: Pick<HaLayer, 'devices' | 'entity'> | null | undefined,
 ): LiveScene {
-  const out: LiveScene = {open: new Map(), heading: new Map(), climate: [], contacts: [], vacuums: []};
+  const out: LiveScene = {
+    open: new Map(),
+    heading: new Map(),
+    climate: [],
+    contacts: [],
+    vacuums: [],
+    garages: [],
+  };
   if (!ha?.devices) return out;
   out.vacuums = vacuumSpots(plan, ha);
   const byE = new Map(ha.devices().map(d => [d.entity, d]));
@@ -828,9 +855,25 @@ export function liveScene(
         top: W.c.top,
         n: W.e.n,
       });
+      if (isGarageDoor(o)) {
+        // a garage door with its opener and its sensor both on it: the opener says how far it is open
+        const fromOpener = d.domain === 'cover';
+        const earlier = out.garages.findIndex(each => each.opening === o.id);
+        const state = garageDoorState(o.id, d, x);
+        if (earlier < 0) out.garages.push(state);
+        else if (fromOpener) out.garages[earlier] = state;
+      }
     }
   }
   return out;
+}
+// How far a garage door is open (D-148): its opener's position, and which way it runs while HA says it is opening or closing; its
+// sensor's open or shut. A device HA does not answer for leaves it shut.
+function garageDoorState(opening: string, d: HaDevice, x: EntityState | null | undefined): GarageDoorState {
+  if (d.domain !== 'cover') return {opening, open: contactView(x).open ? 1 : 0};
+  const view = coverView(x);
+  const heading = view.moving ? (view.closing ? -1 : 1) : 0;
+  return {opening, open: view.ok ? view.open : 0, heading};
 }
 
 // Robot vacuums and their docks (D-125): a robotVacuum item on the plan is the dock of an HA robot vacuum without any binding to

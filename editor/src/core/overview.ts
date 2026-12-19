@@ -5,6 +5,7 @@ import {N} from '../i18n/i18n.ts';
 import {formFor} from './fixtures.ts';
 import {BATH} from './surfaces.ts';
 import {deviceKind, acView, coverView, contactView, coverModel} from './devices.ts';
+import {roomSwitches} from './switches.ts';
 import type {
   HaLayer,
   HaSensor,
@@ -237,13 +238,16 @@ export function roomClimate(plan: Pick<Plan, 'sensors'>, r: Room, ctx: SensorCon
 // Lights: placed on the plan and confirmed; a part of another fixture (with) is not shown separately.
 // The devices of the room's area (D-048) come from HA, whether or not they are in the model: air conditioners and thermostats, covers, contact sensors.
 // → {acs:[{entity, title: the appliance name, kind: ac | heat, ...acView (name: the mode)}], covers:[{entity, name, blind, ...coverView}], contacts:[{entity, name, cls, ...contactView}]}
+// The switches of the area that are not its lights (D-147, core/switches.ts): what each powers, on or off, its watts.
 export function roomDevices(
   r: Room,
-  ha: Pick<HaLayer, 'devices' | 'entity'> | null | undefined,
+  ha: (Pick<HaLayer, 'devices' | 'entity'> & Partial<Pick<HaLayer, 'switches'>>) | null | undefined,
+  plan: Pick<Plan, 'lights'> & Partial<Pick<Plan, 'switches'>> = {lights: []},
 ): RoomDevices {
-  const out: RoomDevices = {acs: [], covers: [], contacts: []};
+  const out: RoomDevices = {acs: [], covers: [], contacts: [], switches: []};
   if (!ha?.devices) return out;
   const areas = [r.area, r.zone?.area].filter(Boolean);
+  out.switches = roomSwitches(plan, areas, ha.switches?.() ?? [], entity => ha.entity(entity));
   for (const d of ha.devices()) {
     if (!areas.includes(d.area)) continue;
     const x = ha.entity(d.entity);
@@ -263,7 +267,7 @@ export function roomDevices(
 // ctx is the same as for sensors ({sensors, areas, state}); areaName(id) is the HA area name if the room has none of its own; ha is the HA layer (devices).
 // → [{id, name, kind, poly, climate, lamps:[{id, name, form, on}], lit, dev:{acs, covers, contacts}}]
 export function overview(
-  plan: Pick<Plan, 'rooms' | 'lights' | 'sensors'>,
+  plan: Pick<Plan, 'rooms' | 'lights' | 'sensors'> & Partial<Pick<Plan, 'switches'>>,
   ctx: SensorContext,
   areaName: (id: string | undefined) => string | null | undefined = id => id,
   ha: HaLayer | null = null,
@@ -283,7 +287,7 @@ export function overview(
         climate: roomClimate(plan, r, ctx),
         lamps,
         lit: lamps.filter(l => l.on).length,
-        dev: roomDevices(r, ha),
+        dev: roomDevices(r, ha, plan),
         linked: !!(r.area || r.zone?.area),
       };
     })
@@ -297,7 +301,8 @@ export function overview(
  */
 function hasSomethingToShow(room: OverviewRoom & {linked: boolean}): boolean {
   if (room.linked) return true;
-  const devices = room.dev.acs.length + room.dev.covers.length + room.dev.contacts.length;
+  const devices =
+    room.dev.acs.length + room.dev.covers.length + room.dev.contacts.length + room.dev.switches.length;
   return room.lamps.length > 0 || Object.keys(room.climate).length > 0 || devices > 0;
 }
 

@@ -1,6 +1,8 @@
-// Windows and doors in the “Plan” mode. Placed by clicking a wall: its menu has “Door” and “Window” — the opening lands at the click point.
+// Windows and doors in the “Plan” mode. Placed by clicking a wall: its menu has “Door” and “Window” — the opening lands at the click point;
+// a garage's outside wall also has “Garage door” (D-148).
 // The selected opening moves along its wall and stretches by its edges (5 cm step, Shift — no step), never leaves the wall
-// and does not overlap its neighbours. Menu: type, width (click to type it), “Rotate” the leaf, “⋯” → “No door”, trash.
+// and does not overlap its neighbours. Menu: type, width (click to type it), “Rotate” the leaf, “⋯” → “No door”, “Glass”,
+// “Garage door”, trash.
 import {t} from '../../i18n/i18n.ts';
 import {axisCursor} from '../drag-gesture.ts';
 import {
@@ -16,6 +18,9 @@ import {
   OPENING,
 } from '../../core/plan.ts';
 import {openingCoords, ceilingOf, WALL} from '../../core/geometry.ts';
+import {GARAGE_DOOR, isGarageDoor, turnGarageDoor} from '../../core/garage-door.ts';
+import {openingRooms} from '../../core/devices.ts';
+import {roomKind} from '../../core/overview.ts';
 import {dimLabel, outward, pal} from '../draw.ts';
 import {el} from '../ui.ts';
 import {stepAlong} from '../nudge.ts';
@@ -52,6 +57,10 @@ export interface OpeningsTool {
   can(W: WallStretch, k: OpeningKind): boolean;
   /** Puts one on the wall piece where its menu was opened, and selects it. */
   add(W: WallStretch, k: OpeningKind): void;
+  /** A garage door (D-148) is offered on the wall piece: a garage's outside wall with room for one. */
+  canGarage(W: WallStretch): boolean;
+  /** Puts a garage door on the wall piece where its menu was opened, as wide as a one-car door where it fits, and selects it. */
+  addGarage(W: WallStretch): void;
   /** The windows and doors step: the band of a future opening at tt (0–1 along the room side); q: the pulse's phase 0–1. */
   ghost(W: WallStretch, tt: number, q?: number | null): void;
   /** An arrow press (nudge.ts): the selected opening slides along its wall by the step; false: none is selected. */
@@ -153,7 +162,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
     }
     if (tool === 'select')
       for (const o of list) {
-        if (o.kind !== 'door' || o.leaf === false) continue;
+        if (o.kind !== 'door' || o.leaf === false || isGarageDoor(o)) continue;
         const g = geo(o);
         if (!g) continue;
         const sw = swingOf(o);
@@ -277,6 +286,34 @@ export function openingsTool(ed: Editor): OpeningsTool {
     T.select(o);
     ed.commit();
   };
+  const isGarage = (room: Room): boolean => roomKind(room.name, room.area, room.id) === 'garage';
+  T.canGarage = W => {
+    if (W.interior || !isGarage(W.room)) return false;
+    const door = place(W, 'door', false);
+    if (!door) return false;
+    const gap = openingGap(plan(), door);
+    plan().openings.pop();
+    return !!gap && gap[1] - gap[0] >= GARAGE_DOOR.leastWidth;
+  };
+  T.addGarage = W => {
+    const door = place(W, 'door', false);
+    if (!door) return;
+    setOpeningWidth(plan(), door, GARAGE_DOOR.width);
+    makeGarageDoor(door);
+    T.select(door);
+    ed.commit();
+  };
+  // A door becomes a garage door: it has a door in it, not glass; it lifts into the garage when the garage is on its wall's other
+  // side, else into its own room.
+  function makeGarageDoor(door: Opening): void {
+    door.garage = true;
+    delete door.leaf;
+    delete door.glass;
+    const [own, ...beyond] = openingRooms(plan(), door);
+    const garageBeyond = !!own && !isGarage(own) && beyond.some(isGarage);
+    door.swing = 0;
+    if (garageBeyond) turnGarageDoor(door);
+  }
   // The “Windows & doors” step (D-044): the band of the future opening where the pointer is. W — the wall piece, tt — a point on the room side 0…1.
   // A door width (80 cm) on any wall — a place marker, not a window; offsets from corners and neighbours — the same addOpening.
   // q — pulse phase 0…1: a ring spreads from the band and fades, like on buttons (@keyframes pulse in styles.css); null — no pulse.
@@ -391,9 +428,11 @@ export function openingsTool(ed: Editor): OpeningsTool {
     const g = geo(o);
     if (!g) return null;
     const door = o.kind === 'door';
+    const garage = isGarageDoor(o);
     const leaf = door && o.leaf !== false;
+    const doorName = garage ? t('Garage door') : o.glass ? t('Glass door') : leaf ? t('Door') : t('Opening');
     const line = el(
-      `<div class="line"><b title="${t('Arrows move it: 1 cm, with Shift 10 cm')}">${door ? (o.glass ? t('Glass door') : leaf ? t('Door') : t('Opening')) : t('Window')}</b></div>`,
+      `<div class="line"><b title="${t('Arrows move it: 1 cm, with Shift 10 cm')}">${door ? doorName : t('Window')}</b></div>`,
     );
     const lines = [line];
     const w = el(`<button class="soft" title="${t('Enter width')}">${t('{0} cm', cm(g.L))}</button>`);
@@ -413,7 +452,9 @@ export function openingsTool(ed: Editor): OpeningsTool {
         `<button class="soft" title="${t('Change door swing')}">${icon('rotate', 15)}${t('Rotate')}</button>`,
       );
       turn.onclick = () => {
-        turnDoor(o);
+        // a garage door has no hinges: it lifts into the other side of its wall
+        if (garage) turnGarageDoor(o);
+        else turnDoor(o);
         ed.commit();
       };
       line.append(turn);
@@ -435,17 +476,25 @@ export function openingsTool(ed: Editor): OpeningsTool {
     if (door && more) {
       const ml =
         el(`<div class="line more"><label class="tg"><span>${t('No door')}</span><input type="checkbox" data-k="leaf" ${leaf ? '' : 'checked'}><i></i></label>
-        <label class="tg" title="${t('A balcony or terrace door: glass in 3D')}"><span>${t('Glass')}</span><input type="checkbox" data-k="glass" ${o.glass ? 'checked' : ''}><i></i></label></div>`);
-      // both inputs are in the markup above
+        <label class="tg" title="${t('A balcony or terrace door: glass in 3D')}"><span>${t('Glass')}</span><input type="checkbox" data-k="glass" ${o.glass ? 'checked' : ''}><i></i></label>
+        <label class="tg" title="${t('Lifts up under the ceiling when it opens')}"><span>${t('Garage door')}</span><input type="checkbox" data-k="garage" ${garage ? 'checked' : ''}><i></i></label></div>`);
+      // the three inputs are in the markup above; a door is one of them at a time
       ml.querySelector<HTMLInputElement>('[data-k=leaf]')!.onchange = e => {
         if ((e.target as HTMLInputElement).checked) o.leaf = false;
         else delete o.leaf;
         if (o.swing == null) o.swing = 0;
+        delete o.garage;
         ed.commit();
       };
       ml.querySelector<HTMLInputElement>('[data-k=glass]')!.onchange = e => {
         if ((e.target as HTMLInputElement).checked) o.glass = true;
         else delete o.glass;
+        delete o.garage;
+        ed.commit();
+      };
+      ml.querySelector<HTMLInputElement>('[data-k=garage]')!.onchange = e => {
+        if ((e.target as HTMLInputElement).checked) makeGarageDoor(o);
+        else delete o.garage;
         ed.commit();
       };
       lines.push(ml);

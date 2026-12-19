@@ -86,6 +86,7 @@ export function readPlan(text: string): Plan {
     check(o.kind === 'door' || o.kind === 'window');
     numbers(o, ['bottom', 'top', 'swing']);
     optional(o, 'glass', x => typeof x === 'boolean'); // a glazed door
+    optional(o, 'garage', x => typeof x === 'boolean'); // a garage door (D-148)
     if (o.at != null) {
       const a = o.at;
       // a place that is not an object has no room (and fails the check below)
@@ -146,6 +147,18 @@ export function readPlan(text: string): Plan {
   // devices are not in the id check above: here an entry must be an object too
   for (const d of isList(p.devices) ? p.devices : [])
     check(obj(d) && str(d.id) && str(d.entity) && (str(d.furn) || str(d.opening)));
+  // what the owner told of switches (D-147): each entry names its switch
+  if (p.switches != null) {
+    check(isList(p.switches));
+    for (const note of p.switches) {
+      check(obj(note) && str(note.entity));
+      optional(note, 'kind', str);
+      optional(note, 'ask', x => typeof x === 'boolean');
+      optional(note, 'furn', str);
+      optional(note, 'made', x => typeof x === 'boolean');
+      optional(note, 'at', point);
+    }
+  }
   check(((p.sensorSkip || []) as unknown[]).every(str)); // a list when present (checked above)
   numbers(p, ['docArea']);
   if (p.wall != null) {

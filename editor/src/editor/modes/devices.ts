@@ -6,7 +6,10 @@
 // the air conditioner slides along walls, the curtain and the sensor jump to the window or door under the pointer; dropped elsewhere — they stay where they were.
 // A click on the icon selects it: “Remove from model” (and Delete).
 // Wizard step: after “Lights” a question (wizard-path.ts: askDevices) → begin: place them automatically and check.
-import {t} from '../../i18n/i18n.ts';
+// Switches (D-147, core/switches.ts) are listed with them, by area: what each powers (a chip opens the choice, "Ask before
+// turning off" under it), and the item it powers on the plan — a row dragged onto the thing (a towel rail, a hood), or a
+// click and then the thing. A switch needs no place: one that powers nothing on the plan is still on its room's page.
+import {num, t} from '../../i18n/i18n.ts';
 import {segDist, pointIn, openingCoords} from '../../core/geometry.ts';
 import {roomOfArea} from '../../core/sensors.ts';
 import {
@@ -25,19 +28,47 @@ import {
   coverSpotsIn,
 } from '../../core/devices.ts';
 import type {DeviceKind, DeviceTarget} from '../../core/devices.ts';
-import {$, el, esc, section} from '../ui.ts';
+import {
+  SWITCH_KINDS,
+  asksFirst,
+  autoBindSwitches,
+  bindSwitch,
+  deviceSwitches,
+  freeForSwitch,
+  isLampSwitch,
+  itemFitsKind,
+  itemOf,
+  kindInfo,
+  kindOf,
+  noteOf,
+  relayLamp,
+  switchState,
+  switchModel,
+  switchPlaced,
+  switchStep,
+  tellSwitch,
+  unplaceSwitch,
+  wattsText,
+} from '../../core/switches.ts';
+import {byId, zOf} from '../../core/catalog.ts';
+import {fitNewItem} from '../../core/ceiling.ts';
+import {corners, snapToWall} from '../../core/layout.ts';
+import {$, closePop, el, esc, panelPop, section} from '../ui.ts';
 import {pressHold} from '../../look/press-hold.ts';
 import {icon, iconD} from '../icons.ts';
 import {pal} from '../draw.ts';
 import type {
+  FurnitureItem,
   HaDevice,
   HaLayer,
+  HaSwitch,
   HassEntityState,
   Opening,
   PlacedOpening,
   Plan,
   PlanDevice,
   Point,
+  SwitchKind,
 } from '../../core/types.ts';
 import type {PlanView2d} from '../view2d.ts';
 import type {CanvasPoint, DevicesMode, Editor, PlanPointer, Selection} from '../editor-types.ts';
@@ -59,13 +90,26 @@ interface OpeningSpot {
   dist: number;
 }
 
-/** What the pointer is over while a device is placed or dragged: a room side or an opening, and where the device would go. */
+/** What the pointer is over while a device is placed or dragged: a room side, an opening or (a switch) an item, and where it would go. */
 interface DeviceHover {
   wall?: WallSide | null;
   o?: Opening;
   c?: PlacedOpening;
   dist?: number;
+  item?: FurnitureItem | null;
+  /** A switch's own model or icon at a spot (switchSpotAt). */
+  spot?: SwitchSpot | null;
   t?: DeviceTarget;
+}
+
+/**
+ * Where a switch goes under the pointer: onto an item of its kind already on the plan (it powers that one), or its own model,
+ * else its icon, at the spot (a small appliance on top of the item there: a kettle on the counter).
+ */
+interface SwitchSpot {
+  item?: FurnitureItem;
+  at?: Point;
+  on?: FurnitureItem | null;
 }
 
 /** What the pointer is over while a device is dragged (targetAt): it always says where the device would go. */
@@ -130,10 +174,165 @@ export function devicesMode(ed: Editor): DevicesMode {
         PLACEABLE.has(kind(d)!) &&
         (!!recOf(plan(), d.entity) || (!placedElsewhere(d.entity) && ed.areaHere(d.area))),
     );
-  const byE = (e: string | null | undefined): HaDevice | undefined => devs().find(d => d.entity === e);
+  // Home Assistant's switches set up here (D-147): not lamps, lights or a richer device's options; of this floor's areas,
+  // or powering an item on it. Each is listed as a device of the domain 'switch'.
+  const haSwitches = (): HaSwitch[] => ha().switches?.() || [];
+  // A switch put in the model on another floor is that floor's, though its area is on both (a hall with the stairs): it
+  // is not offered here to be put a second time.
+  const placedOnOtherFloor = (sw: HaSwitch): boolean =>
+    (plan().storeys ?? []).some(storey => switchPlaced(storey, sw.entity));
+  const switchesHere = (): HaSwitch[] =>
+    deviceSwitches(plan(), haSwitches()).filter(sw => {
+      if (switchPlaced(plan(), sw.entity)) return true;
+      return ed.areaHere(sw.area) && !placedOnOtherFloor(sw);
+    });
+  const asDevice = (sw: HaSwitch): HaDevice => ({
+    entity: sw.entity,
+    name: sw.name,
+    area: sw.area,
+    domain: 'switch',
+  });
+  const isSwitch = (d: HaDevice | null | undefined): boolean => d?.domain === 'switch';
+  const switchOf = (d: HaDevice): HaSwitch | undefined => haSwitches().find(sw => sw.entity === d.entity);
+  // the item a switch powers, if it is on the plan
+  const itemOfSwitch = (entity: string | null | undefined): FurnitureItem | undefined =>
+    itemOf(plan(), noteOf(plan(), entity));
+  // what a switch powers: the owner's choice or the guess (null: not known)
+  const kindOfSwitch = (d: HaDevice): SwitchKind | null => {
+    const sw = switchOf(d);
+    return sw ? kindOf(sw, noteOf(plan(), sw.entity)) : null;
+  };
+  // a device, or a switch, is in the model: on its item or opening; a switch on the item it powers, or its icon at its spot
+  const inModel = (d: HaDevice): boolean =>
+    isSwitch(d) ? switchPlaced(plan(), d.entity) : !!recOf(plan(), d.entity);
+  // where a switch's badge is on the plan: its item's middle, or its icon's spot
+  const switchSpotOf = (entity: string): Point | null => {
+    const item = itemOfSwitch(entity);
+    if (item) return [item.x, item.y];
+    return noteOf(plan(), entity)?.at ?? null;
+  };
+  // the catalog item a switch puts on the plan (its kettle); null: its icon stands there
+  const modelOfSwitch = (d: HaDevice): string | null => {
+    const sw = switchOf(d);
+    return sw ? switchModel(sw, noteOf(plan(), sw.entity)) : null;
+  };
+  const byE = (e: string | null | undefined): HaDevice | undefined =>
+    devs().find(d => d.entity === e) ??
+    switchesHere()
+      .map(asDevice)
+      .find(d => d.entity === e);
+  // a switch's icon: its kind's, else a plug's or a plain switch's
+  const iconOf = (d: HaDevice): string => {
+    if (!isSwitch(d)) return deviceIcon(d);
+    const sw = switchOf(d);
+    const fallback = sw?.outlet ? 'plug' : 'power';
+    return kindInfo(kindOfSwitch(d))?.icon ?? fallback;
+  };
+  // the item under the pointer a switch may power: the smallest there that no device or other switch has (a TV on its stand)
+  function itemUnder(p: Point, d: HaDevice): FurnitureItem | null {
+    const under = plan().furniture.filter(
+      item => pointIn(p, corners(item)) && freeForSwitch(plan(), item, d.entity),
+    );
+    under.sort((a, b) => a.w * a.d - b.w * b.d);
+    return under[0] ?? null;
+  }
+  // the items of a switch's kind on the plan that it may take (a towel rail for a towel rail's switch): outlined while it is put
+  const kindItems = (d: HaDevice): FurnitureItem[] =>
+    plan().furniture.filter(
+      item => itemFitsKind(item, kindOfSwitch(d)) && freeForSwitch(plan(), item, d.entity),
+    );
+  function switchSpotAt(p: Point, d: HaDevice): SwitchSpot {
+    const under = itemUnder(p, d);
+    if (under && itemFitsKind(under, kindOfSwitch(d))) return {item: under};
+    return {at: p, on: under};
+  }
+  // Small appliances stand on what is under them (a kettle on a nightstand, a TV on its stand); the rest on the floor by a wall.
+  const ON_TOP = new Set([
+    'kettle',
+    'coffee',
+    'microwave',
+    'router',
+    'tv',
+    'monitor',
+    'printer',
+    'speaker',
+    'soundbar',
+    'humidifier',
+  ]);
+  // the height of the top an item stands on: a table's own (a dressing table's under its mirror), else the item's top
+  function topOf(item: FurnitureItem): number {
+    const table = byId(item.model)?.table;
+    if (typeof table === 'number') return zOf(item) + table;
+    return zOf(item) + item.h;
+  }
+  // a new catalog item for a switch, in the catalog's size and colour
+  function newSwitchItem(model: string): FurnitureItem | null {
+    const entry = byId(model);
+    if (!entry) return null;
+    const item: FurnitureItem = {
+      id: 'f' + Date.now().toString(36),
+      model,
+      w: entry.w,
+      d: entry.d,
+      h: entry.h,
+      rot: 0,
+      x: 0,
+      y: 0,
+      ...(entry.color ? {color: entry.color} : {}),
+      ...(entry.vars?.length ? {v: entry.vars[0][0] as string} : {}),
+    };
+    return fitNewItem(item, plan());
+  }
+  // Put a switch where the pointer is (switchSpotAt): onto its kind's item, or its own item there (made, or moved if it has
+  // one), or its icon. → whether it went.
+  function putSwitch(d: HaDevice, spot: SwitchSpot): boolean {
+    if (spot.item) return bindSwitch(plan(), d.entity, spot.item.id);
+    if (!spot.at) return false;
+    const at: Point = [Math.round(spot.at[0] * 100) / 100, Math.round(spot.at[1] * 100) / 100];
+    const model = modelOfSwitch(d);
+    if (!model) {
+      unplaceSwitch(plan(), d.entity);
+      tellSwitch(plan(), d.entity, {at});
+      return true;
+    }
+    const note = noteOf(plan(), d.entity);
+    let item = note?.made ? itemOfSwitch(d.entity) : undefined;
+    if (!item) {
+      const made = newSwitchItem(model);
+      if (!made) return false;
+      unplaceSwitch(plan(), d.entity);
+      plan().furniture.push(made);
+      tellSwitch(plan(), d.entity, {furn: made.id, made: true});
+      item = made;
+    }
+    if (spot.on && spot.on.id !== item.id && ON_TOP.has(model)) {
+      item.x = at[0];
+      item.y = at[1];
+      item.rot = spot.on.rot || 0;
+      item.z = Math.round(topOf(spot.on) * 1000) / 1000;
+      return true;
+    }
+    delete item.z; // the catalog's height: a kettle on a counter, a washer on the floor
+    const snapped = snapToWall(plan(), item, at, false, 0.25);
+    item.x = snapped.x;
+    item.y = snapped.y;
+    item.rot = snapped.rot;
+    return true;
+  }
   // what is happening now: “Heat · 25°”, “40% open”, “Open”
   function stateText(d: HaDevice): string {
     const x = ha().entity?.(d.entity);
+    if (isSwitch(d)) {
+      const sw = switchOf(d);
+      const power = sw?.power ? ha().entity?.(sw.power) : null;
+      const state = switchState(x, power);
+      if (!state.ok) return t('No connection');
+      if (!state.on) return t('Off|entity');
+      const drawing = state.watts != null && state.watts > 0;
+      return drawing
+        ? `${t('On|entity')} · ${wattsText(state.watts!, (value, digits) => num(value, digits))}`
+        : t('On|entity');
+    }
     const k = kind(d);
     if (k === 'ac') {
       const a = acView(x);
@@ -160,13 +359,15 @@ export function devicesMode(ed: Editor): DevicesMode {
     return !c.ok ? t('No connection') : c.open ? t('Open') : t('Closed');
   }
   const want = (d: HaDevice): string =>
-    kind(d) === 'ac'
-      ? t('Click a wall to place the air conditioner')
-      : kind(d) === 'cover'
-        ? t('Click a window')
-        : d.cls === 'window'
+    isSwitch(d)
+      ? t('Click where it stands')
+      : kind(d) === 'ac'
+        ? t('Click a wall to place the air conditioner')
+        : kind(d) === 'cover'
           ? t('Click a window')
-          : t('Click a door');
+          : d.cls === 'window'
+            ? t('Click a window')
+            : t('Click a door');
   const fits = (d: HaDevice, o: Opening): boolean =>
     kind(d) === 'cover'
       ? coverFits(o)
@@ -252,7 +453,8 @@ export function devicesMode(ed: Editor): DevicesMode {
     // placing or dragging: suitable openings — accented, the one under the pointer — thicker; for an air conditioner — the side under the pointer
     {
       const d = active();
-      if (d) {
+      if (d && isSwitch(d)) drawSwitchTargets(g, d);
+      else if (d) {
         if (kind(d) === 'ac') {
           if (hover?.wall) {
             const w = hover.wall;
@@ -289,7 +491,7 @@ export function devicesMode(ed: Editor): DevicesMode {
       drag?.moved && kind(drag.d) !== 'ac' ? drag : listDrag?.dragging && listDrag.at ? listDrag : null;
     for (const rec of plan().devices || []) {
       const d = byE(rec.entity);
-      if (!d || !recOf(plan(), d.entity) || ghost?.d === d) continue;
+      if (!d || !recOf(plan(), d.entity) || ghost?.d.entity === d.entity) continue;
       const q = spotOf(rec);
       if (!q) continue;
       const [X, Y] = v().S(q);
@@ -298,18 +500,76 @@ export function devicesMode(ed: Editor): DevicesMode {
       badge(g, X, Y, deviceIcon(d), sel().device === d.entity, warm);
       hits.push({e: d.entity, X, Y});
     }
+    // a switch on the item it powers: its icon on the item's middle; a switch of nothing the catalog has: at its spot (D-147)
+    for (const sw of switchesHere()) {
+      const spot = switchSpotOf(sw.entity);
+      if (!spot || ghost?.d.entity === sw.entity) continue;
+      const [X, Y] = v().S(spot);
+      badge(g, X, Y, iconOf(asDevice(sw)), sel().device === sw.entity, false);
+      hits.push({e: sw.entity, X, Y});
+    }
     if (ghost?.at) {
       g.globalAlpha = 0.9;
-      badge(g, ghost.at[0], ghost.at[1], deviceIcon(ghost.d), true, false);
+      badge(g, ghost.at[0], ghost.at[1], iconOf(ghost.d), true, false);
       g.globalAlpha = 1;
     }
   };
+  // A switch being put: the items of its kind outlined (a towel rail for a towel rail's switch), the one under the pointer
+  // thicker; elsewhere its own model's outline follows the pointer (a kettle), standing on what is under it.
+  function drawSwitchTargets(g: CanvasRenderingContext2D, d: HaDevice): void {
+    const spot = hover?.spot;
+    g.save();
+    g.lineJoin = 'round';
+    g.strokeStyle = pal.acc;
+    g.fillStyle = pal.acc;
+    const outlineOf = (points: Point[]): void => {
+      g.beginPath();
+      points.map(q => v().S(q)).forEach(([X, Y], i) => (i ? g.lineTo(X, Y) : g.moveTo(X, Y)));
+      g.closePath();
+    };
+    for (const item of kindItems(d)) {
+      const under = spot?.item?.id === item.id;
+      outlineOf(corners(item));
+      if (under) {
+        g.globalAlpha = 0.16;
+        g.fill();
+      }
+      g.globalAlpha = under ? 1 : 0.7;
+      g.lineWidth = under ? 3 : 1.6;
+      g.stroke();
+    }
+    const model = modelOfSwitch(d);
+    const entry = model ? byId(model) : null;
+    if (spot?.at && spot.on) {
+      outlineOf(corners(spot.on)); // what it will stand on
+      g.globalAlpha = 0.5;
+      g.lineWidth = 1.2;
+      g.stroke();
+    }
+    if (spot?.at && entry) {
+      const rot = spot.on && ON_TOP.has(model!) ? spot.on.rot || 0 : 0;
+      const ghostItem = {...newSwitchItem(model!)!, x: spot.at[0], y: spot.at[1], rot};
+      outlineOf(corners(ghostItem));
+      g.globalAlpha = 0.18;
+      g.fill();
+      g.globalAlpha = 0.95;
+      g.lineWidth = 2;
+      g.setLineDash([5, 4]);
+      g.stroke();
+      g.setLineDash([]);
+    }
+    g.restore();
+  }
   // the place under the pointer for device d: for an air conditioner — a room side, for the others — a suitable opening
   const targetAt = (
     e: Pick<PlanPointer, 'offsetX' | 'offsetY'>,
     p: Point,
     d: HaDevice,
   ): DeviceHoverTarget | null => {
+    if (isSwitch(d)) {
+      const spot = switchSpotAt(p, d);
+      return {spot, item: spot.item ?? null, t: {furn: spot.item?.id ?? ''}}; // a switch goes anywhere: putSwitch
+    }
     if (kind(d) === 'ac') {
       const w = wallAt(p);
       return w ? {wall: w, t: {room: w.room, edge: w.edge, t: w.t}} : null;
@@ -322,6 +582,14 @@ export function devicesMode(ed: Editor): DevicesMode {
   m.down = (e, p) => {
     if (placing) {
       const d = placing;
+      if (isSwitch(d)) {
+        if (!putSwitch(d, switchSpotAt(p, d))) return true; // taken by another switch — keep waiting (Esc to cancel)
+        placing = null;
+        hover = null;
+        sel().device = d.entity;
+        ed.commit();
+        return true;
+      }
       let r: PlanDevice | null = null;
       if (kind(d) === 'ac') {
         const w = wallAt(p);
@@ -366,13 +634,22 @@ export function devicesMode(ed: Editor): DevicesMode {
       return;
     }
     if (placing) {
-      const nh: DeviceHover | null = kind(placing) === 'ac' ? {wall: wallAt(p)} : openingAt(e, placing);
-      const k = nh?.o?.id || (nh?.wall && nh.wall.room + ':' + nh.wall.edge) || null;
-      if (k !== (hover?.o?.id || (hover?.wall && hover.wall.room + ':' + hover.wall.edge) || null)) {
+      const nh: DeviceHover | null = isSwitch(placing)
+        ? {spot: switchSpotAt(p, placing)}
+        : kind(placing) === 'ac'
+          ? {wall: wallAt(p)}
+          : openingAt(e, placing);
+      const keyOf = (h: DeviceHover | null): string | null =>
+        h?.spot?.item?.id ||
+        (h?.spot?.at && h.spot.at.join(',')) ||
+        h?.o?.id ||
+        (h?.wall && h.wall.room + ':' + h.wall.edge) ||
+        null;
+      if (keyOf(nh) !== keyOf(hover)) {
         hover = nh;
         ed.draw();
       }
-      v().cv.style.cursor = nh?.o || nh?.wall ? 'copy' : 'crosshair';
+      v().cv.style.cursor = nh?.o || nh?.wall || nh?.spot ? 'copy' : 'crosshair';
       return;
     }
     v().cv.style.cursor = hitAt(e) ? 'move' : 'grab';
@@ -383,7 +660,9 @@ export function devicesMode(ed: Editor): DevicesMode {
     drag = null;
     ed.drag = null;
     const ac = kind(d.d) === 'ac';
-    const ok = d.moved && (ac || (!!hover?.t && moveTo(plan(), d.d, hover.t)));
+    let ok = false;
+    if (d.moved && isSwitch(d.d)) ok = !!hover?.spot && putSwitch(d.d, hover.spot);
+    else if (d.moved) ok = ac || (!!hover?.t && moveTo(plan(), d.d, hover.t));
     hover = null; // missed — it stays where it was
     if (ok) ed.commit();
     else {
@@ -423,16 +702,25 @@ export function devicesMode(ed: Editor): DevicesMode {
       m.deselect();
       return;
     }
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
     const rec = (plan().devices || []).find(x => x.entity === sel().device);
-    if (rec && (e.key === 'Delete' || e.key === 'Backspace')) {
+    if (rec) {
       unplace(plan(), rec);
+      sel().device = null;
+      ed.commit();
+      return;
+    }
+    const entity = sel().device;
+    if (entity && switchPlaced(plan(), entity)) {
+      unplaceSwitch(plan(), entity); // the switch stays on its room's page
       sel().device = null;
       ed.commit();
     }
   };
   m.anchor = () => {
     const rec: PlanDevice | null = recOf(plan(), sel().device);
-    const q = rec && spotOf(rec);
+    const entity = sel().device;
+    const q: Point | null = rec ? spotOf(rec) : entity ? switchSpotOf(entity) : null;
     return q ? [q[0] - 0.3, q[1] - 0.3, q[0] + 0.3, q[1] + 0.3] : null;
   };
   m.reset = () => {
@@ -447,17 +735,25 @@ export function devicesMode(ed: Editor): DevicesMode {
     hover = null;
     listDrag = null;
   };
-  m.available = () => devs().some(d => roomOfArea(plan(), d.area));
+  m.available = () =>
+    devs().some(d => roomOfArea(plan(), d.area)) || switchesHere().some(sw => roomOfArea(plan(), sw.area));
   m.placing = () => placing; // for tests
   m.counts = () => {
     const c = {ac: 0, cover: 0, contact: 0};
     for (const d of devs()) c[kind(d) as keyof typeof c]++; // devs() holds only the kinds the model places
-    return c;
+    return {...c, switch: switchesHere().length};
   }; // for the wizard question
+  // Place automatically: devices on their spots, and switches on the one item of their kind in their room.
+  const placeAll = (target: Plan): number =>
+    autoPlace(target, devs(), e => ha().entity?.(e)) + autoBindSwitches(target, switchesHere());
 
   // ---------- panel above the selection ----------
   function ctxPanel(): void {
     const d = byE(sel().device);
+    if (d && isSwitch(d) && switchPlaced(plan(), d.entity)) {
+      switchPanel(d);
+      return;
+    }
     const rec = d && recOf(plan(), d.entity);
     if (!d || !rec) {
       ed.showCtx(null);
@@ -477,6 +773,98 @@ export function devicesMode(ed: Editor): DevicesMode {
     line.append(el('<span class="sep"></span>'), del);
     ed.showCtx([line]);
   }
+  // A switch on its item: its name and state, what it powers (a chip: the choice), and taking it off the item.
+  function switchPanel(d: HaDevice): void {
+    const line = el(
+      `<div class="line"><span class="dev-ic">${icon(iconOf(d), 15)}</span><b>${esc(d.name)}</b><small>${esc(stateText(d))}</small></div>`,
+    );
+    const chip = kindChip(d, false);
+    const off = el(
+      `<button class="ib bad" title="${esc(t('Remove from model (Delete)'))}">${icon('trash', 15)}</button>`,
+    );
+    off.onclick = () => {
+      unplaceSwitch(plan(), d.entity);
+      sel().device = null;
+      ed.commit();
+    };
+    line.append(chip, el('<span class="sep"></span>'), off);
+    ed.showCtx([line]);
+  }
+
+  // ---------- what a switch powers ----------
+  // The chip with a switch's kind, or "What does it power?" while not known; a click opens the choice. In the narrow row of
+  // the list the kind's short name ("Kitchen"), in the panel of the switch selected its whole name ("Kitchen appliance").
+  function kindChip(d: HaDevice, short: boolean): HTMLButtonElement {
+    const kindNow = kindInfo(kindOfSwitch(d));
+    let label: string;
+    if (kindNow) label = short ? t(kindNow.chip) : t(kindNow.name);
+    else label = short ? t('Choose|switch chip') : t('What does it power?');
+    const chip = el<HTMLButtonElement>(
+      `<button class="chip kind ${kindNow ? '' : 'unknown'}" title="${esc(t('What it powers'))}" aria-label="${esc(t('What it powers'))}">${esc(label)}</button>`,
+    );
+    chip.onpointerdown = e => e.stopPropagation(); // not a drag of its row
+    chip.onclick = e => {
+      e.stopPropagation(); // not a click on its row
+      kindPicker(chip, d);
+    };
+    return chip;
+  }
+  // The choice of what a switch powers, the most common first, and "Ask before turning off" under it (a fridge's switch
+  // asks by default: a tap by mistake would spoil the food).
+  function kindPicker(anchor: HTMLElement, d: HaDevice): void {
+    const sw = switchOf(d);
+    if (!sw) return;
+    const content = el('<div class="kind-pick"></div>');
+    content.appendChild(
+      el(`<div class="menu-head"><b>${esc(t('What does it power?'))}</b><small>${esc(d.name)}</small></div>`),
+    );
+    const grid = el('<div class="kind-grid"></div>');
+    const current = kindOfSwitch(d);
+    for (const info of SWITCH_KINDS) {
+      const button = el<HTMLButtonElement>(
+        `<button class="${info.id === current ? 'cur' : ''}">${icon(info.icon, 15)}<span>${esc(t(info.name))}</span></button>`,
+      );
+      button.onclick = () => {
+        closePop();
+        chooseKind(sw, info.id);
+      };
+      grid.appendChild(button);
+    }
+    content.appendChild(grid);
+    content.appendChild(el('<hr>'));
+    const askNow = asksFirst(sw, noteOf(plan(), sw.entity));
+    const askRow = el(
+      `<label class="menu-row check ask-first"><span>${esc(t('Ask before turning off'))}</span><input type="checkbox"${askNow ? ' checked' : ''}></label>`,
+    );
+    const askBox = askRow.querySelector('input')!; // the label above holds one
+    askBox.onchange = () => {
+      const note = noteOf(plan(), sw.entity);
+      const byKind = !!kindInfo(kindOf(sw, note))?.ask;
+      const asks = askBox.checked;
+      tellSwitch(plan(), sw.entity, {ask: asks === byKind ? undefined : asks}); // as its kind asks: nothing to keep
+      ed.commit();
+    };
+    content.appendChild(askRow);
+    panelPop(anchor, content, 'kind-pop');
+  }
+  // A kind chosen. "Light" makes it a lamp on its relay, set up in "Lights" from then on; any other is kept in the plan.
+  function chooseKind(sw: HaSwitch, kindId: SwitchKind): void {
+    if (kindId === 'light') {
+      // off the model first: its icon or the item put there for it would stay, out of reach of the Devices step
+      unplaceSwitch(plan(), sw.entity);
+      tellSwitch(plan(), sw.entity, {kind: undefined, ask: undefined}); // the lamp says it is a light
+      if (!isLampSwitch(plan(), sw.entity)) plan().lights.push(relayLamp(sw));
+      if (sel().device === sw.entity) sel().device = null;
+      ed.commit();
+      ed.banner(t('“{0}” is a light now: it’s in Lights.', sw.name), [
+        [t('Open Lights'), () => ed.setMode('lights')],
+        [t('Got it'), () => ed.banner()],
+      ]);
+      return;
+    }
+    tellSwitch(plan(), sw.entity, {kind: kindId});
+    ed.commit();
+  }
 
   // ---------- top row and list ----------
   m.refresh = () => {
@@ -488,7 +876,8 @@ export function devicesMode(ed: Editor): DevicesMode {
     // The button is there only while it would place something (the owner: it stayed after a press that placed nothing):
     // cameras, valves and leak sensors are not placed by it, nor a curtain whose room has no window, so a device without a
     // place is not enough. It is tried on a copy of the plan.
-    const placeable = autoPlace(structuredClone(plan()), D, e => ha().entity?.(e));
+    const S = switchesHere().map(asDevice);
+    const placeable = placeAll(structuredClone(plan()));
     if (placing) {
       tools.appendChild(el(`<span class="hint">${esc(want(placing))}</span>`));
       const c = el(`<button class="soft">${t('Cancel')}</button>`);
@@ -496,11 +885,11 @@ export function devicesMode(ed: Editor): DevicesMode {
       tools.appendChild(c);
     } else if (placeable) {
       const b = el(
-        `<button class="primary" title="${esc(t('Air conditioners go on a free wall, curtains on windows, sensors on their room’s windows and doors'))}">${icon('sparkles', 15)}${t('Place automatically')}</button>`,
+        `<button class="primary" title="${esc(t('Air conditioners go on a free wall, curtains on windows, sensors on their room’s windows and doors, a switch on the one thing of its kind in its room'))}">${icon('sparkles', 15)}${t('Place automatically')}</button>`,
       );
       b.onclick = () => {
         ed.versions.mark('before', 'autoDevices');
-        const placed = autoPlace(plan(), D, e => ha().entity?.(e));
+        const placed = placeAll(plan());
         ed.commit();
         ed.banner(t('Placed {0, plural, one {# device} other {# devices}}. Move any that are off.', placed), [
           [t('Got it'), () => ed.banner()],
@@ -510,38 +899,41 @@ export function devicesMode(ed: Editor): DevicesMode {
     }
     const side = $('side-body');
     side.innerHTML = '';
-    const on = D.filter(d => recOf(plan(), d.entity)).length;
-    ed.sideHead(t('Devices'), D.length ? t('{0} in the model', on) : '');
-    if (!D.length) {
+    const on = [...D, ...S].filter(inModel).length;
+    ed.sideHead(t('Devices'), D.length || S.length ? t('{0} in the model', on) : '');
+    if (!D.length && !S.length) {
       side.appendChild(
         el(
-          `<p class="empty">${t('Home Assistant has no air conditioners, curtains or door/window sensors.')}</p>`,
+          `<p class="empty">${t('Home Assistant has no air conditioners, curtains, door/window sensors or switches.')}</p>`,
         ),
       );
+      lightSwitchesLine(side);
       stepBanner();
       ctxPanel();
       return;
     }
-    for (const ar of ed.sortAreas(new Set(D.map(d => d.area || '')))) {
-      const ds = D.filter(d => (d.area || '') === ar).sort((a, b) =>
-        a.name.localeCompare(b.name, undefined, {numeric: true}),
-      );
+    const byName = (a: HaDevice, b: HaDevice): number =>
+      a.name.localeCompare(b.name, undefined, {numeric: true});
+    for (const ar of ed.sortAreas(new Set([...D, ...S].map(d => d.area || '')))) {
+      const ds = D.filter(d => (d.area || '') === ar).sort(byName);
+      const ss = S.filter(d => (d.area || '') === ar).sort(byName);
       const n = ds.filter(d => recOf(plan(), d.entity)).length;
       const room = roomOfArea(plan(), ar);
+      // the count is of the devices to place; a switch needs no place, an area of switches alone has none
       const body = section(side, 'dev:' + ar, ar ? ed.areaName(ar) : t('No area'), {
-        count: `${n}/${ds.length}`,
+        count: ds.length ? `${n}/${ds.length}` : '',
         open: !!room || !ar,
       });
       // why it is not in the model: a curtain needs a window (or a glazed door) in its room
       const why = (d: HaDevice): string =>
         room && kind(d) === 'cover' && !coverSpotsIn(plan(), room) ? t('no window') : t('not in the model');
-      if (!room)
+      if (!room && ds.length)
         body.appendChild(
           el(`<p class="empty">${t('This area isn’t on the plan — click a device, then its spot.')}</p>`),
         );
       for (const d of ds) {
         const placed = !!recOf(plan(), d.entity);
-        const cur = placing === d || sel().device === d.entity;
+        const cur = placing?.entity === d.entity || sel().device === d.entity;
         const row =
           el(`<div class="row device ${placed ? 'on' : ''} ${cur ? 'sel' : ''}" title="${esc(placed ? t('In the model · click to select, drag to move') : t('Drag onto the plan, or click and then pick a spot'))}">
           <span class="dev-ic">${icon(deviceIcon(d), 15)}</span><span class="nm">${esc(d.name)}</span><small>${esc(stateText(d))}</small>${placed ? icon('check', 14) : `<em>${esc(why(d))}</em>`}</div>`);
@@ -568,10 +960,95 @@ export function devicesMode(ed: Editor): DevicesMode {
         };
         body.appendChild(row);
       }
+      for (const d of ss) {
+        body.appendChild(switchRow(d));
+        if (placing?.entity === d.entity) body.appendChild(placingNote(d));
+      }
     }
+    lightSwitchesLine(side);
     stepBanner();
     ctxPanel();
   };
+  // A switch's row: its kind's icon, name and state, the chip of what it powers, a tick while it is on its item. Dragged onto
+  // the plan, or clicked and then the item: it powers that item. On its item a click selects it.
+  function switchRow(d: HaDevice): HTMLElement {
+    const placed = switchPlaced(plan(), d.entity);
+    const cur = placing?.entity === d.entity || sel().device === d.entity;
+    const tip = placed
+      ? t('In the model · click to select, drag to move')
+      : t('Drag onto the plan, or click and then pick a spot');
+    const row =
+      el(`<div class="row device switch ${placed ? 'on' : ''} ${cur ? 'sel' : ''}" title="${esc(tip)}">
+      <span class="dev-ic">${icon(iconOf(d), 15)}</span><span class="nm">${esc(d.name)}</span><small>${esc(stateText(d))}</small></div>`);
+    row.appendChild(kindChip(d, true));
+    if (placed) row.insertAdjacentHTML('beforeend', icon('check', 14));
+    row.onpointerdown = e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      listDrag = {d, x: e.clientX, y: e.clientY};
+    };
+    row.onclick = () => {
+      if (dropOk) {
+        dropOk = false;
+        return;
+      }
+      if (placed) {
+        sel().device = d.entity;
+        placing = null;
+      } else if (placing?.entity === d.entity) {
+        placing = null; // a second click on its row: never mind
+      } else {
+        placing = d;
+        sel().device = null;
+      }
+      hover = null;
+      m.refresh();
+      ed.draw();
+    };
+    return row;
+  }
+  // Under the row of a switch being put: what to click, where the eye is (the owner clicked a kettle and saw nothing happen:
+  // the only words were in the bar at the bottom). Its model goes where it stands, or its icon when the catalog has none.
+  function placingNote(d: HaDevice): HTMLElement {
+    const model = modelOfSwitch(d);
+    const entry = model ? byId(model) : null;
+    const hasKindItems = kindItems(d).length > 0;
+    let text: string;
+    if (entry && hasKindItems)
+      text = t(
+        'Click where it stands: its model ({0}) appears there and shows when it’s on. Or click one outlined on the plan.',
+        t(entry.name),
+      );
+    else if (entry)
+      text = t('Click where it stands: its model ({0}) appears there and shows when it’s on.', t(entry.name));
+    else if (hasKindItems)
+      text = t('Click what it powers, outlined on the plan, or where it is: its icon shows when it’s on.');
+    else text = t('Click where it is: its icon appears there and shows when it’s on.');
+    const note = el(`<p class="switch-placing">${esc(text)} </p>`);
+    const cancel = el<HTMLButtonElement>(`<button>${esc(t('Cancel'))}</button>`);
+    cancel.onclick = () => m.closeHint();
+    note.appendChild(cancel);
+    return note;
+  }
+  // Under the list: how many of this floor's switches are lights, set up in "Lights" (the owner looking for a switch here
+  // finds where it went).
+  function lightSwitchesLine(side: HTMLElement): void {
+    const lights = haSwitches().filter(
+      sw => !sw.part && ed.areaHere(sw.area) && switchStep(sw, noteOf(plan(), sw.entity)) === 'lights',
+    );
+    const lamps = haSwitches().filter(
+      sw => !sw.part && ed.areaHere(sw.area) && isLampSwitch(plan(), sw.entity),
+    );
+    const count = new Set([...lights, ...lamps].map(sw => sw.entity)).size;
+    if (!count) return;
+    const line = el(
+      `<p class="empty switch-lights">${esc(t('{0, plural, one {# switch is a light} other {# switches are lights}}: they’re in Lights.', count))} </p>`,
+    );
+    const go = el<HTMLButtonElement>(`<button class="link">${esc(t('Open Lights'))}</button>`);
+    go.onclick = () => ed.setMode('lights');
+    line.appendChild(go);
+    side.appendChild(line);
+  }
   // Home Assistant's states redraw the list and the tools; a press on them holds that until it is over, or the button or row
   // redrawn under the pointer gets no click (look/press-hold.ts). The pointer may come up over the plan: the window hears it.
   const refreshForStates = (): void => {
@@ -624,10 +1101,16 @@ export function devicesMode(ed: Editor): DevicesMode {
     const L = listDrag;
     listDrag = null;
     if (!L.dragging) return;
-    dropOk = true; // a click on the row after dragging is not a click
+    // The click that follows this release is not a click on a row. Released over the plan, the click goes to what holds both
+    // and never reaches the row to clear this, so it is cleared after that click (the next row clicked lost its click).
+    dropOk = true;
+    setTimeout(() => {
+      dropOk = false;
+    });
     const h = hover;
     hover = null;
-    if (h?.t && moveTo(plan(), L.d, h.t)) {
+    const landed = isSwitch(L.d) ? !!h?.spot && putSwitch(L.d, h.spot) : !!h?.t && moveTo(plan(), L.d, h.t);
+    if (landed) {
       sel().device = L.d.entity;
       ed.commit();
     } else {
@@ -655,12 +1138,14 @@ export function devicesMode(ed: Editor): DevicesMode {
       }
       return;
     }
-    const n = (plan().devices || []).filter(x => recOf(plan(), x.entity)).length;
+    const placedDevices = (plan().devices || []).filter(x => recOf(plan(), x.entity)).length;
+    const boundSwitches = switchesHere().filter(sw => switchPlaced(plan(), sw.entity)).length;
+    const n = placedDevices + boundSwitches;
     const key = 'on:' + n;
     if (stepKey === key && ed.stepNow()?.mode === m) return;
     stepKey = key;
     ed.step(
-      `${t('Check where the devices are: air conditioners, curtains, door and window sensors.')}<small>${t('Wrong spot? Drag it into place. When you’re done, click “Done”.')}</small>`,
+      `${t('Check where the devices are, and what each switch powers.')}<small>${t('Wrong spot? Drag it into place. When you’re done, click “Done”.')}</small>`,
       [
         [
           t('Done'),
@@ -679,7 +1164,7 @@ export function devicesMode(ed: Editor): DevicesMode {
     );
   }
   m.begin = () => {
-    autoPlace(plan(), devs(), e => ha().entity?.(e));
+    placeAll(plan());
     ed.wizard.set(plan().id, {dev: true});
     stepKey = null;
     ed.setMode('devices');

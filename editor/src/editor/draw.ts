@@ -10,13 +10,23 @@ import {
   storeyRooms,
 } from '../core/storeys.ts';
 import {t, num} from '../i18n/i18n.ts';
-import {WALL, area, joinGrown, labelPoint, openingCoords, openingOut, pointIn} from '../core/geometry.ts';
+import {
+  WALL,
+  area,
+  ceilingOf,
+  joinGrown,
+  labelPoint,
+  openingCoords,
+  openingOut,
+  pointIn,
+} from '../core/geometry.ts';
 import {outline, footRects, isRound, blockedDoorZones} from '../core/layout.ts';
 import {isRun, runGeo} from '../core/runs.ts';
 import {stairLines} from '../core/stairs.ts';
 import {zOf, nameOf} from '../core/catalog.ts';
 import {byId} from '../core/catalog.ts';
-import {swingOf, wallInfo, zoneParts} from '../core/plan.ts';
+import {OPENING, swingOf, wallInfo, zoneParts} from '../core/plan.ts';
+import {GARAGE_DOOR, garageDoorShape, isGarageDoor, liftsOut, openReach} from '../core/garage-door.ts';
 import {formFor, lineForm, isFurnStrip} from '../core/fixtures.ts';
 import type {RunSide} from '../core/runs.ts';
 import type {FurnitureItem, Outline, Plan, PlanLight, Point, Segment, Vector} from '../core/types.ts';
@@ -566,6 +576,55 @@ export function drawPlan(ed: Editor): void {
       }
       ctx.setLineDash([]);
     };
+    // A garage door (D-148), as a plan draws an up-and-over door: the shut door across the opening on the side it lifts into,
+    // and dashed, where it lies open under the ceiling.
+    const garageDoor = (): void => {
+      const room = plan.rooms.find(each => each.id === o0.at.room);
+      if (!room) return;
+      const wall = wallInfo(plan, room, o0.at.edge);
+      const lifts = liftsOut(o0);
+      // n points out of the opening's room; the wall's faces are WALL.inner into the room and the rest of it beyond
+      const into: Vector = lifts ? n : [-n[0], -n[1]];
+      const beyondFace = wall.interior ? wall.gap + WALL.inner : wall.t - WALL.inner;
+      const face = lifts ? beyondFace : WALL.inner;
+      const shape = garageDoorShape(
+        o.bottom ?? OPENING.door.bottom,
+        o.top ?? OPENING.door.top,
+        ceilingOf(plan),
+      );
+      const shut = face + GARAGE_DOOR.faceGap + GARAGE_DOOR.thickness / 2;
+      const lyingTo = shut + openReach(shape);
+      const length = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]) || 1;
+      const along: Vector = [(o.b[0] - o.a[0]) / length, (o.b[1] - o.a[1]) / length];
+      const overlap = GARAGE_DOOR.sideOverlap;
+      const at = (s: number, d: number): Point => [
+        o.a[0] + along[0] * s + into[0] * d,
+        o.a[1] + along[1] * s + into[1] * d,
+      ];
+      ctx.strokeStyle = pal.door;
+      ctx.lineWidth = Math.max(2, GARAGE_DOOR.thickness * v.sc);
+      ctx.beginPath();
+      ctx.moveTo(...v.S(at(-overlap, shut)));
+      ctx.lineTo(...v.S(at(length + overlap, shut)));
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.setLineDash([6, 4]);
+      v.path(
+        [
+          at(-overlap, shut),
+          at(-overlap, lyingTo),
+          at(length + overlap, lyingTo),
+          at(length + overlap, shut),
+        ],
+        false,
+      );
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    if (isGarageDoor(o0)) {
+      garageDoor();
+      continue;
+    }
     if (o.kind === 'door') {
       const L = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
       // an opening without a door — a hole in the wall, marked as a doorway; in old plans wide “doors” (over 1.15 m) are

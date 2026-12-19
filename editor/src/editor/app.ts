@@ -79,6 +79,7 @@ import {eveningRooms, shownByDay} from '../core/evening.ts';
 import {homeFacts} from './gallery.ts';
 import {NOT_ADMIN_CSS} from '../look/roles.ts';
 import {liveScene, shareStackedCovers} from '../core/devices.ts';
+import {switchScene} from '../core/switches.ts';
 import {
   lowerStoreys,
   lowerStoreysKey,
@@ -874,10 +875,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       }
       // devices from HA (D-048): curtains — how far open, air conditioners — the airflow, open windows and doors glow
       const live = liveScene(plan, ha);
-      ed.view.setFurniture(planFurniture(plan, live));
+      // the switches (D-147): an appliance on or off, a switch of nothing the catalog has as its icon
+      const switchesNow = switchScene(plan, ha.switches?.() ?? [], entity => ha.entity?.(entity));
+      ed.view.setFurniture(planFurniture(plan, {...live, power: switchesNow.power}));
       ed.view.setSensors(ed.spots!); // update set them before this frame
       ed.view.setClimate?.(live.climate);
+      ed.view.setSwitchMarks?.(switchesNow.marks);
       ed.view.setContacts?.(live.contacts);
+      ed.view.setGarageDoors?.(live.garages);
       ed.view.setVacuums?.(live.vacuums);
       const placed = plan.lights.filter(l => l.placed);
       const ceiling = ceilingOf(plan);

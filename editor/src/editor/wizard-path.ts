@@ -46,7 +46,7 @@ export const MAND: Array<[OnboardingStepId, string]> = [
   ['lights', N('Lights')],
 ];
 // The view for the card is part of “Sensors” (their first tile), there is no separate item (the owner, 2026-11-07).
-// “Devices” (D-048) — air conditioners, curtains, door/window sensors; asked about before sensors.
+// “Devices” (D-048) — air conditioners, curtains, door/window sensors, switches (D-147); asked about before sensors.
 export const OPT: Array<[OnboardingStepId, string, string]> = [
   ['devices', N('Devices'), 'airVent'],
   ['sensors', N('Sensors on walls'), 'thermo'],
@@ -153,6 +153,7 @@ export function createPath(ed: Editor): WizardPath {
       n('cover') && t('{0, plural, one {# curtain} other {# curtains}}', n('cover')),
       n('contact') &&
         t('{0, plural, one {# door/window sensor} other {# door/window sensors}}', n('contact')),
+      c.switch && t('{0, plural, one {# switch} other {# switches}}', c.switch),
     ].filter(Boolean);
     ed.step(
       t('Home Assistant has {0}. Show them in the model?', what.join(', ')),

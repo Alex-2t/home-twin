@@ -103,6 +103,18 @@ const shapes: Record<string, string> = {
   server:
     '<rect x="3" y="3.5" width="18" height="7" rx="2"/><rect x="3" y="13.5" width="18" height="7" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  // What a switch powers (D-147, core/switches.ts): a TV, a washing machine, a water heater, a coffee machine, a fridge,
+  // an aquarium, a plug. Our own, in this set's style.
+  tv: '<rect x="2.5" y="6.5" width="19" height="13.5" rx="2"/><path d="m16 2.5-4 4-4-4"/>',
+  washer:
+    '<rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M7 6h2.5M16 6h.01"/><circle cx="12" cy="13.5" r="4.5"/>',
+  boiler:
+    '<rect x="6.5" y="2.5" width="11" height="17" rx="3"/><circle cx="12" cy="8.5" r="2"/><path d="M9.5 14h5M9 19.5v2M15 19.5v2"/>',
+  coffee:
+    '<path d="M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4Z"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v2.5M12 3.5v2.5"/>',
+  fridge: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M6 9.5h12M9 5.5v2M9 12.5v3"/>',
+  fish: '<path d="M3 12c2.5-3.5 6-5.5 9.5-5.5 3.7 0 6.5 2.4 8 5.5-1.5 3.1-4.3 5.5-8 5.5C9 17.5 5.5 15.5 3 12Z"/><path d="M3 8.5c1.2 1.2 1.2 5.8 0 7M16.5 11.5v.01"/>',
+  plug: '<path d="M12 21.5v-4M9 8V2.5M15 8V2.5"/><path d="M6.5 8h11v4.5a4.5 4.5 0 0 1-4.5 4.5h-2a4.5 4.5 0 0 1-4.5-4.5Z"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 };

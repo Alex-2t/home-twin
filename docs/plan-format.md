@@ -121,3 +121,16 @@ Additions within version 1, no step needed (an older plan reads as it did):
   has the "Outside" step and a roof). It is asked with the floors when a home is started and changed in the settings.
   Without it, or with a value the editor does not know, a home with a `roof` or more than one floor is a house and any
   other a flat.
+- **Switches (D-147, 2026-12-17).** `switches` keeps what the owner told of Home Assistant's switches, one entry per
+  switch (`entity`): `kind`, what it powers (`light`, `media`, `vent`, `heat`, `laundry`, `boiler`, `kitchen`, `air`,
+  `cold`, `network`, `water`, `aquarium` or `other`); `ask`, whether it asks before it is turned off (none: by its kind, a
+  fridge's, the network's or an aquarium's do); `furn`, the item on the plan it powers, and `made` (true) when that item
+  was put there for the switch (its kettle), so it goes when the switch is taken away; `at`, the spot (`[x, y]`, metres) of
+  a switch of nothing on the plan (a pump), where its icon stands. A floor of a home of several has its own list. Without
+  it, or for a switch not in it, the kind is guessed from the switch's icon and name each time; a kind the editor does not
+  know is taken as `other`. An item a switch powers shows it in 3D, on or off; an editor that does not know `made` or `at`
+  keeps the item as an item and the switch unplaced.
+- **Garage doors (D-148, 2026-12-19).** A door's `garage` (true) makes it a sectional garage door: it lifts up under the
+  ceiling as it opens, into the side its `swing` opens to (`out`: beyond its wall); its hinge side means nothing to it.
+  Without it, a door is drawn as before; an editor that does not know it draws the door as a usual door or, wide and
+  with no swing, as an opening.

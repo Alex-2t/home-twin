@@ -4,7 +4,9 @@
 //   lights()    — lamps: [{id, entity, name, area, color, model?, members?}] (entity and device registries, light domain).
 //                 Service ones (entity_category config/diagnostic — key backlight, hub indicator) and hidden ones are not
 //                 included. members — for a light group: its members (the entity_id attribute). kind and h — demo data only (a shape hint);
-//   switches()  — switches (switch domain) with an area: [{entity, name, area}] — a relay that may have a light behind it;
+//   switches()  — switches (switch domain) with an area: [{entity, name, area, icon?, outlet?, device?, power?, part?}] — a relay
+//                 that may have a light behind it, or anything else a switch powers (core/switches.ts, D-147): the icon HA
+//                 shows, an outlet, its device's name and power sensor, and whether it is an option of a richer device;
 //   identify(e) — blink a lamp in the home to tell which one it is (in HA: light.turn_on with flash: 'short');
 //   setArea(e,a) — set a lamp's area (in HA: callWS {type:'config/entity_registry/update', entity_id, area_id};
 //                 on the entity, not the device — so the rest of a socket with sensors does not move; admin rights required);
@@ -237,6 +239,9 @@ export function mockHA({
   }));
   const subs = new Set<() => void>();
   const ssubs = new Set<() => void>();
+  const favoriteSwitches: HaSwitch[] = extra
+    .filter(item => item.domain === 'switch' && item.area && !switches.some(sw => sw.entity === item.entity))
+    .map(item => ({entity: item.entity, name: item.name, area: item.area}));
   // A demo window cover moves like a motor (D-122): opening or closing at the pace of its kind (COVER_TRAVEL_MS), its position reported
   // every COVER_REPORT_MS, then open or closed; stop leaves it where it has got to, a new command sets off from there. A cover that is
   // not a window's (a valve, a gate) changes at once.
@@ -307,7 +312,8 @@ export function mockHA({
     demo: true, // demo data: Preview shows “Demo”; in HA — real data
     areas: () => list,
     lights: () => lights,
-    switches: () => switches,
+    // the light relays, and the switches of the demo's "Favorites" that have an area (a kettle, a towel rail: D-147)
+    switches: () => [...switches, ...favoriteSwitches],
     sensors: () => sensors,
     state: e => {
       const v = states[e];

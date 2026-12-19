@@ -7,6 +7,7 @@ import {isRun, runGeo} from './runs.ts';
 import {layoutSensors} from './sensors.ts';
 import {sideWall, wallBase} from './surfaces.ts';
 import type {LiveScene} from './devices.ts';
+import type {SwitchPower} from './switches.ts';
 import type {RunGeo} from './runs.ts';
 import type {PlacedSensor, RoomView} from './sensors.ts';
 import {outline as itemOutline} from './layout.ts';
@@ -33,7 +34,12 @@ export interface PlanWalls {
   hidden: number;
 }
 /** An item as the 3D view takes it: a built-in run with its shape, a cover as open as HA says (0–1). */
-export type SceneItem = FurnitureItem & {geo?: RunGeo | null; open?: number; heading?: 1 | -1};
+export type SceneItem = FurnitureItem & {
+  geo?: RunGeo | null;
+  open?: number;
+  heading?: 1 | -1;
+  power?: SwitchPower;
+};
 
 // The rooms the dashboard card can build walls for: a room the plan check finds a problem in (its outline crosses itself, a side
 // under 5 cm, it overlaps another) is left out, so one room drawn wrong does not hide the whole home (the editor says what is
@@ -80,16 +86,21 @@ export function tryPlanWalls(plan: WallsInput): PlanWalls | null {
     return null;
   }
 }
-// furniture as the view takes it: built-in runs with their shape, curtains and doors as open as HA says (live — devices.ts: liveScene)
+// furniture as the view takes it: built-in runs with their shape, curtains and doors as open as HA says (live — devices.ts:
+// liveScene), an item a switch powers with the switch's state (switches.ts switchScene)
 export const planFurniture = (
   plan: Pick<Plan, 'rooms' | 'furniture'>,
-  live: Pick<LiveScene, 'open'> & Partial<Pick<LiveScene, 'heading'>>,
+  live: Pick<LiveScene, 'open'> & Partial<Pick<LiveScene, 'heading'>> & {power?: Map<string, SwitchPower>},
 ): SceneItem[] =>
   plan.furniture.map((f): SceneItem => {
     if (isRun(f)) return {...f, geo: runGeo(plan, f)};
-    if (!live.open.has(f.id)) return f;
+    const power = live.power?.get(f.id);
+    const powered: SceneItem = power ? {...f, power} : f;
+    if (!live.open.has(f.id)) return powered;
     const heading = live.heading?.get(f.id);
-    return heading ? {...f, open: live.open.get(f.id), heading} : {...f, open: live.open.get(f.id)};
+    return heading
+      ? {...powered, open: live.open.get(f.id), heading}
+      : {...powered, open: live.open.get(f.id)};
   });
 
 // readings on the walls (D-033): ctx — sensors, areas, state (editor/app.ts: sensorCtx); cam — the home view direction; moving — the one being dragged; roomView — the room the view was flown to

@@ -32,6 +32,7 @@ import {tiltOf, fitPhoto} from './underlay.ts';
 import {readPlan} from '../core/plan-file.ts';
 import {NewerPlanError, newerPlanText} from '../core/plan-format.ts';
 import {autoPlace} from '../core/devices.ts';
+import {autoBindSwitches, deviceSwitches} from '../core/switches.ts';
 import {idb} from './underlay.ts';
 import {axisCursor} from './drag-gesture.ts';
 import {routeHash, tellAddressChanged} from './route.ts';
@@ -1059,7 +1060,11 @@ export function createFlows(
       if (home.example && ed.ha?.demo) {
         const ha = ed.ha;
         const devices = ha.devices?.() || [];
-        const place = (floor: Plan): void => void autoPlace(floor, devices, entity => ha.entity(entity));
+        const switches = ha.switches?.() ?? [];
+        const place = (floor: Plan): void => {
+          autoPlace(floor, devices, entity => ha.entity(entity));
+          autoBindSwitches(floor, deviceSwitches(floor, switches)); // its kettle's switch on its kettle (D-147)
+        };
         if (hasStoreys(ed.plan)) {
           const shown = shownStorey(ed.plan).id;
           let next = ed.plan;

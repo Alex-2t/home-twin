@@ -2372,6 +2372,12 @@ export function roomsMode(ed: Editor): RoomsMode {
         b.onclick = () => ops.add(selWall()!, k); // the button is on the selected wall's panel
         return b;
       };
+      // a garage's outside wall: a garage door too (D-148), as wide as a one-car door where it fits
+      const garageDoor = el<HTMLButtonElement>(
+        `<button class="soft ctx-ic" title="${t('Add a garage door where you clicked the wall')}">${icon('plus', 13)}<span>${t('Garage door')}</span></button>`,
+      );
+      garageDoor.onclick = () => ops.addGarage(selWall()!); // the button is on the selected wall's panel
+      const garageDoors = ops.canGarage(W) ? [garageDoor] : [];
       const guided = wiz?.at === 'open';
       // A window and a door are named buttons, as the guided step has them: a bare “+” was not found on an iPad,
       // which shows no tooltip (a report of 2026-12-15: “Locating the main entrance”). Only the kinds that fit are
@@ -2388,7 +2394,7 @@ export function roomsMode(ed: Editor): RoomsMode {
           [['info', t('No room for a window or door: the wall is too short or taken.'), () => {}, 'note']],
           'start',
         );
-      const adds = fits.length ? fits.map(put) : [add];
+      const adds = fits.length ? [...fits.map(put), ...garageDoors] : [add];
       // “⋯”: what is rarely needed — the length, a railing instead of the wall, the thickness (when set to vary per wall)
       const rare: PopoverItem[] = [];
       if (whole)
@@ -2427,7 +2433,7 @@ export function roomsMode(ed: Editor): RoomsMode {
           : guided
             ? // the step is windows and doors, but a wall between rooms can still be removed right here: a wall drawn by
               // mistake, or one remembered late, is fixed without going back a step
-              [put('window'), put('door'), ...(W.interior ? [tog] : [])]
+              [put('window'), put('door'), ...garageDoors, ...(W.interior ? [tog] : [])]
             : W.rail
               ? [glass, rail, ...moreIfAny]
               : W.interior

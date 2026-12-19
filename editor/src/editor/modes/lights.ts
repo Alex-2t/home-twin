@@ -48,6 +48,7 @@ import {
 import type {Contour, LampCell, StripRuns} from '../../core/fixtures.ts';
 import {autoPlace, bindSeenLamp, placeLight} from '../../core/light-place.ts';
 import {switchLightScore} from '../../core/switch-light.ts';
+import {noteOf, offeredAsLight, relayLamp, tellSwitch} from '../../core/switches.ts';
 import {haBacklights} from '../ha.ts';
 import {giveSeenBack, isSeenLamp} from '../../core/seen-lamps.ts';
 import {moved, slideAlongWall} from '../nudge.ts';
@@ -857,25 +858,14 @@ export function lightsMode(ed: Editor): LightsMode {
   };
   // Not one of the owner's Home Assistant lights: a lamp the AI build saw, a switch or a backlight marked "It's a light". It can
   // be deleted from the plan (the owner: one added by mistake had no way out); a light from HA can only leave the plan's place.
-  // a switch marked "It's a light": a lamp of the plan on its relay, not placed yet
-  const relayLamp = (w: HaSwitch): PlanLight => ({
-    id: 'relay_' + w.entity,
-    entity: w.entity,
-    name: w.name,
-    area: w.area,
-    relay: true,
-    color: '#ffce87',
-    on: true,
-    placed: false,
-    points: [],
-    segments: [],
-    room: null,
-  });
   const removable = (L: PlanLight): boolean => !L.entity || !!L.relay || !!L.backlight;
   const deleteLamp = (L: PlanLight): void => {
     lift(L);
     const index = plan().lights.indexOf(L);
     if (index >= 0) plan().lights.splice(index, 1);
+    // a switch's lamp taken off: a "Light" chosen for it in "Devices" goes too, so the switch is offered as not known
+    if (L.relay && L.entity && noteOf(plan(), L.entity)?.kind === 'light')
+      tellSwitch(plan(), L.entity, {kind: undefined});
     if (sel().light === L.id) sel().light = null;
     if (cur === L.id) cur = null;
     merging = false;
@@ -1696,11 +1686,7 @@ export function lightsMode(ed: Editor): LightsMode {
     // a light just skipped (the trash) comes last: it was not this one, the chips after it would be off the card's edge
     const skipped = lamps.filter(x => x.skip);
     const relaysHere = (ed.ha.switches?.() || []).filter(
-      w =>
-        !!here &&
-        w.area === here &&
-        switchLightScore(w.name) >= 0 &&
-        !plan().lights.some(x => x.entity === w.entity),
+      w => !!here && w.area === here && offeredAsLight(plan(), w),
     );
     // a choice: a light of the plan, or a relay that becomes one when chosen (as its "It's a light" in the list makes it)
     const asChoice = (light: PlanLight): BindChoice => ({
@@ -1989,8 +1975,9 @@ export function lightsMode(ed: Editor): LightsMode {
     const a = asking();
     // area switches that are not lamps yet: lights on a relay (Sonoff, Aqara) — in HA this is a switch, not a light
     // another floor's switches and backlights are that floor's (ed.areaHere)
+    // (D-147) only the switches that look like lights or are not known: one of another kind is set up in "Devices"
     const relays = (ed.ha.switches?.() || []).filter(
-      w => !L0.some(l => l.entity === w.entity) && ed.areaHere(w.area),
+      w => !L0.some(l => l.entity === w.entity) && ed.areaHere(w.area) && offeredAsLight(plan(), w),
     );
     // a wall switch's own backlight (switch-light.ts) is no lamp of the plan: it is folded with the other switches, named
     // what it is, and "It's a light" makes a lamp of it (the owner's kids' room: its "Main light" was the panel's glow)
@@ -2114,8 +2101,9 @@ export function lightsMode(ed: Editor): LightsMode {
           };
           body.appendChild(row);
         }
-        // the switches that look like lights first; the ones that look like something else (an air conditioner's options, a
-        // socket, a boiler) folded under “Other switches” (the owner: the light relays were lost among twenty of them)
+        // the switches that look like lights first; one whose name looks like something else and that is still offered (its
+        // icon says it is a light) folded under “Other switches”, with the backlights (the owner: the light relays were lost
+        // among twenty of them). A switch of another kind (a socket, a boiler, an air conditioner's options) is in "Devices".
         // (while searching, every switch that matches is shown, folded or not)
         const areaSwitches = matchedRelays
           .map(w => ({w, score: switchLightScore(w.name)}))
@@ -2132,6 +2120,16 @@ export function lightsMode(ed: Editor): LightsMode {
             L0.push(relayLamp(w));
             ed.commit();
           };
+          // not a light: it goes to "Devices" as something else, where what it powers is chosen (D-147)
+          const notLight = el(
+            `<button class="ib not-light" aria-label="${esc(t('Not a light'))}">${icon('x', 14)}</button>`,
+          );
+          tip(notLight, t('Not a light: set it up in Devices'));
+          notLight.onclick = () => {
+            tellSwitch(plan(), w.entity, {kind: 'other'});
+            ed.commit();
+          };
+          row.append(notLight);
           body.appendChild(row);
         }
         for (const light of opened ? matchedBacklights : []) {

@@ -160,11 +160,18 @@ test('room screen: its own parts and “Favorites”, default — nothing in the
   c = addEntity(c, 'switch.kettle', 'Favorites');
   const saved = layoutToSave(c, ROOM_BUILTIN);
   assert.deepEqual(saved!.removed, ['extras']);
-  assert.deepEqual(ids(resolveLayout(saved, ROOM_BUILTIN)), ['lights', 'climate', 'covers', 'ac', 'fav1']);
+  assert.deepEqual(ids(resolveLayout(saved, ROOM_BUILTIN)), [
+    'lights',
+    'climate',
+    'covers',
+    'ac',
+    'switches',
+    'fav1',
+  ]);
   assert.deepEqual(addable(c, ROOM_BUILTIN), ['extras', 'entities']);
   assert.deepEqual(
     ids(resolveLayout({cards: [{id: 'now'}, {id: 'lights'}]}, ROOM_BUILTIN)),
-    ['lights', 'climate', 'ac', 'covers', 'extras'],
+    ['lights', 'climate', 'ac', 'covers', 'switches', 'extras'],
     'foreign ids are dropped',
   );
 });

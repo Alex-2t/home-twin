@@ -11,6 +11,7 @@ import type {
   LogbookEntry,
   HaStateChange,
   HaStatisticsRow,
+  HaSwitch,
   HaWeatherHour,
   Hass,
   HassAttributes,
@@ -25,6 +26,22 @@ import {rememberOwnCall, holdOwnLamp} from './own-changes.ts';
 
 const HOUR = 3600e3;
 const BOARD = 'home-twin-3d'; // the Home Twin dashboard (D-059); card.js and card-main.ts know it too
+// A device with one of these is a thing of its own: its switches are its options (an air conditioner's "Sleep", a camera's
+// "Privacy", a TV's "Picture mode"), not things a switch powers (D-147).
+const RICHER_DOMAINS = new Set([
+  'climate',
+  'cover',
+  'fan',
+  'vacuum',
+  'camera',
+  'media_player',
+  'water_heater',
+  'humidifier',
+  'lock',
+  'lawn_mower',
+  'alarm_control_panel',
+  'valve',
+]);
 
 /** The live layer has every member the demo lacks, and sets areas. */
 export type LiveHaLayer = HaLayer &
@@ -154,6 +171,58 @@ export function liveHA(initial: Hass): LiveHaLayer {
   };
   const nameOf = (entity: string): string =>
     hass.states[entity]?.attributes?.friendly_name || reg(entity)?.name || entity;
+  // The switches (D-147, core/switches.ts) with what tells what each powers: the icon HA shows for it, an outlet, its
+  // device's name, its device's power sensor (when the device has this one switch) and whether it is an option of a richer
+  // device. The list is read at every redraw of the dashboard, so it is made once for each states and registries HA has.
+  let switchesMade: {states: unknown; entities: unknown; devices: unknown; list: HaSwitch[]} | null = null;
+  function liveSwitches(): HaSwitch[] {
+    const made = switchesMade;
+    if (
+      made &&
+      made.states === hass.states &&
+      made.entities === hass.entities &&
+      made.devices === hass.devices
+    )
+      return made.list;
+    const byDevice = new Map<string, string[]>();
+    for (const entry of Object.values(hass.entities ?? {})) {
+      if (!entry.device_id) continue;
+      const ids = byDevice.get(entry.device_id) ?? [];
+      ids.push(entry.entity_id);
+      byDevice.set(entry.device_id, ids);
+    }
+    const list = ofDomain('switch')
+      .filter(shown)
+      .filter(areaOf)
+      .map(entity => {
+        const attributes = hass.states[entity].attributes;
+        const deviceId = reg(entity)?.device_id;
+        const device = deviceId ? hass.devices?.[deviceId] : undefined;
+        const siblings = deviceId ? (byDevice.get(deviceId) ?? []) : [];
+        const sw: HaSwitch = {entity, name: nameOf(entity), area: areaOf(entity)};
+        const icon = attributes.icon || reg(entity)?.icon;
+        if (icon) sw.icon = icon;
+        if (attributes.device_class === 'outlet') sw.outlet = true;
+        const deviceName = device?.name_by_user || device?.name;
+        if (deviceName) sw.device = deviceName;
+        const power = powerSensorOf(siblings);
+        if (power) sw.power = power;
+        if (siblings.some(id => RICHER_DOMAINS.has(id.split('.')[0]) && shown(id))) sw.part = true;
+        return sw;
+      });
+    switchesMade = {states: hass.states, entities: hass.entities, devices: hass.devices, list};
+    return list;
+  }
+  // A device's power sensor (W, kW), when the device has one switch: a plug's or a one-channel relay's own meter.
+  function powerSensorOf(siblings: string[]): string | null {
+    const switches = siblings.filter(id => id.startsWith('switch.') && shown(id));
+    if (switches.length !== 1) return null;
+    const meters = siblings.filter(id => {
+      const attributes = hass.states[id]?.attributes;
+      return id.startsWith('sensor.') && attributes?.device_class === 'power';
+    });
+    return meters.length === 1 ? meters[0] : null;
+  }
   // hidden and service ones (config, diagnostic) are not shown; an entity without a registry entry (from YAML) is shown
   const shown = (entity: string): boolean => {
     const entry = reg(entity);
@@ -313,11 +382,7 @@ export function liveHA(initial: Hass): LiveHaLayer {
           };
         });
     },
-    switches: () =>
-      ofDomain('switch')
-        .filter(shown)
-        .filter(areaOf)
-        .map(e => ({entity: e, name: nameOf(e), area: areaOf(e)})),
+    switches: () => liveSwitches(),
     sensors: () =>
       ofDomain('sensor')
         .map(e => {

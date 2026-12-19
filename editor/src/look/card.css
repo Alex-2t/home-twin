@@ -2241,6 +2241,18 @@ button.light-control.extra:hover .light-label strong {
   background: color-mix(in srgb, var(--tile-accent) 22%, transparent);
   color: var(--tile-accent);
 }
+/* a switch that must stay on (D-147) while it asks for the second tap: red, as the water valve's */
+.tile.switch.confirm {
+  border-color: color-mix(in srgb, rgb(var(--color-red, 219, 68, 55)) 55%, var(--line));
+}
+.tile.switch.confirm .tile-chip {
+  background: color-mix(in srgb, rgb(var(--color-red, 219, 68, 55)) 18%, transparent);
+  color: rgb(var(--color-red, 219, 68, 55));
+}
+.tile.switch.confirm small {
+  color: rgb(var(--color-red, 219, 68, 55));
+  white-space: normal; /* "Tap again to turn off" whole in a half-width tile */
+}
 .tile-text {
   min-width: 0;
 }

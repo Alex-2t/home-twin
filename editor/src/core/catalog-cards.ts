@@ -177,7 +177,11 @@ const GROUPS: [key: string, name: string, models: string[]][] = [
       'bin',
     ],
   ],
-  ['appliances', N('Appliances'), ['fridge', 'dishwasher', 'stove', 'microwave', 'coffee', 'freezer']],
+  [
+    'appliances',
+    N('Appliances'),
+    ['fridge', 'dishwasher', 'stove', 'microwave', 'coffee', 'kettle', 'freezer'],
+  ],
   ['dining', N('Dining tables'), ['diningTable', 'tableRound', 'tableExt', 'tableFold']],
   ['chairs', N('Chairs & stools'), ['chairCushion', 'barStool', 'stool', 'bench']],
   ['desks', N('Desks'), ['desk', 'deskCorner', 'deskStanding', 'pedestal']],
@@ -205,7 +209,7 @@ const GROUPS: [key: string, name: string, models: string[]][] = [
     N('Heating & air'),
     ['radiator', 'convector', 'towelRail', 'aircon', 'fireplace', 'purifier', 'humidifier', 'fan'],
   ],
-  ['utilities', N('Utilities'), ['gasBoiler', 'waterHeater', 'elPanel', 'netRack', 'thermostat']],
+  ['utilities', N('Utilities'), ['gasBoiler', 'waterHeater', 'elPanel', 'router', 'netRack', 'thermostat']],
   [
     'outdoor',
     N('Garage & outdoor'),

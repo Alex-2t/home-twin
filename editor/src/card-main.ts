@@ -24,6 +24,7 @@ import {migrate} from './core/plan.ts';
 import {syncRuns} from './core/runs.ts';
 import {syncFurnStrips} from './core/fixtures.ts';
 import {liveScene} from './core/devices.ts';
+import {switchScene} from './core/switches.ts';
 import {ceilingOf, validate} from './core/geometry.ts';
 import {
   tryPlanWalls,
@@ -493,10 +494,14 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   function live(): void {
     const plan = ed.plan;
     const l = liveScene(plan, ha);
-    view.setFurniture(planFurniture(plan, l));
+    // the switches (D-147): an appliance on or off, a switch of nothing the catalog has as its icon
+    const switchesNow = switchScene(plan, ha.switches?.() ?? [], entity => ha.entity?.(entity));
+    view.setFurniture(planFurniture(plan, {...l, power: switchesNow.power}));
     view.setSensors(planSpots(plan, ed.sensorCtx(), {cam: view.homeCam?.(), roomView}));
     view.setClimate?.(l.climate);
+    view.setSwitchMarks?.(switchesNow.marks);
     view.setContacts?.(l.contacts);
+    view.setGarageDoors?.(l.garages);
     view.setVacuums?.(l.vacuums);
   }
   // no home yet: say so, and administrators get a way to the editor

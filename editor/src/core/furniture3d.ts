@@ -6,6 +6,9 @@ import {softGeometry} from './soft.ts';
 import {channelPanel, tuftedPanel} from './tufting.ts';
 import {bladeGeometry, floretGeometry, paintAlong, paintGeometry} from './leaf-blade.ts';
 import type {LeafPoint} from './leaf-blade.ts';
+import type {SwitchPower} from './switches.ts';
+import {dressForPower} from './power-looks.ts';
+import type {PowerSpots} from './power-looks.ts';
 import type {SoftPiece} from './soft.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries, mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -43,7 +46,12 @@ const isMesh = (object: THREE.Object3D): object is THREE.Mesh => (object as THRE
  * An item as the 3D view builds it (plan-scene.ts planFurniture): a plan item; a built-in run with its shape on the plan
  * (runs.ts runGeo); curtains or a blind as far open as HA says (0–1).
  */
-export type Item3d = FurnitureItem & {geo?: RunGeo | null; open?: number; heading?: 1 | -1};
+export type Item3d = FurnitureItem & {
+  geo?: RunGeo | null;
+  open?: number;
+  heading?: 1 | -1;
+  power?: SwitchPower;
+};
 
 /** What the shared builders read of an item: its size, its colour, its worktop, its variant and a kitchen unit's fronts. */
 type Look = Pick<FurnitureItem, 'w' | 'd' | 'h' | 'color' | 'top' | 'v' | 'fronts'>;
@@ -3643,6 +3651,11 @@ function movingGroup(g: THREE.Group): THREE.Group {
   g.add(moving);
   return moving;
 }
+// Where a model has what its on-look lights up or moves (its screen, its display, its door): told for an item a switch powers
+// (power-looks.ts, D-147); nothing is drawn for it here.
+function powerSpots(g: THREE.Object3D, spots: PowerSpots): void {
+  g.userData.powerSpots = {...g.userData.powerSpots, ...spots};
+}
 // How a heavy drape hangs: its pinch-pleated heading holds the folds shallow and even at the top; below it the cloth falls into
 // deeper folds that drift a little sideways and open out towards the hem. Deep in a fold the cloth lies in its own shadow (the
 // vertices' shade), which is what makes folds read as folds from across the room.
@@ -3887,6 +3900,10 @@ function appliance(g: THREE.Object3D, {w, d, h, color = 'white'}: Look, kind: st
     part(g, w - 0.04, 0.05, d * 0.22, lid, 0, h, -d / 2 + d * 0.12, 0.01);
     part(g, w * 0.36, 0.03, 0.004, dark, 0, h + 0.02, -d / 2 + d * 0.23 + 0.001, 0.002);
     cyl(g, 0.025, 0.02, ch, w / 2 - 0.08, h + 0.05, -d / 2 + d * 0.12, {seg: 20});
+    powerSpots(g, {
+      display: {x: 0, y: h + 0.035, z: -d / 2 + d * 0.23 + 0.003, w: w * 0.36, h: 0.03},
+      displayText: '0:48',
+    });
     return;
   }
   const py = h - 0.145;
@@ -3920,6 +3937,11 @@ function appliance(g: THREE.Object3D, {w, d, h, color = 'white'}: Look, kind: st
     {axis: 'z', seg: 40},
   );
   if (kind === 'dryer') part(g, w * 0.22, 0.012, 0.004, dark, 0, 0.06, d / 2 + 0.002, 0.003); // grille at the bottom — air outlet
+  powerSpots(g, {
+    door: {x: 0, y: dy, z: d / 2 + 0.014, r: r - 0.014, water: kind === 'washer'},
+    display: {x: w * 0.06, y: py + 0.0775, z: d / 2 + 0.004, w: w * 0.2, h: 0.045},
+    displayText: kind === 'dryer' ? '0:52' : '1:24',
+  });
 }
 // Clothes on hangers along a rail from x0 to x1 (rail at height ry, garment depth dz): varying lengths and colors.
 function clothes(g: THREE.Object3D, x0: number, x1: number, ry: number, dz: number): void {
@@ -5256,6 +5278,10 @@ function wideFridge(g: THREE.Object3D, {w, d, h, color = 'white', v}: Look): voi
     bar(xl - 0.04, h * 0.3, h * 0.85);
     bar(xl + 0.04, h * 0.3, h * 0.85);
     part(g, 0.16, 0.26, 0.012, mat(0x1d1f22, 0.3), (-w / 2 + xl) / 2, h * 0.5, d / 2 + 0.002, 0.012);
+    powerSpots(g, {
+      display: {x: (-w / 2 + xl) / 2, y: h * 0.5 + 0.31, z: d / 2 - 0.0015, w: 0.12, h: 0.045},
+      displayText: '-18°',
+    });
   } else {
     const yb = h * 0.36;
     part(g, w - 0.008, yb - 0.05, D - 0.004, fr, 0, 0.04, z, 0.014);
@@ -5264,6 +5290,10 @@ function wideFridge(g: THREE.Object3D, {w, d, h, color = 'white', v}: Look): voi
     bar(-0.04, yb + 0.25, h - 0.15);
     bar(0.04, yb + 0.25, h - 0.15);
     part(g, w * 0.6, 0.02, 0.025, hm, 0, yb - 0.08, d / 2 + 0.015, 0.008);
+    powerSpots(g, {
+      display: {x: w / 4, y: h * 0.72, z: d / 2 - 0.0015, w: 0.12, h: 0.045},
+      displayText: '4°',
+    });
   }
 }
 const ART = [0xd9a441, 0x3e4b60, 0xa8644b, 0x98a38f, 0xe9e2d4, 0x27282b, 0x6f8fa8];
@@ -7233,6 +7263,10 @@ const GEN: Record<string, Generator> = {
       part(g, gripW, 0.022, 0.005, seal, gripX, y, d / 2 - 0.0025, 0.006);
       part(g, gripW, 0.006, 0.006, enamel, gripX, y + 0.016, d / 2 - 0.003, 0.002);
     }
+    powerSpots(g, {
+      display: {x: w * 0.24, y: split + 0.075, z: d / 2 - 0.0035, w: 0.1, h: 0.04},
+      displayText: '4°',
+    });
   },
   dresser(g, p) {
     // a neoclassic chest has two small drawers over its long ones; a wide modern one, two columns
@@ -7516,6 +7550,7 @@ const GEN: Record<string, Generator> = {
   tv(g, {w, d, h, color}) {
     part(g, w, h, d, color === 'black' ? mat(0x1b1c1f, 0.35) : finish(color), 0, 0, 0, 0.006);
     part(g, w - 0.024, h - 0.024, 0.004, mat(0x07080b, 0.12), 0, 0.012, d / 2, 0.001);
+    powerSpots(g, {screen: {x: 0, y: h / 2, z: d / 2 + 0.002, w: w - 0.024, h: h - 0.024}});
   },
   // Sink: a cutout in the countertop with a bowl beneath; from 80 cm — bowl on the left and a drainer on the right. The carcass is lower so the bowl is visible.
   kitchenSink(g, p) {
@@ -7611,6 +7646,10 @@ const GEN: Record<string, Generator> = {
     const y = k.y1 - 0.08;
     part(g, w - 0.008, 0.077, 0.02, dark, 0, y, k.F - 0.01, 0.003);
     part(g, 0.07, 0.022, 0.004, mat(0x0b0c0e, 0.1), w / 2 - 0.12, y + 0.028, k.F, 0.002);
+    powerSpots(g, {
+      display: {x: w / 2 - 0.12, y: y + 0.039, z: k.F + 0.002, w: 0.07, h: 0.022},
+      displayText: '2:10',
+    });
     for (let i = 0; i < 4; i++)
       cyl(g, 0.008, 0.004, mat(0xb9bcc0, 0.3), -w / 2 + 0.08 + i * 0.045, y + 0.039, k.F + 0.002, {
         axis: 'z',
@@ -7770,6 +7809,12 @@ const GEN: Record<string, Generator> = {
       part(g, w - 0.06, 0.004, d - 0.06, mat(0x6b6e73, 0.5), 0, -0.004, 0, 0.001);
       part(g, cw, h - 0.195, cd, st, 0, 0.195, cz, 0.003);
     }
+    powerSpots(g, {
+      lamps: [
+        [-w * 0.3, -0.004, d * 0.08],
+        [w * 0.3, -0.004, d * 0.08],
+      ],
+    });
   },
   // ---------- bathroom ----------
   // Toilet: the bowl is an ellipse sized to fit, floor-standing with a cistern or wall-hung on an installation frame box (height is the top of the cistern or box).
@@ -8229,7 +8274,8 @@ const GEN: Record<string, Generator> = {
     part(g, w - 0.06, 0.006, 0.02, glow(0xfff2dc), 0, -0.004, d / 2 - 0.05, 0.002);
   },
   // Towel warmer: a ladder (two uprights and crossbars) or a serpentine of a single pipe; wall brackets.
-  towelRail(g, {w, d, h, v, color = 'chrome'}) {
+  towelRail(g, p) {
+    const {w, d, h, v, color = 'chrome'} = p;
     const m = finish(color);
     const r = 0.013;
     const zf = d / 2 - 0.03;
@@ -8262,6 +8308,13 @@ const GEN: Record<string, Generator> = {
         cyl(g, 0.0095, 2 * Lx, m, 0, y, zf, {axis: 'x', seg: 12});
       }
     }
+    // a rail on a switch is an electric one: its heating element's control box by the foot of its right side (D-147)
+    if (p.power) {
+      const controlX = w / 2 - 0.045;
+      part(g, 0.034, 0.075, 0.034, mat(0xf4f4f2, 0.35), controlX, 0.005, zf, 0.008);
+      part(g, 0.008, 0.008, 0.003, glow(0xff8a3d), controlX, 0.055, zf + 0.0175, 0.002);
+      powerSpots(g, {halo: [controlX, 0.059, zf + 0.02], warmth: {x: 0, y: h / 2, z: zf + 0.016, w, h}});
+    }
   },
   // ---------- climate ----------
   // Radiator: sectional (fins) or panel (smooth front, grille on top); pipes to the floor and a thermostatic head on the right.
@@ -8289,6 +8342,7 @@ const GEN: Record<string, Generator> = {
       cyl(g, 0.011, lift + 0.02, ch, s * (w / 2 - 0.05), -lift, -d / 2 + 0.025, {seg: 12});
     cyl(g, 0.016, 0.05, ch, w / 2 - 0.05, -0.03, -d / 2 + 0.025, {axis: 'z', seg: 16});
     cyl(g, 0.026, 0.06, mat(0xf3f3f1, 0.4), w / 2 - 0.05, -0.03, -d / 2 + 0.08, {axis: 'z'});
+    powerSpots(g, {warmth: {x: 0, y: h / 2, z: d / 2 + 0.004, w, h}});
   },
   // Wall-mounted air conditioner: rounded body, front panel, a louvered slot at the bottom, indicator, grille on top.
   aircon(g, {w, d, h, color}) {
@@ -8986,6 +9040,7 @@ const GEN: Record<string, Generator> = {
     const zs = d / 2 - 0.02;
     part(g, w, sh, 0.018, bd, 0, sy, zs, 0.006);
     part(g, w - 0.016, sh - 0.016, 0.003, sc, 0, sy + 0.008, zs + 0.009, 0.001);
+    powerSpots(g, {screen: {x: 0, y: sy + sh / 2, z: zs + 0.0105, w: w - 0.016, h: sh - 0.016}});
     part(g, w * 0.4, sh * 0.5, 0.025, bd, 0, sy + sh * 0.25, zs - 0.02, 0.01);
     if (v === 'arm') {
       part(g, 0.05, 0.12, 0.06, mt, 0, -0.06, -d / 2 + 0.03, 0.008);
@@ -9502,8 +9557,213 @@ const GEN: Record<string, Generator> = {
         g.add(t);
       }
     }
+    // its zones, as the burners and rings above are placed (back left, back right, front left, front right)
+    const zones = [
+      [-0.13, -0.13, 0.09],
+      [0.13, -0.13, 0.07],
+      [-0.13, 0.11, 0.07],
+      [0.13, 0.11, 0.09],
+    ].map(([x, z, r]) => ({x: (x * w) / 0.6, z: (z * d) / 0.6, r: v === 'gas' ? 0.05 : (r * w) / 0.6}));
+    powerSpots(g, {hob: {zones, y: v === 'gas' ? T + 0.012 : T + 0.008, gas: v === 'gas'}});
   },
   // Microwave: body, a door with a dark window, a panel on the right.
+  // An electric kettle on its power base (D-147): a jug with a lip spout and a handle across from it, a water gauge by the
+  // handle and its switch under it; or a glass one, its water seen through it between steel bands. Its x runs from the spout
+  // (left) to the handle (right).
+  kettle(g, p) {
+    const {w, d, h, v, color} = p;
+    const glassJug = v === 'glass';
+    const plastic = mat(0x1d1e21, 0.45);
+    const own = finish(color);
+    const steelJug = color === 'steel' && !glassJug;
+    // the handle, the lid and the base: black on a steel jug, the colour on a coloured or a glass one
+    const trim = steelJug ? plastic : own;
+    const radius = Math.min(d / 2 - 0.005, (w - 0.084) / 2);
+    const middle = -w / 2 + 0.035 + radius;
+    const baseHeight = 0.022;
+    const top = h - 0.034;
+    const tall = top - baseHeight;
+    // the power base, a little wider than the jug, its plate a shade darker
+    cyl(g, radius + 0.008, baseHeight - 0.004, trim, middle, 0, 0, {rb: radius + 0.012, seg: 48});
+    cyl(g, radius + 0.002, 0.004, plastic, middle, baseHeight - 0.004, 0, {seg: 48});
+    // the jug's outline, from its foot to its rim: full at the bottom, narrowing to the shoulder
+    const outline: Flat[] = [
+      [radius * 0.94, 0],
+      [radius, 0.008],
+      [radius * 1.012, tall * 0.32],
+      [radius * 0.975, tall * 0.66],
+      [radius * 0.88, tall * 0.92],
+      [radius * 0.85, tall],
+    ];
+    const radiusAt = (y: number): number => {
+      for (let i = 1; i < outline.length; i++) {
+        const [r0, y0] = outline[i - 1];
+        const [r1, y1] = outline[i];
+        if (y <= y1) return r0 + ((r1 - r0) * (y - y0)) / Math.max(1e-6, y1 - y0);
+      }
+      return outline[outline.length - 1][0];
+    };
+    const lathe = (points: Flat[], segments: number, from = 0, turn = Math.PI * 2): THREE.LatheGeometry =>
+      new THREE.LatheGeometry(
+        points.map(([r, y]) => new THREE.Vector2(r, y)),
+        segments,
+        from,
+        turn,
+      );
+    const jugMaterial = glassJug ? transp(0xe4edf1, 0.28, 0.04) : own;
+    const jug = new THREE.Mesh(lathe(outline, 56), jugMaterial);
+    jug.position.set(middle, baseHeight, 0);
+    jug.castShadow = !glassJug;
+    jug.receiveShadow = true;
+    g.add(jug);
+    const spots: PowerSpots = {};
+    if (glassJug) {
+      // steel bands at the foot and the rim, the heating plate, and the water in it
+      const steel = METAL();
+      cyl(g, radius * 1.006, 0.026, steel, middle, baseHeight, 0, {rb: radius * 0.95, seg: 48});
+      cyl(g, radius * 0.86, 0.016, steel, middle, top - 0.016, 0, {rb: radius * 0.875, seg: 48});
+      cyl(g, radius * 0.92, 0.004, steel, middle, baseHeight + 0.012, 0, {seg: 40});
+      const waterTop = tall * 0.62;
+      const waterOutline: Flat[] = outline
+        .filter(([, y]) => y < waterTop)
+        .map(([r, y]): Flat => [r * 0.965, Math.max(0.014, y)]);
+      waterOutline.push([radiusAt(waterTop) * 0.965, waterTop], [0, waterTop]);
+      const waterShape = lathe(waterOutline, 48);
+      const water = new THREE.Mesh(waterShape, transp(0x9cc9e0, 0.32, 0.05));
+      water.position.set(middle, baseHeight, 0);
+      water.castShadow = false;
+      g.add(water);
+      spots.kettle = {
+        ring: {x: middle, y: baseHeight - 0.001, r: radius + 0.006},
+        water: {geometry: waterShape, x: middle, y: baseHeight, height: waterTop, radius},
+      };
+    } else {
+      // a band round its foot, and the water gauge by the handle: dark glass on the jug's front quarter
+      cyl(g, radius * 0.99, 0.012, steelJug ? plastic : CHROME(), middle, baseHeight, 0, {
+        rb: radius * 0.95,
+        seg: 48,
+      });
+      const gaugeOutline: Flat[] = [];
+      for (let y = tall * 0.2; y <= tall * 0.7 + 1e-6; y += tall * 0.1)
+        gaugeOutline.push([radiusAt(y) + 0.0012, y]);
+      const gaugeShape = lathe(gaugeOutline, 8, 0.42, 0.36);
+      const gauge = new THREE.Mesh(gaugeShape, mat(0x1f2a33, 0.12));
+      gauge.position.set(middle, baseHeight, 0);
+      g.add(gauge);
+      spots.kettle = {
+        ring: {x: middle, y: baseHeight - 0.001, r: radius + 0.006},
+        gauge: {geometry: gaugeShape, x: middle, y: baseHeight},
+      };
+    }
+    // the lid: a low dome on the rim, its knob on top
+    const lidRadius = radius * 0.85;
+    const lid = new THREE.Mesh(
+      new THREE.SphereGeometry(lidRadius, 40, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      trim,
+    );
+    lid.scale.y = 0.02 / lidRadius;
+    lid.position.set(middle, top, 0);
+    lid.castShadow = true;
+    g.add(lid);
+    cyl(g, 0.013, 0.014, steelJug ? plastic : CHROME(), middle, top + 0.016, 0, {rb: 0.016, seg: 20});
+    // the lip spout on the left, leaning out
+    const spoutAngle = 0.87;
+    const spoutLength = 0.048;
+    const spoutFoot = new THREE.Vector3(middle - radiusAt(tall * 0.86) * 0.86, baseHeight + tall * 0.86, 0);
+    const spoutAim = new THREE.Vector3(-Math.sin(spoutAngle), Math.cos(spoutAngle), 0);
+    const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.022, spoutLength, 24), jugMaterial);
+    spout.rotation.z = spoutAngle;
+    spout.position.copy(spoutFoot).addScaledVector(spoutAim, spoutLength / 2);
+    spout.scale.z = 0.8;
+    spout.castShadow = !glassJug;
+    g.add(spout);
+    const spoutTip = spoutFoot.clone().addScaledVector(spoutAim, spoutLength);
+    spots.steam = [spoutTip.x, spoutTip.y + 0.01, 0];
+    // the handle on the right: a grip from the rim down to the foot, oval in section
+    const side = middle + radius;
+    const grip = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(middle + radius * 0.75, baseHeight + tall * 0.96, 0),
+      new THREE.Vector3(side + 0.026, baseHeight + tall * 0.985, 0),
+      new THREE.Vector3(side + 0.038, baseHeight + tall * 0.82, 0),
+      new THREE.Vector3(side + 0.036, baseHeight + tall * 0.36, 0),
+      new THREE.Vector3(side + 0.018, baseHeight + tall * 0.17, 0),
+      new THREE.Vector3(side - 0.004, baseHeight + tall * 0.12, 0),
+    ]);
+    const handle = new THREE.Mesh(new THREE.TubeGeometry(grip, 48, 0.0105, 12), trim);
+    handle.scale.z = 1.5;
+    handle.castShadow = true;
+    g.add(handle);
+    // its switch under the handle, the light beside it
+    part(g, 0.018, 0.01, 0.02, plastic, side + 0.012, baseHeight + tall * 0.1, 0, 0.003);
+    part(
+      g,
+      0.005,
+      0.004,
+      0.003,
+      glow(0x4fb6ff),
+      side + 0.012,
+      baseHeight + tall * 0.1 + 0.003,
+      0.0115,
+      0.001,
+    );
+    powerSpots(g, spots);
+  },
+  // A Wi-Fi router (D-147): a low box with its lights along the front and four antennas at the back; or a mesh unit, a
+  // rounded tower with one light on its front.
+  router(g, p) {
+    const {w, d, h, v, color} = p;
+    const shell = color === 'white' ? mat(0xf2f2f0, 0.42) : mat(tone(color, {black: 0x1c1d20}), 0.5);
+    const dark = mat(0x111214, 0.5);
+    if (v === 'mesh') {
+      part(g, w * 0.86, 0.006, d * 0.86, dark, 0, 0, 0, 0.004);
+      part(g, w, h - 0.006, d, shell, 0, 0.006, 0, Math.min(w, d) * 0.24);
+      cyl(
+        g,
+        Math.min(w, d) * 0.3,
+        0.002,
+        mat(shade(color === 'white' ? 0xf2f2f0 : 0x1c1d20, 0.9), 0.6),
+        0,
+        h - 0.001,
+        0,
+        {
+          seg: 40,
+        },
+      );
+      part(g, 0.006, 0.006, 0.002, glow(0x7fe3c4), 0, h * 0.8, d / 2 + 0.0005, 0.002);
+      powerSpots(g, {halo: [0, h * 0.8, d / 2 + 0.004], haloColour: 0x7fe3c4});
+      return;
+    }
+    const body = Math.min(0.038, h * 0.2);
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1])
+        cyl(g, 0.01, 0.005, dark, sx * (w / 2 - 0.03), 0, sz * (d / 2 - 0.025), {seg: 10});
+    part(g, w, body - 0.005, d, shell, 0, 0.005, 0, 0.012);
+    // vent slots across its top
+    for (let i = 0; i < 9; i++)
+      part(g, w * 0.52, 0.001, 0.003, dark, 0, body - 0.0005, -d * 0.22 + i * d * 0.055, 0.0005);
+    // power, internet, two Wi-Fi bands, the network port: each its own light (the Wi-Fi and network ones flicker while on)
+    const lights = [0x6fe08a, 0x6fe08a, 0x6fd0ff, 0x6fd0ff, 0x6fe08a];
+    lights.forEach((colour, index) => {
+      const x = -w * 0.24 + index * 0.022;
+      part(g, 0.008, 0.003, 0.002, glow(colour), x, body * 0.5, d / 2 + 0.0005, 0.0008);
+    });
+    // four antennas at the back on their hinges, leaning a little outwards
+    const antennas: Array<[number, number]> = [
+      [-w * 0.4, 0.12],
+      [-w * 0.14, 0.04],
+      [w * 0.14, -0.04],
+      [w * 0.4, -0.12],
+    ];
+    for (const [x, lean] of antennas) {
+      const hinge = new THREE.Group();
+      hinge.position.set(x, body - 0.004, -d / 2 + 0.012);
+      hinge.rotation.z = lean;
+      g.add(hinge);
+      cyl(hinge, 0.006, 0.014, dark, 0, 0.002, 0, {axis: 'x', seg: 12});
+      part(hinge, 0.016, h - body, 0.007, shell, 0, 0.004, 0, 0.0034);
+    }
+    powerSpots(g, {halo: [-w * 0.24 + 0.044, body * 0.5, d / 2 + 0.004], haloColour: 0x6fe08a});
+  },
   microwave(g, {w, d, h, color}) {
     const body = color === 'white' ? mat(0xf4f4f2, 0.32) : finish(color);
     const dk = mat(0x0f1013, 0.1);
@@ -9517,6 +9777,11 @@ const GEN: Record<string, Generator> = {
     part(g, w * 0.2, h - 0.05, 0.006, pn, w / 2 - w * 0.12, 0.035, d / 2 + 0.002, 0.004);
     part(g, w * 0.12, 0.025, 0.003, glow(0x8fe0ff), w / 2 - w * 0.12, h - 0.075, d / 2 + 0.006, 0.002);
     cyl(g, 0.018, 0.015, CHROME(), w / 2 - w * 0.12, h * 0.38, d / 2 + 0.01, {axis: 'z', seg: 16});
+    powerSpots(g, {
+      window: {x: -w * 0.15, y: 0.06 + (h - 0.1) / 2, z: d / 2 + 0.009, w: w * 0.58, h: h - 0.1},
+      display: {x: w / 2 - w * 0.12, y: h - 0.0625, z: d / 2 + 0.0075, w: w * 0.12, h: 0.025},
+      displayText: '0:45',
+    });
   },
   // Pedal bin or a sorting unit: three containers in the item's color, lids and labels in the sorting colors.
   bin(g, {w, d, h, color, v}) {
@@ -9747,6 +10012,10 @@ const GEN: Record<string, Generator> = {
       part(g, w, h, d, wh, 0, 0, 0, 0.06);
       part(g, w * 0.3, 0.05, 0.004, dk, 0, h * 0.22, d / 2 + 0.001, 0.004);
       part(g, w * 0.06, 0.015, 0.003, glow(0x8fe0ff), 0, h * 0.22 + 0.017, d / 2 + 0.003, 0.002);
+      powerSpots(g, {
+        display: {x: -w * 0.08, y: h * 0.22 + 0.025, z: d / 2 + 0.003, w: w * 0.12, h: 0.04},
+        displayText: '62°',
+      });
     } else {
       const r = Math.min(w, d) / 2;
       const k = r * 0.32;
@@ -9765,6 +10034,7 @@ const GEN: Record<string, Generator> = {
         g.add(sp);
       }
       part(g, r * 0.8, 0.06, 0.004, dk, 0, k + 0.04, r - 0.004 + 0.002, 0.004);
+      powerSpots(g, {display: {x: 0, y: k + 0.07, z: r, w: r * 0.5, h: 0.045}, displayText: '62°'});
     }
     for (const s2 of [-1, 1]) cyl(g, 0.01, 0.28, ch, s2 * 0.05, -0.28, 0, {seg: 10});
     cyl(g, 0.016, 0.03, mat(0xc0392b, 0.5), 0.05, -0.18, 0, {axis: 'z', seg: 12});
@@ -9790,6 +10060,11 @@ const GEN: Record<string, Generator> = {
     g.add(t);
     for (let y = 0.08; y < h * 0.6; y += 0.03)
       part(g, w * 0.6, 0.006, 0.003, mat(shade(c, 0.85), 0.5), 0, y, d / 2 + 0.001, 0.002);
+    powerSpots(g, {
+      topRing: {y: h + 0.004, r: Math.min(w, d) * 0.38 + 0.008},
+      halo: [0, h * 0.78, d / 2 + 0.008],
+      haloColour: 0x7fd9ff,
+    });
   },
   // Convector heater: a flat body, a grille on top, a slot at the bottom, a control unit on the right; on feet — for the floor.
   convector(g, p) {
@@ -9819,6 +10094,12 @@ const GEN: Record<string, Generator> = {
     part(g, w - 0.06, 0.012, d * 0.5, dk, 0, y0 - 0.004, -d * 0.075, 0.002);
     part(g, 0.1, 0.07, 0.012, mat(0xe9e9e6, 0.4), w / 2 - 0.08, h - 0.11, d / 2 - 0.01, 0.006);
     cyl(g, 0.015, 0.012, dk, w / 2 - 0.08, h - 0.075, d / 2, {axis: 'z', seg: 14});
+    powerSpots(g, {
+      warmth: {x: 0, y: (h + y0) / 2, z: d / 2 + 0.004, w, h: h - y0},
+      // on its front panel, which stands in front of the control box
+      display: {x: w / 2 - 0.1, y: h - 0.07, z: d / 2 + d * 0.35 + 0.003, w: 0.07, h: 0.022},
+      displayText: '22°',
+    });
   },
   // Thermostat: a rounded square, a ring and a dark display with digits.
   thermostat(g, {w, d, h, color}) {
@@ -9928,6 +10209,11 @@ const GEN: Record<string, Generator> = {
     part(g, w, h, d, m, 0, 0, 0, Math.min(0.025, h / 2 - 0.002));
     part(g, w - 0.04, h * 0.7, 0.004, mat(shade(c, 0.8), 0.95), 0, h * 0.15, d / 2 + 0.001, 0.002);
     part(g, 0.012, 0.004, 0.002, glow(0xffffff), w * 0.35, h * 0.55, d / 2 + 0.004, 0.001);
+    powerSpots(g, {
+      strip: {x: 0, y: h * 0.1, z: d / 2 + 0.0015, w: w * 0.16, h: 0.003},
+      halo: [w * 0.35, h * 0.55, d / 2 + 0.006],
+      haloColour: 0xffffff,
+    });
   },
   // Floor-standing speaker: a cabinet on spikes, a black baffle, a tweeter and two woofers.
   speaker(g, {w, d, h, color}) {
@@ -9956,6 +10242,11 @@ const GEN: Record<string, Generator> = {
     const r = w * 0.34;
     drv(h * 0.55, r);
     drv(h * 0.55 - 2.3 * r, r);
+    powerSpots(g, {
+      strip: {x: 0, y: 0.05, z: d / 2 + 0.0045, w: 0.012, h: 0.005},
+      halo: [0, 0.05, d / 2 + 0.008],
+      haloColour: 0xffffff,
+    });
   },
   // Electric fireplace: a surround with a mantel, a dark firebox behind glass, logs and flames (glowing).
   fireplace(g, {w, d, h, color}) {
@@ -9998,6 +10289,7 @@ const GEN: Record<string, Generator> = {
       g.add(q);
     }
     glass(part(g, fw - 0.02, fh, 0.006, GLASS, 0, fy, d / 2 - 0.04, 0.002));
+    powerSpots(g, {halo: [0, fy + fh * 0.35, d / 2 - 0.02], firebox: {x: 0, y: fy, z: -0.02, w: fw, h: fh}});
   },
   // Murphy bed: folded — a tall cabinet with a front; unfolded — the bed is lowered forward out of the cabinet, legs flipped down.
   wallBed(g, {w, d, h, color, v}) {
@@ -10100,6 +10392,13 @@ const GEN: Record<string, Generator> = {
     cyl(g, 0.03, 0.06, mat(0xf6f4ef, 0.3), 0, 0.04, zf + 0.02, {rb: 0.025, seg: 18});
     part(g, w * 0.55, 0.035, 0.004, dk, 0, h * 0.85, d / 2 + 0.001, 0.004);
     cyl(g, w * 0.3, 0.05, transp(0x6b4a2e, 0.6, 0.2), 0, h, -d * 0.2, {seg: 24});
+    powerSpots(g, {
+      display: {x: 0, y: h * 0.85 + 0.0175, z: d / 2 + 0.003, w: w * 0.55, h: 0.035},
+      displayText: '93°',
+      steam: [0, 0.105, zf + 0.02],
+      halo: [0, h * 0.85 + 0.0175, d / 2 + 0.006],
+      haloColour: 0x8fe0ff,
+    });
   },
   // Bidet: a bowl without a cistern, faucet at the back; floor-standing or wall-hung.
   bidet(g, {w, d, h, v, color}) {
@@ -10133,6 +10432,11 @@ const GEN: Record<string, Generator> = {
     part(g, 0.003, 0.006, d - 0.12, glow(0x8a7dff), w / 2 - 0.004, h - 0.09, 0, 0.001);
     part(g, 0.003, h - 0.16, 0.006, glow(0x5fd0ff), w / 2 - 0.004, 0.08, d / 2 - 0.08, 0.001);
     cyl(g, 0.01, 0.004, glow(0x9fe3ff), 0, h - 0.04, d / 2 + 0.001, {axis: 'z', seg: 16});
+    powerSpots(g, {
+      sideGlass: {x: w / 2 + 0.0035, y: 0.05 + (h - 0.08) / 2, z: 0, d: d - 0.09, h: h - 0.09},
+      halo: [0, h - 0.04, d / 2 + 0.004],
+      haloColour: 0x9fe3ff,
+    });
     for (let y = 0.06; y < h * 0.6; y += 0.02)
       part(g, w * 0.6, 0.004, 0.002, mat(shade(c, 0.75), 0.5), 0, y, d / 2 + 0.001, 0.001);
   },
@@ -10149,6 +10453,11 @@ const GEN: Record<string, Generator> = {
     part(g, w * 0.5, 0.004, 0.12, mat(0xffffff, 0.8), 0, h * 0.41, d / 2 - 0.06, 0.001);
     const pn = part(g, w * 0.28, 0.012, 0.07, dk, w * 0.28, h - 0.006, d / 2 - 0.045, 0.004);
     pn.rotation.x = 0.35;
+    powerSpots(g, {
+      strip: {x: -w * 0.3, y: h * 0.78 + 0.02, z: d / 2 - 0.0015, w: 0.012, h: 0.006},
+      halo: [-w * 0.3, h * 0.78 + 0.02, d / 2 + 0.002],
+      haloColour: 0x6fe08a,
+    });
   },
   // Playpen: posts, soft rails, mesh on the sides, a pad and toys.
   playpen(g, {w, d, h, color}) {
@@ -10203,7 +10512,8 @@ const GEN: Record<string, Generator> = {
     part(g, 0.2, 0.002, 0.28, mat(0xffffff, 0.8), w * 0.15, h, 0, 0.001);
   },
   // Humidifier: base, a transparent water tank, a lid with a mist outlet, a puff of mist.
-  humidifier(g, {w, d, h, color}) {
+  humidifier(g, p) {
+    const {w, d, h, color} = p;
     const wh = mat(tone(color, {white: 0xf6f6f4}), 0.3);
     const r = Math.min(w, d) / 2;
     cyl(g, r, h * 0.32, wh, 0, 0, 0, {seg: 36});
@@ -10212,6 +10522,11 @@ const GEN: Record<string, Generator> = {
     cyl(g, r * 0.8, h * 0.12, wh, 0, h * 0.82, 0, {rb: r * 0.9, seg: 32});
     cyl(g, 0.016, 0.03, mat(0x2b2c2f, 0.4), 0, h * 0.94, 0, {seg: 12});
     part(g, 0.03, 0.006, 0.002, glow(0x7fd9ff), 0, h * 0.16, r + 0.001, 0.001);
+    // on a switch, its mist rises only while it is on (D-147)
+    if (p.power) {
+      powerSpots(g, {steam: [0, h * 0.97, 0], halo: [0, h * 0.16, r + 0.004], haloColour: 0x7fd9ff});
+      return;
+    }
     for (const [y, s2] of [
       [0.08, 0.05],
       [0.15, 0.07],
@@ -10223,7 +10538,8 @@ const GEN: Record<string, Generator> = {
     }
   },
   // Floor fan: base, pole, motor, a ring-and-spoke guard, blades.
-  fan(g, {w, d, h, color}) {
+  fan(g, p) {
+    const {w, d, h, color} = p;
     const m = color === 'black' ? mat(0x232427, 0.4, 0.2) : mat(tone(color, {white: 0xf3f3f1}), 0.4);
     const cg = mat(tone(color, {black: 0x2b2c2f, white: 0xdedfdd}), 0.35, 0.4);
     const r = Math.min(w / 2 - 0.01, 0.2);
@@ -10241,13 +10557,20 @@ const GEN: Record<string, Generator> = {
       const a = (i * Math.PI) / 8;
       rod(g, [0, hy, z + 0.045], [Math.cos(a) * r, hy + Math.sin(a) * r, z + 0.04], 0.0018, cg, 4);
     }
+    // on a switch the blades turn while it is on (D-147): then they are a part of their own, round the hub
+    const rotor = new THREE.Group();
+    rotor.position.set(0, hy, z);
+    if (p.power) {
+      movingGroup(g).add(rotor);
+      powerSpots(g, {rotor});
+    } else g.add(rotor);
     for (let i = 0; i < 3; i++) {
       const b = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), transp(0xbfd8e6, 0.7, 0.3));
       b.scale.set(r * 0.42, r * 0.18, 0.008);
       const a = (i * Math.PI * 2) / 3;
       b.rotation.z = a;
-      b.position.set(Math.cos(a) * r * 0.45, hy + Math.sin(a) * r * 0.45, z);
-      g.add(b);
+      b.position.set(Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45, 0);
+      rotor.add(b);
     }
     cyl(g, 0.03, 0.03, m, 0, hy, z + 0.01, {axis: 'z', seg: 16});
   },
@@ -10631,6 +10954,7 @@ const GEN: Record<string, Generator> = {
     }
     part(g, w, 0.06, d, dk, 0, h - 0.06, 0, 0.006);
     part(g, w - 0.06, 0.006, d * 0.4, glow(0xe8f6ff), 0, h - 0.064, 0, 0.002);
+    powerSpots(g, {tank: {x: 0, y: ch + 0.01 + th * 0.43, z: 0, w: w - 0.03, h: th * 0.86, d: d - 0.02}});
   },
   // Cat tree: base, sisal-wrapped posts, shelves, a cubby with an entrance, a bed on top, a toy on a string.
   catTree(g, {w, d, h, color}) {
@@ -10736,6 +11060,16 @@ const GEN: Record<string, Generator> = {
       d / 2 + 0.003,
       0.002,
     );
+    powerSpots(g, {
+      display: {
+        x: -w * 0.18,
+        y: (v === 'floor' ? h - 0.12 : h * 0.12) + 0.03,
+        z: d / 2 + 0.003,
+        w: w * 0.18,
+        h: 0.045,
+      },
+      displayText: '55°',
+    });
     if (v !== 'floor')
       for (let i = 0; i < 4; i++) {
         const x = -w / 2 + 0.08 + (i * (w - 0.16)) / 3;
@@ -10803,6 +11137,11 @@ const GEN: Record<string, Generator> = {
     glass(part(g, w - 0.04, h - 0.06, 0.005, transp(0x2a3038, 0.35, 0.05), 0, 0.03, d / 2 + 0.001, 0.002));
     for (let y = h - 0.05; y > h - 0.2; y -= 0.02)
       part(g, w * 0.5, 0.004, 0.003, mat(0x3a3c40, 0.6), 0, y, d / 2 + 0.004, 0.001);
+    powerSpots(g, {
+      strip: {x: w / 2 - 0.06, y: h - 0.04, z: d / 2 + 0.0045, w: 0.03, h: 0.006},
+      halo: [w / 2 - 0.06, h - 0.04, d / 2 + 0.008],
+      haloColour: 0x6fe08a,
+    });
   },
   // Car: a fastback electric sedan or a large luxury SUV, a smooth lofted body (car3d.ts).
   car(g, o) {
@@ -10868,6 +11207,7 @@ const GEN: Record<string, Generator> = {
     part(g, w + 0.004, 0.08, d + 0.004, color === 'white' ? mat(0xfafaf8, 0.3) : wh, 0, h - 0.08, 0, 0.02);
     part(g, w * 0.3, 0.02, 0.025, mat(0xb7bbbf, 0.3, 0.5), 0, h - 0.07, d / 2 + 0.01, 0.006);
     part(g, 0.05, 0.012, 0.004, glow(0x7ee08a), w / 2 - 0.1, h - 0.12, d / 2 + 0.001, 0.002);
+    powerSpots(g, {halo: [w / 2 - 0.1, h - 0.114, d / 2 + 0.005], haloColour: 0x7ee08a});
   },
   // Garden table: a metal frame, a slatted top (or a round one).
   patioTable(g, {w, d, h, color, v}) {
@@ -11677,18 +12017,24 @@ function modelObject(item: Item3d, c: Entry): THREE.Group {
   const g = new THREE.Group();
   const inner = new THREE.Group();
   // every generated model has a colour in the catalog (furniture3d.test.ts); a variant is [key, name, extra]
-  GEN[c.id](inner, {
+  const look = {
     ...item,
     color: item.color || c.color!,
     v: item.v || (c.vars?.[0][0] as string | undefined),
-  });
+  };
+  GEN[c.id](inner, look);
+  // an item a switch powers: its on-look, kept apart from the merging (power-looks.ts, D-147)
+  if (item.power) dressForPower(inner, look);
   const b = bake(inner);
   realize(b, item, c);
   b.position.y = zOf(item);
   if (item.mx) b.scale.x = -1;
   g.add(b);
-  // curtains and blinds move in place (D-122); a robot vacuum drives off its dock
+  // curtains and blinds move in place (D-122); a robot vacuum drives off its dock; an appliance shows its switch on or off
+  // (D-147: setPower, and tickPower while it moves when on)
   if (inner.userData.setOpen) g.userData.setOpen = inner.userData.setOpen;
+  if (inner.userData.setPower) g.userData.setPower = inner.userData.setPower;
+  if (inner.userData.tickPower) g.userData.tickPower = inner.userData.tickPower;
   if (inner.userData.rover) g.userData.rover = inner.userData.rover;
   return g;
 }

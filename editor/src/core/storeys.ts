@@ -18,6 +18,7 @@ export const STOREY_PARTS: readonly StoreyPart[] = [
   'sensors',
   'sensorSkip',
   'devices',
+  'switches',
   'onboarding',
   'docArea',
   'docBalcony',
