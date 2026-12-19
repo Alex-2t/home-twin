@@ -1,8 +1,8 @@
 {
  "0.7.0": [
-  "Häuser bekommen ein Dach: Im neuen Schritt Außen wählst du Form, Neigung, Dachüberstand und Eindeckung, und es folgt den Wänden.",
-  "Vorschau und Karte zeigen ein Haus von außen mit Dach; zoomst du hinein, hebt sich das Dach und zeigt die Räume.",
-  "Ein neues Zuhause beginnt mit einer Frage, Wohnung oder Haus; in den Einstellungen (⋯) änderst du es später."
+  "Häuser bekommen ein Dach: Du wählst es im neuen Schritt Außen, und Vorschau und Karte zeigen das Haus von außen. Ein neues Zuhause fragt zuerst: Wohnung oder Haus.",
+  "Schalter richten sich danach, was sie versorgen: Wasserkocher, Fernseher oder Waschmaschine stehen unter Geräte und haben ein eigenes 3D-Modell, das zeigt, wenn sie an sind.",
+  "Eine Tür kann ein Garagentor sein, das in 3D mit deinem Torantrieb hochfährt, und auf der Seite der Garage öffnest und schließt du es. Dazu neue Möbelstile: Cloud-Sofas, Himmelbetten, Gartenmöbel und Sonnenschirme."
  ],
  "0.6.3": [
   "Die Nutzungsstatistik ist aus, bis du zustimmst: Der Editor fragt einmal, und in den Einstellungen (⋯) schaltest du sie ein oder aus."

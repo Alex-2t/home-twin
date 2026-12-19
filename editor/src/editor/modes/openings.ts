@@ -19,7 +19,7 @@ import {
 } from '../../core/plan.ts';
 import {openingCoords, ceilingOf, WALL} from '../../core/geometry.ts';
 import {GARAGE_DOOR, isGarageDoor, turnGarageDoor} from '../../core/garage-door.ts';
-import {openingRooms} from '../../core/devices.ts';
+import {makeGarageDoor} from '../../core/devices.ts';
 import {roomKind} from '../../core/overview.ts';
 import {dimLabel, outward, pal} from '../draw.ts';
 import {el} from '../ui.ts';
@@ -299,21 +299,10 @@ export function openingsTool(ed: Editor): OpeningsTool {
     const door = place(W, 'door', false);
     if (!door) return;
     setOpeningWidth(plan(), door, GARAGE_DOOR.width);
-    makeGarageDoor(door);
+    makeGarageDoor(plan(), door);
     T.select(door);
     ed.commit();
   };
-  // A door becomes a garage door: it has a door in it, not glass; it lifts into the garage when the garage is on its wall's other
-  // side, else into its own room.
-  function makeGarageDoor(door: Opening): void {
-    door.garage = true;
-    delete door.leaf;
-    delete door.glass;
-    const [own, ...beyond] = openingRooms(plan(), door);
-    const garageBeyond = !!own && !isGarage(own) && beyond.some(isGarage);
-    door.swing = 0;
-    if (garageBeyond) turnGarageDoor(door);
-  }
   // The “Windows & doors” step (D-044): the band of the future opening where the pointer is. W — the wall piece, tt — a point on the room side 0…1.
   // A door width (80 cm) on any wall — a place marker, not a window; offsets from corners and neighbours — the same addOpening.
   // q — pulse phase 0…1: a ring spreads from the band and fades, like on buttons (@keyframes pulse in styles.css); null — no pulse.
@@ -493,7 +482,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
         ed.commit();
       };
       ml.querySelector<HTMLInputElement>('[data-k=garage]')!.onchange = e => {
-        if ((e.target as HTMLInputElement).checked) makeGarageDoor(o);
+        if ((e.target as HTMLInputElement).checked) makeGarageDoor(plan(), o);
         else delete o.garage;
         ed.commit();
       };

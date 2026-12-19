@@ -64,6 +64,8 @@ const BEFORE: Record<string, string> = {
   aiHome: N('Before the home built by AI'),
   accountPlan: N('Before the plan from your account'),
   restore: N('Before restoring a version'),
+  stairs: N('Before adding a staircase'),
+  roof: N('Before changing the roof'),
 };
 const STEP: Record<string, string> = Object.fromEntries([...MAND, ...OPT].map(s => [s[0], s[1]]));
 export const versionLabel = (v: Pick<PlanVersion, 'kind' | 'what'>): string => {

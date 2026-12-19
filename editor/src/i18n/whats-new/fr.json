@@ -1,8 +1,8 @@
 {
  "0.7.0": [
-  "Les maisons ont un toit : dans la nouvelle étape Extérieur, choisissez sa forme, sa pente, son débord et sa couverture, et il suit les murs.",
-  "L’aperçu et la carte montrent la maison de l’extérieur avec son toit ; en zoomant, le toit se soulève et laisse voir les pièces.",
-  "Un nouveau logement commence par une question, appartement ou maison ; Paramètres (⋯) permet de la changer ensuite."
+  "Les maisons ont un toit : choisissez-le dans la nouvelle étape Extérieur, et l’aperçu et la carte montrent la maison de l’extérieur. Un nouveau logement demande d’abord : appartement ou maison.",
+  "Les interrupteurs suivent ce qu’ils alimentent : une bouilloire, une télé ou un lave-linge se règlent dans Appareils et ont leur propre modèle 3D qui montre quand ils sont allumés.",
+  "Une porte peut être une porte de garage qui se lève en 3D avec votre motorisation, et la page du garage l’ouvre et la ferme. Et de nouveaux styles de meubles : canapés nuage, lits à baldaquin, mobilier de jardin et parasols."
  ],
  "0.6.3": [
   "Les statistiques d’utilisation restent désactivées tant que vous n’acceptez pas : l’éditeur demande une fois, et Paramètres (⋯) les active ou les désactive."

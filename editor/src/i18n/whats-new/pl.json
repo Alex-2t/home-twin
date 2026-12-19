@@ -1,8 +1,8 @@
 {
  "0.7.0": [
-  "Domy mają dach: w nowym kroku Na zewnątrz wybierz kształt, nachylenie, okap i pokrycie, a dach dopasuje się do ścian.",
-  "Podgląd i karta pokazują dom z zewnątrz z dachem; po przybliżeniu dach się unosi i odsłania pokoje.",
-  "Nowy dom zaczyna się od jednego pytania: mieszkanie czy dom; w Ustawieniach (⋯) można to później zmienić."
+  "Domy mają dach: wybierz go w nowym kroku Na zewnątrz, a podgląd i karta pokażą dom z zewnątrz. Nowy dom zaczyna się od pytania: mieszkanie czy dom.",
+  "Przełączniki działają według tego, co zasilają: czajnik, telewizor czy pralka są w Urządzeniach i mają własny model 3D, który pokazuje, kiedy są włączone.",
+  "Drzwi mogą być bramą garażową, która w 3D unosi się razem z napędem, a na stronie garażu można ją otworzyć i zamknąć. I nowe style mebli: sofy chmurki, łóżka z baldachimem, meble ogrodowe i parasole."
  ],
  "0.6.3": [
   "Statystyki użycia są wyłączone, dopóki się nie zgodzisz: edytor pyta raz, a w Ustawieniach (⋯) można je włączyć lub wyłączyć."

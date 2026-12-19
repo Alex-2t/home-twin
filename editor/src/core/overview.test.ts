@@ -183,6 +183,41 @@ test('room devices: an air conditioner and a thermostat with a setpoint, covers 
   );
 });
 
+test('a garage door’s opener is a contact with its opener’s state (D-148); one in no area shows in the room of the door it is on', () => {
+  const room = plan().rooms[0];
+  const opener = {
+    entity: 'cover.garage',
+    name: 'Garage door',
+    area: 'bedroom',
+    domain: 'cover',
+    cls: 'garage',
+  };
+  const E: Partial<Record<string, HassEntityState>> = {
+    'cover.garage': {state: 'opening', attributes: {current_position: 30}},
+  };
+  const ha = (devices: (typeof opener)[]) => ({devices: () => devices, entity: (e: string) => E[e] || null});
+  const byArea = roomDevices(room, ha([opener]));
+  assert.deepEqual(
+    byArea.contacts.map(c => [c.name, c.open, c.opener?.pos, c.opener?.moving]),
+    [['Garage door', true, 30, true]],
+  );
+  // set up with no area, put on a door of this room: here all the same, and only once
+  const noArea = {...opener, area: ''};
+  const placed = {
+    lights: [],
+    openings: [{id: 'door', kind: 'door' as const, at: {room: room.id, edge: 0, s0: 0.5, s1: 3, d: 0}}],
+    devices: [{id: 'd1', entity: 'cover.garage', opening: 'door'}],
+  };
+  assert.deepEqual(
+    roomDevices(room, ha([noArea]), placed).contacts.map(c => c.entity),
+    ['cover.garage'],
+  );
+  assert.deepEqual(roomDevices(room, ha([opener]), placed).contacts.length, 1);
+  // not on a door of this room: not here
+  placed.openings[0].at.room = 'elsewhere';
+  assert.deepEqual(roomDevices(room, ha([noArea]), placed).contacts, []);
+});
+
 // Every room name the editor gives, in every language, is known back as its kind (home-mwdhlwq4: a storage room named by
 // the catalog category's Russian word was of no kind again; "Balcón", "Pátio", "Hal" were not known either).
 test('a room named by its kind in any language is that kind again', async () => {

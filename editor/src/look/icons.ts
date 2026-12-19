@@ -115,6 +115,8 @@ const shapes: Record<string, string> = {
   fridge: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M6 9.5h12M9 5.5v2M9 12.5v3"/>',
   fish: '<path d="M3 12c2.5-3.5 6-5.5 9.5-5.5 3.7 0 6.5 2.4 8 5.5-1.5 3.1-4.3 5.5-8 5.5C9 17.5 5.5 15.5 3 12Z"/><path d="M3 8.5c1.2 1.2 1.2 5.8 0 7M16.5 11.5v.01"/>',
   plug: '<path d="M12 21.5v-4M9 8V2.5M15 8V2.5"/><path d="M6.5 8h11v4.5a4.5 4.5 0 0 1-4.5 4.5h-2a4.5 4.5 0 0 1-4.5-4.5Z"/>',
+  // A garage door's opener (D-148): a garage with its sectional door. Our own, in this set's style.
+  garage: '<path d="M3 20.5V9l9-5.5L21 9v11.5"/><path d="M6.5 20.5v-9h11v9M6.5 14.5h11M6.5 17.5h11"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 };

@@ -11,7 +11,7 @@ import {fitNewItem} from './ceiling.ts';
 import {roomOfArea} from './sensors.ts';
 import {wallInfo, OPENING} from './plan.ts';
 import {roomKind} from './overview.ts';
-import {isGarageDoor} from './garage-door.ts';
+import {GARAGE_DOOR, isGarageDoor, turnGarageDoor} from './garage-door.ts';
 import type {
   AcView,
   ContactView,
@@ -243,6 +243,31 @@ export function openingRooms(plan: DevicePlan, o: Opening): Room[] {
   } catch {
     return [r];
   }
+}
+const isGarageRoom = (room: Room): boolean => roomKind(room.name, room.area, room.id) === 'garage';
+/**
+ * A door becomes a garage door (D-148): it has a door in it, not glass; it lifts into the garage when the garage is on its
+ * wall's other side, else into its own room. The door's "⋯" switch and a garage door's opener put on a wide door make one.
+ */
+export function makeGarageDoor(plan: DevicePlan, door: Opening): void {
+  door.garage = true;
+  delete door.leaf;
+  delete door.glass;
+  const [own, ...beyond] = openingRooms(plan, door);
+  const garageBeyond = !!own && !isGarageRoom(own) && beyond.some(isGarageRoom);
+  door.swing = 0;
+  if (garageBeyond) turnGarageDoor(door);
+}
+/**
+ * A garage door's opener or sensor put on a door as wide as a garage door makes it one (D-148), with no step more: the
+ * door lifts in 3D with the opener. A narrow door (the one from the house into the garage) stays a door.
+ */
+function garageDoorFor(plan: DevicePlan, d: DeviceInfo, door: Opening): void {
+  const opensGarage = isGarageCover(d) || d.cls === 'garage_door';
+  if (!opensGarage || door.kind !== 'door' || isGarageDoor(door)) return;
+  const width = Math.abs(door.at.s1 - door.at.s0);
+  if (width < GARAGE_DOOR.leastWidth) return;
+  makeGarageDoor(plan, door);
 }
 // An opening: the segment a–b on the room face, its edge e (of room at.room) and its position s0–s1 along it.
 function openingSide(plan: DevicePlan, o: Opening): OpeningSide | null {
@@ -643,6 +668,7 @@ export function autoPlace(
     if (!o) continue;
     usedO.add(o.id);
     add(d, {opening: o.id});
+    garageDoorFor(plan, d, o);
   }
   return n;
 }
@@ -670,6 +696,7 @@ export function placeOn(plan: DevicePlan, d: HaDevice, target: DeviceTarget): Pl
     if (k === 'contact') {
       if ((d.cls === 'window' && o.kind !== 'window') || (onDoorOnly(d) && o.kind !== 'door')) return null;
       rec = {opening: o.id};
+      garageDoorFor(plan, d, o);
     } else if (k === 'cover') {
       if (!coverFits(o)) return null;
       const W = coverSide(plan, o);
@@ -714,6 +741,7 @@ export function moveTo(plan: DevicePlan, d: HaDevice, target: DeviceTarget): boo
   if (k === 'contact') {
     if ((d.cls === 'window' && o.kind !== 'window') || (onDoorOnly(d) && o.kind !== 'door')) return false;
     rec.opening = o.id;
+    garageDoorFor(plan, d, o);
     return true;
   }
   if (k === 'cover' && f && coverFits(o)) {

@@ -1,8 +1,8 @@
 {
  "0.7.0": [
-  "Houses get a roof: in the new Outside step pick its form, slope, eaves and covering, and it follows the walls.",
-  "Preview and the card show a house from outside with its roof; zoom in and the roof lifts off to show the rooms.",
-  "A new home starts with one question, flat or house; Settings (⋯) changes it later."
+  "Houses get a roof: pick it in the new Outside step, and Preview and the card show the house from outside. A new home first asks: flat or house.",
+  "Switches go by what they power: a kettle, TV or washing machine is set up in Devices and has its own 3D model that shows when it is on.",
+  "A door can be a garage door that lifts in 3D with your opener, and the garage’s page opens and closes it. New furniture styles too: cloud sofas, canopy beds, garden furniture and parasols."
  ],
  "0.6.3": [
   "Usage statistics are off until you say yes: the editor asks once, and Settings (⋯) turns them on or off."

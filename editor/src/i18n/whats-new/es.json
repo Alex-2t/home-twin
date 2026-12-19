@@ -1,8 +1,8 @@
 {
  "0.7.0": [
-  "Las casas tienen tejado: en el nuevo paso Exterior eliges su forma, pendiente, alero y cubierta, y sigue las paredes.",
-  "La vista previa y la tarjeta muestran la casa desde fuera con su tejado; al acercarte, el tejado se levanta y deja ver las habitaciones.",
-  "Una vivienda nueva empieza con una pregunta, piso o casa; en Ajustes (⋯) lo cambias después."
+  "Las casas tienen tejado: lo eliges en el nuevo paso Exterior, y la vista previa y la tarjeta muestran la casa desde fuera. Una vivienda nueva pregunta primero: piso o casa.",
+  "Los interruptores van según lo que alimentan: un hervidor, una tele o una lavadora se configuran en Dispositivos y tienen su propio modelo 3D que muestra cuándo están encendidos.",
+  "Una puerta puede ser de garaje y subir en 3D con tu motor, y se abre y se cierra desde la página del garaje. Y nuevos estilos de muebles: sofás nube, camas con dosel, muebles de jardín y sombrillas."
  ],
  "0.6.3": [
   "Las estadísticas de uso están desactivadas hasta que digas que sí: el editor pregunta una vez y en Ajustes (⋯) las activas o desactivas."

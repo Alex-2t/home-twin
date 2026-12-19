@@ -4,7 +4,7 @@ import {METRICS, pickAuto} from './sensors.ts';
 import {N} from '../i18n/i18n.ts';
 import {formFor} from './fixtures.ts';
 import {BATH} from './surfaces.ts';
-import {deviceKind, acView, coverView, contactView, coverModel} from './devices.ts';
+import {deviceKind, acView, coverView, contactView, coverModel, isGarageCover} from './devices.ts';
 import {roomSwitches} from './switches.ts';
 import type {
   HaLayer,
@@ -14,6 +14,7 @@ import type {
   Plan,
   Room,
   RoomClimate,
+  RoomContact,
   RoomDevices,
   RoomKind,
   SensorContext,
@@ -242,7 +243,7 @@ export function roomClimate(plan: Pick<Plan, 'sensors'>, r: Room, ctx: SensorCon
 export function roomDevices(
   r: Room,
   ha: (Pick<HaLayer, 'devices' | 'entity'> & Partial<Pick<HaLayer, 'switches'>>) | null | undefined,
-  plan: Pick<Plan, 'lights'> & Partial<Pick<Plan, 'switches'>> = {lights: []},
+  plan: Pick<Plan, 'lights'> & Partial<Pick<Plan, 'switches' | 'devices' | 'openings'>> = {lights: []},
 ): RoomDevices {
   const out: RoomDevices = {acs: [], covers: [], contacts: [], switches: []};
   if (!ha?.devices) return out;
@@ -256,7 +257,28 @@ export function roomDevices(
     // acView's name is the mode (“Heat”), title is the appliance
     if (k === 'ac' || k === 'heat') out.acs.push({...base, kind: k, ...acView(x), title: base.name});
     else if (k === 'cover') out.covers.push({...base, blind: coverModel(d) === 'blind', ...coverView(x)});
-    else if (k === 'contact') out.contacts.push({...base, cls: d.cls, ...contactView(x)});
+    else if (k === 'contact') {
+      const contact: RoomContact = {...base, cls: d.cls, ...contactView(x)};
+      // a garage door's opener (D-148): its tile opens and shuts the door
+      if (d.domain === 'cover') contact.opener = coverView(x);
+      out.contacts.push(contact);
+    }
+  }
+  // A garage door's opener HA has in no area (D-148), put on a door of this room in the Devices step: its tile is on this
+  // room's page all the same.
+  for (const record of plan.devices ?? []) {
+    const door = record.opening ? plan.openings?.find(o => o.id === record.opening) : undefined;
+    if (door?.at.room !== r.id) continue;
+    const d = ha.devices().find(each => each.entity === record.entity);
+    if (!d || d.area || !isGarageCover(d)) continue;
+    const x = ha.entity(d.entity);
+    out.contacts.push({
+      entity: d.entity,
+      name: d.name || d.entity,
+      cls: d.cls,
+      ...contactView(x),
+      opener: coverView(x),
+    });
   }
   const nat = (a: {name: string}, b: {name: string}): number =>
     a.name.localeCompare(b.name, undefined, {numeric: true});
@@ -267,7 +289,7 @@ export function roomDevices(
 // ctx is the same as for sensors ({sensors, areas, state}); areaName(id) is the HA area name if the room has none of its own; ha is the HA layer (devices).
 // → [{id, name, kind, poly, climate, lamps:[{id, name, form, on}], lit, dev:{acs, covers, contacts}}]
 export function overview(
-  plan: Pick<Plan, 'rooms' | 'lights' | 'sensors'> & Partial<Pick<Plan, 'switches'>>,
+  plan: Pick<Plan, 'rooms' | 'lights' | 'sensors'> & Partial<Pick<Plan, 'switches' | 'devices' | 'openings'>>,
   ctx: SensorContext,
   areaName: (id: string | undefined) => string | null | undefined = id => id,
   ha: HaLayer | null = null,

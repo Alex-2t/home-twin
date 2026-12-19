@@ -104,6 +104,7 @@ import type {
   Room,
   RoomAc,
   RoomClimate,
+  RoomContact,
   RoomCover,
   RoomKind,
   RoomSwitch,
@@ -2325,14 +2326,17 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         technical.push(row);
         return [];
       });
-    const doors = r.dev.contacts.map(c =>
-      reading(
-        c.cls === 'window' ? 'window' : 'door',
-        c.name,
-        !c.ok ? t('Device unavailable') : c.open ? t('Open') : t('Closed'),
-        c.open,
-      ),
-    );
+    // a garage door's opener has its own tile under "Devices" (garageTile)
+    const doors = r.dev.contacts
+      .filter(c => !c.opener)
+      .map(c =>
+        reading(
+          c.cls === 'window' ? 'window' : 'door',
+          c.name,
+          !c.ok ? t('Device unavailable') : c.open ? t('Open') : t('Closed'),
+          c.open,
+        ),
+      );
     const all = [...doors, ...reads];
     if (!all.length && !technical.length) return '';
     const label = `<div class="section-label">${escape(t('More in the room'))}</div>`;
@@ -2368,9 +2372,68 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         .flatMap(card => card.entities),
     );
     const shown = r.dev.switches.filter(sw => !inFavorites.has(sw.entity));
-    if (!shown.length) return '';
+    const openers = r.dev.contacts.filter(c => c.opener && !inFavorites.has(c.entity));
+    if (!shown.length && !openers.length) return '';
     const label = `<div class="section-label">${escape(t('Devices'))}</div>`;
-    return `${label}<div class="tiles switch-tiles">${shown.map(sw => switchTile(sw, r)).join('')}</div>`;
+    const tiles = [...openers.map(c => garageTile(c, r)), ...shown.map(sw => switchTile(sw, r))];
+    return `${label}<div class="tiles switch-tiles">${tiles.join('')}</div>`;
+  }
+  // A garage door's opener (D-148): one tile, as the opener's own remote has one button. Shut, a tap asks first and the second
+  // tap within 4 seconds opens it (a garage door opened by a stray tap leaves the home open); open, a tap shuts it; running,
+  // a tap stops it.
+  function garageTile(contact: RoomContact, r: LookRoom): string {
+    const opener = contact.opener!; // the openers only are passed
+    const busy = pend.has(contact.entity);
+    const asking = ask?.entity === contact.entity && ask.action === 'garage-open';
+    const opened = opener.ok && opener.open > 0.01;
+    const text = !opener.ok
+      ? t('Unavailable')
+      : busy
+        ? t('Sending command…')
+        : asking
+          ? t('Tap again to open')
+          : opener.moving
+            ? opener.closing
+              ? t('Closing…')
+              : t('Opening…|plural')
+            : opened
+              ? t('Open|plural')
+              : t('Closed|plural');
+    const classes = ['tile', 'switch', 'garage'];
+    if (opened) classes.push('on');
+    if (!opener.ok) classes.push('unavailable');
+    if (asking) classes.push('confirm');
+    const usable = opener.ok && !busy;
+    return `<button class="${classes.join(' ')}" data-action="garage" data-id="${escape(contact.entity)}" data-highlight="${escape(r.id)}" aria-pressed="${opened}" ${usable ? '' : 'disabled'}
+      aria-label="${escape(contact.name)}: ${escape(text)}"><span class="tile-chip">${icon('garage')}</span><span class="tile-text"><strong>${escape(contact.name)}</strong><small>${escape(text)}</small></span></button>`;
+  }
+  function garagePress(id: string): void {
+    const opener = model()
+      .rooms.flatMap(room => room.dev.contacts)
+      .find(candidate => candidate.entity === id)?.opener;
+    if (!opener?.ok || pend.has(id)) return;
+    const opened = opener.open > 0.01;
+    const service = opener.moving ? 'stop_cover' : opened ? 'close_cover' : 'open_cover';
+    clearTimeout(askT);
+    if (service === 'open_cover') {
+      const askedAlready = ask?.entity === id && ask.action === 'garage-open';
+      if (!askedAlready) {
+        ask = {entity: id, action: 'garage-open'};
+        askT = setTimeout(() => {
+          ask = null;
+          render();
+        }, 4000);
+        render();
+        return;
+      }
+    }
+    ask = null;
+    pend.add(id);
+    render();
+    Promise.resolve(call('cover', service, {entity_id: id})).finally(() => {
+      pend.delete(id);
+      render();
+    });
   }
   function switchTile(sw: RoomSwitch, r: LookRoom): string {
     const busy = pend.has(sw.entity);
@@ -3025,6 +3088,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       );
     else if (a === 'water') waterPress(id);
     else if (a === 'switch') switchPress(id);
+    else if (a === 'garage') garagePress(id);
     else if (a === 'vacuum-open') openVacuum(id);
     else if (a === 'stats-open')
       openStats(b.dataset.section as SectionId); // a statistics tile names its section

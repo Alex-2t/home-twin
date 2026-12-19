@@ -1161,8 +1161,16 @@ export type RoomAc = AcView & {entity: string; name: string; kind: 'ac' | 'heat'
 /** A cover in a room's area; blind: a roller or venetian blind, else curtains. */
 export type RoomCover = CoverView & {entity: string; name: string; blind: boolean};
 
-/** A contact sensor in a room's area; cls: its device class (door, window…). */
-export type RoomContact = ContactView & {entity: string; name: string; cls?: string | null};
+/**
+ * A contact sensor in a room's area; cls: its device class (door, window…). A garage door's opener (D-148) is one too, with
+ * `opener`: how far its door is open and whether it runs; its tile opens and shuts the door.
+ */
+export type RoomContact = ContactView & {
+  entity: string;
+  name: string;
+  cls?: string | null;
+  opener?: CoverView;
+};
 
 /** The HA devices of a room's area (D-048), whether or not they are in the model. */
 export interface RoomDevices {

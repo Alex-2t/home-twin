@@ -1,8 +1,8 @@
 {
  "0.7.0": [
-  "Le case hanno un tetto: nel nuovo passo Esterno scegli forma, pendenza, sporgenza e copertura, e il tetto segue i muri.",
-  "L’anteprima e la scheda mostrano la casa da fuori con il tetto; avvicinandoti, il tetto si solleva e mostra le stanze.",
-  "Una nuova abitazione inizia con una domanda, appartamento o casa; in Impostazioni (⋯) la cambi dopo."
+  "Le case hanno un tetto: lo scegli nel nuovo passo Esterno, e l’anteprima e la scheda mostrano la casa da fuori. Una nuova abitazione chiede prima: appartamento o casa.",
+  "Gli interruttori seguono ciò che alimentano: bollitore, TV o lavatrice si impostano in Dispositivi e hanno un proprio modello 3D che mostra quando sono accesi.",
+  "Una porta può essere una porta del garage che in 3D si alza con il motore, e dalla pagina del garage si apre e si chiude. E nuovi stili di arredo: divani nuvola, letti a baldacchino, arredi da giardino e ombrelloni."
  ],
  "0.6.3": [
   "Le statistiche d’uso restano spente finché non dici di sì: l’editor lo chiede una volta e in Impostazioni (⋯) le attivi o disattivi."

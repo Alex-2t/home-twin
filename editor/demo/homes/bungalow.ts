@@ -146,7 +146,7 @@ const ROOMS: DemoRoom[] = [
 
 const cased = (a: Point, b: Point, top = 2.3): LooseOpening => ({...door(a, b, top), leaf: false}); // an opening with no door leaf
 const OPENINGS: LooseOpening[] = [
-  door([0.85, 0], [5.75, 0], 2.15), // garage door, 16 ft
+  {...door([0.85, 0], [5.75, 0], 2.15), garage: true}, // garage door, 16 ft: sectional, lifted by its opener (D-148)
   door([4.2, 7], [5.1, 7]), // garage side door
   door([6.71, 4], [6.71, 4.85]), // garage ↔ laundry, opens into the house
   door([7.5, 0], [8.5, 0], 2.15), // front door

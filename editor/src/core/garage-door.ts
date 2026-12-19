@@ -144,8 +144,10 @@ export const trackReach = (shape: GarageDoorShape): number => openReach(shape) +
 // position reported, at most LEAD_MS of travel ahead of it, so it glides between reports instead of stopping at each one.
 const RAMP_MS = 600;
 const LEAD_MS = 1500;
-/** A frame longer than this (the tab was in the background) moves the door as far as this would. */
+/** The longest step of a door's or a curtain's travel worked out at once: a longer frame is cut into steps of this (frameSteps). */
 export const LONGEST_FRAME_MS = 100;
+/** The most time one frame catches up: after a longer one (the page was in the background) the door goes on from where it was drawn. */
+export const CATCH_UP_MS = 1000;
 /** Closer than this to where it goes, the door is there. */
 const ARRIVED_SHARE = 0.0005;
 
@@ -184,4 +186,17 @@ export function stepGarageDoor(motion: GarageDoorMotion, now: number, frameMs: n
   const arrived = !motion.heading && Math.abs(goal - motion.shown) < ARRIVED_SHARE && motion.velocity === 0;
   if (arrived) motion.shown = goal;
   return !arrived;
+}
+
+/**
+ * The time since the last frame, cut into steps of LONGEST_FRAME_MS at most, CATCH_UP_MS of it in all: a wall tablet drawing
+ * under ten frames a second moves a garage door or a curtain as far in a frame as the time gone, so it keeps up with the real
+ * one (each of its frames used to move it as a frame of 100 ms does, and it fell behind). → each step's length, in order.
+ */
+export function frameSteps(sinceLastFrameMs: number): number[] {
+  const total = clamp(sinceLastFrameMs, 0, CATCH_UP_MS);
+  const steps: number[] = [];
+  for (let done = 0; done < total; done += LONGEST_FRAME_MS)
+    steps.push(Math.min(LONGEST_FRAME_MS, total - done));
+  return steps;
 }

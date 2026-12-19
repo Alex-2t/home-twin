@@ -3,7 +3,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GARAGE_DOOR,
+  CATCH_UP_MS,
   LONGEST_FRAME_MS,
+  frameSteps,
   garageDoorMoving,
   garageDoorShape,
   isGarageDoor,
@@ -159,4 +161,38 @@ test('a long frame (the page in the background) moves the door no further than t
   };
   stepGarageDoor(motion, LONGEST_FRAME_MS, LONGEST_FRAME_MS);
   assert.ok(motion.shown <= LONGEST_FRAME_MS / GARAGE_DOOR.travelMs + CLOSE);
+});
+
+test('a slow tablet’s frame is cut into steps as long as the time gone, so its door keeps up with the real one', () => {
+  assert.deepEqual(frameSteps(16), [16]);
+  assert.deepEqual(frameSteps(250), [100, 100, 50]);
+  assert.deepEqual(frameSteps(0), []);
+  // the page was in the background for a minute: it catches up a second, then goes on from there
+  assert.equal(
+    frameSteps(60000).reduce((sum, stepMs) => sum + stepMs, 0),
+    CATCH_UP_MS,
+  );
+  assert.ok(frameSteps(60000).every(stepMs => stepMs <= LONGEST_FRAME_MS));
+  // drawn 4 times a second, the door is up as soon as one drawn 60 times a second is (within a frame)
+  const stoppedAt = (framesPerSecond: number): number | null => {
+    const motion: GarageDoorMotion = {shown: 0, velocity: 0, reported: 1, reportedAt: 0, heading: 0};
+    const frameMs = 1000 / framesPerSecond;
+    let steppedAt = 0;
+    for (let now = frameMs; now <= 3 * GARAGE_DOOR.travelMs; now += frameMs) {
+      let moving = true;
+      let at = steppedAt;
+      for (const stepMs of frameSteps(now - steppedAt)) {
+        at += stepMs;
+        moving = stepGarageDoor(motion, at, stepMs);
+        if (!moving) break;
+      }
+      steppedAt = now;
+      if (!moving) return now;
+    }
+    return null;
+  };
+  const smooth = stoppedAt(60);
+  const slow = stoppedAt(4);
+  assert.ok(smooth != null && slow != null);
+  assert.ok(Math.abs(slow - smooth) <= 250, `${slow} vs ${smooth}`);
 });

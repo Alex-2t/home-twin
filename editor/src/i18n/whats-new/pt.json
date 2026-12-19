@@ -1,8 +1,8 @@
 {
  "0.7.0": [
-  "As casas ganham telhado: no novo passo Fora você escolhe forma, inclinação, beiral e cobertura, e ele segue as paredes.",
-  "A pré-visualização e o cartão mostram a casa por fora com o telhado; ao aproximar, o telhado se ergue e mostra os cômodos.",
-  "Uma moradia nova começa com uma pergunta, apartamento ou casa; em Configurações (⋯) você muda depois."
+  "As casas ganham telhado: escolha-o no novo passo Fora, e a pré-visualização e o cartão mostram a casa por fora. Uma moradia nova pergunta primeiro: apartamento ou casa.",
+  "Os interruptores seguem o que alimentam: chaleira, TV ou máquina de lavar ficam em Dispositivos e têm um modelo 3D próprio que mostra quando estão ligados.",
+  "Uma porta pode ser um portão da garagem que sobe em 3D com o seu motor, e na página da garagem pode abri-lo e fechá-lo. E novos estilos de móveis: sofás nuvem, camas com dossel, móveis de jardim e guarda-sóis."
  ],
  "0.6.3": [
   "As estatísticas de uso ficam desligadas até você dizer sim: o editor pergunta uma vez, e em Configurações (⋯) você as liga ou desliga."

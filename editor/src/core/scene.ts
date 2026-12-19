@@ -15,7 +15,7 @@ import {partsKey} from './parts.ts';
 import {createAirflow} from './airflow.ts';
 import {
   GARAGE_DOOR,
-  LONGEST_FRAME_MS,
+  frameSteps,
   garageDoorMoving,
   garageDoorShape,
   isGarageDoor,
@@ -1920,7 +1920,6 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // cover with reduced motion, is shown where it is at once.
   const COVER_RAMP_MS = 400;
   const COVER_LEAD_MS = 1500;
-  const COVER_LONGEST_FRAME_MS = 100;
   interface CoverMotion {
     item: Item3d;
     /** What is drawn now, 0–1. */
@@ -1968,34 +1967,44 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const sinceReportMs = Math.min(COVER_LEAD_MS, now - motion.reportedAt);
     return Math.max(0, Math.min(1, motion.reported + heading * topSpeed * sinceReportMs));
   }
-  // one frame of every cover on its way; → whether any is still moving
+  // one step of a cover's travel, `frameMs` long, ending at `now`: → whether it has arrived
+  function stepCover(motion: CoverMotion, now: number, frameMs: number): boolean {
+    const topSpeed = 1 / travelMs(motion.item);
+    const acceleration = topSpeed / COVER_RAMP_MS;
+    const goal = coverGoal(motion, now, topSpeed);
+    const remaining = goal - motion.shown;
+    // as fast as it can go while still able to stop at the goal
+    const wanted =
+      Math.sign(remaining) * Math.min(topSpeed, Math.sqrt(2 * acceleration * Math.abs(remaining)));
+    const change = Math.max(
+      -acceleration * frameMs,
+      Math.min(acceleration * frameMs, wanted - motion.velocity),
+    );
+    motion.velocity += change;
+    const next = motion.shown + motion.velocity * frameMs;
+    const overshot = Math.sign(goal - next) !== Math.sign(remaining);
+    motion.shown = overshot ? goal : next;
+    if (overshot) motion.velocity = 0;
+    const arrived = !motion.item.heading && Math.abs(goal - motion.shown) < 0.0005 && motion.velocity === 0;
+    if (arrived) motion.shown = goal;
+    return arrived;
+  }
+  // one frame of every cover on its way, in steps as long as the time gone (a slow tablet's too); → whether any is still moving
   function stepCovers(): boolean {
     if (!coverMotions.size) return false;
     const now = performance.now();
-    const frameMs = Math.min(COVER_LONGEST_FRAME_MS, now - coversSteppedAt);
+    const steps = frameSteps(now - coversSteppedAt);
     coversSteppedAt = now;
+    const stepsFrom = now - steps.reduce((sum, stepMs) => sum + stepMs, 0);
     for (const [id, motion] of coverMotions) {
-      const topSpeed = 1 / travelMs(motion.item);
-      const acceleration = topSpeed / COVER_RAMP_MS;
-      const goal = coverGoal(motion, now, topSpeed);
-      const remaining = goal - motion.shown;
-      // as fast as it can go while still able to stop at the goal
-      const wanted =
-        Math.sign(remaining) * Math.min(topSpeed, Math.sqrt(2 * acceleration * Math.abs(remaining)));
-      const change = Math.max(
-        -acceleration * frameMs,
-        Math.min(acceleration * frameMs, wanted - motion.velocity),
-      );
-      motion.velocity += change;
-      const next = motion.shown + motion.velocity * frameMs;
-      const overshot = Math.sign(goal - next) !== Math.sign(remaining);
-      motion.shown = overshot ? goal : next;
-      if (overshot) motion.velocity = 0;
-      const arrived = !motion.item.heading && Math.abs(goal - motion.shown) < 0.0005 && motion.velocity === 0;
-      if (arrived) {
-        motion.shown = goal;
-        coverMotions.delete(id);
+      let arrived = false;
+      let at = stepsFrom;
+      for (const stepMs of steps) {
+        at += stepMs;
+        arrived = stepCover(motion, at, stepMs);
+        if (arrived) break;
       }
+      if (arrived) coverMotions.delete(id);
       coverShown.set(id, motion.shown);
       placeItem({...motion.item, open: motion.shown});
     }
@@ -4017,7 +4026,6 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       icon.material.dispose();
       marks.delete(id);
     }
-    redraw();
   }
   // Contact sensor: an open door or window is written on its wall, above it, in the readings' own paint (D-033): a small caption
   // (“DOOR”, “WINDOW”) and “Open” in amber, as “TEMP. 23.1°” is (the owner: an open door is a small thing and must not take the
@@ -4209,16 +4217,23 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       redraw();
     }
   }
-  // one frame of every garage door on its way; → whether any is still moving
+  // one frame of every garage door on its way, in steps as long as the time gone (a slow tablet's too); → whether any is still moving
   function stepGarageDoors(): boolean {
     const now = performance.now();
-    const frameMs = Math.min(LONGEST_FRAME_MS, now - garagesSteppedAt);
+    const steps = frameSteps(now - garagesSteppedAt);
     garagesSteppedAt = now;
+    const stepsFrom = now - steps.reduce((sum, stepMs) => sum + stepMs, 0);
     let moving = false;
     for (const [id, motion] of garageMotions) {
       const door = garageDoors.get(id);
       if (!door || !garageDoorMoving(motion)) continue;
-      const stillMoving = stepGarageDoor(motion, now, frameMs);
+      let stillMoving = true;
+      let at = stepsFrom;
+      for (const stepMs of steps) {
+        at += stepMs;
+        stillMoving = stepGarageDoor(motion, at, stepMs);
+        if (!stillMoving) break;
+      }
       door.set(motion.shown);
       moving ||= stillMoving;
     }
@@ -4879,11 +4894,38 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     'lightCount',
     'aoMs',
     'onSlowFrames',
+    'outsideViewOn',
+    'onOutsideView',
     'pick',
     'project',
     'snapshot',
     'eyeShot',
   ]);
+  // What Home Assistant's states feed: the dashboard and the editor call these again at every state change of any entity, a
+  // power meter's every few seconds, and each call used to work the occlusion's still frames (OCCLUSION_STILL_FRAMES of them)
+  // and the sun's shadows out again, on a wall tablet too. What they draw over the occlusion and casts no shadow (the readings
+  // on the walls, an open door's label, a switch's icon, an air conditioner's airflow: all see-through) needs one plain frame,
+  // whatever changed.
+  const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts']);
+  // These move solid things (a curtain, an appliance's look, a garage door, a robot): worked out again only when they are
+  // given something new; given what they were given before, one plain frame.
+  const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setVacuums']);
+  const givenBefore = new Map<string, string>();
+  const sameAsBefore = (name: string, args: unknown[]): boolean => {
+    if (DRAWN_OVER.has(name)) return true;
+    if (!FED_BY_STATES.has(name)) return false;
+    let given: string;
+    try {
+      given = JSON.stringify(args);
+    } catch {
+      // not plain data: taken as new
+      givenBefore.delete(name);
+      return false;
+    }
+    if (givenBefore.get(name) === given) return true;
+    givenBefore.set(name, given);
+    return false;
+  };
   const methods: Record<string, unknown> = api;
   for (const [k, f] of Object.entries(api))
     if (typeof f === 'function' && !READ.has(k)) {
@@ -4891,7 +4933,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       const method = f as (...args: unknown[]) => unknown;
       methods[k] = (...a: unknown[]) => {
         const r = method(...a);
-        redraw();
+        if (sameAsBefore(k, a)) dirty = Math.max(dirty, 1);
+        else redraw();
         return r;
       };
     }

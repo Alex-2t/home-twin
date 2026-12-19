@@ -534,7 +534,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     if (plan && (plan.form === 'gable' || plan.form === 'hip')) {
       const broken = !!plan.broken;
       const toggle = el(
-        `<button class="roof-broken ${broken ? 'on' : ''}" aria-pressed="${broken}" title="${esc(t('Steep below, gentle above: room for an attic.'))}"><svg viewBox="0 0 32 26" width="30" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${BROKEN_PICTURE}</svg><span>${esc(t('Broken (attic)'))}</span></button>`,
+        `<button class="roof-broken ${broken ? 'on' : ''}" aria-pressed="${broken}" title="${esc(t('Steep below, gentle above: room for an attic.'))}"><svg viewBox="0 0 32 26" width="30" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${BROKEN_PICTURE}</svg><span>${esc(t('Mansard (attic)'))}</span></button>`,
       );
       toggle.onclick = () =>
         change({broken: broken ? undefined : true, pitch: undefined, overhang: undefined});

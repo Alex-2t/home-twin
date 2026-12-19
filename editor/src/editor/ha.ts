@@ -54,7 +54,14 @@
 // Until HA is connected — demo data (mockHA).
 import {giveSeenBack} from '../core/seen-lamps.ts';
 import {demoStatistics, demoStateHistory} from './ha-demo.ts';
-import {COVER_TRAVEL_MS, DEFAULT_MAX_TEMP_C, DEFAULT_MIN_TEMP_C, coverModel} from '../core/devices.ts';
+import {
+  COVER_TRAVEL_MS,
+  DEFAULT_MAX_TEMP_C,
+  DEFAULT_MIN_TEMP_C,
+  coverModel,
+  isGarageCover,
+} from '../core/devices.ts';
+import {GARAGE_DOOR} from '../core/garage-door.ts';
 import type {
   DemoHaData,
   DemoHaLayer,
@@ -243,12 +250,19 @@ export function mockHA({
     .filter(item => item.domain === 'switch' && item.area && !switches.some(sw => sw.entity === item.entity))
     .map(item => ({entity: item.entity, name: item.name, area: item.area}));
   // A demo window cover moves like a motor (D-122): opening or closing at the pace of its kind (COVER_TRAVEL_MS), its position reported
-  // every COVER_REPORT_MS, then open or closed; stop leaves it where it has got to, a new command sets off from there. A cover that is
-  // not a window's (a valve, a gate) changes at once.
+  // every COVER_REPORT_MS, then open or closed; stop leaves it where it has got to, a new command sets off from there. A garage
+  // door's opener runs as long as a real one (D-148); one that reports no position, as most do not, is opening or closing for
+  // its run, then open or closed. A cover that is not a window's or a garage door's (a valve, a gate) changes at once.
   function moveCover(entity: string, x: DemoEntity, service: string, position?: number): void {
     const A = x.attributes as DemoAttributes;
     clearInterval(x._t);
     delete A._to;
+    const device = devices.find(d => d.entity === entity);
+    const garage = !!device && isGarageCover(device);
+    if (garage && A.current_position == null) {
+      runOpener(x, service);
+      return;
+    }
     const settle = (): void => {
       delete A._to;
       x.state = A.current_position > 0 ? 'open' : 'closed';
@@ -262,14 +276,14 @@ export function mockHA({
           : service === 'set_cover_position' && position != null
             ? Math.max(0, Math.min(100, position))
             : from;
-    const device = devices.find(d => d.entity === entity);
     const kind = device ? coverModel({name: device.name, cls: device.cls}) : null;
-    if (to === from || !kind) {
+    const travelMs = kind ? COVER_TRAVEL_MS[kind] : garage ? GARAGE_DOOR.travelMs : 0;
+    if (to === from || !travelMs) {
       A.current_position = to;
       settle();
       return;
     }
-    const percentPerMs = 100 / COVER_TRAVEL_MS[kind];
+    const percentPerMs = 100 / travelMs;
     const direction = to > from ? 1 : -1;
     x.state = direction > 0 ? 'opening' : 'closing';
     A._to = to;
@@ -287,6 +301,22 @@ export function mockHA({
       }
       ssubs.forEach(f => f());
     }, COVER_REPORT_MS);
+  }
+  // A garage door's opener with no position: opening or closing for the door's run, then open or closed; stopped on its way, it
+  // is open (HA says so of a door not shut).
+  function runOpener(x: DemoEntity, service: string): void {
+    const moving = x.state === 'opening' || x.state === 'closing';
+    if (service === 'stop_cover') {
+      if (moving) x.state = 'open';
+      return;
+    }
+    const to = service === 'open_cover' ? 'open' : service === 'close_cover' ? 'closed' : null;
+    if (!to || x.state === to) return;
+    x.state = to === 'open' ? 'opening' : 'closing';
+    x._t = setTimeout(() => {
+      x.state = to;
+      ssubs.forEach(f => f());
+    }, GARAGE_DOOR.travelMs);
   }
   // Demo lamps: the entity state is L.on of the plan lamps (_lightsFrom), a light / switch command changes it. This way the bulb
   // in the Lights list and Preview see the same thing, and Preview talks to lamps only through entity() and call(), as with HA.

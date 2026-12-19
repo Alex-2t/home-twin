@@ -653,3 +653,67 @@ test('a garage door’s opener and sensor (D-148): onto the door drawn as a gara
   delete p.openings[1].garage;
   assert.deepEqual(liveScene(p, ha).garages, []);
 });
+
+test('a garage door’s opener or sensor put on a door wide enough for a car makes it a garage door (D-148); a narrow door stays a door', () => {
+  // a garage beside a hallway: a wide door out, a narrow side door out, and the door into the hallway
+  const p = migrate({
+    rooms: [
+      {
+        id: 'g',
+        name: 'Garage',
+        area: 'garage',
+        polygon: [
+          [0, 0],
+          [6, 0],
+          [6, 4],
+          [0, 4],
+        ],
+      },
+      {
+        id: 'h',
+        name: 'Hallway',
+        area: 'hall',
+        polygon: [
+          [6.1, 0],
+          [9, 0],
+          [9, 4],
+          [6.1, 4],
+        ],
+      },
+    ],
+    openings: [
+      {kind: 'door', a: [0.5, 0], b: [3, 0], leaf: false},
+      {kind: 'door', a: [0, 1], b: [0, 1.9]},
+      {kind: 'door', a: [6.05, 2], b: [6.05, 2.9]},
+    ],
+  });
+  const [wide, side, inner] = p.openings;
+  const opener: HaDevice = {
+    entity: 'cover.garage',
+    name: 'Garage door',
+    area: 'garage',
+    domain: 'cover',
+    cls: 'garage',
+  };
+  autoPlace(p, [opener]);
+  assert.equal(recOf(p, 'cover.garage')?.opening, wide.id);
+  assert.equal(wide.garage, true, 'the opener made it a garage door');
+  assert.equal(wide.leaf, undefined, 'with a door in it');
+  assert.equal(wide.swing, 0, 'lifting into the garage');
+  // by hand onto a narrow door: it stays a door, the opener only says open or shut
+  assert.ok(moveTo(p, opener, {opening: side.id}));
+  assert.equal(side.garage, undefined);
+  assert.ok(placeOn(p, opener, {opening: inner.id}));
+  assert.equal(inner.garage, undefined, 'the door into the house is not a garage door');
+  // a plain door sensor leaves a wide door as it is
+  delete wide.garage;
+  const doorSensor: HaDevice = {
+    entity: 'binary_sensor.door',
+    name: 'Door',
+    area: 'garage',
+    domain: 'binary_sensor',
+    cls: 'door',
+  };
+  assert.ok(placeOn(p, doorSensor, {opening: wide.id}));
+  assert.equal(wide.garage, undefined);
+});
