@@ -292,6 +292,229 @@ test("a sofa bed in a style: folded that style's sofa, unfolded a bed of its own
       v,
     );
 });
+test('a sofa and an armchair in each newer look draw within their size, the same every time, each its own', () => {
+  const looks: Array<[model: string, variants: string[]]> = [
+    ['loungeSofa', ['curved', 'cloud', 'channel']],
+    ['loungeChair', ['barrel', 'cloud', 'channel', 'wingback', 'cane']],
+  ];
+  for (const [model, variants] of looks) {
+    const entry = byId(model)!; // the catalog has it
+    const counts = variants.map(v => {
+      const extra = entry.vars?.find(variant => variant[0] === v)?.[2];
+      assert.ok(extra && typeof extra === 'object', `${model} ${v}`);
+      const item = itemOf({model, w: extra.w, d: extra.d, h: extra.h, color: 'linen', v});
+      const drawn = makeObject(item);
+      assert.equal(verticesIn(makeObject(item)), verticesIn(drawn), `${model} ${v}: the same every time`);
+      // a pillow leaning on the back or a cushion's piping may swell a centimetre past the frame
+      const box = new Box3().setFromObject(drawn);
+      assert.ok(box.max.x - box.min.x <= extra.w! + 0.02, `${model} ${v} width ${box.max.x - box.min.x}`);
+      assert.ok(box.max.z - box.min.z <= extra.d! + 0.02, `${model} ${v} depth ${box.max.z - box.min.z}`);
+      assert.ok(box.max.y <= extra.h! + 0.01 && box.min.y >= -0.001, `${model} ${v} height ${box.max.y}`);
+      return verticesIn(drawn);
+    });
+    assert.equal(new Set(counts).size, variants.length, model);
+  }
+  // a cloud corner and U sofa: within their footprint, each unlike the low one of that shape
+  for (const model of ['sofaCorner', 'sofaU']) {
+    const entry = byId(model)!; // the catalog has it
+    const item = (v: string): Item3d =>
+      itemOf({model, w: entry.w, d: entry.d, h: entry.h, color: 'linen', v});
+    const drawn = makeObject(item('cloud'));
+    const box = new Box3().setFromObject(drawn);
+    assert.ok(box.max.x - box.min.x <= entry.w + 0.02, `${model} width`);
+    assert.ok(box.max.z - box.min.z <= entry.d + 0.02, `${model} depth`);
+    assert.notEqual(verticesIn(drawn), verticesIn(makeObject(item('low'))), model);
+  }
+});
+test('a bed in each newer style draws within its size, the same every time, each its own', () => {
+  const entry = byId('bed')!; // the catalog has it
+  const styles = ['platform', 'arched', 'cane', 'canopy'];
+  const counts = styles.map(v => {
+    const extra = entry.vars?.find(variant => variant[0] === v)?.[2];
+    assert.ok(extra && typeof extra === 'object', v);
+    const bed = itemOf({model: 'bed', w: extra.w, d: extra.d, h: extra.h, color: 'oak', v});
+    const drawn = makeObject(bed);
+    assert.equal(verticesIn(makeObject(bed)), verticesIn(drawn), `${v}: the same every time`);
+    // the duvet hangs a little over the mattress's sides and foot, as on every bed
+    const box = new Box3().setFromObject(drawn);
+    assert.ok(box.max.x - box.min.x <= extra.w! + 0.1, `${v} width ${box.max.x - box.min.x}`);
+    assert.ok(box.max.z - box.min.z <= extra.d! + 0.06, `${v} depth ${box.max.z - box.min.z}`);
+    assert.ok(box.max.y <= extra.h! + 0.01 && box.min.y >= -0.001, `${v} height ${box.max.y}`);
+    return verticesIn(drawn);
+  });
+  assert.equal(new Set(counts).size, styles.length);
+});
+test('the newer styles (chairs, tables, poufs, hall pieces, dressing tables, chaises, garden pieces) draw within their size, the same every time, each its own', () => {
+  const looks: Array<[string, string, string]> = [
+    ['chairCushion', 'yback', 'oak'],
+    ['chairCushion', 'cantilever', 'black'],
+    ['chairCushion', 'bentwood', 'walnut'],
+    ['tableCoffee', 'nesting', 'walnut'],
+    ['tableCoffee', 'pebble', 'oak'],
+    ['barStool', 'bucket', 'black'],
+    ['barStool', 'cane', 'oak'],
+    ['barStool', 'wood', 'oak'],
+    ['tableRound', 'tulip', 'oak'],
+    ['tableRound', 'tripod', 'oak'],
+    ['diningTable', 'live', 'walnut'],
+    ['diningTable', 'racetrack', 'oak'],
+    ['sideTable', 'drum', 'oak'],
+    ['sideTable', 'pedestal', 'walnut'],
+    ['sideTable', 'tray', 'walnut'],
+    ['ottoman', 'round', 'sand'],
+    ['ottoman', 'knit', 'linen'],
+    ['ottoman', 'tufted', '#6b3a22'],
+    ['console', 'arch', 'oak'],
+    ['console', 'marble', 'walnut'],
+    ['console', 'steel', 'oak'],
+    ['bench', 'wood', 'oak'],
+    ['bench', 'slatted', 'oak'],
+    ['bench', 'storage', 'white'],
+    ['bench', 'cane', 'oak'],
+    ['dressingTable', 'modern', 'white'],
+    ['dressingTable', 'hollywood', 'white'],
+    ['dressingTable', 'fluted', 'oak'],
+    ['shoeCabinet', 'legs', 'oak'],
+    ['shoeCabinet', 'cane', 'oak'],
+    ['chaise', 'channel', 'sand'],
+    ['chaise', 'wave', 'linen'],
+    ['chaise', 'chesterfield', '#6b3a22'],
+    ['patioChair', 'slatted', 'graphite'],
+    ['patioChair', 'rope', 'graphite'],
+    ['patioChair', 'rattan', 'oak'],
+    ['patioChair', 'bistro', 'sage'],
+    ['patioChair', 'teak', 'oak'],
+    ['patioTable', 'rect', 'graphite'],
+    ['patioTable', 'round', 'white'],
+    ['patioTable', 'teak', 'oak'],
+    ['patioTable', 'stone', 'black'],
+    ['patioTable', 'bistro', 'sage'],
+    ['patioSofa', 'frame', 'graphite'],
+    ['patioSofa', 'rattan', 'oak'],
+    ['patioSofa', 'rope', 'white'],
+    ['patioSofa', 'teak', 'oak'],
+    ['patioLoungeChair', 'frame', 'graphite'],
+    ['patioLoungeChair', 'rattan', 'graphite'],
+    ['patioLoungeChair', 'rope', 'graphite'],
+    ['patioLoungeChair', 'teak', 'white'],
+    ['patioCoffee', 'rattan', 'oak'],
+    ['sunLounger', 'slatted', 'oak'],
+    ['sunLounger', 'sling', 'white'],
+    ['sunLounger', 'rattan', 'graphite'],
+    ['sunLounger', 'cushioned', 'graphite'],
+    ['parasol', 'market', 'sand'],
+    ['parasol', 'cantilever', 'graphite'],
+  ];
+  const counts = looks.map(([model, v, color]) => {
+    const entry = byId(model)!;
+    const extra = entry.vars?.find(variant => variant[0] === v)?.[2] ?? {w: entry.w, d: entry.d, h: entry.h};
+    assert.ok(typeof extra === 'object', v);
+    const item = itemOf({model, w: extra.w, d: extra.d, h: extra.h, color, v});
+    const drawn = makeObject(item);
+    assert.equal(verticesIn(makeObject(item)), verticesIn(drawn), `${v}: the same every time`);
+    const box = new Box3().setFromObject(drawn);
+    assert.ok(box.max.x - box.min.x <= extra.w! + 0.01, `${v} width ${box.max.x - box.min.x}`);
+    assert.ok(box.max.z - box.min.z <= extra.d! + 0.01, `${v} depth ${box.max.z - box.min.z}`);
+    assert.ok(
+      box.max.y <= extra.h! + 0.01 && box.min.y >= -0.002,
+      `${v} height ${box.min.y} to ${box.max.y}`,
+    );
+    return verticesIn(drawn);
+  });
+  assert.equal(new Set(counts).size, looks.length);
+});
+test('a pouf with no style is the upholstered block', () => {
+  const pouf = (v: string | undefined): Item3d =>
+    itemOf({model: 'ottoman', w: 0.6, d: 0.6, h: 0.42, color: 'sand', v});
+  assert.equal(verticesIn(makeObject(pouf('box'))), verticesIn(makeObject(pouf(undefined))));
+});
+test('a bar stool with no style is the swivel stool, drawn as it was', () => {
+  const stool = (v: string | undefined): Item3d =>
+    itemOf({model: 'barStool', w: 0.42, d: 0.42, h: 0.9, color: 'black', v});
+  assert.equal(verticesIn(makeObject(stool('swivel'))), verticesIn(makeObject(stool(undefined))));
+});
+test('a console with no style is the one with a shelf, a bench with none the plain one', () => {
+  const console = (v: string | undefined): Item3d =>
+    itemOf({model: 'console', w: 1.1, d: 0.35, h: 0.8, color: 'oak', v});
+  assert.equal(verticesIn(makeObject(console('shelf'))), verticesIn(makeObject(console(undefined))));
+  const bench = (v: string | undefined): Item3d =>
+    itemOf({model: 'bench', w: 1.2, d: 0.38, h: 0.45, color: 'oak', v});
+  assert.equal(verticesIn(makeObject(bench('wood'))), verticesIn(makeObject(bench(undefined))));
+});
+test('a dressing table, a shoe cabinet, a chaise longue and a garden piece with no style are drawn in their first look', () => {
+  const firstLooks: Array<[model: string, first: string, color: string]> = [
+    ['dressingTable', 'modern', 'white'],
+    ['shoeCabinet', 'legs', 'oak'],
+    ['chaise', 'channel', 'sand'],
+    ['patioChair', 'slatted', 'graphite'],
+    ['patioTable', 'rect', 'graphite'],
+    ['patioSofa', 'frame', 'graphite'],
+    ['patioLoungeChair', 'frame', 'graphite'],
+    ['patioCoffee', 'slatted', 'graphite'],
+    ['sunLounger', 'slatted', 'white'],
+    ['parasol', 'market', 'sand'],
+  ];
+  for (const [model, first, color] of firstLooks) {
+    const entry = byId(model)!;
+    const item = (v: string | undefined): Item3d =>
+      itemOf({model, w: entry.w, d: entry.d, h: entry.h, color, v});
+    assert.equal(verticesIn(makeObject(item(first))), verticesIn(makeObject(item(undefined))), model);
+  }
+  // a shoe cabinet takes the case looks too, each its own
+  const shoeCabinet = (v: string): Item3d =>
+    itemOf({model: 'shoeCabinet', w: 0.8, d: 0.3, h: 1.1, color: 'oak', v});
+  const counts = ['legs', 'cane', 'fluted', 'panel', 'push'].map(v => verticesIn(makeObject(shoeCabinet(v))));
+  assert.equal(new Set(counts).size, counts.length);
+});
+test('a garden coffee table in each look draws within its size, each its own; its slatted, stone and teak looks are the dining tables lower', () => {
+  const entry = byId('patioCoffee')!; // the catalog has it
+  const looks = ['slatted', 'stone', 'rattan', 'teak'];
+  const counts = looks.map(v => {
+    const drawn = makeObject(
+      itemOf({model: 'patioCoffee', w: entry.w, d: entry.d, h: entry.h, color: 'oak', v}),
+    );
+    const box = new Box3().setFromObject(drawn);
+    assert.ok(box.max.x - box.min.x <= entry.w + 0.01, `${v} width ${box.max.x - box.min.x}`);
+    assert.ok(box.max.z - box.min.z <= entry.d + 0.01, `${v} depth ${box.max.z - box.min.z}`);
+    assert.ok(box.max.y <= entry.h + 0.001 && box.min.y >= -0.001, `${v} height ${box.max.y}`);
+    return verticesIn(drawn);
+  });
+  assert.equal(new Set(counts).size, looks.length);
+  const table = (model: string, v: string): Item3d =>
+    itemOf({model, w: 1, d: 0.6, h: 0.4, color: 'black', v});
+  assert.equal(
+    verticesIn(makeObject(table('patioCoffee', 'stone'))),
+    verticesIn(makeObject(table('patioTable', 'stone'))),
+  );
+});
+test('a garden sofa has a seat and a back cushion for each seat and scatter cushions at its ends; an armchair one of each', () => {
+  const lounge = (model: string, w: number): number =>
+    verticesIn(makeObject(itemOf({model, w, d: 0.86, h: 0.74, color: 'graphite', v: 'frame'})));
+  // two seats wide, three seats wide: two more cushions for the third seat; the armchair has no scatter cushions
+  assert.ok(lounge('patioSofa', 2) > lounge('patioSofa', 1.4));
+  assert.ok(lounge('patioLoungeChair', 0.82) < lounge('patioSofa', 1.4));
+});
+test('a garden chair or a wooden sun lounger without cushions gets them once a cushion colour is chosen', () => {
+  for (const v of ['slatted', 'bistro', 'teak']) {
+    const chair = (color2: string | undefined): Item3d =>
+      itemOf({model: 'patioChair', w: 0.56, d: 0.58, h: 0.84, color: 'graphite', color2, v});
+    assert.ok(verticesIn(makeObject(chair('terracotta'))) > verticesIn(makeObject(chair(undefined))), v);
+  }
+  const lounger = (color2: string | undefined): Item3d =>
+    itemOf({model: 'sunLounger', w: 0.65, d: 1.95, h: 0.85, color: 'oak', color2, v: 'slatted'});
+  assert.ok(verticesIn(makeObject(lounger('navy'))) > verticesIn(makeObject(lounger(undefined))));
+});
+test("a parasol's canopy is seen from above and from below: each of its faces is there turned both ways", () => {
+  const parasol = makeObject(itemOf({model: 'parasol', w: 2.7, d: 2.7, h: 2.5, color: 'sand', v: 'market'}));
+  const below = new Raycaster(new Vector3(0.6, 0.5, 0.3), new Vector3(0, 1, 0));
+  const above = new Raycaster(new Vector3(0.6, 4, 0.3), new Vector3(0, -1, 0));
+  for (const ray of [below, above]) {
+    const hit = ray.intersectObject(parasol, true)[0];
+    assert.ok(hit?.face, 'the canopy is hit');
+    // the face hit looks back at the ray: drawn from that side
+    assert.ok(hit.face.normal.dot(ray.ray.direction) < 0);
+  }
+});
 test('a desk in each style draws a frame of its own within its size; the office one is the desk as it was', () => {
   const desk = (v: string | undefined): Item3d =>
     itemOf({model: 'desk', w: 1.2, d: 0.6, h: 0.75, color: 'oak', v});

@@ -27,6 +27,8 @@ export interface CatalogCard {
   h: number;
   /** Its bottom above the floor, metres, when the variant hangs elsewhere than the model. */
   z?: number;
+  /** The colour it is placed in when not the model's: the look it is known by (a Chesterfield's cognac leather). */
+  color?: string;
 }
 
 /** A group of cards, by what they are. */
@@ -37,8 +39,14 @@ export interface CatalogGroup {
   cards: CatalogCard[];
 }
 
-/** A variant with a card of its own, and the card's name; no name: the model's own (for its first variant). */
-type VariantCard = [variant: string, name?: string];
+/**
+ * A variant with a card of its own, the card's name (none: the model's own, for its first variant) and the colour it is
+ * placed in, when the look is known by one (none: the model's).
+ */
+type VariantCard = [variant: string, name?: string, color?: string];
+
+// The colours some looks are known by: a Chesterfield in cognac leather, a curved or a cloud sofa in ivory.
+const COGNAC = '#6b3a22';
 
 // The variants with a card each. A variant's own name is often a word that needs the model beside it ("Scandinavian" of a
 // sofa), so each card has a whole name; the first is the model's own unless given. A word of ten letters or more carries soft
@@ -49,15 +57,33 @@ const VARIANT_CARDS: Record<string, VariantCard[]> = {
     ['modern'],
     ['scandi', N('Scan­di­na­vian sofa')],
     ['low', N('Low sofa')],
-    ['chesterfield', N('Chester­field sofa')],
+    ['chesterfield', N('Chester­field sofa'), COGNAC],
+    ['curved', N('Curved sofa'), 'linen'],
+    ['cloud', N('Cloud sofa'), 'linen'],
+    ['channel', N('Channel-tufted sofa'), 'navy'],
   ],
-  sofaCorner: [['modern'], ['scandi', N('Scan­di­na­vian corner sofa')], ['low', N('Low corner sofa')]],
-  sofaU: [['modern'], ['scandi', N('Scan­di­na­vian U-shaped sofa')], ['low', N('Low U-shaped sofa')]],
+  sofaCorner: [
+    ['modern'],
+    ['scandi', N('Scan­di­na­vian corner sofa')],
+    ['low', N('Low corner sofa')],
+    ['cloud', N('Cloud corner sofa'), 'linen'],
+  ],
+  sofaU: [
+    ['modern'],
+    ['scandi', N('Scan­di­na­vian U-shaped sofa')],
+    ['low', N('Low U-shaped sofa')],
+    ['cloud', N('Cloud U-shaped sofa'), 'linen'],
+  ],
   loungeChair: [
     ['modern'],
     ['scandi', N('Scan­di­na­vian armchair')],
     ['low', N('Low armchair')],
-    ['chesterfield', N('Chester­field armchair')],
+    ['chesterfield', N('Chester­field armchair'), COGNAC],
+    ['barrel', N('Barrel armchair'), 'linen'],
+    ['cloud', N('Cloud armchair'), 'linen'],
+    ['channel', N('Channel-tufted armchair'), 'sand'],
+    ['wingback', N('Wingback armchair'), 'navy'],
+    ['cane', N('Cane armchair'), 'linen'],
   ],
   tableCoffee: [
     ['rect'],
@@ -65,14 +91,32 @@ const VARIANT_CARDS: Record<string, VariantCard[]> = {
     ['block', N('Stone coffee table')],
     ['drum', N('Drum coffee table')],
     ['steel', N('Steel coffee table')],
+    ['nesting', N('Nesting coffee tables'), 'walnut'],
+    ['pebble', N('Pebble coffee table')],
   ],
-  sideTable: [['round'], ['c', N('C-shaped side table')]],
+  sideTable: [
+    ['round'],
+    ['c', N('C-shaped side table')],
+    ['drum', N('Drum side table')],
+    ['pedestal', N('Pedestal side table')],
+    ['tray', N('Tray side table'), 'walnut'],
+  ],
+  ottoman: [
+    ['box', undefined, 'beige'],
+    ['round', N('Round pouf'), 'sand'],
+    ['knit', N('Knitted pouf'), 'linen'],
+    ['tufted', N('Chester­field pouf'), COGNAC],
+  ],
   piano: [['upright'], ['digital', N('Digital piano')]],
   bed: [
     ['upholstered'],
     ['wood', N('Wooden bed')],
     ['tufted', N('Tufted bed')],
     ['channel', N('Channel-stitched bed')],
+    ['platform', N('Platform bed')],
+    ['arched', N('Arched bed'), 'linen'],
+    ['cane', N('Cane bed')],
+    ['canopy', N('Canopy bed'), 'linen'],
   ],
   loftBed: [['wood'], ['stairs', N('Loft bed with stairs')], ['steel', N('Steel loft bed')]],
   wardrobe: [['hinged'], ['sliding', N('Sliding-door cabinet')]],
@@ -96,15 +140,93 @@ const VARIANT_CARDS: Record<string, VariantCard[]> = {
     ['steel', N('Steel-frame table')],
     ['pedestal', N('Pedestal table')],
     ['turned', N('Turned-leg table')],
+    ['live', N('Live-edge table'), 'walnut'],
+    ['racetrack', N('Racetrack table')],
   ],
-  tableRound: [['cross'], ['drum', N('Round column table')]],
+  tableRound: [
+    ['cross'],
+    ['drum', N('Round column table')],
+    ['tulip', N('Tulip table')],
+    ['tripod', N('Tripod table')],
+  ],
+  barStool: [
+    ['swivel'],
+    ['bucket', N('Uphol­stered bar stool')],
+    ['cane', N('Cane bar stool'), 'oak'],
+    ['wood', N('Wooden bar stool'), 'oak'],
+  ],
   chairCushion: [
     ['slats'],
     ['upholstered', N('Uphol­stered chair')],
     ['cord', N('Cord chair')],
     ['steel', N('Steel chair')],
+    ['yback', N('Y-back chair')],
+    ['cantilever', N('Canti­lever chair'), 'black'],
+    ['bentwood', N('Bentwood chair'), 'walnut'],
   ],
-  bench: [['wood'], ['upholstered', N('Uphol­stered bench')]],
+  bench: [
+    ['wood'],
+    ['upholstered', N('Uphol­stered bench')],
+    ['slatted', N('Slatted bench')],
+    ['storage', N('Shoe bench')],
+    ['cane', N('Cane bench')],
+  ],
+  console: [
+    ['shelf'],
+    ['arch', N('Arched console')],
+    ['marble', N('Marble console'), 'walnut'],
+    ['steel', N('Steel console')],
+  ],
+  chaise: [
+    ['channel'],
+    ['wave', N('Wave chaise longue'), 'linen'],
+    ['chesterfield', N('Chester­field chaise longue'), COGNAC],
+  ],
+  patioChair: [
+    ['slatted'],
+    ['rope', N('Rope outdoor chair')],
+    ['rattan', N('Rattan outdoor chair'), 'oak'],
+    ['bistro', N('Bistro chair'), 'sage'],
+    ['teak', N('Teak outdoor chair'), 'oak'],
+  ],
+  patioTable: [
+    ['rect'],
+    ['round', N('Round outdoor table')],
+    ['teak', N('Teak outdoor table'), 'oak'],
+    ['stone', N('Stone outdoor table')],
+    ['bistro', N('Bistro table'), 'sage'],
+  ],
+  patioSofa: [
+    ['frame'],
+    ['rattan', N('Rattan outdoor sofa'), 'oak'],
+    ['rope', N('Rope outdoor sofa')],
+    ['teak', N('Teak outdoor sofa'), 'oak'],
+  ],
+  patioLoungeChair: [
+    ['frame'],
+    ['rattan', N('Rattan outdoor armchair'), 'oak'],
+    ['rope', N('Rope outdoor armchair')],
+    ['teak', N('Teak outdoor armchair'), 'oak'],
+  ],
+  sunLounger: [
+    ['slatted', undefined, 'oak'],
+    ['sling', N('Sling sun lounger'), 'white'],
+    ['rattan', N('Rattan sun lounger'), 'graphite'],
+    ['cushioned', N('Cushioned sun lounger'), 'graphite'],
+  ],
+  parasol: [['market'], ['cantilever', N('Cantilever parasol'), 'graphite']],
+  patioCoffee: [
+    ['slatted'],
+    ['stone', N('Stone outdoor coffee table')],
+    ['rattan', N('Rattan outdoor coffee table'), 'oak'],
+    ['teak', N('Teak outdoor coffee table'), 'oak'],
+  ],
+  dressingTable: [
+    ['modern'],
+    ['hollywood', N('Hollywood dressing table')],
+    ['fluted', N('Fluted dressing table'), 'oak'],
+  ],
+  shoeCabinet: [['legs'], ['cane', N('Cane shoe cabinet'), 'oak']],
   desk: [
     ['office'],
     ['writing', N('Scan­di­na­vian desk')],
@@ -213,7 +335,19 @@ const GROUPS: [key: string, name: string, models: string[]][] = [
   [
     'outdoor',
     N('Garage & outdoor'),
-    ['car', 'bicycle', 'workbench', 'grill', 'patioTable', 'patioChair', 'sunLounger'],
+    [
+      'car',
+      'bicycle',
+      'workbench',
+      'grill',
+      'patioTable',
+      'patioChair',
+      'patioSofa',
+      'patioLoungeChair',
+      'patioCoffee',
+      'sunLounger',
+      'parasol',
+    ],
   ],
 ];
 
@@ -254,8 +388,11 @@ export function variantSize(
   return size;
 }
 
-/** A card of a model: its own (no variant given), or one of its variants', with the name given or the model's. */
-export function modelCard(entry: CatalogEntry, variant?: string, name?: string): CatalogCard {
+/**
+ * A card of a model: its own (no variant given), or one of its variants', with the name given or the model's, in the colour
+ * given or the model's.
+ */
+export function modelCard(entry: CatalogEntry, variant?: string, name?: string, color?: string): CatalogCard {
   return {
     key: variant ? `${entry.id}:${variant}` : entry.id,
     entry,
@@ -264,6 +401,7 @@ export function modelCard(entry: CatalogEntry, variant?: string, name?: string):
     cat: entry.cat,
     tags: `${entry.name} ${entry.tags ?? ''}`.trim(),
     ...variantSize(entry, variant),
+    ...(color ? {color} : {}),
   };
 }
 
@@ -275,8 +413,8 @@ export function cardsOf(entry: CatalogEntry): CatalogCard[] {
   const variantCards = VARIANT_CARDS[entry.id];
   if (!variantCards) return [modelCard(entry)];
   const firstVariant = entry.vars?.[0][0];
-  return variantCards.map(([variant, name]) =>
-    modelCard(entry, variant === firstVariant ? undefined : variant, name),
+  return variantCards.map(([variant, name, color]) =>
+    modelCard(entry, variant === firstVariant ? undefined : variant, name, color),
   );
 }
 

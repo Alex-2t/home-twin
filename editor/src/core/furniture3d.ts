@@ -5,6 +5,8 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {softGeometry} from './soft.ts';
 import {channelPanel, tuftedPanel} from './tufting.ts';
 import {bladeGeometry, floretGeometry, paintAlong, paintGeometry} from './leaf-blade.ts';
+import {bendRound, bentPath, ellipseSteps, lineSteps, sweep} from './sweep.ts';
+import type {SweepOptions, SweepStep} from './sweep.ts';
 import type {LeafPoint} from './leaf-blade.ts';
 import type {SwitchPower} from './switches.ts';
 import {dressForPower} from './power-looks.ts';
@@ -1311,6 +1313,14 @@ function leaningLeg(
 /** A dining table in one of the styles; false when its variant is none of them (drawn the old way). */
 function styledDiningTable(g: THREE.Object3D, item: GenItem): boolean {
   const {w, d, h, v} = item;
+  if (v === 'live') {
+    liveEdgeTable(g, item);
+    return true;
+  }
+  if (v === 'racetrack') {
+    racetrackTable(g, item);
+    return true;
+  }
   const wood = mat(hexOf(item.color), 0.55);
   if (v === 'trestle') {
     const top = 0.045;
@@ -1372,6 +1382,14 @@ function styledDiningTable(g: THREE.Object3D, item: GenItem): boolean {
 /** A coffee table in one of the styles; false when its variant is none of them. */
 function styledCoffeeTable(g: THREE.Object3D, item: GenItem): boolean {
   const {w, d, h, v} = item;
+  if (v === 'nesting') {
+    nestingTables(g, item);
+    return true;
+  }
+  if (v === 'pebble') {
+    pebbleTable(g, item);
+    return true;
+  }
   if (v === 'block') {
     const stone = stoneOf(item, 'travertine');
     const recess = 0.025;
@@ -1404,6 +1422,2987 @@ function styledCoffeeTable(g: THREE.Object3D, item: GenItem): boolean {
   }
   return false;
 }
+// Coffee tables, more styles: 'nesting' — two round tables, the smaller one lower and tucked under the other's edge, their
+// tops shallow trays of the item's wood on slim brass legs; 'pebble' — a thick top of a soft, a little uneven outline with
+// well-rounded edges on a pedestal of the same outline, all of the item's wood, or of its stone when its finish is a stone.
+const NESTING = {smaller: 0.8, lower: 0.82, tray: 0.032, floor: 0.016, lip: 0.012, leg: 0.0095, legsIn: 0.78};
+/** The 'nesting' coffee tables. */
+function nestingTables(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const big = Math.min(d / 2, w * 0.34);
+  const small = Math.min(big * NESTING.smaller, d / 2);
+  const bigMiddle = new THREE.Vector2(-w / 2 + big, -d / 2 + big);
+  const smallMiddle = new THREE.Vector2(w / 2 - small, d / 2 - small);
+  // the way from the big table to the small one, round the plan: no leg of either stands in it
+  const towards = Math.atan2(smallMiddle.y - bigMiddle.y, smallMiddle.x - bigMiddle.x);
+  const table = (middle: THREE.Vector2, radius: number, height: number, legsFrom: number): void => {
+    const top = new THREE.Mesh(trayTop(radius), wood);
+    top.position.set(middle.x, height - NESTING.tray, middle.y);
+    top.castShadow = top.receiveShadow = true;
+    g.add(top);
+    for (let i = 0; i < 3; i++) {
+      const angle = legsFrom + (i * Math.PI * 2) / 3;
+      const x = middle.x + Math.cos(angle) * radius * NESTING.legsIn;
+      const z = middle.y + Math.sin(angle) * radius * NESTING.legsIn;
+      cyl(g, NESTING.leg, height - NESTING.tray, brass(), x, 0, z, {seg: 14});
+      cyl(g, NESTING.leg * 1.5, 0.012, brass(), x, 0, z, {rb: NESTING.leg * 1.2, seg: 14});
+    }
+  };
+  table(bigMiddle, big, h, towards + Math.PI / 3);
+  table(smallMiddle, small, h * NESTING.lower, towards + Math.PI);
+}
+/** A round tray `radius` across, NESTING.tray tall on y 0: a floor and a lip round it, its edges eased. */
+function trayTop(radius: number): THREE.BufferGeometry {
+  const {tray, floor, lip} = NESTING;
+  const ease = 0.004;
+  // the section from the middle of its underside out, up the outside, over the lip, down its inside and in across the floor
+  const profile = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(radius - ease * 2, 0),
+    new THREE.Vector2(radius, ease * 2),
+    new THREE.Vector2(radius, tray - ease),
+    new THREE.Vector2(radius - ease, tray),
+    new THREE.Vector2(radius - lip + ease, tray),
+    new THREE.Vector2(radius - lip, tray - ease),
+    new THREE.Vector2(radius - lip, floor + ease),
+    new THREE.Vector2(radius - lip - ease, floor),
+    new THREE.Vector2(0, floor),
+  ];
+  return new THREE.LatheGeometry(profile, 72);
+}
+const PEBBLE = {top: 0.05, topEase: 0.018, base: 0.6, baseEase: 0.01, square: 2.6, points: 120};
+/** A pebble's outline filling half sizes a × b round the middle: a soft superellipse whose radius wanders a little. */
+function pebbleOutline(a: number, b: number): THREE.Vector2[] {
+  const power = 2 / PEBBLE.square;
+  const raw = Array.from({length: PEBBLE.points}, (_, i) => {
+    const angle = (i / PEBBLE.points) * Math.PI * 2;
+    const wander =
+      1 +
+      0.08 * Math.sin(2 * angle + 0.9) +
+      0.06 * Math.sin(3 * angle + 2.3) +
+      0.025 * Math.sin(5 * angle + 0.4);
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    return new THREE.Vector2(
+      Math.sign(cos) * Math.abs(cos) ** power * wander,
+      Math.sign(sin) * Math.abs(sin) ** power * wander,
+    );
+  });
+  const box = new THREE.Box2().setFromPoints(raw);
+  const middle = box.getCenter(new THREE.Vector2());
+  const size = box.getSize(new THREE.Vector2());
+  return raw.map(
+    point =>
+      new THREE.Vector2(((point.x - middle.x) / size.x) * 2 * a, ((point.y - middle.y) / size.y) * 2 * b),
+  );
+}
+/** A slab of a pebble's outline filling w × d, `thickness` thick on y 0, its edges rounded by `ease`. */
+function pebbleSlab(w: number, d: number, thickness: number, ease: number): THREE.BufferGeometry {
+  const outline = new THREE.Shape(pebbleOutline(w / 2 - ease, d / 2 - ease));
+  const geometry = new THREE.ExtrudeGeometry(outline, {
+    depth: thickness - 2 * ease,
+    bevelEnabled: true,
+    bevelThickness: ease,
+    bevelSize: ease,
+    bevelSegments: 6,
+    curveSegments: 4,
+  });
+  // the outline lies in x–y and is pushed along z: turned to lie flat (its y the plan's z, towards the front), bottom on 0
+  geometry.rotateX(Math.PI / 2);
+  geometry.translate(0, thickness - ease, 0);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+/** The 'pebble' coffee table. */
+function pebbleTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const stone = isSurface(item.tex) && SURFACES[item.tex].kind === 'stone';
+  const m = stone ? stoneOf(item, 'travertine') : woodIn(item.color);
+  const top = new THREE.Mesh(pebbleSlab(w, d, PEBBLE.top, PEBBLE.topEase), m);
+  top.position.y = h - PEBBLE.top;
+  const base = new THREE.Mesh(
+    pebbleSlab(w * PEBBLE.base, d * PEBBLE.base, h - PEBBLE.top + 0.002, PEBBLE.baseEase),
+    m,
+  );
+  base.position.set(-w * 0.04, 0, d * 0.03);
+  for (const mesh of [top, base]) {
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+}
+// Dining tables, more styles. Round: 'tulip' (a thin stone top, white marble unless its finish is another stone, on one
+// pedestal flaring from a slim stem into a wide flat foot, white, or the item's colour when that is a paint), 'tripod' (a
+// wooden top, its underside chamfered to a thin edge, on three splayed tapering legs held by a ring under it). Rectangular:
+// 'live' (a thick slab of the item's wood, its long sides left as the tree grew, on black steel frames), 'racetrack' (a top
+// with round ends on a plinth of the same shape, a shadow gap between them, all the item's wood).
+const TULIP = {top: 0.022, foot: 0.03, stem: 0.045, cup: 0.12, paint: 0xf1efea};
+/** An oval disc w × d (a lathe scaled), `thickness` thick on y 0: its edge eased, its underside chamfered by `chamfer` in. */
+function discTop(w: number, d: number, thickness: number, chamfer: number): THREE.BufferGeometry {
+  const ease = 0.004;
+  const across = Math.min(w, d);
+  // the profile across as a share of the width (scaled to w and d after), up in metres
+  const share = (metres: number): number => metres / across;
+  const edge = Math.max(ease * 2, thickness * 0.4);
+  const profile = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.5 - share(chamfer), 0),
+    new THREE.Vector2(0.5, thickness - edge),
+    new THREE.Vector2(0.5, thickness - ease),
+    new THREE.Vector2(0.5 - share(ease), thickness),
+    new THREE.Vector2(0, thickness),
+  ];
+  const geometry = new THREE.LatheGeometry(profile, 72);
+  geometry.scale(w, 1, d);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+/** The 'tulip' round table. */
+function tulipTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const stone = stoneOf(item, 'marbleWhite');
+  const painted = item.color === 'oak' || item.color === 'walnut' ? TULIP.paint : hexOf(item.color);
+  const paint = mat(painted, 0.32);
+  const top = new THREE.Mesh(discTop(w, d, TULIP.top, 0.006), stone);
+  top.position.y = h - TULIP.top;
+  const pedestalHeight = h - TULIP.top;
+  const foot = Math.min(0.3, Math.min(w, d) * 0.3);
+  // the pedestal's outline from its foot up: a thin edge, a quick concave flare into the stem, a slow one into the cup
+  const profile = [new THREE.Vector2(0, 0), new THREE.Vector2(foot, 0), new THREE.Vector2(foot, 0.008)];
+  const steps = 40;
+  for (let i = 1; i <= steps; i++) {
+    const share = i / steps;
+    const y = 0.008 + (pedestalHeight - 0.008) * share;
+    const flare = (foot - TULIP.stem) * Math.exp(-share / 0.075);
+    const cup = (TULIP.cup - TULIP.stem) * share ** 3;
+    profile.push(new THREE.Vector2(TULIP.stem + flare + cup, y));
+  }
+  profile.push(new THREE.Vector2(0, pedestalHeight));
+  const pedestal = new THREE.Mesh(new THREE.LatheGeometry(profile, 64), paint);
+  for (const mesh of [top, pedestal]) {
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+}
+/** The 'tripod' round table. */
+function tripodTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const thickness = 0.032;
+  const top = new THREE.Mesh(discTop(w, d, thickness, 0.03), wood);
+  top.position.y = h - thickness;
+  top.castShadow = top.receiveShadow = true;
+  g.add(top);
+  const across = Math.min(w, d);
+  const ringRadius = across * 0.27;
+  const ringHeight = 0.075;
+  const ringTop = h - thickness;
+  const ring = new THREE.Mesh(seatRim(ringRadius, ringHeight), wood);
+  ring.scale.set(w / across, 1, d / across);
+  ring.position.y = ringTop - ringHeight;
+  ring.castShadow = ring.receiveShadow = true;
+  g.add(ring);
+  for (let i = 0; i < 3; i++) {
+    const angle = Math.PI / 2 + (i * Math.PI * 2) / 3;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const inner = ringRadius - 0.02;
+    const outer = across * 0.42;
+    taperedLeg(
+      g,
+      wood,
+      0.03,
+      0.018,
+      new THREE.Vector3(((cos * inner) / across) * w, ringTop - 0.01, ((sin * inner) / across) * d),
+      new THREE.Vector3(((cos * outer) / across) * w, 0.004, ((sin * outer) / across) * d),
+    );
+  }
+}
+/** The 'live' dining table. */
+function liveEdgeTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const thickness = 0.055;
+  const top = new THREE.Mesh(liveEdgeSlab(w, d, thickness), wood);
+  top.position.y = h - thickness;
+  top.castShadow = top.receiveShadow = true;
+  g.add(top);
+  // a frame of flat steel bar at each end, set in under the slab
+  const steel = blackSteel();
+  const bar = 0.06;
+  const flat = 0.022;
+  const frameX = w / 2 - Math.min(0.22, w * 0.13);
+  const frameDepth = d - 0.2;
+  const frameHeight = h - thickness;
+  for (const side of [-1, 1]) {
+    const x = side * frameX;
+    part(g, flat, bar, frameDepth, steel, x, frameHeight - bar, 0, 0.003);
+    part(g, flat, bar * 0.6, frameDepth, steel, x, 0, 0, 0.003);
+    for (const edge of [-1, 1])
+      part(g, flat, frameHeight, bar, steel, x, 0, edge * (frameDepth / 2 - bar / 2), 0.003);
+  }
+}
+/** A slab w × d, `thickness` thick on y 0: its ends sawn straight, its long sides wandering in as a tree's edge does. */
+function liveEdgeSlab(w: number, d: number, thickness: number): THREE.BufferGeometry {
+  const steps = 64;
+  const edge = (x: number, seed: number): number => {
+    const share = x / w + 0.5;
+    const wander =
+      0.5 +
+      0.28 * Math.sin(share * 4.3 + seed) +
+      0.14 * Math.sin(share * 9.7 + seed * 2.3) +
+      0.08 * Math.sin(share * 21.1 + seed * 1.7);
+    // within 0 and 1 of the edge's play, so the slab stays within its depth
+    return THREE.MathUtils.clamp(wander, 0, 1) * Math.min(0.09, d * 0.1);
+  };
+  const outline = new THREE.Shape();
+  const ease = 0.004;
+  for (let i = 0; i <= steps; i++) {
+    const x = -w / 2 + ease + ((w - 2 * ease) * i) / steps;
+    const z = d / 2 - ease - edge(x, 0.7);
+    if (i === 0) outline.moveTo(x, z);
+    else outline.lineTo(x, z);
+  }
+  for (let i = steps; i >= 0; i--) {
+    const x = -w / 2 + ease + ((w - 2 * ease) * i) / steps;
+    outline.lineTo(x, -d / 2 + ease + edge(x, 2.9));
+  }
+  const geometry = new THREE.ExtrudeGeometry(outline, {
+    depth: thickness - 2 * ease,
+    bevelEnabled: true,
+    bevelThickness: ease,
+    bevelSize: ease,
+    bevelSegments: 2,
+  });
+  // the outline lies in x–y and is pushed along z: turned to lie flat, its y the plan's z, its bottom on 0
+  geometry.rotateX(Math.PI / 2);
+  geometry.translate(0, thickness - ease, 0);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+/** The 'racetrack' dining table. */
+function racetrackTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const thickness = 0.04;
+  roundSlab(g, wood, w, d, thickness, d / 2 - 0.001, 0, h - thickness, 0);
+  const gap = 0.018;
+  const plinthW = Math.max(0.4, w * 0.44);
+  const plinthD = Math.max(0.28, d * 0.34);
+  roundSlab(
+    g,
+    mat(0x1b1a19, 0.7),
+    plinthW - 0.04,
+    plinthD - 0.04,
+    gap,
+    plinthD / 2 - 0.021,
+    0,
+    h - thickness - gap,
+    0,
+  );
+  const plinth = new THREE.Mesh(reededStadium(plinthW / 2, plinthD / 2, h - thickness - gap), wood);
+  plinth.castShadow = plinth.receiveShadow = true;
+  g.add(plinth);
+}
+const REEDS = {pitch: 0.032, depth: 0.007, perReed: 12};
+/**
+ * A column standing on y 0, `height` tall, its plan a stadium (half sizes halfW × halfD, its ends round): reeds run up all
+ * round it, round grooves REEDS.pitch apart between narrow flat fillets.
+ */
+function reededStadium(halfW: number, halfD: number, height: number): THREE.BufferGeometry {
+  const radius = halfD;
+  const straight = 2 * (halfW - radius);
+  const perimeter = 2 * straight + 2 * Math.PI * radius;
+  // a whole number of reeds round it
+  const reeds = Math.max(8, Math.round(perimeter / REEDS.pitch));
+  const count = reeds * REEDS.perReed;
+  const outline = new THREE.Shape();
+  for (let i = 0; i < count; i++) {
+    const along = (i / count) * perimeter;
+    // the point on the stadium `along` the way round, and its outward normal: the front side, the right end, the back, the left
+    let point: [number, number];
+    let normal: [number, number];
+    if (along < straight) {
+      point = [-straight / 2 + along, radius];
+      normal = [0, 1];
+    } else if (along < straight + Math.PI * radius) {
+      const angle = Math.PI / 2 - (along - straight) / radius;
+      point = [straight / 2 + radius * Math.cos(angle), radius * Math.sin(angle)];
+      normal = [Math.cos(angle), Math.sin(angle)];
+    } else if (along < 2 * straight + Math.PI * radius) {
+      point = [straight / 2 - (along - straight - Math.PI * radius), -radius];
+      normal = [0, -1];
+    } else {
+      const angle = -Math.PI / 2 - (along - 2 * straight - Math.PI * radius) / radius;
+      point = [-straight / 2 + radius * Math.cos(angle), radius * Math.sin(angle)];
+      normal = [Math.cos(angle), Math.sin(angle)];
+    }
+    const phase = (i % REEDS.perReed) / REEDS.perReed;
+    const across = (phase - 0.5) / 0.42;
+    const groove = Math.abs(across) < 1 ? REEDS.depth * Math.sqrt(1 - across * across) : 0;
+    const x = point[0] - normal[0] * groove;
+    const y = point[1] - normal[1] * groove;
+    if (i === 0) outline.moveTo(x, y);
+    else outline.lineTo(x, y);
+  }
+  const extruded = new THREE.ExtrudeGeometry(outline, {depth: height, bevelEnabled: false});
+  // standing: the outline's plane turned flat, pushed up from the floor
+  extruded.rotateX(-Math.PI / 2);
+  extruded.deleteAttribute('normal');
+  extruded.deleteAttribute('uv');
+  const geometry = mergeVertices(extruded, 1e-6);
+  extruded.dispose();
+  geometry.computeVertexNormals();
+  return geometry;
+}
+/** A round table in one of the newer styles; false when its variant is none of them. */
+function styledRoundTable(g: THREE.Object3D, item: GenItem): boolean {
+  if (item.v === 'tulip') tulipTable(g, item);
+  else if (item.v === 'tripod') tripodTable(g, item);
+  else return false;
+  return true;
+}
+// Side tables, more styles (all round on the plan): 'drum' (a fluted column of stone, travertine unless its finish is another
+// stone or its colour tints it, under a top of the same), 'pedestal' (a round top on a slim column and a round foot, all the
+// item's wood or paint), 'tray' (a tray of the item's wood lifting off three crossed brass legs).
+/** A side table in one of the newer styles; false when its variant is none of them. */
+function styledSideTable(g: THREE.Object3D, item: GenItem): boolean {
+  const {w, d, h, v} = item;
+  const across = Math.min(w, d);
+  if (v === 'drum') {
+    const stone = stoneOf(item, 'travertine');
+    const column = fluted(g, stone, across / 2 - 0.012, h - 0.028, 0, 0, 0);
+    column.scale.set(w / across, 1, d / across);
+    const top = new THREE.Mesh(discTop(w, d, 0.028, 0.004), stone);
+    top.position.y = h - 0.028;
+    top.castShadow = top.receiveShadow = true;
+    g.add(top);
+    return true;
+  }
+  if (v === 'pedestal') {
+    const wood = woodIn(item.color);
+    const thickness = 0.024;
+    const top = new THREE.Mesh(discTop(w, d, thickness, 0.012), wood);
+    top.position.y = h - thickness;
+    const foot = new THREE.Mesh(discTop(w * 0.62, d * 0.62, 0.026, 0.003), wood);
+    for (const mesh of [top, foot]) {
+      mesh.castShadow = mesh.receiveShadow = true;
+      g.add(mesh);
+    }
+    cyl(g, 0.032, h - thickness - 0.026, wood, 0, 0.026, 0, {rb: 0.04, seg: 28});
+    return true;
+  }
+  if (v === 'tray') {
+    const wood = woodIn(item.color);
+    const tray = new THREE.Mesh(trayTop(across / 2), wood);
+    tray.scale.set(w / across, 1, d / across);
+    tray.position.y = h - NESTING.tray;
+    tray.castShadow = tray.receiveShadow = true;
+    g.add(tray);
+    // three legs crossing under the tray's middle, each from its rim on one side to the floor on the other
+    const height = h - NESTING.tray;
+    for (let i = 0; i < 3; i++) {
+      const angle = Math.PI / 2 + (i * Math.PI * 2) / 3;
+      const top: Vec3 = [Math.cos(angle) * w * 0.3, height, Math.sin(angle) * d * 0.3];
+      const foot: Vec3 = [-Math.cos(angle) * w * 0.42, 0.004, -Math.sin(angle) * d * 0.42];
+      rod(g, foot, top, 0.0085, brass(), 14);
+    }
+    // where they cross, a collar holds them
+    const crossing = (0.42 / (0.42 + 0.3)) * height;
+    cyl(g, 0.019, 0.03, brass(), 0, crossing - 0.015, 0, {seg: 20});
+    return true;
+  }
+  return false;
+}
+// Poufs: 'box' (the first: an upholstered block, a soft top cushion over a piped seam, on a dark plinth set back in its
+// shadow), 'round' (a drum, its top edge piped and a little domed), 'knit' (a round pouf of chunky knit: cables of stitches
+// running up it, its top gathered to the middle), 'tufted' (Chesterfield: a buttoned top in leather over plain sides, on
+// walnut bun feet). The fabric is the item's colour and its finish when that is a fabric (a leather for the tufted one).
+const POUF = {plinth: 0.035, piping: 0.006};
+/** A piping cord round a rounded rectangle's edge at height y (half sizes, corner), as a seam's. */
+function pipingRound(
+  g: THREE.Object3D,
+  m: THREE.Material,
+  halfW: number,
+  halfD: number,
+  corner: number,
+  y: number,
+): void {
+  const outline = roundedOutline(halfW, halfD, corner);
+  const points = outline.getSpacedPoints(160).map(point => new THREE.Vector3(point.x, y, point.y));
+  const path = new THREE.CatmullRomCurve3(points, true);
+  const cord = new THREE.Mesh(new THREE.TubeGeometry(path, 240, POUF.piping, 8, true), m);
+  cord.castShadow = cord.receiveShadow = true;
+  g.add(cord);
+}
+/** The 'box' pouf: its look as the first. */
+function boxPouf(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const cloth = upholsteryOf(item, 'linen');
+  const {plinth} = POUF;
+  part(g, w - 0.08, plinth, d - 0.08, mat(0x1d1b19, 0.7), 0, 0, 0, 0.004);
+  const cushion = Math.min(0.11, h * 0.28);
+  const body = h - plinth - cushion + 0.02;
+  part(g, w, body, d, cloth, 0, plinth, 0, 0.03);
+  puffy(g, w - 0.01, cushion, d - 0.01, cloth, 0, plinth + body - 0.02, 0, {r: 0.04, swell: 0.18, seed: 3});
+  pipingRound(g, cloth, w / 2 - POUF.piping, d / 2 - POUF.piping, 0.03, plinth + body - 0.012);
+}
+/** The 'round' pouf: a drum. */
+function roundPouf(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const cloth = upholsteryOf(item, 'linen');
+  const across = Math.min(w, d);
+  const edge = Math.min(0.045, h / 4);
+  const share = edge / across;
+  // its outline from the middle of its foot out, up its side and in over its domed top, as a share of its width
+  const profile = [new THREE.Vector2(0, 0), new THREE.Vector2(0.5 - share, 0)];
+  for (let i = 0; i <= 6; i++) {
+    const angle = -Math.PI / 2 + (i * Math.PI) / 12;
+    profile.push(new THREE.Vector2(0.5 - share + share * Math.cos(angle), edge + edge * Math.sin(angle)));
+  }
+  // its top edge rounds over below the dome, which rises to its full height in the middle
+  const dome = 0.01;
+  for (let i = 0; i <= 8; i++) {
+    const angle = (i * Math.PI) / 16;
+    profile.push(
+      new THREE.Vector2(0.5 - share + share * Math.cos(angle), h - dome - edge + edge * Math.sin(angle)),
+    );
+  }
+  profile.push(new THREE.Vector2(0.25, h - dome * 0.25), new THREE.Vector2(0, h));
+  const drum = new THREE.Mesh(new THREE.LatheGeometry(profile, 64), cloth);
+  drum.scale.set(w, 1, d);
+  drum.castShadow = drum.receiveShadow = true;
+  g.add(drum);
+  for (const y of [h - dome - edge * 0.55, edge * 0.55]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(across / 2 - 0.002, POUF.piping, 8, 96), cloth);
+    ring.rotation.x = Math.PI / 2;
+    ring.scale.set(w / across, d / across, 1);
+    ring.position.y = y;
+    ring.castShadow = ring.receiveShadow = true;
+    g.add(ring);
+  }
+}
+const KNIT = {columns: 15, rows: 8, stitch: 0.016, lean: 0.35, side: 0.84};
+/** How far a chunky knit stands out at a place: `across` round the pouf in columns, `up` its height in rows. */
+function knitRelief(across: number, up: number): number {
+  const within = across - Math.floor(across);
+  // each column is a V of two strands, their stitches leaning in towards its middle
+  const left = within < 0.5;
+  const offset = (within - (left ? 0.25 : 0.75)) / 0.25;
+  const lobe = Math.sqrt(Math.max(0, 1 - offset * offset));
+  const row = up + (left ? offset : -offset) * KNIT.lean;
+  const stitch = Math.sqrt(Math.abs(Math.sin(Math.PI * row)));
+  return lobe * (0.45 + 0.55 * stitch);
+}
+/** The 'knit' pouf: a round body of chunky knit, its stitches running up the side and on over the top to its middle. */
+function knitPouf(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const cloth = upholsteryOf(item, 'woven');
+  const across = Math.min(w, d);
+  const radius = across / 2 - KNIT.stitch;
+  const around = KNIT.columns * 16;
+  const up = 80;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let j = 0; j <= up; j++) {
+    const share = j / up;
+    // up the side from the foot (round under, as a filled pouf sits), then in over the top to its middle
+    const onSide = share < KNIT.side;
+    const side = Math.min(1, share / KNIT.side);
+    const top = onSide ? 0 : (share - KNIT.side) / (1 - KNIT.side);
+    const sideTop = h * 0.8;
+    const y = onSide
+      ? sideTop * (1 - Math.cos((side * Math.PI) / 2) ** 3)
+      : sideTop + (h - KNIT.stitch * 0.5 - sideTop) * Math.sin((top * Math.PI) / 2);
+    const bulge = onSide
+      ? Math.sin(0.75 + side * (Math.PI / 2 - 0.75)) ** 0.5
+      : Math.cos((top * Math.PI) / 2);
+    for (let i = 0; i <= around; i++) {
+      const angle = (i / around) * Math.PI * 2;
+      const relief = knitRelief((i / around) * KNIT.columns, (share * KNIT.rows) / KNIT.side);
+      const r = Math.max(0.005, radius * bulge + KNIT.stitch * relief * (1 - top * 0.7));
+      positions.push(((Math.sin(angle) * r) / across) * w, y, ((Math.cos(angle) * r) / across) * d);
+    }
+  }
+  for (let j = 0; j < up; j++)
+    for (let i = 0; i < around; i++) {
+      const a = j * (around + 1) + i;
+      const b = a + around + 1;
+      indices.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const body = new THREE.Mesh(geometry, cloth);
+  body.castShadow = body.receiveShadow = true;
+  g.add(body);
+  // the stitches gathered in the middle of the top
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 10), cloth);
+  knot.scale.set(1, 0.5, 1);
+  knot.position.y = h - KNIT.stitch * 0.5;
+  g.add(knot);
+}
+/** The 'tufted' pouf. */
+function tuftedPouf(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const M = chesterfieldMats(item.color, item.tex);
+  const feet = 0.07;
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 18, 12), M.wood);
+      foot.scale.set(1, 0.9, 1);
+      foot.position.set(x * (w / 2 - 0.06), 0.035, z * (d / 2 - 0.06));
+      foot.castShadow = true;
+      g.add(foot);
+    }
+  // the sides up to the top's seam, the buttoned top laid flat over them: its puffs reach the full height
+  const seam = h - 0.035;
+  part(g, w, seam - feet, d, M.leather, 0, feet, 0, 0.02);
+  tufted(g, M, w - 0.03, d - 0.03, 0, h - 0.032, 0, 0, Math.PI / 2, 5);
+  for (const y of [feet + 0.012, seam - 0.004])
+    pipingRound(g, M.leather, w / 2 - POUF.piping, d / 2 - POUF.piping, 0.02, y);
+}
+const POUFS = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['box', boxPouf],
+  ['round', roundPouf],
+  ['knit', knitPouf],
+  ['tufted', tuftedPouf],
+]);
+// ---------- console tables and benches in the styles ----------
+// Console tables: 'shelf' (the first: a top on four legs over a shelf, as before), 'arch' (modern: one solid body, its front
+// an arcade of round arches rising from the floor, in the item's wood or paint), 'marble' (neoclassic: a white marble top
+// over an apron with a drawer and a brass knob, fluted tapering legs on brass sabots), 'steel' (loft: a top of two thick
+// planks and a shelf low down on black steel end frames). Benches: 'wood' (the first: a plank on two solid ends, see
+// plankBench), 'slatted' (Scandinavian: oak slats on splayed legs held by
+// a stretcher), 'storage' (a hall bench: a padded seat over an open case of cubbies, woven baskets in its lower row), 'cane'
+// (Japandi: a cane seat in an oak frame on square legs with low stretchers). The wood is the item's colour.
+/** The 'arch' console table. */
+function archConsole(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const top = 0.035;
+  const body = h - top;
+  const arches = w >= 1.25 ? 3 : 2;
+  const post = Math.min(0.1, w * 0.085);
+  const span = (w - post * (arches + 1)) / arches;
+  // the arches spring where their crowns come a hand below the top
+  const spring = Math.max(0.05, body - 0.09 - span / 2);
+  const ease = 0.004;
+  const outline = new THREE.Shape();
+  outline.moveTo(-w / 2 + ease, 0);
+  for (let i = 0; i < arches; i++) {
+    const left = -w / 2 + post * (i + 1) + span * i;
+    outline.lineTo(left, 0);
+    outline.lineTo(left, spring);
+    outline.absarc(left + span / 2, spring, span / 2, Math.PI, 0, true);
+    outline.lineTo(left + span, 0);
+  }
+  outline.lineTo(w / 2 - ease, 0);
+  outline.lineTo(w / 2 - ease, body - 2 * ease);
+  outline.lineTo(-w / 2 + ease, body - 2 * ease);
+  outline.lineTo(-w / 2 + ease, 0);
+  const depth = d - 0.03;
+  const geometry = new THREE.ExtrudeGeometry(outline, {
+    depth: depth - 2 * ease,
+    bevelEnabled: true,
+    bevelThickness: ease,
+    bevelSize: ease,
+    bevelSegments: 2,
+    curveSegments: 32,
+  });
+  // the bevel swells the outline by `ease` all round: lift it so its foot stands on the floor
+  geometry.translate(0, ease, -depth / 2 + ease);
+  const mesh = new THREE.Mesh(geometry, wood);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+  roundSlab(g, wood, w, d, top, 0.012, 0, body, 0);
+}
+/** The 'marble' console table. */
+function marbleConsole(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const stone = stoneOf(item, 'marbleWhite');
+  const top = 0.03;
+  const legTop = h - top;
+  const apron = 0.1;
+  const inset = 0.035;
+  roundSlab(g, stone, w, d, top, 0.012, 0, legTop, 0);
+  part(g, w - 2 * inset + 0.012, apron, d - 2 * inset + 0.012, wood, 0, legTop - apron, 0, 0.004);
+  // a drawer in the apron's middle, raised a little, with a brass knob
+  const front = d / 2 - inset + 0.006;
+  part(g, Math.min(0.5, w * 0.42), apron - 0.03, 0.012, wood, 0, legTop - apron + 0.015, front, 0.003);
+  cyl(g, 0.011, 0.02, brass(), 0, legTop - apron / 2, front + 0.014, {axis: 'z', seg: 16});
+  for (const x of [-1, 1])
+    for (const z of [-1, 1])
+      flutedLeg(g, wood, legTop - apron, 0.024, 0.014, x * (w / 2 - inset), z * (d / 2 - inset));
+}
+/** The 'steel' console table. */
+function steelConsole(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const steel = blackSteel();
+  const top = 0.045;
+  const seam = 0.003;
+  for (const side of [-1, 1])
+    part(g, w, top, d / 2 - seam / 2, wood, 0, h - top, side * (d / 4 + seam / 4), 0.006);
+  const frameX = w / 2 - 0.05;
+  const bar = 0.03;
+  part(g, 2 * frameX - bar, 0.03, d - 0.07, wood, 0, 0.13, 0, 0.004);
+  for (const side of [-1, 1]) {
+    const x = side * frameX;
+    for (const edge of [-1, 1]) part(g, bar, h - top, bar, steel, x, 0, edge * (d / 2 - 0.035), 0.003);
+    for (const y of [h - top - bar, 0.13 - bar]) part(g, bar, bar, d - 0.07 + bar, steel, x, y, 0, 0.003);
+  }
+  part(g, 2 * frameX, bar * 0.6, bar * 0.6, steel, 0, h - top - bar, -(d / 2 - 0.035), 0.002);
+}
+const MORE_CONSOLES = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['arch', archConsole],
+  ['marble', marbleConsole],
+  ['steel', steelConsole],
+]);
+/** The 'slatted' bench. */
+function slattedBench(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const thickness = 0.028;
+  const slats = Math.max(4, Math.round(d / 0.07));
+  const gap = 0.009;
+  const slat = (d - gap * (slats - 1)) / slats;
+  for (let i = 0; i < slats; i++)
+    part(g, w, thickness, slat, wood, 0, h - thickness, -d / 2 + slat / 2 + i * (slat + gap), 0.006);
+  const inset = Math.min(0.16, w * 0.13);
+  const railTop = h - thickness;
+  for (const side of [-1, 1]) {
+    const x = side * (w / 2 - inset);
+    part(g, 0.05, 0.035, d - 0.03, wood, x, railTop - 0.035, 0, 0.005);
+    for (const edge of [-1, 1])
+      taperedLeg(
+        g,
+        wood,
+        0.022,
+        0.016,
+        new THREE.Vector3(x, railTop - 0.03, edge * (d / 2 - 0.07)),
+        new THREE.Vector3(x + side * 0.045, 0.003, edge * (d / 2 - 0.035)),
+      );
+  }
+  // the stretcher between the two ends, through the legs' middles
+  const stretcherY = 0.16;
+  const along = (stretcherY - 0.003) / (railTop - 0.03 - 0.003);
+  const stretcherX = w / 2 - inset + 0.045 * (1 - along);
+  rod(g, [-stretcherX, stretcherY, 0], [stretcherX, stretcherY, 0], 0.014, wood, 14);
+  for (const side of [-1, 1]) {
+    const z = d / 2 - 0.035 - 0.035 * along;
+    rod(g, [side * stretcherX, stretcherY, -z], [side * stretcherX, stretcherY, z], 0.012, wood, 12);
+  }
+}
+/** A woven basket w × h × d standing at (x, y, z): narrower at its foot, a rim round its top. */
+function seagrassBasket(
+  g: THREE.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+): void {
+  const colour = 0xb79d6c;
+  const weave = realMaterials() ? surfaceMaterial('woven', colour) : mat(colour, 0.95);
+  box(g, frustum(w * 0.92, h - 0.02, d * 0.92, w, d, 0), weave, x, y, z);
+  part(g, w + 0.006, 0.02, d + 0.006, weave, x, y + h - 0.02, z, 0.008);
+}
+/** The 'storage' bench. */
+function storageBench(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const board = 0.018;
+  const plinth = 0.03;
+  const cushion = 0.075;
+  const caseTop = h - cushion;
+  part(g, w - 0.04, plinth, d - 0.04, mat(0x1d1b19, 0.7), 0, 0, 0, 0.003);
+  // the case: its sides, top, bottom, back, a shelf across its middle and dividers into cubbies
+  for (const side of [-1, 1])
+    part(g, board, caseTop - plinth, d, wood, side * (w / 2 - board / 2), plinth, 0, 0.003);
+  part(g, w, board, d, wood, 0, caseTop - board, 0, 0.003);
+  part(g, w - 2 * board, board, d - 0.01, wood, 0, plinth, 0.005, 0.002);
+  part(g, w - 2 * board, caseTop - plinth - 2 * board, 0.008, wood, 0, plinth + board, -d / 2 + 0.004, 0.001);
+  const inner = caseTop - plinth - 2 * board;
+  const shelfY = plinth + board + inner / 2 - board / 2;
+  part(g, w - 2 * board, board, d - 0.02, wood, 0, shelfY, 0.005, 0.002);
+  const columns = Math.max(2, Math.round(w / 0.36));
+  const column = (w - 2 * board - (columns - 1) * board) / columns;
+  for (let i = 1; i < columns; i++) {
+    const x = -w / 2 + board + i * column + (i - 0.5) * board;
+    part(g, board, inner, d - 0.02, wood, x, plinth + board, 0.005, 0.002);
+  }
+  // baskets in the lower row
+  const lowerHeight = shelfY - plinth - board;
+  for (let i = 0; i < columns; i++) {
+    const x = -w / 2 + board + column / 2 + i * (column + board);
+    seagrassBasket(g, column - 0.03, lowerHeight - 0.02, d - 0.07, x, plinth + board, 0.01);
+  }
+  // the padded seat over the case
+  const fabric = realMaterials() ? surfaceMaterial('linen', 0xd6cbb8) : mat(0xd6cbb8, 0.9);
+  const seat =
+    isSurface(item.tex) && SURFACES[item.tex].kind === 'fabric' ? upholsteryOf(item, 'linen') : fabric;
+  puffy(g, w - 0.01, cushion, d - 0.01, seat, 0, caseTop, 0, {r: 0.03, swell: 0.15, seed: 2});
+}
+/** The 'cane' bench. */
+function caneBench(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const oak = woodIn(item.color);
+  const bar = 0.036;
+  const rail = 0.045;
+  const legX = w / 2 - bar / 2;
+  const legZ = d / 2 - bar / 2;
+  for (const x of [-1, 1]) for (const z of [-1, 1]) part(g, bar, h, bar, oak, x * legX, 0, z * legZ, 0.006);
+  // the seat's frame round the cane, flush with the legs' tops
+  for (const z of [-1, 1]) part(g, w - 2 * bar, rail, 0.03, oak, 0, h - rail, z * (d / 2 - 0.015), 0.004);
+  for (const x of [-1, 1]) part(g, 0.03, rail, d - 2 * bar, oak, x * (w / 2 - 0.015), h - rail, 0, 0.004);
+  const cane = caneSheet(w - 2 * 0.03 + 0.01, d - 2 * 0.03 + 0.01);
+  cane.rotation.x = -Math.PI / 2;
+  cane.position.y = h - 0.012;
+  g.add(cane);
+  // stretchers low down: across each end, and along the middle between them
+  for (const x of [-1, 1]) part(g, 0.024, 0.024, d - 2 * bar, oak, x * legX, 0.13, 0, 0.004);
+  part(g, w - 2 * bar, 0.024, 0.024, oak, 0, 0.13, 0, 0.004);
+}
+/**
+ * The 'wood' bench (the first): a thick plank on two solid ends set in from its own ends, a low arch cut out between each
+ * end's feet, and a stretcher low down passing through both ends, its tenons showing outside them.
+ */
+function plankBench(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const top = 0.045;
+  const endThickness = 0.04;
+  const endDepth = d - 0.05;
+  const endHeight = h - top;
+  const inset = Math.min(0.12, w * 0.09);
+  roundSlab(g, wood, w, d, top, 0.008, 0, endHeight, 0);
+  const foot = Math.min(0.06, endDepth * 0.2);
+  const rise = Math.min(0.07, endHeight * 0.2);
+  const span = endDepth - 2 * foot;
+  const ease = 0.003;
+  const outline = new THREE.Shape();
+  outline.moveTo(-endDepth / 2 + ease, 0);
+  outline.lineTo(-span / 2, 0);
+  outline.absellipse(0, 0, span / 2, rise, Math.PI, 0, true);
+  outline.lineTo(endDepth / 2 - ease, 0);
+  outline.lineTo(endDepth / 2 - ease, endHeight - 2 * ease);
+  outline.lineTo(-endDepth / 2 + ease, endHeight - 2 * ease);
+  outline.lineTo(-endDepth / 2 + ease, 0);
+  for (const side of [-1, 1]) {
+    const geometry = new THREE.ExtrudeGeometry(outline, {
+      depth: endThickness - 2 * ease,
+      bevelEnabled: true,
+      bevelThickness: ease,
+      bevelSize: ease,
+      bevelSegments: 2,
+      curveSegments: 24,
+    });
+    // the bevel swells the outline by `ease` all round: lift it so its feet stand on the floor
+    geometry.translate(0, ease, -endThickness / 2 + ease);
+    geometry.rotateY(Math.PI / 2);
+    const end = new THREE.Mesh(geometry, wood);
+    end.position.x = side * (w / 2 - inset);
+    end.castShadow = end.receiveShadow = true;
+    g.add(end);
+  }
+  const tenon = 0.02;
+  const stretcherLength = w - 2 * inset + endThickness + 2 * tenon;
+  part(g, stretcherLength, 0.05, 0.028, wood, 0, Math.max(rise + 0.06, 0.14), 0, 0.004);
+}
+const MORE_BENCHES = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['wood', plankBench],
+  ['slatted', slattedBench],
+  ['storage', storageBench],
+  ['cane', caneBench],
+]);
+// ---------- dressing tables and shoe cabinets in the styles ----------
+// Dressing tables: 'modern' (the first: Scandinavian, a top with rounded corners over an apron of drawers pulled by leather
+// tabs, on splayed tapering legs, a round mirror in a slim brass ring standing on the back of the top), 'hollywood' (a
+// kneehole table between two pedestals of drawers, a mirror framed in a border of round bulbs that glow), 'fluted' (a top
+// with round corners over an apron of fluted drawers on slim brass legs, an arched mirror in a slim brass frame). The body
+// is the item's colour: a wood's own grain, a light colour painted. Shoe cabinets: 'legs' (the first: tilt-out flaps over
+// each other pulled by leather tabs, on short tapering oak legs), 'cane' (doors of cane in wooden frames on splayed legs),
+// and the case looks 'fluted', 'panel' and 'push' (styledCase) with tilt-out flaps.
+const DRESSING = {
+  table: 0.76,
+  top: 0.025,
+  apron: 0.1,
+  legInset: 0.045,
+  // the mirror's slim frame, its bulbs' radius and how far apart they stand at most
+  frame: 0.018,
+  bulb: 0.021,
+  bulbPitch: 0.15,
+  lean: 0.05,
+};
+const LEATHER_TAB = 0x8a5a36;
+/** Is the item's colour light enough to be paint (as woodIn reads it)? */
+function lightColour(colour: string): boolean {
+  if (colour === 'oak' || colour === 'walnut') return false;
+  return new THREE.Color(hexOf(colour)).getHSL({h: 0, s: 0, l: 0}).l > 0.7;
+}
+/**
+ * A handleless drawer `width` × `height`, flush in a front at `front` (z), its bottom at `bottom` and middle at x: a thin
+ * shadow round it and a leather tab riveted at its middle, hanging from `tabAt` ('top': its top edge, 'bottom': below it).
+ */
+function tabDrawer(
+  g: THREE.Object3D,
+  m: THREE.Material,
+  width: number,
+  height: number,
+  x: number,
+  bottom: number,
+  front: number,
+  tabAt: 'top' | 'bottom',
+): void {
+  part(g, width + 0.006, height + 0.006, 0.001, deskShadow(), x, bottom - 0.003, front + 0.0005, 0.0004);
+  part(g, width, height, 0.004, m, x, bottom, front + 0.002, 0.001);
+  const tab = realMaterials() ? surfaceMaterial('leather', LEATHER_TAB) : mat(LEATHER_TAB, 0.5);
+  const tabHeight = 0.05;
+  const tabBottom = tabAt === 'top' ? bottom + height - tabHeight + 0.012 : bottom - 0.018;
+  part(g, 0.032, tabHeight, 0.005, tab, x, tabBottom, front + 0.0065, 0.002);
+  const rivetY = tabAt === 'top' ? bottom + height - 0.012 : bottom + 0.018;
+  cyl(g, 0.0045, 0.003, brass(), x, rivetY, front + 0.0105, {axis: 'z', seg: 12});
+}
+/**
+ * A mirror standing on a top with its foot at (0, y, z), leaning back by DRESSING.lean against the wall: `outline(inset)` is
+ * its shape (its bottom at y 0) drawn `inset` in from its edge, the frame `frame` wide and `depth` deep, the glass in it.
+ */
+function standingMirror(
+  g: THREE.Object3D,
+  outline: (inset: number) => THREE.Shape,
+  frame: number,
+  depth: number,
+  frameMaterial: THREE.Material,
+  y: number,
+  z: number,
+): THREE.Group {
+  const holder = new THREE.Group();
+  holder.position.set(0, y, z);
+  holder.rotation.x = -DRESSING.lean;
+  g.add(holder);
+  const ring = outline(0);
+  ring.holes.push(outline(frame));
+  addFlat(
+    holder,
+    new THREE.ExtrudeGeometry(ring, {depth, bevelEnabled: false, curveSegments: 48}),
+    frameMaterial,
+    -depth / 2,
+  );
+  const glass = mat(MIRROR_GLASS, 0.04, 0.8);
+  addFlat(
+    holder,
+    new THREE.ShapeGeometry(outline(frame - 0.002), 48),
+    glass,
+    -depth / 2 + depth * MIRROR.glassBack,
+  );
+  // the back, so the mirror is no see-through ring from behind
+  addFlat(holder, new THREE.ShapeGeometry(outline(0), 48), frameMaterial, -depth / 2 + 0.001);
+  return holder;
+}
+/** A rectangle w × h with corners rounded by `corner`, its bottom at y 0, `inset` inside its edge. */
+function roundedRectOutline(w: number, h: number, corner: number, inset: number): THREE.Shape {
+  const halfWidth = w / 2 - inset;
+  const bottom = inset;
+  const top = h - inset;
+  const radius = Math.max(0.002, corner - inset);
+  const shape = new THREE.Shape();
+  shape.moveTo(-halfWidth + radius, bottom);
+  shape.lineTo(halfWidth - radius, bottom);
+  shape.absarc(halfWidth - radius, bottom + radius, radius, -Math.PI / 2, 0, false);
+  shape.lineTo(halfWidth, top - radius);
+  shape.absarc(halfWidth - radius, top - radius, radius, 0, Math.PI / 2, false);
+  shape.lineTo(-halfWidth + radius, top);
+  shape.absarc(-halfWidth + radius, top - radius, radius, Math.PI / 2, Math.PI, false);
+  shape.lineTo(-halfWidth, bottom + radius);
+  shape.absarc(-halfWidth + radius, bottom + radius, radius, Math.PI, Math.PI * 1.5, false);
+  return shape;
+}
+/** The 'modern' dressing table (the first). */
+function modernDressingTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const body = woodIn(item.color);
+  const legs = lightColour(item.color) ? scandiOak() : body;
+  const {table, top, apron, legInset} = DRESSING;
+  roundSlab(g, body, w, d, top, 0.035, 0, table - top, 0);
+  const apronBottom = table - top - apron;
+  part(g, w - 2 * legInset, apron, d - 2 * legInset, body, 0, apronBottom, 0, 0.004);
+  const front = d / 2 - legInset;
+  const drawers = w >= 0.9 ? 2 : 1;
+  const drawerWidth = Math.min(0.42, (w - 2 * legInset - 0.08) / drawers - 0.02);
+  for (let i = 0; i < drawers; i++) {
+    const x = drawers === 1 ? 0 : (i ? 1 : -1) * (drawerWidth / 2 + 0.02);
+    tabDrawer(g, body, drawerWidth, apron - 0.024, x, apronBottom + 0.012, front, 'bottom');
+  }
+  const legX = w / 2 - legInset - 0.03;
+  const legZ = d / 2 - legInset - 0.03;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      taperedLeg(
+        g,
+        legs,
+        0.026,
+        0.015,
+        new THREE.Vector3(sx * legX, apronBottom + 0.002, sz * legZ),
+        new THREE.Vector3(sx * (legX + 0.03), 0.003, sz * (legZ + 0.02)),
+      );
+  // the round mirror, as wide as fits between the top and the item's height, standing on the top's back
+  const radius = Math.min(w * 0.31, (h - table - 0.02) / 2, 0.42);
+  standingMirror(
+    g,
+    inset => circleOutline(radius - inset, radius),
+    DRESSING.frame,
+    0.022,
+    brass(),
+    table,
+    -d / 2 + 0.06,
+  );
+}
+/** The 'hollywood' dressing table. */
+function hollywoodDressingTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const body = woodIn(item.color);
+  const shadow = deskShadow();
+  const chrome = CHROME();
+  const {table} = DRESSING;
+  const top = 0.03;
+  const plinth = 0.04;
+  part(g, w, top, d, body, 0, table - top, 0, 0.006);
+  const pedestal = Math.min(0.4, w * 0.3) - 0.01;
+  // the pedestals' fronts stand back under the top, so their knobs stay within its depth
+  const front = d / 2 - 0.028;
+  const back = -d / 2 + 0.01;
+  const knob = (x: number, y: number, z: number): void => {
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.012, 16, 10), chrome);
+    head.position.set(x, y, z + 0.014);
+    head.castShadow = true;
+    g.add(head);
+    cyl(g, 0.004, 0.01, chrome, x, y, z + 0.005, {axis: 'z', seg: 8});
+  };
+  for (const side of [-1, 1]) {
+    const x = side * (w / 2 - 0.005 - pedestal / 2);
+    part(g, pedestal - 0.03, plinth, front - back - 0.03, shadow, x, 0, (front + back) / 2 - 0.01, 0.002);
+    part(g, pedestal, table - top - plinth, front - back, body, x, plinth, (front + back) / 2, 0.004);
+    // three drawers, a thin shadow between them
+    const height = (table - top - plinth - 0.016) / 3;
+    for (let row = 0; row < 3; row++) {
+      const bottom = plinth + 0.004 + row * (height + 0.004);
+      part(g, pedestal - 0.008, 0.003, 0.002, shadow, x, bottom - 0.0035, front + 0.0005, 0.0005);
+      knob(x, bottom + height / 2, front);
+    }
+  }
+  // the kneehole's drawer under the top, between the pedestals
+  const kneeWidth = w - 0.01 - 2 * pedestal;
+  const kneeDrawer = 0.1;
+  const kneeFront = front - 0.02;
+  part(
+    g,
+    kneeWidth,
+    kneeDrawer,
+    kneeFront - back,
+    body,
+    0,
+    table - top - kneeDrawer,
+    (kneeFront + back) / 2,
+    0.003,
+  );
+  part(g, kneeWidth - 0.01, 0.003, 0.002, shadow, 0, table - top - 0.004, kneeFront + 0.0005, 0.0005);
+  knob(0, table - top - kneeDrawer / 2, kneeFront);
+  // the mirror: a rectangle with round corners, a wide flat border of bulbs round its top and sides
+  const mirrorWidth = Math.min(w * 0.78, 1);
+  const mirrorHeight = Math.min(h - table - 0.03, 0.85);
+  const border = 0.075;
+  const mirror = standingMirror(
+    g,
+    inset => roundedRectOutline(mirrorWidth, mirrorHeight, 0.05, inset),
+    border,
+    0.03,
+    body,
+    table,
+    -d / 2 + 0.06,
+  );
+  const bulb = glow(0xfff1d6);
+  const bulbs = (from: THREE.Vector2, to: THREE.Vector2): void => {
+    const count = Math.max(2, Math.round(from.distanceTo(to) / DRESSING.bulbPitch) + 1);
+    for (let i = 0; i < count; i++) {
+      const at = from.clone().lerp(to, i / (count - 1));
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(DRESSING.bulb, 16, 10), bulb);
+      globe.position.set(at.x, at.y, 0.015 + DRESSING.bulb * 0.55);
+      mirror.add(globe);
+      const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.01, 12), chrome);
+      socket.rotation.x = Math.PI / 2;
+      socket.position.set(at.x, at.y, 0.017);
+      mirror.add(socket);
+    }
+  };
+  const halfBorder = border / 2;
+  const left = -mirrorWidth / 2 + halfBorder;
+  const right = mirrorWidth / 2 - halfBorder;
+  const low = 0.12;
+  const high = mirrorHeight - halfBorder;
+  bulbs(new THREE.Vector2(left, low), new THREE.Vector2(left, high - 0.06));
+  bulbs(new THREE.Vector2(right, low), new THREE.Vector2(right, high - 0.06));
+  bulbs(new THREE.Vector2(left + 0.06, high), new THREE.Vector2(right - 0.06, high));
+}
+/** The 'fluted' dressing table. */
+function flutedDressingTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const body = woodIn(item.color);
+  const {table} = DRESSING;
+  const top = 0.028;
+  const apron = 0.15;
+  const apronBottom = table - top - apron;
+  roundSlab(g, body, w, d, top, 0.08, 0, table - top, 0);
+  const inset = 0.03;
+  part(
+    g,
+    w - 2 * inset,
+    apron,
+    d - 2 * inset - CASE.frontThickness,
+    body,
+    0,
+    apronBottom,
+    -CASE.frontThickness / 2,
+    0.004,
+  );
+  const area = {x0: -w / 2 + inset, x1: w / 2 - inset, y0: apronBottom, y1: table - top};
+  const z = d / 2 - inset - CASE.frontThickness / 2;
+  for (const each of drawerStack(area, 1, 2)) fluteFront(g, body, each, z);
+  // slim brass legs, a collar under the apron and a cap at the foot
+  const legX = w / 2 - inset - 0.03;
+  const legZ = d / 2 - inset - 0.03;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      cyl(g, 0.011, apronBottom, brass(), sx * legX, 0, sz * legZ, {seg: 14});
+      cyl(g, 0.016, 0.012, brass(), sx * legX, 0, sz * legZ, {seg: 14});
+      cyl(g, 0.016, 0.01, brass(), sx * legX, apronBottom - 0.01, sz * legZ, {seg: 14});
+    }
+  // the arched mirror
+  const mirrorWidth = Math.min(w * 0.56, 0.66);
+  const mirrorHeight = Math.min(h - table - 0.02, mirrorWidth * 1.55);
+  standingMirror(
+    g,
+    inset => archOutline(mirrorWidth, mirrorHeight, inset),
+    DRESSING.frame,
+    0.022,
+    brass(),
+    table,
+    -d / 2 + 0.06,
+  );
+}
+const DRESSING_TABLES = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['modern', modernDressingTable],
+  ['hollywood', hollywoodDressingTable],
+  ['fluted', flutedDressingTable],
+]);
+const SHOE_CABINET = {legs: 0.12, top: 0.022, gap: 0.004};
+/** The 'legs' shoe cabinet (the first). */
+function flapShoeCabinet(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const body = woodIn(item.color);
+  const legs = lightColour(item.color) ? scandiOak() : body;
+  const {top, gap} = SHOE_CABINET;
+  const legHeight = SHOE_CABINET.legs;
+  roundSlab(g, body, w, d, top, 0.02, 0, h - top, 0);
+  part(g, w - 0.01, h - top - legHeight, d - 0.01, body, 0, legHeight, -0.005, 0.004);
+  const rows = h >= 1.2 ? 3 : 2;
+  const columns = w >= 1 ? 2 : 1;
+  const front = d / 2 - 0.006;
+  const flapHeight = (h - top - legHeight - gap * (rows + 1)) / rows;
+  const flapWidth = (w - 0.01 - gap * (columns + 1)) / columns;
+  for (let row = 0; row < rows; row++)
+    for (let column = 0; column < columns; column++) {
+      const x = -w / 2 + 0.005 + gap + flapWidth / 2 + column * (flapWidth + gap);
+      const bottom = legHeight + gap + row * (flapHeight + gap);
+      tabDrawer(g, body, flapWidth, flapHeight, x, bottom, front, 'top');
+    }
+  const legX = w / 2 - 0.05;
+  const legZ = d / 2 - 0.045;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      taperedLeg(
+        g,
+        legs,
+        0.02,
+        0.013,
+        new THREE.Vector3(sx * legX, legHeight + 0.002, sz * legZ),
+        new THREE.Vector3(sx * (legX + 0.012), 0.003, sz * (legZ + 0.008)),
+      );
+}
+/** The 'cane' shoe cabinet. */
+function caneShoeCabinet(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const body = woodIn(item.color);
+  const {top, gap} = SHOE_CABINET;
+  const legHeight = SHOE_CABINET.legs + 0.02;
+  roundSlab(g, body, w, d, top, 0.012, 0, h - top, 0);
+  // the doors stand back under the top, so their knobs stay within its depth
+  const front = d / 2 - 0.04;
+  const back = -d / 2 + 0.005;
+  const caseFront = front - 0.01;
+  part(g, w - 0.01, h - top - legHeight, caseFront - back, body, 0, legHeight, (caseFront + back) / 2, 0.004);
+  const doors = w >= 0.6 ? 2 : 1;
+  const doorHeight = h - top - legHeight - 2 * gap;
+  const doorWidth = (w - 0.01 - gap * (doors + 1)) / doors;
+  const rail = 0.045;
+  const shadow = deskShadow();
+  for (let i = 0; i < doors; i++) {
+    const x = -w / 2 + 0.005 + gap + doorWidth / 2 + i * (doorWidth + gap);
+    const bottom = legHeight + gap;
+    // the door's frame: stiles and rails round the cane, a dark lining behind it
+    for (const side of [-1, 1])
+      part(g, rail, doorHeight, 0.02, body, x + side * (doorWidth / 2 - rail / 2), bottom, front, 0.003);
+    for (const y of [bottom, bottom + doorHeight - rail])
+      part(g, doorWidth - 2 * rail, rail, 0.02, body, x, y, front, 0.002);
+    part(
+      g,
+      doorWidth - 2 * rail,
+      doorHeight - 2 * rail,
+      0.002,
+      shadow,
+      x,
+      bottom + rail,
+      front - 0.008,
+      0.0005,
+    );
+    canePanel(
+      g,
+      doorWidth - 2 * rail + 0.006,
+      doorHeight - 2 * rail + 0.006,
+      x,
+      bottom + doorHeight / 2,
+      front + 0.003,
+    );
+    // a round brass knob near the opening edge
+    const opening = doors === 1 ? 1 : i ? -1 : 1;
+    const knobX = x + opening * (doorWidth / 2 - rail / 2);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.012, 16, 10), brass());
+    head.scale.set(1, 1, 0.8);
+    head.position.set(knobX, bottom + doorHeight * 0.55, front + 0.028);
+    head.castShadow = true;
+    g.add(head);
+    cyl(g, 0.005, 0.018, brass(), knobX, bottom + doorHeight * 0.55, front + 0.016, {axis: 'z', seg: 10});
+  }
+  const legX = w / 2 - 0.05;
+  const legZ = d / 2 - 0.075;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      taperedLeg(
+        g,
+        body,
+        0.022,
+        0.014,
+        new THREE.Vector3(sx * legX, legHeight + 0.002, sz * legZ),
+        new THREE.Vector3(sx * (legX + 0.025), 0.003, sz * (legZ + 0.012)),
+      );
+}
+const SHOE_CABINETS = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['legs', flapShoeCabinet],
+  ['cane', caneShoeCabinet],
+]);
+// ---------- chaise longues in the styles ----------
+// Chaise longues, each raised at its left end (the plan mirrors one to the right): 'channel' (the first: armless, its seat
+// rising in one curve into the back, upholstered in channels running its length, on tapering walnut legs), 'wave'
+// (sculptural: one soft body in bouclé, a knee roll at the foot dipping into the seat and rising into the back, over a shadow
+// plinth), 'chesterfield' (a fainting couch: a scrolled arm at the raised end and a half back along the rear, both
+// deep-buttoned, box cushions, a skirt on bun feet edged in brass). The upholstery is the item's (its tex) in its colour.
+const CHAISE = {
+  leg: 0.15,
+  plinth: 0.05,
+  seat: 0.44,
+  // the upholstered layer's thickness, a channel's width (about), how far each channel's ends round off
+  layer: 0.13,
+  channel: 0.12,
+  endRound: 0.04,
+  backStart: 0.62,
+  points: 72,
+};
+/**
+ * The line along the top of a chaise's seat and back, in x–y: from the foot end (right) along the seat and up the back to
+ * its top (left), leaving `back` behind the back's top and `headRoom` over it. `knee`: a roll at the foot that high over
+ * the seat, the line coming up the foot's face into it (0: none, the seat runs flat to the foot).
+ */
+function chaiseTopLine(
+  w: number,
+  h: number,
+  seat: number,
+  knee: number,
+  back = CHAISE.layer,
+  headRoom = CHAISE.endRound,
+): THREE.CurvePath<THREE.Vector2> {
+  const rise = Math.min(CHAISE.backStart, w * 0.38);
+  const line = new THREE.CurvePath<THREE.Vector2>();
+  const bend = new THREE.Vector2(-w / 2 + rise, seat);
+  const head = new THREE.Vector2(-w / 2 + back + 0.012, h - headRoom - 0.005);
+  if (knee > 0) {
+    const foot = new THREE.Vector2(w / 2 - 0.004, seat - 0.16);
+    line.add(
+      new THREE.CubicBezierCurve(
+        foot,
+        new THREE.Vector2(w / 2 - 0.004, seat + knee * 1.5),
+        new THREE.Vector2(bend.x + 0.35, seat - 0.03),
+        bend,
+      ),
+    );
+  } else line.add(new THREE.LineCurve(new THREE.Vector2(w / 2 - CHAISE.endRound, seat), bend));
+  line.add(
+    new THREE.CubicBezierCurve(
+      bend,
+      new THREE.Vector2(-w / 2 + rise * 0.4, seat),
+      new THREE.Vector2(head.x + 0.03, h - 0.25),
+      head,
+    ),
+  );
+  return line;
+}
+/**
+ * A chaise's upholstery along `top` (chaiseTopLine): the layer under its top line in `channels` side by side across the
+ * depth, and the body under it down to `bottom`, its edges eased by `soften`.
+ */
+function sweptChaise(
+  g: THREE.Object3D,
+  item: GenItem,
+  top: THREE.CurvePath<THREE.Vector2>,
+  channels: number,
+  fabric: THREE.Material,
+  bottom: number,
+  soften: number,
+): void {
+  const {w, d} = item;
+  const {layer, endRound, points} = CHAISE;
+  // points evenly along the line and the way out of the upholstery at each (the line's left normal: up on the seat)
+  const along = Array.from({length: points + 1}, (_, i) => {
+    const u = i / points;
+    const point = top.getPointAt(u);
+    const tangent = top.getTangentAt(u);
+    return {point, up: new THREE.Vector2(tangent.y, -tangent.x)};
+  });
+  const width = d / channels;
+  for (let k = 0; k < channels; k++) {
+    const z = -d / 2 + width * (k + 0.5);
+    const steps: SweepStep[] = along.map(({point, up}) => ({
+      at: new THREE.Vector3(point.x - (up.x * layer) / 2, point.y - (up.y * layer) / 2, z),
+      across: new THREE.Vector3(0, 0, 1),
+      up: new THREE.Vector3(up.x, up.y, 0),
+      halfAcross: width / 2,
+      halfUp: layer / 2,
+    }));
+    addSwept(g, steps, fabric, {square: channels > 1 ? 3.2 : 4, endRound});
+  }
+  // the body: its top a little inside the layer's underside, its back straight down from the back's top
+  const sink = layer - 0.015;
+  const under = along.map(({point, up}) => new THREE.Vector2(point.x - up.x * sink, point.y - up.y * sink));
+  chaiseBody(g, under, w, d - 0.03, bottom, soften, fabric);
+}
+/**
+ * A chaise's body in g: the outline under `top` (points from the foot end to the back's top) down to `bottom`, its foot
+ * and its back straight up from the floor, pushed `depth` across the chaise, its edges rounded by `soften` (the outline is
+ * drawn that much in, the rounding swells it back out).
+ */
+function chaiseBody(
+  g: THREE.Object3D,
+  top: THREE.Vector2[],
+  w: number,
+  depth: number,
+  bottom: number,
+  soften: number,
+  fabric: THREE.Material,
+): void {
+  const outline = top.map(point => point.clone());
+  const footX = w / 2 - soften - 0.002;
+  const backX = -w / 2 + soften + 0.002;
+  outline[0].x = footX;
+  const last = outline[outline.length - 1];
+  if (last.x > backX + 0.001) outline.push(new THREE.Vector2(backX, last.y));
+  outline.push(new THREE.Vector2(backX, bottom + soften));
+  outline.push(new THREE.Vector2(footX, bottom + soften));
+  const body = new THREE.ExtrudeGeometry(new THREE.Shape(outline), {
+    depth: depth - 2 * soften,
+    bevelEnabled: true,
+    bevelThickness: soften,
+    bevelSize: soften,
+    bevelSegments: soften > 0.03 ? 8 : 4,
+    curveSegments: 8,
+  });
+  body.translate(0, 0, -depth / 2 + soften);
+  const mesh = new THREE.Mesh(body, fabric);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+}
+/** The 'channel' chaise longue (the first). */
+function channelChaise(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const seat = Math.min(CHAISE.seat, h - 0.25);
+  const fabric = upholsteryOf(item, 'velvet');
+  const channels = Math.max(3, Math.round(d / CHAISE.channel));
+  sweptChaise(g, item, chaiseTopLine(w, h, seat, 0), channels, fabric, CHAISE.leg, 0.012);
+  const walnut = woodIn('walnut');
+  const legX = w / 2 - 0.1;
+  const legZ = d / 2 - 0.07;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      taperedLeg(
+        g,
+        walnut,
+        0.022,
+        0.013,
+        new THREE.Vector3(sx * legX, CHAISE.leg + 0.004, sz * legZ),
+        new THREE.Vector3(sx * (legX + 0.02), 0.003, sz * (legZ + 0.015)),
+      );
+}
+/** The 'wave' chaise longue: one body, no layer over it. */
+function waveChaise(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const seat = Math.min(CHAISE.seat - 0.02, h - 0.27);
+  const fabric = upholsteryOf(item, 'boucle');
+  const soften = 0.075;
+  const top = chaiseTopLine(w, h, seat, 0.07, 0.2, soften);
+  const points = top.getSpacedPoints(CHAISE.points);
+  const under = points.map((point, i) => {
+    const tangent = top.getTangentAt(i / CHAISE.points);
+    return new THREE.Vector2(point.x - tangent.y * soften, point.y + tangent.x * soften);
+  });
+  chaiseBody(g, under, w, d, CHAISE.plinth, soften, fabric);
+  const inset = 0.07;
+  part(g, w - 2 * inset - 0.1, CHAISE.plinth + 0.01, d - 2 * inset, plinthShadow(), -0.05, 0, 0, 0.004);
+}
+/** The 'chesterfield' chaise longue. */
+function chesterfieldChaise(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const M = chesterfieldMats(item.color, item.tex);
+  const {foot, skirt, cushion} = CHESTERFIELD;
+  const back = 0.18;
+  const armWidth = Math.min(0.22, w * 0.13);
+  const rollRadius = Math.min(0.085, armWidth * 0.42, h * 0.12);
+  const skirtTop = foot + skirt;
+  const seatTop = skirtTop + cushion;
+  const backFace = -d / 2 + back;
+  const inset = 0.08;
+  for (const x of [-w / 2 + inset, w / 2 - inset])
+    for (const z of [-d / 2 + inset, d / 2 - inset]) bunFoot(g, M.wood, 0.042, foot, x, z);
+  part(g, w, skirt, d, M.leather, 0, foot, 0, 0.03);
+  // the half back: from the arm along the rear, tufted in front, a roll along its top
+  const armInside = -w / 2 + armWidth;
+  const backEnd = -w / 2 + Math.max(armWidth + 0.4, w * 0.6);
+  const backWidth = backEnd - armInside;
+  const backTop = h - 0.07;
+  const backMiddle = (armInside + backEnd) / 2;
+  part(
+    g,
+    backWidth + 0.02,
+    backTop - rollRadius - skirtTop,
+    back,
+    M.leather,
+    backMiddle,
+    skirtTop,
+    -d / 2 + back / 2,
+    0.04,
+  );
+  const panelBottom = seatTop - 0.05;
+  const panelTop = backTop - rollRadius * 1.15;
+  tufted(
+    g,
+    M,
+    backWidth - 0.02,
+    panelTop - panelBottom,
+    backMiddle,
+    (panelBottom + panelTop) / 2,
+    backFace - 0.012,
+    0,
+    0.05,
+    1,
+  );
+  roll(
+    g,
+    M.leather,
+    rollRadius,
+    backWidth + rollRadius,
+    backMiddle + rollRadius / 2,
+    backTop - rollRadius,
+    -d / 2 + back / 2,
+    'x',
+  );
+  // the arm at the raised end: a block, its tufted inside, the roll on top swelling outwards, the scroll's face in front
+  const armX = -w / 2 + armWidth / 2;
+  part(g, armWidth, h - rollRadius - skirtTop, d, M.leather, armX, skirtTop, 0, 0.04);
+  const armPanelDepth = d - back - 0.03;
+  tufted(
+    g,
+    M,
+    armPanelDepth,
+    panelTop - panelBottom + 0.04,
+    armInside + 0.006,
+    (panelBottom + panelTop) / 2 + 0.02,
+    backFace + armPanelDepth / 2,
+    Math.PI / 2,
+    0,
+    2,
+  );
+  const scrollRadius = rollRadius * 1.08;
+  // the scroll swells out past the arm's block as far as the chaise's end
+  const rollX = -w / 2 + scrollRadius + 0.002;
+  const scrollY = h - scrollRadius;
+  cyl(g, scrollRadius, d - 0.004, M.leather, rollX, scrollY, 0, {axis: 'z', seg: 36});
+  const face = new THREE.Mesh(scrollFace(scrollRadius), shadedByVertex(M.leather));
+  face.position.set(rollX, scrollY, d / 2 - 0.002);
+  face.castShadow = face.receiveShadow = true;
+  g.add(face);
+  // the seat: a box cushion in front of the back, a deeper one past its end
+  sewn(
+    g,
+    'cushion',
+    backEnd - armInside - 0.01,
+    cushion + 0.02,
+    d / 2 - backFace - 0.01,
+    M.leather,
+    backMiddle,
+    skirtTop - 0.01,
+    (backFace + d / 2) / 2,
+    {seed: 1},
+  );
+  const footLength = w / 2 - backEnd;
+  sewn(
+    g,
+    'cushion',
+    footLength - 0.01,
+    cushion + 0.02,
+    d - 0.01,
+    M.leather,
+    backEnd + footLength / 2,
+    skirtTop - 0.01,
+    0,
+    {seed: 2},
+  );
+  // brass round the scroll, down the arm's front and along the skirt's foot
+  const nails: THREE.BufferGeometry[] = [
+    ...nailheadArc(
+      new THREE.Vector3(rollX, scrollY, d / 2 + 0.004),
+      scrollRadius * 0.86,
+      0,
+      Math.PI * 2 - CHESTERFIELD.nailStep / scrollRadius,
+    ),
+  ];
+  const nailY = foot + 0.025;
+  nails.push(
+    ...nailheadGeometries(
+      new THREE.Vector3(-w / 2 + 0.02, nailY, d / 2 + 0.001),
+      new THREE.Vector3(w / 2 - 0.02, nailY, d / 2 + 0.001),
+      new THREE.Vector3(0, 0, 1),
+    ),
+  );
+  for (const side of [-1, 1])
+    nails.push(
+      ...nailheadGeometries(
+        new THREE.Vector3(side * (w / 2 + 0.001), nailY, d / 2 - 0.02),
+        new THREE.Vector3(side * (w / 2 + 0.001), nailY, -d / 2 + 0.02),
+        new THREE.Vector3(side, 0, 0),
+      ),
+    );
+  const merged = mergeGeometries(nails, false);
+  nails.forEach(nail => nail.dispose());
+  if (merged) {
+    const mesh = new THREE.Mesh(merged, M.brass);
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+}
+const CHAISES = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['channel', channelChaise],
+  ['wave', waveChaise],
+  ['chesterfield', chesterfieldChaise],
+]);
+// ---------- garden furniture: dining ----------
+// Garden chairs and tables, their front at +z. The colour is the frame's (powder-coated aluminium or painted steel) or the
+// woven rattan's; 'oak' stands for teak: an anthracite frame under teak, natural rattan, an all-teak piece oiled. Cushions
+// are outdoor canvas in off-white or in the second colour (color2); a look without cushions gets a seat pad once a cushion
+// colour is chosen. Chairs: 'slatted' (the first: an aluminium frame, teak slats in its seat and back, teak caps on its arms),
+// 'rope' (the frame with its back strung with rope and a seat cushion on a corded seat), 'rattan' (a tub of synthetic rattan
+// sweeping down into its arms, on slim legs, a seat cushion), 'bistro' (a café chair in painted steel: round tubes, a
+// slatted seat, two curved bands in its back), 'teak' (classic, all wood: a slatted seat, an arched top rail over spindles,
+// flat arms; painted in a colour, weathered grey in graphite). Tables: 'rect' (the first: teak slats in an aluminium frame
+// on square legs), 'round' (slats cut to a circle in an aluminium ring on four legs), 'teak' (planks between breadboard ends
+// on square tapered legs), 'stone' (a travertine slab on two sled frames), 'bistro' (a small round painted top with a
+// rolled rim on four splayed legs and a ring).
+const GARDEN = {
+  anthracite: 0x2e3033,
+  // an 'oak' rattan piece: natural rattan's honey
+  rattan: 0xa08566,
+  cloth: 0xe4ded2,
+  rope: 0xbfb196,
+  tube: 0.012,
+  seat: 0.45,
+  pad: 0.06,
+  cushion: 0.08,
+};
+const gardenPaints = new Map<number, THREE.MeshPhysicalMaterial>();
+/** Paint on metal or wood out of doors, satin; one material per colour. */
+function gardenPaint(hex: number, metal: boolean): THREE.MeshPhysicalMaterial {
+  const key = hex * 2 + (metal ? 1 : 0);
+  let known = gardenPaints.get(key);
+  if (!known) {
+    known = new THREE.MeshPhysicalMaterial({
+      color: hex,
+      metalness: metal ? 0.3 : 0,
+      roughness: metal ? 0.42 : 0.5,
+      clearcoat: metal ? 0.3 : 0.15,
+      clearcoatRoughness: 0.45,
+    });
+    gardenPaints.set(key, known);
+  }
+  return known;
+}
+/** A garden piece's metal: its colour powder-coated; anthracite under teak ('oak'). */
+const gardenMetal = (item: GenItem): THREE.Material =>
+  gardenPaint(item.color === 'oak' ? GARDEN.anthracite : hexOf(item.color), true);
+/** Oiled teak, its own colour; `weathered`: gone silver-grey in the sun. */
+function teakWood(weathered = false): THREE.Material {
+  if (!realMaterials()) return mat(weathered ? 0x9c988f : 0xa36f3e, 0.6);
+  return surfaceMaterial(weathered ? 'greyOak' : 'teak', null);
+}
+/** The teak of a piece's slats: the item's wood when it was given one (its tex), else teak. */
+function slatTeak(item: GenItem): THREE.Material {
+  if (realMaterials() && isSurface(item.tex) && SURFACES[item.tex].kind === 'wood')
+    return surfaceMaterial(item.tex, null);
+  return teakWood();
+}
+/** An all-wood garden piece: teak ('oak'), weathered teak (graphite), else painted wood in its colour. */
+function gardenWood(item: GenItem): THREE.Material {
+  if (realMaterials() && isSurface(item.tex) && SURFACES[item.tex].kind === 'wood')
+    return surfaceMaterial(item.tex, null);
+  if (item.color === 'oak') return teakWood();
+  if (item.color === 'graphite') return teakWood(true);
+  return gardenPaint(hexOf(item.color), false);
+}
+/** Synthetic rattan in the item's colour: natural honey for 'oak'. */
+function gardenRattan(item: GenItem): THREE.Material {
+  const hex = item.color === 'oak' ? GARDEN.rattan : hexOf(item.color);
+  return realMaterials() ? surfaceMaterial('rattan', hex) : mat(hex, 0.7);
+}
+/** Outdoor canvas for cushions: the second colour, else off-white; the item's own fabric when it was given one. */
+function gardenCloth(item: GenItem): THREE.Material {
+  const hex = item.color2 ? hexOf(item.color2) : GARDEN.cloth;
+  if (!realMaterials()) return mat(hex, 0.9);
+  const own = isSurface(item.tex) && SURFACES[item.tex].kind === 'fabric' ? item.tex : 'woven';
+  return surfaceMaterial(own, hex);
+}
+/** Rope, as a chair is strung with it: braided outdoor cord in sand. */
+const gardenRope = (): THREE.Material =>
+  realMaterials() ? surfaceMaterial('woven', GARDEN.rope) : mat(GARDEN.rope, 0.85);
+/** A seat cushion `width` × `depth` on a seat at `y`, its middle at z: piped, in the cushion cloth. */
+function gardenSeatCushion(
+  g: THREE.Object3D,
+  item: GenItem,
+  width: number,
+  depth: number,
+  thickness: number,
+  y: number,
+  z: number,
+): void {
+  sewn(g, 'cushion', width, thickness, depth, gardenCloth(item), 0, y, z, {seed: 3});
+}
+/** The two sides and the rails of an aluminium garden chair, and where its seat and back are. */
+interface GardenChairFrame {
+  /** the seat rails' top */
+  seatY: number;
+  /** half the width between the sides' tubes */
+  inner: number;
+  seatFront: number;
+  seatBack: number;
+  /** the back: its foot at the seat (y, z), leaning back by `lean` radians, `height` long */
+  backY: number;
+  backZ: number;
+  lean: number;
+  height: number;
+  armY: number;
+}
+/**
+ * The sides of a garden chair in `m`: each a tube up the front leg and back along the arm, a back post from the floor
+ * leaning back to the top; rails round the seat and across the back's top and foot.
+ */
+function gardenChairSides(
+  g: THREE.Object3D,
+  m: THREE.Material,
+  w: number,
+  d: number,
+  h: number,
+): GardenChairFrame {
+  const {tube} = GARDEN;
+  const x = w / 2 - tube;
+  const front = d / 2 - tube - 0.02;
+  const armY = Math.min(0.66, h - 0.15);
+  const seatY = GARDEN.seat - 0.03;
+  const footZ = -d / 2 + 0.1;
+  const topZ = -d / 2 + tube + 0.004;
+  const top = h - tube;
+  const zAt = (y: number): number => footZ + ((topZ - footZ) * y) / top;
+  for (const side of [-1, 1]) {
+    const sx = side * x;
+    bentRod(
+      g,
+      m,
+      tube,
+      [
+        new THREE.Vector3(sx, 0, front),
+        new THREE.Vector3(sx, armY, front),
+        new THREE.Vector3(sx, armY, zAt(armY) + tube),
+      ],
+      0.05,
+    );
+    bentRod(g, m, tube, [new THREE.Vector3(sx, 0, footZ), new THREE.Vector3(sx, top, topZ)], 0);
+    rod(g, [sx, seatY, front], [sx, seatY, zAt(seatY)], tube * 0.85, m, 12);
+  }
+  rod(g, [-x, seatY, front], [x, seatY, front], tube * 0.85, m, 12);
+  rod(g, [-x, seatY, zAt(seatY)], [x, seatY, zAt(seatY)], tube * 0.85, m, 12);
+  const backFootY = seatY + 0.1;
+  rod(g, [-x, backFootY, zAt(backFootY)], [x, backFootY, zAt(backFootY)], tube * 0.85, m, 12);
+  rod(g, [-x, top - 0.01, zAt(top - 0.01)], [x, top - 0.01, zAt(top - 0.01)], tube, m, 12);
+  return {
+    seatY: seatY + tube * 0.85,
+    inner: x - tube,
+    seatFront: front,
+    seatBack: zAt(seatY),
+    backY: backFootY,
+    backZ: zAt(backFootY),
+    lean: Math.atan2(footZ - topZ, top),
+    height: top - 0.01 - backFootY,
+    armY,
+  };
+}
+/** A group at the foot of a chair's back, turned to lean with it: +y runs up the back, +z out of it. */
+function alongBack(g: THREE.Object3D, frame: GardenChairFrame): THREE.Group {
+  const back = new THREE.Group();
+  back.position.set(0, frame.backY, frame.backZ);
+  back.rotation.x = -frame.lean;
+  g.add(back);
+  return back;
+}
+/** Teak caps along a garden chair's arms. */
+function gardenArmCaps(g: THREE.Object3D, wood: THREE.Material, w: number, frame: GardenChairFrame): void {
+  const length = frame.seatFront - frame.seatBack + 0.02;
+  for (const side of [-1, 1])
+    part(
+      g,
+      0.05,
+      0.018,
+      length,
+      wood,
+      side * (w / 2 - 0.026),
+      frame.armY + GARDEN.tube - 0.004,
+      (frame.seatFront + frame.seatBack) / 2 + 0.01,
+      0.006,
+    );
+}
+/** The 'slatted' garden chair (the first). */
+function slattedGardenChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const teak = slatTeak(item);
+  const frame = gardenChairSides(g, metal, w, d, h);
+  const length = 2 * frame.inner + 0.01;
+  const depth = frame.seatFront - frame.seatBack;
+  const slats = Math.max(4, Math.round(depth / 0.075));
+  const gap = 0.01;
+  const slat = (depth - gap * (slats - 1)) / slats;
+  for (let i = 0; i < slats; i++)
+    part(g, length, 0.02, slat, teak, 0, frame.seatY, frame.seatBack + slat / 2 + i * (slat + gap), 0.004);
+  const back = alongBack(g, frame);
+  const rows = 3;
+  const rowHeight = 0.075;
+  const span = frame.height - 0.04;
+  for (let i = 0; i < rows; i++) {
+    const y = 0.03 + ((span - rowHeight) * i) / (rows - 1);
+    part(back, length, rowHeight, 0.02, teak, 0, y, GARDEN.tube + 0.006, 0.005);
+  }
+  gardenArmCaps(g, teak, w, frame);
+  if (item.color2)
+    gardenSeatCushion(
+      g,
+      item,
+      length - 0.02,
+      depth - 0.02,
+      GARDEN.pad,
+      frame.seatY + 0.02,
+      (frame.seatFront + frame.seatBack) / 2,
+    );
+}
+/** The 'rope' garden chair. */
+function ropeGardenChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const rope = gardenRope();
+  const frame = gardenChairSides(g, metal, w, d, h);
+  const pitch = 0.024;
+  const radius = 0.0055;
+  const count = Math.floor((2 * frame.inner) / pitch);
+  const start = -((count - 1) * pitch) / 2;
+  // the back: cords up from its foot rail to its top rail, each wrapped round both
+  const back = alongBack(g, frame);
+  for (let i = 0; i < count; i++) {
+    const x = start + i * pitch;
+    rod(back, [x, 0, 0], [x, frame.height, 0], radius, rope, 8);
+  }
+  // the seat: cords from front to back over the rails, a cushion on them
+  for (let i = 0; i < count; i++) {
+    const x = start + i * pitch;
+    rod(
+      g,
+      [x, frame.seatY - 0.004, frame.seatFront],
+      [x, frame.seatY - 0.004, frame.seatBack],
+      radius,
+      rope,
+      8,
+    );
+  }
+  const depth = frame.seatFront - frame.seatBack;
+  gardenSeatCushion(
+    g,
+    item,
+    2 * frame.inner - 0.01,
+    depth - 0.01,
+    GARDEN.cushion,
+    frame.seatY,
+    (frame.seatFront + frame.seatBack) / 2,
+  );
+  gardenArmCaps(g, teakWood(), w, frame);
+}
+/** The 'rattan' garden chair. */
+function rattanGardenChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const rattan = gardenRattan(item);
+  const legs = gardenPaint(GARDEN.anthracite, true);
+  const band = 0.05;
+  const deckTop = GARDEN.seat - 0.05;
+  const deckBottom = deckTop - 0.09;
+  // the seat's deck, an oval of rattan, the tub round its back and sides sweeping down to the arms' ends
+  cyl(g, 0.5, deckTop - deckBottom, rattan, 0, deckBottom, 0.01, {sx: w - 0.08, sz: d - 0.06, seg: 56});
+  const reach = Math.PI * 0.62;
+  const armDrop = h - 0.66;
+  addSwept(
+    g,
+    ellipseSteps(w / 2 - band / 2, d / 2 - band / 2, 0, -reach, reach, 110, angle => ({
+      bottom: deckBottom,
+      top: h - armDrop * THREE.MathUtils.smoothstep(Math.abs(angle) / reach, 0.3, 1),
+      thickness: band,
+    })),
+    rattan,
+    {square: 4, endRound: band * 0.45},
+  );
+  ovalCushion(
+    g,
+    gardenCloth(item),
+    w - 2 * band - 0.01,
+    d - band - 0.04,
+    GARDEN.cushion,
+    0,
+    deckTop - 0.005,
+    band / 2,
+  );
+  // slim legs from under the deck, splayed a little
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      taperedLeg(
+        g,
+        legs,
+        0.012,
+        0.01,
+        new THREE.Vector3(sx * (w / 2 - 0.13), deckBottom + 0.01, sz * (d / 2 - 0.13)),
+        new THREE.Vector3(sx * (w / 2 - 0.07), 0.003, sz * (d / 2 - 0.08)),
+      );
+}
+/** The 'bistro' garden chair. */
+function bistroChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const slats = item.color === 'oak' ? slatTeak(item) : metal;
+  const tube = 0.011;
+  const x = w / 2 - tube - 0.01;
+  const seatY = GARDEN.seat - 0.02;
+  const front = d / 2 - tube - 0.03;
+  const postFoot = -d / 2 + 0.1;
+  const postSeat = -d / 2 + 0.085;
+  const postTop = -d / 2 + tube + 0.01;
+  const top = h - tube;
+  for (const side of [-1, 1]) {
+    // the front legs splay forward a little to the floor; the back posts run from the floor up past the seat to the top
+    rod(g, [side * x, 0, front + 0.02], [side * x, seatY, front], tube, metal, 12);
+    bentRod(
+      g,
+      metal,
+      tube,
+      [
+        new THREE.Vector3(side * x, 0, postFoot),
+        new THREE.Vector3(side * x, seatY, postSeat),
+        new THREE.Vector3(side * (x - 0.01), top, postTop),
+      ],
+      0.12,
+    );
+    rod(g, [side * x, seatY, front], [side * x, seatY, postSeat], tube * 0.8, metal, 10);
+  }
+  rod(g, [-x, seatY, front], [x, seatY, front], tube * 0.8, metal, 10);
+  rod(g, [-x, seatY, postSeat], [x, seatY, postSeat], tube * 0.8, metal, 10);
+  // the stretchers low down between the legs
+  rod(g, [-x, 0.16, front + 0.012], [-x, 0.16, postFoot + 0.004], tube * 0.7, metal, 10);
+  rod(g, [x, 0.16, front + 0.012], [x, 0.16, postFoot + 0.004], tube * 0.7, metal, 10);
+  // the seat: slats across, curved down a little at the front
+  const count = 6;
+  const gap = 0.01;
+  const depth = front - postSeat + 0.02;
+  const slat = (depth - gap * (count - 1)) / count;
+  for (let i = 0; i < count; i++)
+    part(
+      g,
+      2 * x + 0.016,
+      0.008,
+      slat,
+      slats,
+      0,
+      seatY + tube * 0.8,
+      postSeat - 0.01 + slat / 2 + i * (slat + gap),
+      0.003,
+    );
+  // the back: two bands curving back between the posts, a wide one at the top and a narrow one below it
+  const postZAt = (y: number): number => postSeat + ((postTop - postSeat) * (y - seatY)) / (top - seatY);
+  const bands: [number, number][] = [
+    [top - 0.13, top - 0.025],
+    [top - 0.25, top - 0.19],
+  ];
+  for (const [bottom, upper] of bands) {
+    const middle = (bottom + upper) / 2;
+    addSwept(
+      g,
+      ellipseSteps(x - 0.005, 0.045, postZAt(middle) + 0.004, -Math.PI / 2, Math.PI / 2, 40, () => ({
+        bottom,
+        top: upper,
+        thickness: 0.006,
+      })),
+      metal,
+      {square: 6, endRound: 0.003},
+    );
+  }
+  if (item.color2)
+    gardenSeatCushion(
+      g,
+      item,
+      2 * x - 0.02,
+      depth - 0.04,
+      GARDEN.pad,
+      seatY + tube * 0.8 + 0.008,
+      (front + postSeat) / 2,
+    );
+}
+/** The 'teak' garden chair. */
+function teakGardenChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = gardenWood(item);
+  const leg = 0.042;
+  const seatY = GARDEN.seat;
+  const armY = Math.min(0.66, h - 0.2);
+  const legX = w / 2 - leg / 2 - 0.01;
+  const frontZ = d / 2 - leg / 2 - 0.06;
+  const backFootZ = -d / 2 + leg / 2 + 0.06;
+  const backTopZ = -d / 2 + leg / 2 + 0.002;
+  const rail = 0.06;
+  const seatRailY = seatY - 0.025 - rail;
+  for (const side of [-1, 1]) {
+    const x = side * legX;
+    part(g, leg, armY, leg, wood, x, 0, frontZ, 0.004);
+    part(g, leg, seatY, leg, wood, x, 0, backFootZ, 0.004);
+    strut(
+      g,
+      wood,
+      leg,
+      leg,
+      new THREE.Vector3(x, seatY - 0.02, backFootZ),
+      new THREE.Vector3(x, h - 0.004, backTopZ),
+    );
+    // the side rail under the seat, and a stretcher low down
+    part(g, leg * 0.7, rail, frontZ - backFootZ, wood, x, seatRailY, (frontZ + backFootZ) / 2, 0.003);
+    part(g, leg * 0.6, 0.03, frontZ - backFootZ, wood, x, 0.12, (frontZ + backFootZ) / 2, 0.003);
+    // the flat arm, from the back post to past the front leg
+    const armBack = backFootZ + ((backTopZ - backFootZ) * (armY - seatY)) / (h - seatY) - leg / 2;
+    part(
+      g,
+      0.07,
+      0.024,
+      frontZ + 0.05 - armBack,
+      wood,
+      side * (w / 2 - 0.036),
+      armY,
+      (frontZ + 0.05 + armBack) / 2,
+      0.008,
+    );
+  }
+  const inner = 2 * legX - leg;
+  part(g, inner, rail, leg * 0.7, wood, 0, seatRailY, frontZ, 0.003);
+  part(g, inner, rail, leg * 0.7, wood, 0, seatRailY, backFootZ, 0.003);
+  // the seat's slats, side to side, gaps between
+  const depth = frontZ - backFootZ + leg;
+  const count = 5;
+  const gap = 0.012;
+  const slat = (depth - gap * (count - 1)) / count;
+  for (let i = 0; i < count; i++)
+    part(
+      g,
+      inner + 0.01,
+      0.022,
+      slat,
+      wood,
+      0,
+      seatY - 0.025,
+      backFootZ - leg / 2 + slat / 2 + i * (slat + gap),
+      0.004,
+    );
+  // the back: a rail at its foot, an arched top rail, spindles between them, all leaning with the posts
+  const lean = Math.atan2(backFootZ - backTopZ, h - seatY);
+  const back = new THREE.Group();
+  back.position.set(0, seatY + 0.08, backFootZ + ((backTopZ - backFootZ) * 0.08) / (h - seatY));
+  back.rotation.x = -lean;
+  g.add(back);
+  const length = (h - seatY - 0.08) / Math.cos(lean);
+  part(back, inner, 0.05, 0.024, wood, 0, 0, 0, 0.004);
+  const rise = 0.035;
+  const railHeight = 0.08;
+  const arched = new THREE.Shape();
+  arched.moveTo(-inner / 2, 0);
+  arched.lineTo(inner / 2, 0);
+  arched.lineTo(inner / 2, railHeight);
+  arched.quadraticCurveTo(0, railHeight + 2 * rise, -inner / 2, railHeight);
+  arched.lineTo(-inner / 2, 0);
+  const topRail = new THREE.ExtrudeGeometry(arched, {depth: 0.026, bevelEnabled: false, curveSegments: 24});
+  topRail.translate(0, length - railHeight - rise - 0.01, -0.013);
+  const railMesh = new THREE.Mesh(topRail, wood);
+  railMesh.castShadow = railMesh.receiveShadow = true;
+  back.add(railMesh);
+  const spindles = 5;
+  const spindle = 0.045;
+  const between = (inner - spindles * spindle) / (spindles + 1);
+  for (let i = 0; i < spindles; i++) {
+    const x = -inner / 2 + between + spindle / 2 + i * (spindle + between);
+    part(back, spindle, length - railHeight - rise - 0.05, 0.016, wood, x, 0.045, 0, 0.003);
+  }
+  if (item.color2)
+    gardenSeatCushion(
+      g,
+      item,
+      inner - 0.02,
+      depth - 0.03,
+      GARDEN.pad,
+      seatY - 0.003,
+      (frontZ + backFootZ) / 2,
+    );
+}
+const GARDEN_CHAIRS = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['slatted', slattedGardenChair],
+  ['rope', ropeGardenChair],
+  ['rattan', rattanGardenChair],
+  ['bistro', bistroChair],
+  ['teak', teakGardenChair],
+]);
+/** The 'rect' garden table (the first). */
+function slattedGardenTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const teak = slatTeak(item);
+  const top = 0.03;
+  const border = 0.05;
+  const topY = h - top;
+  for (const side of [-1, 1]) {
+    part(g, w, top, border, metal, 0, topY, side * (d / 2 - border / 2), 0.004);
+    part(g, border, top, d - 2 * border, metal, side * (w / 2 - border / 2), topY, 0, 0.004);
+  }
+  const inner = d - 2 * border;
+  const count = Math.max(4, Math.round(inner / 0.075));
+  const gap = 0.008;
+  const slat = (inner - gap * (count + 1)) / count;
+  for (let i = 0; i < count; i++)
+    part(
+      g,
+      w - 2 * border,
+      0.022,
+      slat,
+      teak,
+      0,
+      h - 0.024,
+      -inner / 2 + gap + slat / 2 + i * (slat + gap),
+      0.003,
+    );
+  // rails under the slats, square legs at the corners
+  const apron = 0.05;
+  for (const side of [-1, 1]) {
+    part(g, w - 2 * border, apron, 0.025, metal, 0, topY - apron, side * (d / 2 - border / 2), 0.003);
+    part(g, 0.025, apron, d - 2 * border, metal, side * (w / 2 - border / 2), topY - apron, 0, 0.003);
+  }
+  if (w > 1.7) part(g, 0.04, 0.03, d - 2 * border, metal, 0, topY - 0.03, 0, 0.003);
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      part(g, border, topY, border, metal, sx * (w / 2 - border / 2), 0, sz * (d / 2 - border / 2), 0.006);
+}
+/** A flat ring in x–z: outer and inner radius as shares of a unit circle, scaled to w × d, `thickness` thick, its bottom at y. */
+function flatRing(
+  g: THREE.Object3D,
+  m: THREE.Material,
+  w: number,
+  d: number,
+  inner: number,
+  thickness: number,
+  y: number,
+): void {
+  const ring = new THREE.Shape();
+  ring.absarc(0, 0, 0.5, 0, Math.PI * 2, false);
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, inner, 0, Math.PI * 2, true);
+  ring.holes.push(hole);
+  const geometry = new THREE.ExtrudeGeometry(ring, {
+    depth: thickness,
+    bevelEnabled: false,
+    curveSegments: 64,
+  });
+  geometry.rotateX(-Math.PI / 2);
+  geometry.scale(w, 1, d);
+  const mesh = new THREE.Mesh(geometry, m);
+  mesh.position.y = y;
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+}
+/** The 'round' garden table. */
+function roundGardenTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const teak = slatTeak(item);
+  const top = 0.03;
+  const border = 0.045;
+  const topY = h - top;
+  const inner = 0.5 - border / Math.min(w, d);
+  flatRing(g, metal, w, d, inner, top, topY);
+  // slats across, each cut to the circle inside the ring
+  const innerHalf = inner * d;
+  const count = Math.max(5, Math.round((2 * innerHalf) / 0.075));
+  const gap = 0.008;
+  const slat = (2 * innerHalf - gap * (count - 1)) / count;
+  for (let i = 0; i < count; i++) {
+    const z = -innerHalf + slat / 2 + i * (slat + gap);
+    // long enough that its nearer corners meet the ring's inside, short enough that its farther ones stay in the ring
+    const nearest = Math.max(0, Math.abs(z) - slat / 2);
+    const farthest = Math.abs(z) + slat / 2;
+    const reach = inner * w * Math.sqrt(Math.max(0, 1 - (nearest / innerHalf) ** 2));
+    const room = (w / 2 - 0.004) * Math.sqrt(Math.max(0, 1 - (farthest / (d / 2)) ** 2));
+    const half = Math.min(reach, room);
+    if (half > 0.02) part(g, 2 * half, 0.022, slat, teak, 0, h - 0.024, z, 0.003);
+  }
+  // four legs under the ring at the diagonals, a cross under the slats
+  const legInset = border / 2 + 0.01;
+  const corner = Math.SQRT1_2;
+  const legX = (w / 2 - legInset) * corner;
+  const legZ = (d / 2 - legInset) * corner;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) part(g, 0.04, topY, 0.04, metal, sx * legX, 0, sz * legZ, 0.006);
+  rod(g, [-legX, topY - 0.03, -legZ], [legX, topY - 0.03, legZ], 0.012, metal, 10);
+  rod(g, [-legX, topY - 0.03, legZ], [legX, topY - 0.03, -legZ], 0.012, metal, 10);
+}
+/** The 'teak' garden table. */
+function teakGardenTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = gardenWood(item);
+  const top = 0.035;
+  const topY = h - top;
+  const end = 0.07;
+  part(g, end, top, d, wood, -w / 2 + end / 2, topY, 0, 0.005);
+  part(g, end, top, d, wood, w / 2 - end / 2, topY, 0, 0.005);
+  const count = Math.max(4, Math.round(d / 0.11));
+  const gap = 0.005;
+  const plank = (d - gap * (count - 1)) / count;
+  for (let i = 0; i < count; i++)
+    part(g, w - 2 * end - 0.004, top, plank, wood, 0, topY, -d / 2 + plank / 2 + i * (plank + gap), 0.004);
+  const inset = 0.06;
+  const apron = 0.08;
+  for (const side of [-1, 1]) {
+    part(g, w - 2 * inset - 0.1, apron, 0.025, wood, 0, topY - apron, side * (d / 2 - inset - 0.025), 0.003);
+    part(g, 0.025, apron, d - 2 * inset - 0.1, wood, side * (w / 2 - inset - 0.025), topY - apron, 0, 0.003);
+  }
+  const legBottom = 0.05;
+  const legTop = 0.07;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      box(
+        g,
+        frustum(legBottom, topY, legBottom, legTop, legTop, 0),
+        wood,
+        sx * (w / 2 - inset - legTop / 2 + 0.02),
+        0,
+        sz * (d / 2 - inset - legTop / 2 + 0.02),
+      );
+}
+/** The 'stone' garden table. */
+function stoneGardenTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const key = isSurface(item.tex) && SURFACES[item.tex].kind === 'stone' ? item.tex : 'travertine';
+  const stone = realMaterials() ? surfaceMaterial(key, null) : mat(0xd8cbb5, 0.4);
+  const top = 0.03;
+  const topY = h - top;
+  roundSlab(g, stone, w, d, top, 0.02, 0, topY, 0);
+  // two sleds of flat bar: up from the floor, along under the top, down again, joined along the floor
+  const bar = 0.04;
+  const thick = 0.016;
+  const sledX = w / 2 - Math.min(0.22, w * 0.16);
+  const sledZ = d / 2 - 0.1;
+  for (const side of [-1, 1]) {
+    const x = side * sledX;
+    for (const z of [-sledZ, sledZ]) part(g, thick, topY - 0.004, bar, metal, x, 0.004, z, 0.002);
+    part(g, thick, thick, 2 * sledZ + bar, metal, x, 0, 0, 0.002);
+    part(g, thick, thick, 2 * sledZ + bar, metal, x, topY - thick, 0, 0.002);
+  }
+  for (const z of [-sledZ, sledZ]) part(g, 2 * sledX, 0.03, thick, metal, 0, topY - 0.03, z, 0.002);
+}
+/** The 'bistro' garden table. */
+function bistroTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const rim = 0.009;
+  const top = 0.01;
+  const topY = h - top;
+  cyl(g, w / 2 - rim, top, metal, 0, topY, 0, {sx: 1, sz: d / w, seg: 56});
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(w / 2 - rim, rim, 10, 64), metal);
+  ring.rotation.x = Math.PI / 2;
+  ring.scale.set(1, d / w, 1);
+  ring.position.y = topY + top / 2;
+  ring.castShadow = ring.receiveShadow = true;
+  g.add(ring);
+  // a hub under the top, four legs splaying out from it to the floor, a ring holding them low down
+  cyl(g, 0.06, 0.04, metal, 0, topY - 0.04, 0, {seg: 24});
+  const footRadius = Math.min(w, d) / 2 - 0.05;
+  const ringY = 0.2;
+  const ringRadius = 0.06 + (footRadius - 0.06) * (1 - ringY / (topY - 0.04));
+  for (let i = 0; i < 4; i++) {
+    const angle = Math.PI / 4 + (i * Math.PI) / 2;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    rod(
+      g,
+      [0.05 * cos, topY - 0.03, 0.05 * sin],
+      [footRadius * cos, 0.006, footRadius * sin],
+      0.01,
+      metal,
+      10,
+    );
+  }
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(ringRadius, 0.007, 8, 48), metal);
+  hoop.rotation.x = Math.PI / 2;
+  hoop.position.y = ringY;
+  hoop.castShadow = true;
+  g.add(hoop);
+}
+const GARDEN_TABLES = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['rect', slattedGardenTable],
+  ['round', roundGardenTable],
+  ['teak', teakGardenTable],
+  ['stone', stoneGardenTable],
+  ['bistro', bistroTable],
+]);
+// ---------- garden furniture: lounge ----------
+// A garden sofa and armchair, their front at +z: a frame in one of four looks, deep seat and back cushions of outdoor canvas
+// on it (the second colour, else off-white), and on a sofa two scatter cushions at its ends. The colour is the frame's
+// ('oak': teak, or natural rattan under an anthracite foot). Looks: 'frame' (the first: powder-coated aluminium, louvred
+// sides and back under a flat arm), 'rattan' (chunky blocks of synthetic rattan with rounded edges on low feet), 'rope'
+// (an aluminium frame strung with sand rope in its sides and back, teak on its arms), 'teak' (all wood: square legs, a wide
+// flat arm over upright slats, a back of wide boards). The garden coffee table: 'slatted' (the first, as the dining table
+// with teak slats), 'stone' (a travertine slab on sleds), 'rattan' (a rattan block under a glass top) and 'teak' (planks
+// between breadboard ends).
+const LOUNGE = {
+  deck: 0.29,
+  cushion: 0.14,
+  back: 0.17,
+  lean: 0.17,
+  /** the scatter cushions' colour when the seat cushions are off-white: a warm taupe */
+  accent: 0xaa9a85,
+  seatWidth: 0.66,
+  /** a rattan piece's bound edges and a rope piece's cords, radius */
+  binding: 0.013,
+  cord: 0.007,
+};
+/** Where a garden lounge frame leaves room for its cushions. */
+interface LoungeFrame {
+  arm: number;
+  backDepth: number;
+  deckTop: number;
+  /** the seat cushions' front edge */
+  front: number;
+}
+/** The 'frame' garden sofa (the first): square aluminium tubes, louvres in its sides and back, a flat cap on each arm. */
+function frameLounge(g: THREE.Object3D, item: GenItem): LoungeFrame {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const post = 0.04;
+  const arm = 0.07;
+  const armTop = Math.min(0.6, h - 0.12);
+  const backTop = h - 0.14;
+  const backDepth = 0.055;
+  const louvre = 0.035;
+  const pitch = 0.065;
+  const lowest = 0.1;
+  for (const side of [-1, 1]) {
+    const x = side * (w / 2 - arm / 2);
+    // the posts at the corners, the arm's flat cap, a rail along the foot of the side
+    part(g, post, armTop - 0.02, post, metal, side * (w / 2 - post / 2), 0, d / 2 - post / 2, 0.004);
+    part(g, post, backTop, post, metal, side * (w / 2 - post / 2), 0, -d / 2 + post / 2, 0.004);
+    part(g, arm, 0.022, d, metal, x, armTop - 0.022, 0, 0.006);
+    part(g, 0.02, 0.03, d - 2 * post, metal, side * (w / 2 - 0.02), lowest - 0.03, 0, 0.003);
+    for (let y = lowest; y + louvre <= armTop - 0.04; y += pitch)
+      part(g, 0.014, louvre, d - 2 * post, metal, side * (w / 2 - 0.02), y, 0, 0.003);
+  }
+  // the back: louvres across between the back posts, a top rail
+  const across = w - 2 * post;
+  for (let y = lowest; y + louvre <= backTop - 0.04; y += pitch)
+    part(g, across, louvre, 0.014, metal, 0, y, -d / 2 + 0.02, 0.003);
+  part(g, across, 0.03, post, metal, 0, backTop - 0.03, -d / 2 + post / 2, 0.004);
+  // the deck under the cushions: a front rail and webbing on it
+  const deckTop = LOUNGE.deck;
+  part(g, w - 2 * post, 0.06, post, metal, 0, deckTop - 0.06, d / 2 - post / 2, 0.004);
+  part(
+    g,
+    w - 2 * arm,
+    0.02,
+    d - backDepth - post,
+    metal,
+    0,
+    deckTop - 0.03,
+    (backDepth + post) / 2 - post,
+    0.003,
+  );
+  return {arm, backDepth, deckTop, front: d / 2 - 0.01};
+}
+/** The darker cane a rattan piece's edges are bound with, smooth and a little glossy. */
+function rattanBinding(item: GenItem): THREE.Material {
+  const hex = item.color === 'oak' ? GARDEN.rattan : hexOf(item.color);
+  return gardenPaint(shade(hex, 0.72), false);
+}
+/** Cane bound along a rattan block's edge: a round strand following `points`, bent at the corners. */
+function bindEdge(g: THREE.Object3D, m: THREE.Material, points: THREE.Vector3[]): void {
+  bentRod(g, m, LOUNGE.binding, points, 0.025);
+}
+/** The 'rattan' garden sofa: blocks of synthetic rattan with rounded edges bound in darker cane, on low anthracite feet. */
+function rattanLounge(g: THREE.Object3D, item: GenItem): LoungeFrame {
+  const {w, d, h} = item;
+  const rattan = gardenRattan(item);
+  const binding = rattanBinding(item);
+  const feet = gardenPaint(GARDEN.anthracite, true);
+  const foot = 0.05;
+  const arm = 0.15;
+  const backDepth = 0.15;
+  const armTop = Math.min(0.62, h - 0.1);
+  const backTop = h - 0.1;
+  const deckTop = LOUNGE.deck + 0.01;
+  const corner = 0.03;
+  const edge = 0.012;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      part(g, 0.05, foot, 0.05, feet, sx * (w / 2 - 0.06), 0, sz * (d / 2 - 0.06), 0.006);
+  if (w > 1.6) part(g, 0.05, foot, 0.05, feet, 0, 0, 0, 0.006);
+  for (const side of [-1, 1]) {
+    part(g, arm, armTop - foot, d, rattan, side * (w / 2 - arm / 2), foot, 0, corner);
+    // each arm bound up its front edges and back along its top
+    for (const x of [side * (w / 2 - edge), side * (w / 2 - arm + edge)])
+      bindEdge(g, binding, [
+        new THREE.Vector3(x, foot + 0.01, d / 2 - edge),
+        new THREE.Vector3(x, armTop - edge, d / 2 - edge),
+        new THREE.Vector3(x, armTop - edge, -d / 2 + edge),
+      ]);
+  }
+  const between = w - 2 * arm + 0.02;
+  part(g, between, backTop - foot, backDepth, rattan, 0, foot, -d / 2 + backDepth / 2, corner);
+  part(g, between, deckTop - foot, d - backDepth, rattan, 0, foot, backDepth / 2, 0.02);
+  // the back's top edges and the seat's front edges bound across between the arms
+  const inside = w / 2 - arm;
+  for (const z of [-d / 2 + edge, -d / 2 + backDepth - edge])
+    rod(g, [-inside, backTop - edge, z], [inside, backTop - edge, z], LOUNGE.binding, binding, 10);
+  for (const y of [foot + edge, deckTop - edge])
+    rod(g, [-inside, y, d / 2 - edge], [inside, y, d / 2 - edge], LOUNGE.binding, binding, 10);
+  return {arm, backDepth, deckTop, front: d / 2};
+}
+/**
+ * Rope strung criss-cross over a panel: cords on both diagonals `pitch` apart along the panel, one way laid over the other.
+ * `at(u, v, over)` is the point on the panel `u` along and `v` up, `over` out of it.
+ */
+function ropeLattice(
+  g: THREE.Object3D,
+  m: THREE.Material,
+  at: (u: number, v: number, over: number) => [number, number, number],
+  length: number,
+  height: number,
+  pitch: number,
+): void {
+  const radius = LOUNGE.cord;
+  for (const way of [1, -1]) {
+    const over = way * radius * 0.7;
+    // a cord along u − way·v = k, cut to the panel
+    for (let k = -height; k <= length + height; k += pitch) {
+      const from = way > 0 ? Math.max(0, -k) : Math.max(0, k - length);
+      const to = way > 0 ? Math.min(height, length - k) : Math.min(height, k);
+      if (to - from < 0.02) continue;
+      const u = (v: number): number => (way > 0 ? k + v : k - v);
+      rod(g, at(u(from), from, over), at(u(to), to, over), radius, m, 8);
+    }
+  }
+}
+/** The 'rope' garden sofa: an aluminium frame, sand rope strung criss-cross in its sides and back, teak flat on its arms. */
+function ropeLounge(g: THREE.Object3D, item: GenItem): LoungeFrame {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const rope = gardenRope();
+  const teak = teakWood();
+  const post = 0.035;
+  const arm = 0.08;
+  const armTop = Math.min(0.6, h - 0.12);
+  const backTop = h - 0.13;
+  const backDepth = 0.06;
+  const low = 0.12;
+  const pitch = 0.075;
+  const sideTop = armTop - 0.055;
+  for (const side of [-1, 1]) {
+    const x = side * (w / 2 - post / 2);
+    part(g, post, armTop - 0.03, post, metal, x, 0, d / 2 - post / 2, 0.004);
+    part(g, post, backTop, post, metal, x, 0, -d / 2 + post / 2, 0.004);
+    part(g, post, 0.03, d - 2 * post, metal, x, low - 0.03, 0, 0.004);
+    part(g, post, 0.025, d - 2 * post, metal, x, sideTop, 0, 0.004);
+    // the rope across the side between its rails, and the teak arm over them
+    const along = d - 2 * post;
+    ropeLattice(
+      g,
+      rope,
+      (u, v, over) => [x + side * over, low + v, -along / 2 + u],
+      along,
+      sideTop - low,
+      pitch,
+    );
+    part(g, arm + 0.01, 0.03, d, teak, side * (w / 2 - (arm + 0.01) / 2), armTop - 0.03, 0, 0.008);
+  }
+  const across = w - 2 * post;
+  const backZ = -d / 2 + post / 2;
+  part(g, across, 0.03, post, metal, 0, low - 0.03, backZ, 0.004);
+  part(g, across, 0.03, post, metal, 0, backTop - 0.03, backZ, 0.004);
+  ropeLattice(
+    g,
+    rope,
+    (u, v, over) => [-across / 2 + u, low + v, backZ - over],
+    across,
+    backTop - 0.03 - low,
+    pitch,
+  );
+  const deckTop = LOUNGE.deck;
+  part(g, across, 0.06, post, metal, 0, deckTop - 0.06, d / 2 - post / 2, 0.004);
+  part(g, across, 0.02, d - 2 * post, rope, 0, deckTop - 0.025, 0, 0.004);
+  return {arm, backDepth, deckTop, front: d / 2 - 0.01};
+}
+/** The 'teak' garden sofa: square legs, a seat rail, upright slats under a wide flat arm, a back of wide boards. */
+function teakLounge(g: THREE.Object3D, item: GenItem): LoungeFrame {
+  const {w, d, h} = item;
+  const wood = gardenWood(item);
+  const leg = 0.055;
+  const arm = 0.11;
+  const armTop = Math.min(0.6, h - 0.12);
+  const backTop = h - 0.12;
+  const backDepth = 0.06;
+  const deckTop = LOUNGE.deck;
+  const rail = 0.085;
+  const railY = deckTop - rail;
+  const legX = w / 2 - arm / 2;
+  for (const side of [-1, 1]) {
+    const x = side * legX;
+    part(g, leg, armTop - 0.035, leg, wood, x, 0, d / 2 - leg / 2 - 0.03, 0.005);
+    part(g, leg, backTop, leg, wood, x, 0, -d / 2 + leg / 2, 0.005);
+    // the side rail under the seat, the arm flat over the legs and past the front one
+    const between = d - leg - 0.03 - leg;
+    const middle = (d / 2 - leg - 0.03 + (-d / 2 + leg)) / 2;
+    part(g, leg * 0.7, rail, between, wood, x, railY, middle, 0.004);
+    part(g, arm, 0.035, d, wood, side * (w / 2 - arm / 2), armTop - 0.035, 0, 0.01);
+    // upright slats between the rail and the arm
+    const slat = 0.03;
+    const count = Math.max(3, Math.round(between / 0.075));
+    for (let i = 0; i < count; i++) {
+      const z = middle - between / 2 + ((i + 0.5) * between) / count;
+      part(g, 0.02, armTop - 0.035 - deckTop, slat, wood, x, deckTop, z, 0.003);
+    }
+  }
+  const across = 2 * legX - leg;
+  part(g, across, rail, leg * 0.7, wood, 0, railY, d / 2 - leg / 2 - 0.03, 0.004);
+  part(g, across, rail, leg * 0.7, wood, 0, railY, -d / 2 + leg / 2, 0.004);
+  if (w > 1.6) part(g, 0.05, railY, 0.05, wood, 0, 0, d / 2 - leg / 2 - 0.04, 0.004);
+  // the back: wide boards across with a gap between, the top one heavier
+  const boards = Math.max(3, Math.round((backTop - deckTop) / 0.11));
+  const gap = 0.018;
+  const board = (backTop - deckTop - gap * (boards - 1)) / boards;
+  for (let i = 0; i < boards; i++)
+    part(g, across, board, 0.022, wood, 0, deckTop + i * (board + gap), -d / 2 + leg / 2, 0.004);
+  part(g, across, 0.02, d - backDepth - 0.04, wood, 0, deckTop - 0.02, backDepth / 2 - 0.01, 0.003);
+  return {arm: arm + 0.005, backDepth, deckTop, front: d / 2 - 0.01};
+}
+const LOUNGE_FRAMES = new Map<string, (g: THREE.Object3D, item: GenItem) => LoungeFrame>([
+  ['frame', frameLounge],
+  ['rattan', rattanLounge],
+  ['rope', ropeLounge],
+  ['teak', teakLounge],
+]);
+/** A garden sofa or armchair: its frame in its look, deep seat and back cushions on it, two scatter cushions on a sofa. */
+function gardenLounge(g: THREE.Object3D, item: GenItem, armchair: boolean): void {
+  const {w, d, h} = item;
+  const look = LOUNGE_FRAMES.get(item.v ?? 'frame') ?? frameLounge;
+  const frame = look(g, item);
+  const cloth = gardenCloth(item);
+  const inner = w - 2 * frame.arm;
+  const seats = armchair ? 1 : Math.max(2, Math.round(inner / LOUNGE.seatWidth));
+  const seatWidth = inner / seats;
+  const seatBack = -d / 2 + frame.backDepth;
+  for (let i = 0; i < seats; i++)
+    sewn(
+      g,
+      'cushion',
+      seatWidth - 0.008,
+      LOUNGE.cushion,
+      frame.front - seatBack,
+      cloth,
+      -inner / 2 + seatWidth * (i + 0.5),
+      frame.deckTop,
+      (frame.front + seatBack) / 2,
+      {seed: 3 + i},
+    );
+  // the backs rest on the seat cushions' back, leaning against the frame
+  const backBottom = frame.deckTop + LOUNGE.cushion - 0.04;
+  const backHeight = h - backBottom - 0.02;
+  const backZ = seatBack + LOUNGE.back / 2 + (backHeight / 2) * Math.sin(LOUNGE.lean) - 0.01;
+  for (let i = 0; i < seats; i++)
+    sewn(
+      g,
+      'back',
+      seatWidth - 0.02,
+      backHeight,
+      LOUNGE.back,
+      cloth,
+      -inner / 2 + seatWidth * (i + 0.5),
+      backBottom,
+      backZ,
+      {upright: true, lean: LOUNGE.lean, seed: 5 + i},
+    );
+  if (armchair || w < 1.5) return;
+  const accent = item.color2
+    ? gardenCloth({...item, color2: undefined})
+    : realMaterials()
+      ? surfaceMaterial('woven', LOUNGE.accent)
+      : mat(LOUNGE.accent, 0.9);
+  const seatTop = frame.deckTop + LOUNGE.cushion;
+  const pillowZ = seatBack + LOUNGE.back + 0.1;
+  // outdoor scatter cushions are 40 to 45 cm, smaller on a low back so they stay under its top
+  const pillowSize = Math.min(0.45, h - seatTop + 0.06);
+  pillowAt(g, accent, seatTop, -(inner / 2 - 0.25), pillowZ, 0.25, 2, pillowSize);
+  pillowAt(g, accent, seatTop, inner / 2 - 0.25, pillowZ, -0.25, 3, pillowSize);
+}
+/** The 'rattan' garden coffee table: a rattan block, its edges bound in darker cane, a glass top laid on it. */
+function rattanCoffeeTable(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const rattan = gardenRattan(item);
+  const binding = rattanBinding(item);
+  const feet = gardenPaint(GARDEN.anthracite, true);
+  const foot = 0.03;
+  const glassTop = 0.008;
+  const edge = 0.012;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      part(g, 0.04, foot, 0.04, feet, sx * (w / 2 - 0.05), 0, sz * (d / 2 - 0.05), 0.005);
+  const top = h - glassTop;
+  part(g, w, top - foot, d, rattan, 0, foot, 0, 0.03);
+  // the top's and the foot's edges bound all round
+  for (const y of [top - edge, foot + edge]) {
+    const x = w / 2 - edge;
+    const z = d / 2 - edge;
+    bindEdge(g, binding, [
+      new THREE.Vector3(0, y, z),
+      new THREE.Vector3(x, y, z),
+      new THREE.Vector3(x, y, -z),
+      new THREE.Vector3(-x, y, -z),
+      new THREE.Vector3(-x, y, z),
+      new THREE.Vector3(0.001, y, z),
+    ]);
+  }
+  const glassPane = new THREE.Mesh(new RoundedBoxGeometry(w - 0.03, glassTop, d - 0.03, 2, 0.003), GLASS);
+  glassPane.position.set(0, h - glassTop / 2, 0);
+  g.add(glass(glassPane));
+}
+const GARDEN_COFFEE_TABLES = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['slatted', slattedGardenTable],
+  ['stone', stoneGardenTable],
+  ['rattan', rattanCoffeeTable],
+  ['teak', teakGardenTable],
+]);
+// ---------- garden furniture: sun loungers and parasols ----------
+// Sun loungers, their head at −z, their back raised there on a hinge and the bed flat to the foot at +z. The colour is
+// the frame's ('oak': teak, natural rattan); the second colour the cushions' (or a sling's cloth). Looks: 'slatted' (the
+// first: all wood, slats across a frame, a slatted back on a prop, two wheels at the head; a thin cushion once a cushion
+// colour is chosen), 'sling' (bent aluminium tubes with outdoor cloth strung between them and a head pad), 'rattan' (one
+// sculpted rattan body rising to its back, a thick cushion on it), 'cushioned' (a low aluminium tray on slim legs, a thick
+// mattress over it and its back, a head pillow).
+const LOUNGER = {
+  /** the back's length, a share of the lounger's */
+  back: 0.34,
+  slat: 0.06,
+  slatGap: 0.012,
+  wheel: 0.085,
+  pad: 0.05,
+  /** a sling's cloth when no cushion colour is chosen: a warm taupe */
+  sling: 0x8c8478,
+};
+/** A lounger's back: where it hinges (z), how long it is and how far it is raised from flat, radians. */
+interface LoungerBack {
+  hinge: number;
+  length: number;
+  angle: number;
+}
+/** The back that rises from a bed at `bedY` to the lounger's height, `thickness` standing on its face. */
+function loungerBack(d: number, h: number, bedY: number, thickness: number): LoungerBack {
+  const length = d * LOUNGER.back;
+  const rise = THREE.MathUtils.clamp((h - bedY - thickness) / length, 0.15, 0.95);
+  return {hinge: -d / 2 + length, length, angle: Math.asin(rise)};
+}
+/** A group at a lounger back's hinge, turned to its angle: −z runs up the back to the head, +y out of its face. */
+function alongLoungerBack(g: THREE.Object3D, back: LoungerBack, y: number): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(0, y, back.hinge);
+  group.rotation.x = back.angle;
+  g.add(group);
+  return group;
+}
+/** Where a point `along` the back and `out` of its face lies in the lounger: [y above the hinge, z]. */
+function onLoungerBack(back: LoungerBack, along: number, out: number): [number, number] {
+  const sin = Math.sin(back.angle);
+  const cos = Math.cos(back.angle);
+  return [along * sin + out * cos, back.hinge - along * cos + out * sin];
+}
+/** The 'slatted' sun lounger (the first). */
+function slattedLounger(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = gardenWood(item);
+  const rubber = mat(0x26272a, 0.8);
+  const rail = 0.035;
+  const railHeight = 0.09;
+  const slatThickness = 0.022;
+  const bedTop = Math.min(0.34, h - 0.3);
+  const railTop = bedTop - slatThickness;
+  const railBottom = railTop - railHeight;
+  const wheelWidth = 0.03;
+  const railX = w / 2 - wheelWidth - 0.012 - rail / 2;
+  const span = 2 * railX + rail;
+  const back = loungerBack(d, h, railTop, slatThickness + LOUNGER.pad + 0.005);
+  for (const side of [-1, 1]) {
+    const x = side * railX;
+    part(g, rail, railHeight, d - 0.02, wood, x, railBottom, 0, 0.004);
+    // the legs at the foot, the wheel's bracket and the wheel at the head
+    part(g, 0.05, railBottom + 0.01, 0.05, wood, side * (railX - 0.008), 0, d / 2 - 0.07, 0.005);
+    part(
+      g,
+      rail,
+      railBottom - LOUNGER.wheel + 0.02,
+      0.06,
+      wood,
+      x,
+      LOUNGER.wheel - 0.01,
+      -d / 2 + 0.1,
+      0.004,
+    );
+    const wheelX = side * (w / 2 - wheelWidth / 2);
+    cyl(g, LOUNGER.wheel, wheelWidth, rubber, wheelX, LOUNGER.wheel, -d / 2 + 0.1, {axis: 'x', seg: 28});
+    cyl(g, LOUNGER.wheel * 0.62, wheelWidth + 0.004, wood, wheelX, LOUNGER.wheel, -d / 2 + 0.1, {
+      axis: 'x',
+      seg: 24,
+    });
+  }
+  rod(g, [-railX, LOUNGER.wheel, -d / 2 + 0.1], [railX, LOUNGER.wheel, -d / 2 + 0.1], 0.01, rubber, 10);
+  for (const z of [d / 2 - 0.07, back.hinge + 0.02, -d / 2 + 0.03])
+    part(g, span - 2 * rail, 0.06, 0.03, wood, 0, railTop - 0.065, z, 0.003);
+  // the bed's slats from the hinge to the foot
+  const bedLength = d / 2 - 0.015 - back.hinge;
+  const count = Math.max(6, Math.round(bedLength / (LOUNGER.slat + LOUNGER.slatGap)));
+  const slat = (bedLength - LOUNGER.slatGap * (count - 1)) / count;
+  for (let i = 0; i < count; i++)
+    part(
+      g,
+      span,
+      slatThickness,
+      slat,
+      wood,
+      0,
+      railTop,
+      back.hinge + slat / 2 + i * (slat + LOUNGER.slatGap),
+      0.004,
+    );
+  // the back: two rails under slats across, a prop under it standing on the side rails
+  const raised = alongLoungerBack(g, back, railTop);
+  const backLength = back.length - 0.02;
+  for (const side of [-1, 1])
+    part(raised, rail, 0.04, backLength, wood, side * railX, -0.04, -backLength / 2, 0.004);
+  const backCount = Math.max(5, Math.round(backLength / (LOUNGER.slat + LOUNGER.slatGap)));
+  const backSlat = (backLength - LOUNGER.slatGap * (backCount - 1)) / backCount;
+  for (let i = 0; i < backCount; i++)
+    part(
+      raised,
+      span,
+      slatThickness,
+      backSlat,
+      wood,
+      0,
+      0,
+      -backSlat / 2 - i * (backSlat + LOUNGER.slatGap),
+      0.004,
+    );
+  const [propY, propZ] = onLoungerBack(back, back.length * 0.6, -0.04);
+  for (const side of [-1, 1])
+    strut(
+      g,
+      wood,
+      0.025,
+      0.02,
+      new THREE.Vector3(side * (railX - rail), railTop, propZ + 0.16),
+      new THREE.Vector3(side * (railX - rail), railTop + propY, propZ),
+    );
+  if (!item.color2) return;
+  const cloth = gardenCloth(item);
+  sewn(
+    g,
+    'cushion',
+    span - 0.02,
+    LOUNGER.pad,
+    bedLength - 0.01,
+    cloth,
+    0,
+    bedTop,
+    back.hinge + bedLength / 2,
+    {seed: 3},
+  );
+  sewn(
+    raised,
+    'cushion',
+    span - 0.02,
+    LOUNGER.pad,
+    backLength - 0.02,
+    cloth,
+    0,
+    slatThickness,
+    -backLength / 2,
+    {
+      seed: 4,
+    },
+  );
+}
+/** The 'sling' sun lounger: bent aluminium tubes, outdoor cloth strung between them, a pad for the head. */
+function slingLounger(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const cloth = item.color2
+    ? gardenCloth(item)
+    : realMaterials()
+      ? surfaceMaterial('woven', LOUNGER.sling)
+      : mat(LOUNGER.sling, 0.9);
+  const tube = 0.014;
+  const bedY = Math.min(0.36, h - 0.3);
+  const x = w / 2 - tube;
+  const back = loungerBack(d, h, bedY, 0.075);
+  const footZ = d / 2 - 0.05;
+  const [topY, topZ] = onLoungerBack(back, back.length - tube, 0);
+  for (const side of [-1, 1]) {
+    const sx = side * x;
+    // one tube from the floor at the foot, along the bed and up the back; a leg slanting from the floor at the head
+    bentRod(
+      g,
+      metal,
+      tube,
+      [
+        new THREE.Vector3(sx, 0.01, footZ),
+        new THREE.Vector3(sx, bedY, footZ - 0.04),
+        new THREE.Vector3(sx, bedY, back.hinge),
+        new THREE.Vector3(sx, bedY + topY, topZ),
+      ],
+      0.06,
+    );
+    rod(g, [sx, 0.01, -d / 2 + 0.16], [sx, bedY - 0.01, back.hinge - 0.04], tube, metal, 12);
+  }
+  rod(g, [-x, bedY, footZ - 0.04], [x, bedY, footZ - 0.04], tube, metal, 12);
+  rod(g, [-x, bedY, back.hinge], [x, bedY, back.hinge], tube, metal, 12);
+  rod(g, [-x, bedY + topY, topZ], [x, bedY + topY, topZ], tube, metal, 12);
+  rod(g, [-x, 0.12, -d / 2 + 0.2], [x, 0.12, -d / 2 + 0.2], tube * 0.8, metal, 10);
+  // the cloth, flat along the bed and up the back
+  const clothWidth = 2 * x - 0.02;
+  const bedLength = footZ - 0.06 - back.hinge;
+  part(g, clothWidth, 0.006, bedLength, cloth, 0, bedY - 0.004, back.hinge + bedLength / 2, 0.002);
+  const raised = alongLoungerBack(g, back, bedY);
+  part(raised, clothWidth, 0.006, back.length - 0.03, cloth, 0, -0.004, -(back.length - 0.03) / 2, 0.002);
+  sewn(raised, 'cushion', clothWidth * 0.7, 0.06, 0.2, cloth, 0, 0.002, -back.length + 0.14, {seed: 5});
+}
+/** The 'rattan' sun lounger: one rattan body, flat to the foot and rising to its back, a thick cushion over both. */
+function rattanLounger(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const rattan = gardenRattan(item);
+  const feet = gardenPaint(GARDEN.anthracite, true);
+  const cloth = gardenCloth(item);
+  const foot = 0.04;
+  const bevel = 0.02;
+  const cushion = 0.09;
+  const bedY = Math.min(0.3, h - 0.35);
+  const back = loungerBack(d, h, bedY, cushion + 0.01);
+  const [topY, topZ] = onLoungerBack(back, back.length, 0);
+  // the body's side: along the floor, up at the foot, flat to the hinge, up the back, down at the head
+  const outline = new THREE.Shape();
+  const head = -d / 2 + bevel;
+  outline.moveTo(d / 2 - bevel, foot + bevel);
+  outline.lineTo(d / 2 - bevel, bedY - bevel);
+  outline.lineTo(back.hinge, bedY - bevel);
+  outline.lineTo(Math.max(head, topZ), bedY + topY - bevel);
+  outline.lineTo(head, bedY + topY - bevel);
+  outline.lineTo(head, foot + bevel);
+  outline.lineTo(d / 2 - bevel, foot + bevel);
+  const body = new THREE.ExtrudeGeometry(outline, {
+    depth: w - 2 * bevel,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 4,
+    curveSegments: 8,
+  });
+  body.rotateY(-Math.PI / 2);
+  body.translate(w / 2 - bevel, 0, 0);
+  const mesh = new THREE.Mesh(body, rattan);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      part(g, 0.05, foot, 0.05, feet, sx * (w / 2 - 0.08), 0, sz * (d / 2 - 0.1), 0.006);
+  const bedLength = d / 2 - back.hinge - 0.01;
+  sewn(g, 'cushion', w - 0.06, cushion, bedLength, cloth, 0, bedY, back.hinge + bedLength / 2, {seed: 3});
+  const raised = alongLoungerBack(g, back, bedY);
+  sewn(
+    raised,
+    'cushion',
+    w - 0.06,
+    cushion,
+    back.length - 0.04,
+    cloth,
+    0,
+    0,
+    -(back.length - 0.04) / 2 - 0.02,
+    {
+      seed: 4,
+    },
+  );
+}
+/** The 'cushioned' sun lounger: a low aluminium tray on slim legs, a mattress over it and its back, a head pillow. */
+function cushionedLounger(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const metal = gardenMetal(item);
+  const cloth = gardenCloth(item);
+  const side = 0.03;
+  const trayTop = Math.min(0.24, h - 0.4);
+  const trayHeight = 0.1;
+  const mattress = 0.11;
+  const back = loungerBack(d, h, trayTop, mattress + 0.03);
+  // the tray: a frame all round with a deck in it, on four slim legs set in
+  for (const sx of [-1, 1])
+    part(g, side, trayHeight, d, metal, sx * (w / 2 - side / 2), trayTop - trayHeight, 0, 0.004);
+  for (const sz of [-1, 1])
+    part(g, w - 2 * side, trayHeight, side, metal, 0, trayTop - trayHeight, sz * (d / 2 - side / 2), 0.004);
+  part(g, w - 2 * side, 0.015, d - 2 * side, metal, 0, trayTop - 0.04, 0, 0.003);
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      part(g, 0.035, trayTop - trayHeight, 0.035, metal, sx * (w / 2 - 0.07), 0, sz * (d / 2 - 0.09), 0.004);
+  // the back: a thin aluminium frame on its hinge, a mattress folding up over it
+  const raised = alongLoungerBack(g, back, trayTop - 0.02);
+  part(raised, w - 2 * side, 0.025, back.length - 0.03, metal, 0, 0, -(back.length - 0.03) / 2 - 0.01, 0.004);
+  const bedLength = d / 2 - side - back.hinge;
+  sewn(g, 'cushion', w - 0.05, mattress, bedLength, cloth, 0, trayTop - 0.02, back.hinge + bedLength / 2, {
+    seed: 3,
+  });
+  sewn(
+    raised,
+    'cushion',
+    w - 0.05,
+    mattress,
+    back.length - 0.05,
+    cloth,
+    0,
+    0.02,
+    -(back.length - 0.05) / 2 - 0.02,
+    {
+      seed: 4,
+    },
+  );
+  sewn(raised, 'pillow', w * 0.55, 0.08, 0.22, cloth, 0, 0.02 + mattress - 0.01, -back.length + 0.16, {
+    seed: 6,
+  });
+}
+const SUN_LOUNGERS = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['slatted', slattedLounger],
+  ['sling', slingLounger],
+  ['rattan', rattanLounger],
+  ['cushioned', cushionedLounger],
+]);
+// Parasols: 'market' (the first: a teak pole on a round stone base, eight ribs under an octagonal canopy with a valance, a
+// finial on top) and 'cantilever' (an anthracite mast on a cross base to one side, its arm curving over to hang a square
+// canopy above the middle). The colour is the canopy's: outdoor canvas, seen from both sides.
+const PARASOL = {valance: 0.13, sag: 0.035, pole: 0.022, rib: 0.006};
+/** The canopy's canvas in the item's colour (its own fabric when it was given one); its geometry has both sides. */
+function parasolCanvas(item: GenItem): THREE.Material {
+  const hex = hexOf(item.color);
+  if (!realMaterials()) return mat(hex, 0.9);
+  const own = isSurface(item.tex) && SURFACES[item.tex].kind === 'fabric' ? item.tex : 'woven';
+  return surfaceMaterial(own, hex);
+}
+/**
+ * A canopy: panels from its apex down to each pair of neighbouring rim points, sagging a little between the ribs, and a
+ * valance hanging from the rim all round. `rim` runs round the canopy in x–z. Each face is there twice, turned both ways,
+ * so the canvas is seen from above and from below in its surface's own material.
+ */
+function canopyGeometry(rim: [number, number][], apexY: number, rimY: number): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const rows = 6;
+  const columns = 6;
+  const pointAt = (i: number, t: number, s: number): [number, number, number] => {
+    const [ax, az] = rim[i];
+    const [bx, bz] = rim[(i + 1) % rim.length];
+    const x = (ax + (bx - ax) * s) * t;
+    const z = (az + (bz - az) * s) * t;
+    const sag = PARASOL.sag * Math.sin(Math.PI * s) * t;
+    return [x, apexY + (rimY - apexY) * t - sag, z];
+  };
+  for (let i = 0; i < rim.length; i++)
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < columns; c++) {
+        const t0 = r / rows;
+        const t1 = (r + 1) / rows;
+        const s0 = c / columns;
+        const s1 = (c + 1) / columns;
+        const a = pointAt(i, t0, s0);
+        const b = pointAt(i, t1, s0);
+        const e = pointAt(i, t1, s1);
+        const f = pointAt(i, t0, s1);
+        positions.push(...a, ...b, ...e, ...a, ...e, ...f);
+        positions.push(...a, ...e, ...b, ...a, ...f, ...e);
+      }
+  // the valance: straight down from the rim's edges
+  for (let i = 0; i < rim.length; i++) {
+    const [ax, az] = rim[i];
+    const [bx, bz] = rim[(i + 1) % rim.length];
+    const bottom = rimY - PARASOL.valance;
+    positions.push(ax, rimY, az, ax, bottom, az, bx, bottom, bz, ax, rimY, az, bx, bottom, bz, bx, rimY, bz);
+    positions.push(ax, rimY, az, bx, bottom, bz, ax, bottom, az, ax, rimY, az, bx, rimY, bz, bx, bottom, bz);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+/** The canopy over (x, z): its canvas, and ribs under it from the hub to each rim point. */
+function canopy(
+  g: THREE.Object3D,
+  canvas: THREE.Material,
+  ribs: THREE.Material,
+  rim: [number, number][],
+  apexY: number,
+  rimY: number,
+): void {
+  const mesh = new THREE.Mesh(canopyGeometry(rim, apexY, rimY), canvas);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+  for (const [x, z] of rim)
+    rod(g, [0, apexY - 0.03, 0], [x * 0.98, rimY - 0.012, z * 0.98], PARASOL.rib, ribs, 6);
+}
+/** The 'market' parasol (the first). */
+function marketParasol(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const canvas = parasolCanvas(item);
+  const wood = teakWood();
+  const metal = gardenPaint(GARDEN.anthracite, true);
+  const stone = realMaterials() ? surfaceMaterial('graniteGrey', null) : mat(0x6d6e70, 0.5);
+  const radius = Math.min(w, d) / 2 - 0.01;
+  const apexY = h - 0.1;
+  const rimY = apexY - radius * 0.34;
+  cyl(g, 0.25, 0.07, stone, 0, 0, 0, {seg: 40});
+  cyl(g, 0.045, 0.1, metal, 0, 0.07, 0, {seg: 20});
+  cyl(g, PARASOL.pole, apexY - 0.07, wood, 0, 0.07, 0, {seg: 16});
+  const rim: [number, number][] = [];
+  for (let i = 0; i < 8; i++) {
+    const angle = Math.PI / 8 + (i * Math.PI) / 4;
+    rim.push([
+      radius * Math.cos(angle) * (w / Math.min(w, d)),
+      radius * Math.sin(angle) * (d / Math.min(w, d)),
+    ]);
+  }
+  canopy(g, canvas, wood, rim, apexY, rimY);
+  // the runner on the pole and the stretchers from it to the ribs
+  const runnerY = rimY - 0.45;
+  cyl(g, 0.035, 0.08, wood, 0, runnerY - 0.04, 0, {seg: 16});
+  for (const [x, z] of rim)
+    rod(g, [0, runnerY, 0], [x * 0.45, apexY + (rimY - apexY) * 0.45 - 0.02, z * 0.45], 0.005, wood, 6);
+  // the finial
+  cyl(g, 0.03, 0.04, wood, 0, apexY - 0.005, 0, {seg: 16});
+  cyl(g, 0.012, h - apexY - 0.035, wood, 0, apexY + 0.035, 0, {seg: 12, rb: 0.028});
+}
+/** The 'cantilever' parasol: its mast just outside the canopy's edge, the canopy over the rest of the footprint. */
+function cantileverParasol(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const canvas = parasolCanvas(item);
+  const metal = gardenPaint(GARDEN.anthracite, true);
+  const reach = 0.3;
+  const mastX = -w / 2 + reach;
+  const apexY = h - 0.14;
+  // the canopy from just past the mast to the far side, the whole depth
+  const canopyFrom = mastX + 0.06;
+  const middle = (canopyFrom + w / 2) / 2;
+  const half = (w / 2 - canopyFrom) / 2;
+  const rimY = apexY - Math.min(half, d / 2) * 0.3;
+  // the cross base, weighted with a slab
+  for (const turn of [Math.PI / 4, -Math.PI / 4]) {
+    const beam = new THREE.Group();
+    beam.position.set(mastX, 0, 0);
+    beam.rotation.y = turn;
+    g.add(beam);
+    part(beam, 2 * reach * Math.SQRT2 - 0.02, 0.07, 0.07, metal, 0, 0, 0, 0.006);
+  }
+  const slab = realMaterials() ? surfaceMaterial('concrete', null) : mat(0x9a9894, 0.8);
+  part(g, 0.4, 0.05, 0.4, slab, mastX, 0.07, 0, 0.01);
+  // the mast, its arm curving over to above the canopy's middle, and the drop to the canopy's hub
+  part(g, 0.07, apexY - 0.02, 0.07, metal, mastX, 0.12, 0, 0.012);
+  bentRod(
+    g,
+    metal,
+    0.028,
+    [
+      new THREE.Vector3(mastX, apexY - 0.3, 0),
+      new THREE.Vector3(mastX, apexY + 0.1, 0),
+      new THREE.Vector3(middle, apexY + 0.1, 0),
+      new THREE.Vector3(middle, apexY - 0.02, 0),
+    ],
+    0.25,
+  );
+  // a rectangular canopy, its ribs to the corners and the middles of its sides
+  const holder = new THREE.Group();
+  holder.position.x = middle;
+  g.add(holder);
+  const x = half - 0.01;
+  const z = d / 2 - 0.01;
+  const rim: [number, number][] = [
+    [x, 0],
+    [x, z],
+    [0, z],
+    [-x, z],
+    [-x, 0],
+    [-x, -z],
+    [0, -z],
+    [x, -z],
+  ];
+  canopy(holder, canvas, metal, rim, apexY, rimY);
+}
+const PARASOLS = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['market', marketParasol],
+  ['cantilever', cantileverParasol],
+]);
 // ---------- desks in the styles ----------
 // Desks: 'office' (the first: steel side frames and a case of drawers, drawn as before), 'writing' (Scandinavian: a top with
 // rounded corners on splayed tapering legs, a slim drawer in the apron pulled by a leather tab), 'waterfall' (minimal: one
@@ -2005,7 +5004,8 @@ function ovalCushion(
     );
   }
   profile.push(new THREE.Vector2(0.25, height + height * 0.08), new THREE.Vector2(0, height + height * 0.1));
-  const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile.reverse(), 48), m);
+  // up its outside, from the bottom: a lathe's faces then face out
+  const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile, 48), m);
   mesh.scale.set(width, 1, depth);
   mesh.position.set(x, y, z);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -2153,6 +5153,11 @@ function curvedRail(width: number, bow: number, height: number, thickness: numbe
 /** A dining chair in one of the styles; false when its variant is none of them. */
 function styledChair(g: THREE.Object3D, item: GenItem): boolean {
   const {w, d, h, v} = item;
+  const more = v ? MORE_CHAIRS.get(v) : undefined;
+  if (more) {
+    more(g, item);
+    return true;
+  }
   const seatHeight = 0.46;
   if (v === 'upholstered') {
     const wood = mat(hexOf(item.color), 0.55);
@@ -2188,7 +5193,6 @@ function styledChair(g: THREE.Object3D, item: GenItem): boolean {
   }
   if (v === 'cord') {
     const oak = mat(hexOf(item.color), 0.55);
-    const cord = realMaterials() ? surfaceMaterial('woven', 0xc9b48c) : mat(0xc9b48c, 0.9);
     const legRadius = 0.017;
     for (const x of [-1, 1]) {
       // the front legs, and the back legs running on up as the back's posts
@@ -2204,7 +5208,7 @@ function styledChair(g: THREE.Object3D, item: GenItem): boolean {
       part(g, w - 0.06, 0.035, 0.025, oak, 0, seatHeight - 0.05, edge * (d / 2 - 0.045), 0.006);
       part(g, 0.025, 0.035, d - 0.08, oak, edge * (w / 2 - 0.042), seatHeight - 0.05, 0, 0.006);
     }
-    part(g, w - 0.07, 0.028, d - 0.08, cord, 0, seatHeight - 0.035, 0, 0.01);
+    paperCordSeat(g, w - 0.07, d - 0.08, 0.028, 0, seatHeight - 0.035, 0);
     const rail = new THREE.Mesh(curvedRail(w + 0.02, 0.07, 0.075, 0.022), oak);
     rail.position.set(0, h - 0.1, -d / 2 + 0.03);
     rail.castShadow = rail.receiveShadow = true;
@@ -2244,6 +5248,564 @@ function styledChair(g: THREE.Object3D, item: GenItem): boolean {
   }
   return false;
 }
+// ---------- dining chairs, more styles ----------
+// 'yback' (Danish): round legs tapering down, the back legs bending at the seat and on up to a steam-bent top rail that bows
+// round behind the sitter and out into short arms, a Y-shaped splat from the seat's back rail up to it, a seat woven of paper
+// cord. 'cantilever' (Bauhaus): one chrome tube bent into the whole frame — runners on the floor joined at the back, curving
+// up at the front to carry the seat, then on up behind as the back's posts — and a seat and a curved back of the item's wood
+// framing woven cane. 'bentwood' (bistro): a round cane seat in a bent wooden rim, splayed legs held by a ring low down, the
+// back legs running on up into a hoop with a smaller loop inside it. The wood is the item's colour.
+const Y_CHAIR = {
+  seat: 0.45,
+  leg: 0.018,
+  /** how far the top rail bows back behind its posts */
+  bow: 0.11,
+  /** the top rail's height at its middle and at its ends */
+  rail: 0.05,
+  railEnds: 0.03,
+  railThickness: 0.026,
+  /** how far round the rail runs each way from its middle, in half turns: past the posts into short arms */
+  reach: 0.66,
+  splat: 0.016,
+};
+/** Rods are divided into steps this long, metres. */
+const ROD_STEP = 0.008;
+/** A round rod `radius` thick along a bent path (sweep.ts bentPath): its ends rounded off, but those on the floor left flat. */
+function bentRod(
+  g: THREE.Object3D,
+  m: THREE.Material,
+  radius: number,
+  points: THREE.Vector3[],
+  bend: number | number[],
+): void {
+  const path = bentPath(points, bend);
+  const steps = Math.max(12, Math.ceil(path.getLength() / ROD_STEP));
+  const rod = new THREE.Mesh(new THREE.TubeGeometry(path, steps, radius, 16, false), m);
+  rod.castShadow = rod.receiveShadow = true;
+  g.add(rod);
+  for (const end of [points[0], points[points.length - 1]]) {
+    if (end.y <= radius * 1.5) continue;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 8), m);
+    cap.position.copy(end);
+    g.add(cap);
+  }
+}
+/** The 'yback' dining chair. */
+function yBackChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const {seat, leg, bow} = Y_CHAIR;
+  const frontX = w / 2 - 0.035;
+  const frontZ = d / 2 - 0.035;
+  const backX = w / 2 - 0.045;
+  // the posts' tops are the top rail's sides; the rail bows back from them by `bow`, to the chair's back
+  const postX = w / 2 - 0.07;
+  const railZ = -d / 2 + bow + 0.015;
+  const seatBackZ = railZ - 0.03;
+  const footZ = railZ - 0.065;
+  const railTop = h - 0.004;
+  // the front legs, tapering down
+  for (const side of [-1, 1])
+    taperedLeg(
+      g,
+      wood,
+      0.02,
+      0.015,
+      new THREE.Vector3(side * frontX, seat - 0.02, frontZ),
+      new THREE.Vector3(side * (frontX + 0.006), 0, frontZ + 0.008),
+    );
+  // the back legs, bending a little at the seat and on up into the rail
+  for (const side of [-1, 1])
+    bentRod(
+      g,
+      wood,
+      leg,
+      [
+        new THREE.Vector3(side * backX, 0, footZ),
+        new THREE.Vector3(side * backX, seat - 0.03, seatBackZ),
+        new THREE.Vector3(side * postX, railTop - 0.03, railZ),
+      ],
+      0.2,
+    );
+  // the seat's rails round it, the cord woven over them
+  const railBottom = seat - 0.06;
+  part(g, 2 * frontX, 0.04, 0.022, wood, 0, railBottom, frontZ, 0.006);
+  part(g, 2 * backX, 0.04, 0.022, wood, 0, railBottom, seatBackZ, 0.006);
+  for (const side of [-1, 1]) {
+    const run = Math.hypot(frontX - backX, frontZ - seatBackZ);
+    const sideRail = part(
+      g,
+      0.022,
+      0.04,
+      run,
+      wood,
+      (side * (frontX + backX)) / 2,
+      railBottom,
+      (frontZ + seatBackZ) / 2,
+      0.006,
+    );
+    sideRail.rotation.y = side * Math.atan2(frontX - backX, frontZ - seatBackZ);
+  }
+  paperCordSeat(
+    g,
+    frontX + backX - 0.012,
+    frontZ - seatBackZ - 0.004,
+    0.024,
+    0,
+    seat - 0.024,
+    (frontZ + seatBackZ) / 2,
+  );
+  // the top rail: tallest at the back, slimmer towards its ends, which dip a little
+  const reach = Y_CHAIR.reach * Math.PI;
+  const rail = ellipseSteps(postX, bow, railZ, -reach, reach, 72, angle => {
+    const share = Math.abs(angle) / reach;
+    const top = railTop - 0.012 * share * share;
+    const tall = Y_CHAIR.rail - (Y_CHAIR.rail - Y_CHAIR.railEnds) * share;
+    return {bottom: top - tall, top, thickness: Y_CHAIR.railThickness * (1 - 0.25 * share)};
+  });
+  addSwept(g, rail, wood, {square: 3, around: 32, endRound: 0.012});
+  // the splat: a Y from the seat's back rail up into the top rail, bent as the rail is
+  const from = new THREE.Vector3(0, railBottom + 0.02, seatBackZ);
+  const to = new THREE.Vector3(0, railTop - Y_CHAIR.rail + 0.012, railZ - bow + Y_CHAIR.railThickness * 0.2);
+  const length = from.distanceTo(to);
+  const splat = new THREE.Mesh(ySplat(length), wood);
+  splat.position.copy(from);
+  splat.rotation.x = -Math.atan2(from.z - to.z, to.y - from.y);
+  // the rail's curve where the splat meets it, the middle of an ellipse: radius postX² / bow
+  const curve = (postX * postX) / bow;
+  bendRound(splat, to.z + curve, curve);
+  splat.castShadow = splat.receiveShadow = true;
+  g.add(splat);
+}
+/** A Y-shaped splat `length` long, standing on its stem's foot at the origin, `Y_CHAIR.splat` thick round z 0. */
+function ySplat(length: number): THREE.BufferGeometry {
+  const stem = 0.024;
+  const fork = length * 0.5;
+  const outline = new THREE.Shape();
+  outline.moveTo(-stem, 0);
+  outline.lineTo(stem, 0);
+  outline.lineTo(stem * 0.8, fork);
+  outline.quadraticCurveTo(stem * 0.9, length * 0.78, 0.11, length + 0.015);
+  outline.lineTo(0.062, length + 0.015);
+  outline.quadraticCurveTo(0.02, length * 0.84, 0, length * 0.66);
+  outline.quadraticCurveTo(-0.02, length * 0.84, -0.062, length + 0.015);
+  outline.lineTo(-0.11, length + 0.015);
+  outline.quadraticCurveTo(-stem * 0.9, length * 0.78, -stem * 0.8, fork);
+  outline.lineTo(-stem, 0);
+  const ease = 0.003;
+  const geometry = new THREE.ExtrudeGeometry(outline, {
+    depth: Y_CHAIR.splat - 2 * ease,
+    bevelEnabled: true,
+    bevelThickness: ease,
+    bevelSize: ease,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  geometry.translate(0, 0, -Y_CHAIR.splat / 2 + ease);
+  return geometry;
+}
+const CANTILEVER = {seat: 0.46, tube: 0.0125, back: 0.21, rake: 0.17, border: 0.042, curve: 0.5};
+let chromeMaterial: THREE.MeshPhysicalMaterial | null = null;
+/** Polished chrome, as a tube frame. */
+function chromeTube(): THREE.MeshPhysicalMaterial {
+  chromeMaterial ??= new THREE.MeshPhysicalMaterial({color: 0xe4e6e9, metalness: 1, roughness: 0.09});
+  return chromeMaterial;
+}
+/** A frame of wood round a hole, in the x–y plane: half sizes, its corners rounded, `border` wide, `thickness` deep in z from 0. */
+function frameAround(
+  halfW: number,
+  halfH: number,
+  corner: number,
+  border: number,
+  thickness: number,
+): THREE.BufferGeometry {
+  const ease = 0.005;
+  const outline = roundedOutline(halfW - ease, halfH - ease, corner);
+  outline.holes.push(
+    roundedOutline(halfW - border + ease, halfH - border + ease, Math.max(0.01, corner - border)),
+  );
+  const geometry = new THREE.ExtrudeGeometry(outline, {
+    depth: thickness - 2 * ease,
+    bevelEnabled: true,
+    bevelThickness: ease,
+    bevelSize: ease,
+    bevelSegments: 3,
+    curveSegments: 12,
+  });
+  geometry.translate(0, 0, ease);
+  return geometry;
+}
+/** The 'cantilever' dining chair. */
+function cantileverChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const {seat, tube, rake, border} = CANTILEVER;
+  const x = w / 2 - 0.03;
+  const tubeY = seat - 0.045;
+  const seatFront = d / 2 - 0.085;
+  const seatBack = -d / 2 + 0.11;
+  const floorFront = seatFront + 0.045;
+  const floorBack = -d / 2 + 0.035;
+  const postTop = h - 0.05;
+  const lean = Math.tan(rake);
+  const postZ = (y: number): number => seatBack - (y - tubeY) * lean;
+  // one tube: down the left post, along under the seat, round the front, back along the floor, across and the same way back
+  const side = (sign: number): THREE.Vector3[] => [
+    new THREE.Vector3(sign * x, postTop, postZ(postTop)),
+    new THREE.Vector3(sign * x, tubeY, seatBack),
+    new THREE.Vector3(sign * x, tubeY, seatFront),
+    new THREE.Vector3(sign * x, tube, floorFront),
+    new THREE.Vector3(sign * x, tube, floorBack),
+  ];
+  const points = [...side(-1), ...side(1).reverse()];
+  bentRod(g, chromeTube(), tube, points, [0.05, 0.17, 0.17, 0.06, 0.06, 0.17, 0.17, 0.05]);
+  // the seat: a frame on the tube, the cane in it
+  const seatHalfDepth = (seatFront - seatBack) / 2 + 0.05;
+  const seatMiddle = (seatFront + seatBack) / 2 + 0.03;
+  const seatFrame = new THREE.Mesh(frameAround(w / 2 - 0.004, seatHalfDepth, 0.07, border, 0.026), wood);
+  seatFrame.rotation.x = -Math.PI / 2;
+  seatFrame.position.set(0, tubeY + tube, seatMiddle);
+  seatFrame.castShadow = seatFrame.receiveShadow = true;
+  g.add(seatFrame);
+  const seatCane = caneSheet(w - 2 * border + 0.024, 2 * (seatHalfDepth - border) + 0.024);
+  seatCane.rotation.x = -Math.PI / 2;
+  seatCane.position.set(0, tubeY + tube + 0.015, seatMiddle);
+  g.add(seatCane);
+  // the back: a frame curving round the sitter, raked as the posts are, its sides on them
+  const backHeight = Math.min(CANTILEVER.back, h - seat - 0.12);
+  const backMiddle = h - 0.006 - backHeight / 2;
+  const halfW = w / 2 - 0.006;
+  const thickness = 0.022;
+  // how far the back's sides come forward of its middle, bent round `curve`
+  const forward = CANTILEVER.curve * (1 - Math.cos(x / CANTILEVER.curve));
+  const backZ = postZ(backMiddle) + tube - forward;
+  const backFrame = new THREE.Mesh(frameAround(halfW, backHeight / 2, 0.05, border, thickness), wood);
+  backFrame.position.set(0, backMiddle, backZ);
+  backFrame.rotation.x = -rake;
+  bendRound(backFrame, backZ + CANTILEVER.curve, CANTILEVER.curve);
+  backFrame.castShadow = backFrame.receiveShadow = true;
+  g.add(backFrame);
+  const backCane = caneSheet(2 * (halfW - border) + 0.024, backHeight - 2 * border + 0.024, 24);
+  backCane.position.set(0, backMiddle, backZ + thickness / 2);
+  backCane.rotation.x = -rake;
+  bendRound(backCane, backZ + CANTILEVER.curve, CANTILEVER.curve, {asMade: true});
+  g.add(backCane);
+}
+/** The bentwood chair as drawn, metres: stretched to the item's size. */
+const BENTWOOD = {
+  w: 0.43,
+  d: 0.52,
+  h: 0.88,
+  seat: 0.46,
+  seatRadius: 0.205,
+  seatZ: 0.03,
+  rim: 0.045,
+  rod: 0.0145,
+  loop: 0.011,
+  ringY: 0.21,
+  ringRadius: 0.2,
+};
+/** The 'bentwood' dining chair. */
+function bentwoodChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const {seat, rim, rod} = BENTWOOD;
+  const across = w / BENTWOOD.w;
+  const deep = d / BENTWOOD.d;
+  // a point of the drawing at the item's size: above the seat its height stretched to the item's
+  const at = (x: number, y: number, z: number): THREE.Vector3 => {
+    const height = y > seat ? seat + ((y - seat) * (h - seat)) / (BENTWOOD.h - seat) : y;
+    return new THREE.Vector3(x * across, height, z * deep);
+  };
+  const seatZ = BENTWOOD.seatZ * deep;
+  // the seat: a bent rim, the cane over it
+  const rimRing = new THREE.Mesh(seatRim(BENTWOOD.seatRadius, rim), wood);
+  rimRing.scale.set(across, 1, deep);
+  rimRing.position.set(0, seat - rim, seatZ);
+  rimRing.castShadow = rimRing.receiveShadow = true;
+  g.add(rimRing);
+  const caneRadius = BENTWOOD.seatRadius - 0.012;
+  const seatCane = new THREE.Mesh(new THREE.CircleGeometry(caneRadius, 48), caneMaterial());
+  const uv = seatCane.geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, (uv.getX(i) * 2 * caneRadius) / CANE.repeat, (uv.getY(i) * 2 * caneRadius) / CANE.repeat);
+  seatCane.rotation.x = -Math.PI / 2;
+  seatCane.scale.set(across, deep, 1);
+  seatCane.position.set(0, seat - 0.008, seatZ);
+  seatCane.castShadow = seatCane.receiveShadow = true;
+  g.add(seatCane);
+  // the front legs, splayed, tapering down; a leg's cut end leans with it, so its foot is lifted by as much
+  const frontTop = at(0.12, seat - rim, 0.125);
+  const frontFoot = at(0.17, 0.003, 0.2);
+  for (const side of [-1, 1])
+    taperedLeg(
+      g,
+      wood,
+      0.017,
+      0.013,
+      new THREE.Vector3(side * frontTop.x, frontTop.y, frontTop.z),
+      new THREE.Vector3(side * frontFoot.x, frontFoot.y, frontFoot.z),
+    );
+  // the back legs and the hoop: one bent piece from foot to foot
+  const backFoot = at(0.17, 0.003, -0.21);
+  const backAtSeat = at(0.12, 0.42, -0.155);
+  const hoopTop = 0.865;
+  const hoopZ = -0.155 - 0.191 * (hoopTop - 0.42);
+  const hoop = (sign: number): THREE.Vector3[] => [
+    new THREE.Vector3(sign * backFoot.x, backFoot.y, backFoot.z),
+    new THREE.Vector3(sign * backAtSeat.x, backAtSeat.y, backAtSeat.z),
+    at(sign * 0.15, hoopTop, hoopZ),
+  ];
+  bentRod(g, wood, rod, [...hoop(-1), ...hoop(1).reverse()], [0.2, 0.15 * across, 0.15 * across, 0.2]);
+  // the loop inside the hoop, from the seat's rim
+  const loopTop = 0.74;
+  const loopZ = -0.157 - 0.191 * (loopTop - 0.43);
+  bentRod(
+    g,
+    wood,
+    BENTWOOD.loop,
+    [
+      at(-0.075, 0.43, -0.157),
+      at(-0.075, loopTop, loopZ),
+      at(0.075, loopTop, loopZ),
+      at(0.075, 0.43, -0.157),
+    ],
+    0.075 * across,
+  );
+  // the ring: an ellipse through all four legs at its height
+  const share = (y: number, top: THREE.Vector3, foot: THREE.Vector3): THREE.Vector3 =>
+    foot.clone().lerp(top, y / top.y);
+  const front = share(BENTWOOD.ringY, frontTop, frontFoot);
+  const back = share(BENTWOOD.ringY, backAtSeat, backFoot);
+  const ringX = BENTWOOD.ringRadius * across;
+  const ringMiddle = (front.z + back.z) / 2;
+  const ringDepth = (front.z - back.z) / 2 / Math.sqrt(1 - (front.x / ringX) ** 2);
+  const ringBand = {bottom: BENTWOOD.ringY - 0.01, top: BENTWOOD.ringY + 0.01, thickness: 0.018};
+  addSwept(
+    g,
+    ellipseSteps(ringX, ringDepth, ringMiddle, -Math.PI, Math.PI, 96, () => ringBand),
+    wood,
+    {
+      square: 2,
+      around: 16,
+    },
+  );
+}
+/** A seat's bent rim: a band `radius` round and `height` tall standing on y 0, its edges rounded. */
+function seatRim(radius: number, height: number): THREE.BufferGeometry {
+  const thickness = 0.018;
+  const ease = 0.005;
+  const inside = radius - thickness;
+  // round the band's section, from its inner foot outwards and up, back in over its top and down its inside
+  const profile = [
+    new THREE.Vector2(inside + ease, 0),
+    new THREE.Vector2(radius - ease, 0),
+    new THREE.Vector2(radius, ease),
+    new THREE.Vector2(radius, height - ease),
+    new THREE.Vector2(radius - ease, height),
+    new THREE.Vector2(inside + ease, height),
+    new THREE.Vector2(inside, height - ease),
+    new THREE.Vector2(inside, ease),
+    new THREE.Vector2(inside + ease, 0),
+  ];
+  return new THREE.LatheGeometry(profile, 64);
+}
+const MORE_CHAIRS = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['yback', yBackChair],
+  ['cantilever', cantileverChair],
+  ['bentwood', bentwoodChair],
+]);
+// ---------- bar stools in the styles ----------
+// Bar stools: 'swivel' (the first: a round padded seat and a low back on a column with a foot ring, drawn as before),
+// 'bucket' (an upholstered tub wrapping round from its back into low arms, a domed seat cushion, on four slim legs joined by
+// a foot rest), 'cane' (a wooden frame, woven cane between the back's posts under a top rail, a padded seat, stretchers to
+// rest the feet on), 'wood' (backless: an oval wooden seat dished to sit in, on four splayed legs with stretchers). The frame
+// is the item's colour, the upholstery its second (a pale boucle when it has none).
+const BAR_STOOL = {footrest: 0.25, fabric: 0xe6dfd2, leg: 0.012};
+/** A bar stool's seat height for its height: its back above it, as the swivel stool's. */
+const barSeatOf = (h: number): number => Math.min(0.82, h - 0.25);
+/** A bar stool's frame in its colour: chrome, black steel, white paint, oak or walnut, or any colour of the owner's painted. */
+function barFrame(colour: string): THREE.Material {
+  if (colour === 'chrome') return chromeTube();
+  if (colour === 'black') return blackSteel();
+  if (colour === 'oak' || colour === 'walnut') return woodIn(colour);
+  return mat(hexOf(colour), 0.4);
+}
+/** A bar stool's upholstery: its finish when that is a fabric or a leather, else boucle, in its second colour. */
+function barUpholstery(item: GenItem): THREE.Material {
+  const colour = hexOf(item.color2, BAR_STOOL.fabric);
+  if (!realMaterials()) return mat(colour, 0.9);
+  const kind = isSurface(item.tex) ? SURFACES[item.tex].kind : null;
+  return surfaceMaterial(kind === 'fabric' || kind === 'leather' ? item.tex! : 'boucle', colour);
+}
+/** Four bars between four corners at a height: the stretchers a sitter rests their feet on. */
+function stretchers(
+  g: THREE.Object3D,
+  m: THREE.Material,
+  radius: number,
+  corners: Array<[number, number]>,
+  y: number,
+): void {
+  for (let i = 0; i < corners.length; i++) {
+    const [x0, z0] = corners[i];
+    const [x1, z1] = corners[(i + 1) % corners.length];
+    rod(g, [x0, y, z0], [x1, y, z1], radius, m, 12);
+  }
+}
+/** Where a leg from `foot` (on the floor) to `top` (at height `topY`) is at height y. */
+function alongLeg(foot: [number, number], top: [number, number], topY: number, y: number): [number, number] {
+  const share = y / topY;
+  return [foot[0] + (top[0] - foot[0]) * share, foot[1] + (top[1] - foot[1]) * share];
+}
+/** The 'bucket' bar stool. */
+function bucketStool(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const frame = barFrame(item.color);
+  const cloth = barUpholstery(item);
+  const seat = barSeatOf(h);
+  const base = seat - 0.075;
+  const feet: Array<[number, number]> = [
+    [-(w / 2 - 0.035), -(d / 2 - 0.035)],
+    [w / 2 - 0.035, -(d / 2 - 0.035)],
+    [w / 2 - 0.035, d / 2 - 0.035],
+    [-(w / 2 - 0.035), d / 2 - 0.035],
+  ];
+  const tops = feet.map(([x, z]): [number, number] => [x * 0.7, z * 0.7]);
+  for (let i = 0; i < 4; i++)
+    rod(g, [feet[i][0], 0, feet[i][1]], [tops[i][0], base, tops[i][1]], BAR_STOOL.leg, frame, 14);
+  stretchers(
+    g,
+    frame,
+    BAR_STOOL.leg * 0.85,
+    feet.map((foot, i) => alongLeg(foot, tops[i], base, BAR_STOOL.footrest)),
+    BAR_STOOL.footrest,
+  );
+  // a plate under the seat holds the legs
+  part(g, w * 0.62, 0.02, d * 0.62, frame, 0, base - 0.02, 0, 0.006);
+  // the tub: tallest at the back, falling to low arms at its front ends
+  const thickness = 0.07;
+  const reach = 0.7 * Math.PI;
+  const tub = ellipseSteps(w / 2 - thickness / 2, d / 2 - thickness / 2, 0, -reach, reach, 72, angle => {
+    const share = Math.abs(angle) / reach;
+    const fall = Math.cos((share * Math.PI) / 2) ** 1.4;
+    return {bottom: base, top: seat + 0.1 + (h - 0.005 - seat - 0.1) * fall, thickness};
+  });
+  addSwept(g, tub, cloth, {square: 4, around: 40, endRound: 0.03});
+  ovalCushion(g, cloth, w - 2 * thickness + 0.04, d - thickness - 0.02, 0.075, 0, base, thickness / 2 - 0.01);
+}
+const CANE_STOOL = {bar: 0.03, rail: 0.05};
+/** The 'cane' bar stool. */
+function caneStool(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = barFrame(item.color);
+  const cloth = barUpholstery(item);
+  const seat = barSeatOf(h);
+  const {bar, rail} = CANE_STOOL;
+  const legX = w / 2 - bar / 2 - 0.01;
+  const frontZ = d / 2 - bar / 2 - 0.02;
+  const backFootZ = -d / 2 + bar / 2 + 0.035;
+  const backTopZ = -d / 2 + bar / 2 + 0.005;
+  const apron = seat - 0.1;
+  // the front legs to the seat; the back legs, raked a little, on up as the back's posts
+  for (const side of [-1, 1]) {
+    part(g, bar, apron + 0.04, bar, wood, side * legX, 0, frontZ, 0.006);
+    leaningLeg(g, wood, bar, h - 0.004, [side * legX, backFootZ], [side * legX, backTopZ]);
+  }
+  const backZ = (y: number): number => backFootZ + ((backTopZ - backFootZ) * y) / h;
+  // the aprons under the seat
+  for (const z of [frontZ, backZ(apron)]) part(g, 2 * legX, 0.04, 0.022, wood, 0, apron, z, 0.005);
+  for (const side of [-1, 1])
+    part(g, 0.022, 0.04, frontZ - backZ(apron), wood, side * legX, apron, (frontZ + backZ(apron)) / 2, 0.005);
+  // the padded seat
+  part(g, w - 0.012, 0.065, d - 0.03, cloth, 0, apron + 0.04, 0.008, 0.028);
+  // the back: a top rail, a lower rail, the cane between
+  const lower = seat + 0.1;
+  const top = h - 0.004 - rail;
+  const rake = Math.atan2(backFootZ - backTopZ, h);
+  for (const [y, tall] of [
+    [top, rail],
+    [lower - 0.03, 0.03],
+  ] as const) {
+    const piece = part(g, 2 * legX, tall, 0.022, wood, 0, y, backZ(y + tall / 2), 0.006);
+    piece.rotation.x = -rake;
+  }
+  const cane = caneSheet(2 * legX - bar + 0.004, top - lower + 0.01);
+  cane.position.set(0, (top + lower) / 2, backZ((top + lower) / 2));
+  cane.rotation.x = -rake;
+  g.add(cane);
+  // stretchers to rest the feet on: the front one lowest
+  const footrest = BAR_STOOL.footrest;
+  part(g, 2 * legX, 0.024, 0.024, wood, 0, footrest, frontZ, 0.005);
+  part(g, 2 * legX, 0.02, 0.02, wood, 0, footrest + 0.06, backZ(footrest + 0.06), 0.005);
+  for (const side of [-1, 1])
+    part(
+      g,
+      0.02,
+      0.02,
+      frontZ - backZ(footrest + 0.06),
+      wood,
+      side * legX,
+      footrest + 0.06,
+      (frontZ + backZ(footrest + 0.06)) / 2,
+      0.005,
+    );
+}
+/** The 'wood' bar stool: backless, its seat at the item's height. */
+function woodenStool(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = barFrame(item.color);
+  const thickness = 0.042;
+  const seatBottom = h - thickness;
+  const seatMesh = new THREE.Mesh(dishedSeat(thickness, 0.016), wood);
+  seatMesh.scale.set(w, 1, d);
+  seatMesh.position.y = seatBottom;
+  seatMesh.castShadow = seatMesh.receiveShadow = true;
+  g.add(seatMesh);
+  const feet: Array<[number, number]> = [
+    [-(w / 2 - 0.02), -(d / 2 - 0.02)],
+    [w / 2 - 0.02, -(d / 2 - 0.02)],
+    [w / 2 - 0.02, d / 2 - 0.02],
+    [-(w / 2 - 0.02), d / 2 - 0.02],
+  ];
+  const tops = feet.map(([x, z]): [number, number] => [x * 0.55, z * 0.55]);
+  for (let i = 0; i < 4; i++)
+    taperedLeg(
+      g,
+      wood,
+      0.019,
+      0.015,
+      new THREE.Vector3(tops[i][0], seatBottom + 0.01, tops[i][1]),
+      new THREE.Vector3(feet[i][0], 0.003, feet[i][1]),
+    );
+  stretchers(
+    g,
+    wood,
+    0.011,
+    feet.map((foot, i) => alongLeg(foot, tops[i], seatBottom, BAR_STOOL.footrest)),
+    BAR_STOOL.footrest,
+  );
+}
+/** An oval seat 1 × 1 across (scaled to its size), `thickness` thick on y 0: its top dished `dish` deep, its edges eased. */
+function dishedSeat(thickness: number, dish: number): THREE.BufferGeometry {
+  const ease = 0.008;
+  const profile = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.5 - ease, 0),
+    new THREE.Vector2(0.5, ease),
+    new THREE.Vector2(0.5, thickness - ease),
+    new THREE.Vector2(0.485, thickness),
+    new THREE.Vector2(0.4, thickness - dish * 0.15),
+    new THREE.Vector2(0.3, thickness - dish * 0.55),
+    new THREE.Vector2(0.18, thickness - dish * 0.88),
+    new THREE.Vector2(0, thickness - dish),
+  ];
+  return new THREE.LatheGeometry(profile, 56);
+}
+const MORE_BAR_STOOLS = new Map<string, (g: THREE.Object3D, item: GenItem) => void>([
+  ['bucket', bucketStool],
+  ['cane', caneStool],
+  ['wood', woodenStool],
+]);
 // ---------- storage in the styles ----------
 // A case's look, the v of a sideboard, a TV bench, a dresser, a nightstand and a cabinet: 'fluted' — fronts of half-round
 // reeds under a top with rounded corners, on a plinth set back in its shadow (a modern, a loft or a Scandinavian room's);
@@ -2946,6 +6508,834 @@ function lowSofa(
   }
   return seat;
 }
+// ---------- curved upholstery ----------
+/** Upholstery: the item's own fabric or leather (its tex) in its colour, else the style's surface. */
+function upholsteryOf(item: GenItem, fallback: string): THREE.Material {
+  const colour = hexOf(item.color);
+  if (!realMaterials()) return mat(colour, 0.9);
+  const kind = isSurface(item.tex) ? SURFACES[item.tex].kind : null;
+  const surface = kind === 'fabric' || kind === 'leather' ? item.tex! : fallback;
+  return surfaceMaterial(surface, colour);
+}
+/** A swept piece (sweep.ts) in g. */
+function addSwept(
+  g: THREE.Object3D,
+  steps: SweepStep[],
+  m: THREE.Material,
+  options: SweepOptions,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(sweep(steps, options), m);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+  return mesh;
+}
+/**
+ * A square pillow `size` across on a seat at `seatTop`, its middle at (x, z), turned by `turn` and leaning back against what
+ * is behind.
+ */
+function pillowAt(
+  g: THREE.Object3D,
+  m: THREE.Material,
+  seatTop: number,
+  x: number,
+  z: number,
+  turn: number,
+  seed: number,
+  size = 0.46,
+): void {
+  const holder = new THREE.Group();
+  holder.position.set(x, 0, z);
+  holder.rotation.y = turn;
+  // its bottom pressed down into the seat cushion
+  sewn(holder, 'square', size, size - 0.02, 0.15, m, 0, seatTop - 0.07, 0, {upright: true, lean: 0.34, seed});
+  g.add(holder);
+}
+
+// The sofa's 'curved' (a crescent): its back and its seat follow one arc, bowed back at the middle and coming forward at the
+// ends, so the people on it sit turned towards each other. A tight back of one piece, rounding down at its ends; the seat
+// long cushions bent along the arc; on a dark plinth set back in its shadow. In the item's fabric (its tex), else bouclé.
+const CURVED_SOFA = {
+  /** from the back's outside to the seat's front, along a radius */
+  depth: 0.9,
+  back: 0.22,
+  plinth: 0.05,
+  plinthInset: 0.07,
+  frameTop: 0.29,
+  cushion: 0.15,
+  /** how far the back's top comes down at its ends */
+  endDrop: 0.16,
+  edge: 0.05,
+  /** a seat cushion's length along the arc, about */
+  cushionLength: 0.9,
+};
+/** The arc a curved sofa follows: its back's outside radius, the half angle it spans, the axis's z and its depth. */
+interface SofaArc {
+  radius: number;
+  half: number;
+  centreZ: number;
+  depth: number;
+}
+/**
+ * The arc of a curved sofa w wide and d deep: its back's middle on the back edge, its back's outside corners on the sides
+ * and its seat's front ends on the front edge. The first half angle that reaches d; one too shallow to reach it takes the
+ * angle that comes nearest.
+ */
+function curvedSofaArc(w: number, d: number): SofaArc {
+  const depth = Math.min(CURVED_SOFA.depth, d - 0.05);
+  const reach = (half: number): number => (w / 2) * Math.tan(half / 2) + depth * Math.cos(half);
+  const smallest = 0.02;
+  const largest = 1.45;
+  const step = 0.005;
+  let half = smallest;
+  let best = smallest;
+  for (let angle = smallest; angle <= largest; angle += step) {
+    if (reach(angle) > reach(best)) best = angle;
+    if (reach(angle) >= d) {
+      // between the step before and this one: halved down to a fraction of a degree
+      let low = angle - step;
+      let high = angle;
+      for (let i = 0; i < 20; i++) {
+        const middle = (low + high) / 2;
+        if (reach(middle) < d) low = middle;
+        else high = middle;
+      }
+      half = high;
+      break;
+    }
+    half = best;
+  }
+  const radius = w / (2 * Math.sin(half));
+  return {radius, half, centreZ: -d / 2 + radius, depth};
+}
+function curvedSofa(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const cloth = upholsteryOf(item, 'boucle');
+  const M = softMats(item.color);
+  const {radius, half, centreZ, depth} = curvedSofaArc(w, d);
+  const {back, plinth, plinthInset, frameTop, cushion, endDrop, edge} = CURVED_SOFA;
+  const front = radius - depth;
+  const steps = 96;
+  // a piece's half angle: its end, rounded by `round`, kept inside the sofa's at its inner radius
+  const halfFor = (inner: number, round: number): number => half - round / inner;
+  const upright = (bottom: number, top: number, thickness: number) => () => ({bottom, top, thickness});
+  // the plinth, set in from every edge
+  const plinthRadius = radius - depth / 2;
+  const plinthHalf = halfFor(front + plinthInset, plinthInset);
+  addSwept(
+    g,
+    ellipseSteps(
+      plinthRadius,
+      plinthRadius,
+      centreZ,
+      -plinthHalf,
+      plinthHalf,
+      steps,
+      upright(0, plinth + 0.01, depth - 2 * plinthInset),
+    ),
+    plinthShadow(),
+    {square: 8, endRound: 0.005},
+  );
+  // the seat's frame, the whole depth
+  const frameHalf = halfFor(front, edge);
+  addSwept(
+    g,
+    ellipseSteps(
+      plinthRadius,
+      plinthRadius,
+      centreZ,
+      -frameHalf,
+      frameHalf,
+      steps,
+      upright(plinth, frameTop, depth),
+    ),
+    cloth,
+    {square: 5, endRound: edge},
+  );
+  // the back: down to the plinth outside, its top rounding down over its last stretch to each end
+  const backRadius = radius - back / 2;
+  const backRound = back * 0.48;
+  const backHalf = halfFor(radius - back, backRound);
+  addSwept(
+    g,
+    ellipseSteps(backRadius, backRadius, centreZ, -backHalf, backHalf, steps, angle => ({
+      bottom: plinth,
+      top: h - endDrop * THREE.MathUtils.smoothstep(Math.abs(angle) / backHalf, 0.62, 1),
+      thickness: back,
+    })),
+    cloth,
+    {square: 3.2, endRound: backRound},
+  );
+  // the seat: cushions bent along the arc between the back and the front
+  const seatRadius = radius - back - (depth - back) / 2;
+  const seatHalf = halfFor(front, 0.012);
+  const seatLength = 2 * seatHalf * seatRadius;
+  const count = Math.max(2, Math.round(seatLength / CURVED_SOFA.cushionLength));
+  const length = seatLength / count;
+  for (let i = 0; i < count; i++) {
+    const seat = sewn(
+      g,
+      'cushion',
+      length - 0.014,
+      cushion,
+      depth - back - 0.012,
+      cloth,
+      -seatLength / 2 + length * (i + 0.5),
+      frameTop,
+      centreZ - seatRadius,
+      {seed: i + 1},
+    );
+    bendRound(seat, centreZ, seatRadius);
+  }
+  // two pillows against the back, turned with it
+  const pillowRadius = radius - back - 0.13;
+  const seatTop = frameTop + cushion;
+  ([-1, 1] as const).forEach((side, index) => {
+    const angle = side * half * 0.5;
+    pillowAt(
+      g,
+      index === 0 ? M.pil : M.pil2,
+      seatTop,
+      pillowRadius * Math.sin(angle),
+      centreZ - pillowRadius * Math.cos(angle),
+      -angle - side * 0.2,
+      index + 2,
+      0.38,
+    );
+  });
+}
+
+// The armchair's 'barrel': a round tub chair. One upholstered band wraps from arm to arm round the back at nearly one height,
+// a plump round cushion sits inside it, and it swivels on a round plinth set back in its shadow. In the item's fabric (its
+// tex), else bouclé.
+const BARREL_CHAIR = {
+  plinth: 0.035,
+  frameTop: 0.3,
+  band: 0.15,
+  cushion: 0.12,
+  /** how far round the band goes each way from the back, radians */
+  reach: Math.PI * 0.7,
+  /** how far its top comes down towards the arms' ends */
+  armDrop: 0.1,
+};
+function barrelChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const cloth = upholsteryOf(item, 'boucle');
+  const {plinth, frameTop, band, cushion, reach, armDrop} = BARREL_CHAIR;
+  // the swivel: a dark bronze disc under the drum
+  cyl(g, 0.5, plinth + 0.01, mat(0x3a332b, 0.35, 0.7), 0, 0, 0, {sx: w - 0.16, sz: d - 0.16, seg: 48});
+  ovalCushion(g, cloth, w - 0.05, d - 0.05, frameTop - plinth - 0.03, 0, plinth, 0);
+  const radiusX = w / 2 - band / 2;
+  const radiusZ = d / 2 - band / 2;
+  addSwept(
+    g,
+    ellipseSteps(radiusX, radiusZ, 0, -reach, reach, 120, angle => ({
+      bottom: plinth + 0.005,
+      top: h - armDrop * THREE.MathUtils.smoothstep(Math.abs(angle) / reach, 0.3, 1),
+      thickness: band,
+    })),
+    cloth,
+    {square: 4, endRound: band * 0.48},
+  );
+  ovalCushion(g, cloth, w - 2 * band + 0.06, d - band - 0.02, cushion, 0, frameTop - 0.03, band / 2 - 0.01);
+}
+
+// The sofa's 'cloud': deep, low and overstuffed. Arms as thick as a pillow is wide and rounded all over, plump deep seat
+// cushions and big soft back cushions, slipcovered down to a thin shadow at the floor. Straight, corner or U. In the item's
+// fabric (its tex), else linen.
+const CLOUD_SOFA = {
+  plinth: 0.025,
+  plinthInset: 0.1,
+  frameTop: 0.25,
+  armTop: 0.6,
+  back: 0.26,
+  seat: 0.21,
+  backCushion: 0.3,
+  round: 0.08,
+};
+function cloudSofa(g: THREE.Object3D, item: GenItem, armchair: boolean, shape = straightShape(item)): void {
+  const {w, d, h} = item;
+  const cloth = upholsteryOf(item, 'linen');
+  const M = softMats(item.color);
+  const {plinth, plinthInset, frameTop, back, seat, backCushion, round} = CLOUD_SOFA;
+  const arm = armchair ? 0.22 : Math.min(0.32, Math.max(0.24, w * 0.11));
+  const armTop = Math.min(CLOUD_SOFA.armTop, h - 0.14);
+  const backTop = h - 0.2;
+  const blocks = sofaBlocks(w, d, shape);
+  // the thin shadow at the floor under each block, set back from its outer edges
+  blocks.forEach((block, index) => {
+    const z0 = index === 0 ? block.z0 + plinthInset : block.z0 - plinthInset;
+    const z1 = block.z1 - plinthInset;
+    part(
+      g,
+      block.x1 - block.x0 - 2 * plinthInset,
+      plinth + 0.01,
+      z1 - z0,
+      plinthShadow(),
+      (block.x0 + block.x1) / 2,
+      0,
+      (z0 + z1) / 2,
+      0.004,
+    );
+  });
+  for (const block of blocks)
+    part(
+      g,
+      block.x1 - block.x0,
+      frameTop - plinth,
+      block.z1 - block.z0,
+      cloth,
+      (block.x0 + block.x1) / 2,
+      plinth,
+      (block.z0 + block.z1) / 2,
+      round,
+    );
+  // the arms: one soft roll each, rounded at both ends
+  for (const side of [-1, 1] as const) {
+    const armDepth = sofaArmDepth(d, shape, side);
+    const x = side * (w / 2 - arm / 2);
+    const ends = Math.min(0.1, arm * 0.4);
+    addSwept(
+      g,
+      lineSteps([x, -d / 2 + ends], [x, -d / 2 + armDepth - ends], 16, () => ({
+        bottom: plinth,
+        top: armTop,
+        thickness: arm,
+      })),
+      cloth,
+      {square: 3, endRound: ends},
+    );
+  }
+  part(g, w - 2 * arm + 0.06, backTop - plinth, back, cloth, 0, plinth, -d / 2 + back / 2, round);
+  const innerWidth = w - 2 * arm;
+  const spans = sofaSeats(w, shape, arm);
+  const runFront = -d / 2 + shape.run;
+  const seatBack = -d / 2 + back;
+  // the run's seat in cushions about 95 cm wide (two at least on a straight sofa), one long cushion on each chaise
+  const runWidth = spans.run[1] - spans.run[0];
+  const fewest = armchair || spans.chaises.length ? 1 : 2;
+  const seats = armchair ? 1 : Math.max(fewest, Math.round(runWidth / 0.95));
+  const seatWidth = runWidth / seats;
+  for (let i = 0; i < seats; i++)
+    sewn(
+      g,
+      'cushion',
+      seatWidth - 0.01,
+      seat,
+      runFront - seatBack - 0.01,
+      cloth,
+      spans.run[0] + seatWidth * (i + 0.5),
+      frameTop,
+      (seatBack + runFront) / 2,
+      {seed: i + 1},
+    );
+  spans.chaises.forEach((span, index) =>
+    sewn(
+      g,
+      'cushion',
+      span[1] - span[0] - 0.01,
+      seat,
+      d / 2 - seatBack - 0.01,
+      cloth,
+      (span[0] + span[1]) / 2,
+      frameTop,
+      (seatBack + d / 2) / 2,
+      {seed: index + 11},
+    ),
+  );
+  // big back cushions along the whole back, over its top: as tall as reaches the sofa's top once leant back
+  const seatTop = frameTop + seat;
+  const backBottom = seatTop - 0.04;
+  const lean = 0.24;
+  const backHeight = (2 * (h - 0.01 - backBottom) - backCushion * Math.sin(lean)) / (1 + Math.cos(lean));
+  const backs = armchair ? 1 : Math.max(2, Math.round(innerWidth / 0.95));
+  const backWidth = innerWidth / backs;
+  for (let i = 0; i < backs; i++)
+    sewn(
+      g,
+      'back',
+      backWidth - 0.02,
+      backHeight,
+      backCushion,
+      cloth,
+      -innerWidth / 2 + backWidth * (i + 0.5),
+      backBottom,
+      -d / 2 + back + backCushion / 2 - 0.06,
+      {upright: true, lean, seed: i + 8},
+    );
+  if (!armchair && w >= 1.8) {
+    const pillowZ = -d / 2 + back + backCushion + 0.06;
+    pillowAt(g, M.pil, seatTop, -(innerWidth / 2 - 0.3), pillowZ, 0.18, 2, 0.4);
+    pillowAt(g, M.pil2, seatTop, innerWidth / 2 - 0.3, pillowZ, -0.18, 3, 0.4);
+  }
+}
+
+// The sofa's and the armchair's 'channel' (a tuxedo): back and arms of one height, their insides stitched in upright channels,
+// one long seat cushion, on slim brass legs. In the item's fabric (its tex), else velvet.
+const CHANNEL_SOFA = {
+  leg: 0.13,
+  frameTop: 0.33,
+  cushion: 0.12,
+  back: 0.2,
+  arm: 0.17,
+  channel: 0.15,
+  puff: 0.035,
+};
+/** A channel-stitched face (tufting.ts) in g, its seams darker: centred at (x, y, z), turned by `turn` from facing +z. */
+function channelFace(
+  g: THREE.Object3D,
+  m: THREE.Material,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  z: number,
+  turn: number,
+): void {
+  const {channel, puff} = CHANNEL_SOFA;
+  const geometry = channelPanel(width, height, {across: channel, puff, roll: 0.025});
+  shadeVertices(geometry, (_x, _y, depth) => 0.62 + 0.38 * THREE.MathUtils.clamp(depth / puff, 0, 1));
+  const face = new THREE.Mesh(geometry, shadedByVertex(m));
+  face.position.set(x, y, z);
+  face.rotation.y = turn;
+  face.castShadow = face.receiveShadow = true;
+  g.add(face);
+}
+function channelSofa(g: THREE.Object3D, item: GenItem, armchair: boolean): void {
+  const {w, d, h} = item;
+  const cloth = upholsteryOf(item, 'velvet');
+  const M = softMats(item.color);
+  const {leg, frameTop, cushion, back} = CHANNEL_SOFA;
+  const arm = armchair ? 0.14 : CHANNEL_SOFA.arm;
+  const inset = 0.06;
+  const legs: Flat[] = [
+    [-w / 2 + inset, -d / 2 + inset],
+    [w / 2 - inset, -d / 2 + inset],
+    [-w / 2 + inset, d / 2 - inset],
+    [w / 2 - inset, d / 2 - inset],
+  ];
+  if (w > 2.2) legs.push([0, -d / 2 + inset], [0, d / 2 - inset]);
+  for (const [x, z] of legs) {
+    cyl(g, 0.017, leg, brass(), x, 0, z, {rb: 0.009, seg: 16});
+    cyl(g, 0.019, 0.012, brass(), x, leg - 0.012, z, {seg: 16});
+  }
+  // the body: the back and the arms of one height, the seat's frame between them
+  part(g, w - 2 * arm + 0.04, h - leg, back, cloth, 0, leg, -d / 2 + back / 2, 0.035);
+  for (const side of [-1, 1]) part(g, arm, h - leg, d, cloth, side * (w / 2 - arm / 2), leg, 0, 0.04);
+  part(g, w - 2 * arm + 0.02, frameTop - leg, d - back, cloth, 0, leg, back / 2, 0.03);
+  const innerWidth = w - 2 * arm;
+  sewn(g, 'cushion', innerWidth - 0.01, cushion, d - back - 0.02, cloth, 0, frameTop, back / 2, {seed: 3});
+  // the channels inside the back and the arms, from under the cushion's top to the top
+  const faceBottom = frameTop + cushion * 0.6;
+  const faceTop = h - 0.012;
+  const faceY = (faceBottom + faceTop) / 2;
+  channelFace(g, cloth, innerWidth, faceTop - faceBottom, 0, faceY, -d / 2 + back, 0);
+  for (const side of [-1, 1] as const)
+    channelFace(
+      g,
+      cloth,
+      d - back - 0.02,
+      faceTop - faceBottom,
+      side * (w / 2 - arm),
+      faceY,
+      back / 2 - 0.01,
+      (-side * Math.PI) / 2,
+    );
+  if (!armchair && w >= 1.6) {
+    const seatTop = frameTop + cushion;
+    pillowAt(g, M.pil, seatTop, -(innerWidth / 2 - 0.26), -d / 2 + back + 0.12, 0.22, 2, 0.4);
+    pillowAt(g, M.pil2, seatTop, innerWidth / 2 - 0.26, -d / 2 + back + 0.12, -0.22, 3, 0.4);
+  }
+}
+
+// The armchair's 'wingback' (neoclassic): a tall back raked a little, its sides flaring forward into wings that sweep down
+// onto rolled arms, a loose seat cushion on an upholstered deck, tapered walnut legs, the back ones raked. In the item's
+// fabric (its tex), else velvet.
+const WINGBACK = {
+  leg: 0.17,
+  deck: 0.35,
+  cushion: 0.12,
+  back: 0.12,
+  side: 0.1,
+  armTop: 0.62,
+  roll: 0.06,
+  /** how far the back leans back, radians */
+  rake: 0.13,
+  /** the share of the sides' depth the wings take, from the back */
+  wing: 0.55,
+};
+function wingbackChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const cloth = upholsteryOf(item, 'velvet');
+  const wood = realMaterials() ? surfaceMaterial('walnut', 0x3a2416) : mat(0x3a2416, 0.45);
+  const {leg, deck, cushion, back, side, roll, rake, wing} = WINGBACK;
+  const armTop = Math.min(WINGBACK.armTop, h - 0.3);
+  // the legs: tapered, the back ones raked out behind
+  for (const x of [-1, 1]) {
+    const legX = x * (w / 2 - 0.07);
+    taperedLeg(
+      g,
+      wood,
+      0.02,
+      0.013,
+      new THREE.Vector3(legX, leg + 0.01, d / 2 - 0.08),
+      new THREE.Vector3(legX, 0, d / 2 - 0.08),
+    );
+    taperedLeg(
+      g,
+      wood,
+      0.02,
+      0.013,
+      new THREE.Vector3(legX, leg + 0.01, -d / 2 + 0.1),
+      // raked, its foot's rim would dip under the floor
+      new THREE.Vector3(legX, 0.005, -d / 2 + 0.04),
+    );
+  }
+  // the deck between the legs and the seat cushion
+  part(g, w - 0.02, deck - leg, d - 0.06, cloth, 0, leg, 0.01, 0.03);
+  // the sides: a wing high at the back sweeping down onto the arm, in one piece down to the deck
+  const back0 = -d / 2 + 0.03;
+  const front = d / 2 - 0.04;
+  const wingTop = h - 0.07;
+  for (const x of [-1, 1] as const) {
+    const sideX = x * (w / 2 - side / 2 - 0.005);
+    addSwept(
+      g,
+      lineSteps([sideX, back0 + 0.04], [sideX, front - roll], 40, share => {
+        const fall = THREE.MathUtils.smoothstep(share / wing, 0.12, 1);
+        return {
+          bottom: leg + 0.02,
+          top: armTop - 0.03 + (wingTop - armTop + 0.03) * (1 - fall),
+          thickness: side,
+        };
+      }),
+      cloth,
+      {square: 3.2, endRound: 0.04},
+    );
+    // the rolled arm over the side's front stretch
+    const rollX = x * (w / 2 - side / 2 - 0.012);
+    addSwept(
+      g,
+      lineSteps([rollX, back0 + (front - back0) * (wing - 0.05)], [rollX, front - roll], 20, () => ({
+        bottom: armTop - 2 * roll + 0.01,
+        top: armTop,
+        thickness: side + 0.02,
+      })),
+      cloth,
+      {square: 2.3, endRound: roll * 0.95},
+    );
+  }
+  // the back: raked from the deck, a little higher in the middle
+  const backZ = -d / 2 + 0.06 + back / 2;
+  const holder = new THREE.Group();
+  holder.position.set(0, deck - 0.06, backZ);
+  holder.rotation.x = -rake;
+  g.add(holder);
+  const backHalf = w / 2 - side - 0.005;
+  const backHeight = (h - 0.02 - (deck - 0.06)) / Math.cos(rake);
+  addSwept(
+    holder,
+    lineSteps([-backHalf, 0], [backHalf, 0], 32, share => ({
+      bottom: 0,
+      top: backHeight - 0.03 * (2 * share - 1) ** 2,
+      thickness: back,
+    })),
+    cloth,
+    {square: 3.5, endRound: 0.02},
+  );
+  // the seat cushion, from the back's face to the front
+  const cushionBack = backZ + back / 2 - 0.02;
+  sewn(
+    g,
+    'cushion',
+    w - 2 * side - 0.01,
+    cushion,
+    front - cushionBack,
+    cloth,
+    0,
+    deck,
+    (cushionBack + front) / 2,
+    {seed: 4},
+  );
+}
+
+// ---------- cane ----------
+// Woven cane (rattan) in the classic six-way weave: strands in pairs up and across and single ones on both diagonals, leaving
+// small octagons open. A picture of one repeat made once (no DOM needed), its holes cut out where it is drawn; far away its
+// smaller copies blend the holes in, and the weave reads as a light panel.
+const CANE = {
+  /** one repeat of the weave, metres */
+  repeat: 0.026,
+  pixels: 64,
+  colour: [214, 183, 134],
+};
+let caneShared: THREE.MeshStandardMaterial | null = null;
+/** The weave's picture: its colour, and its alpha 0 in the octagons. */
+function canePicture(): THREE.DataTexture {
+  const size = CANE.pixels;
+  const data = new Uint8Array(size * size * 4);
+  const [red, green, blue] = CANE.colour;
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      // the repeat centred on its octagon
+      const u = Math.abs((x + 0.5) / size - 0.5);
+      const v = Math.abs((y + 0.5) / size - 0.5);
+      const octagon = Math.max(u / 0.27, v / 0.27, (u + v) / 0.38);
+      // 0 inside, 1 out, over about a pixel
+      const solid = THREE.MathUtils.clamp((octagon - 1) * size * 0.3 + 0.5, 0, 1);
+      // the strands: pairs along the repeat's edges (a dark line between the two), the diagonals across its corners
+      const upright = u > 0.27 && v < 0.27;
+      const across = v > 0.27 && u < 0.27;
+      const pairLine = upright ? 0.5 - u : across ? 0.5 - v : 1;
+      const ridge = upright
+        ? Math.sin(((u - 0.27) / 0.23) * Math.PI)
+        : across
+          ? Math.sin(((v - 0.27) / 0.23) * Math.PI)
+          : 0.6;
+      const crossing = !upright && !across && u > 0.2 && v > 0.2 ? 0.86 : 1;
+      const rim = THREE.MathUtils.clamp((octagon - 1) * 6, 0, 1);
+      const shade = (0.72 + 0.28 * ridge) * crossing * (pairLine < 0.025 ? 0.7 : 1) * (0.8 + 0.2 * rim);
+      const index = (y * size + x) * 4;
+      data[index] = Math.round(red * shade);
+      data[index + 1] = Math.round(green * shade);
+      data[index + 2] = Math.round(blue * shade);
+      data[index + 3] = Math.round(255 * solid);
+    }
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+/** The cane's material: its picture, the octagons cut out, seen from both sides. */
+function caneMaterial(): THREE.MeshStandardMaterial {
+  caneShared ??= new THREE.MeshStandardMaterial({
+    map: canePicture(),
+    alphaTest: 0.5,
+    side: THREE.DoubleSide,
+    roughness: 0.62,
+  });
+  return caneShared;
+}
+/** A sheet of cane `width` × `height` facing +z, its middle at the origin, `segments` across it (to bend it later). */
+function caneSheet(width: number, height: number, segments = 1): THREE.Mesh {
+  const geometry = new THREE.PlaneGeometry(width, height, segments, 1);
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++)
+    uv.setXY(i, (uv.getX(i) * width) / CANE.repeat, (uv.getY(i) * height) / CANE.repeat);
+  const mesh = new THREE.Mesh(geometry, caneMaterial());
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+// Danish paper cord, as a chair's seat is woven of it: the cord wraps round each of the seat's four rails, so the seat shows
+// four triangles meeting along its diagonals, the strands in each running from its rail across the seat. The picture spans the
+// whole seat (a part's top face, by its UVs), drawn for a seat of about this size.
+const PAPER_CORD = {
+  width: 0.46,
+  depth: 0.38,
+  /** one strand, metres */
+  pitch: 0.0052,
+  /** a twist of the cord along a strand, metres */
+  twist: 0.006,
+  pixels: 512,
+  colour: [201, 180, 140],
+  /** how steep the strands' relief is in the normal map */
+  relief: 3.2,
+};
+/** The cord's height at a point of the seat (u across, v front to back, each 0 to 1): 1 on a strand's crown, 0 between. */
+function paperCordHeight(u: number, v: number): {height: number; seam: number} {
+  const {width, depth, pitch, twist} = PAPER_CORD;
+  const fromEdges = [u * width, (1 - u) * width, v * depth, (1 - v) * depth];
+  const nearest = Math.min(...fromEdges);
+  const side = fromEdges.indexOf(nearest);
+  // the next nearest edge: where it is as near, two triangles meet
+  const second = Math.min(...fromEdges.filter((_, i) => i !== side));
+  const seam = THREE.MathUtils.clamp((second - nearest) / 0.004, 0, 1);
+  // a strand runs away from its rail: across it, the strands' number; along it, how far from the rail
+  const sideways = side < 2;
+  const across = sideways ? (v * depth) / pitch : (u * width) / pitch;
+  const along = nearest;
+  const crown = Math.sqrt(Math.sin(Math.PI * (((across % 1) + 1) % 1)));
+  const twisted = 0.5 + 0.5 * Math.sin(Math.PI * 2 * (along / twist + (((across % 1) + 1) % 1)));
+  return {height: crown * (0.86 + 0.14 * twisted) * (0.55 + 0.45 * seam), seam};
+}
+let paperCordShared: THREE.MeshStandardMaterial | null = null;
+/** The paper cord seat's material: its picture and the strands' relief. */
+function paperCordMaterial(): THREE.MeshStandardMaterial {
+  if (paperCordShared) return paperCordShared;
+  const size = PAPER_CORD.pixels;
+  const heights = new Float32Array(size * size);
+  const seams = new Float32Array(size * size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const {height, seam} = paperCordHeight((x + 0.5) / size, (y + 0.5) / size);
+      heights[y * size + x] = height;
+      seams[y * size + x] = seam;
+    }
+  const colours = new Uint8Array(size * size * 4);
+  const normals = new Uint8Array(size * size * 4);
+  const [red, green, blue] = PAPER_CORD.colour;
+  const at = (x: number, y: number): number =>
+    heights[THREE.MathUtils.clamp(y, 0, size - 1) * size + THREE.MathUtils.clamp(x, 0, size - 1)];
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const index = y * size + x;
+      const shade = (0.68 + 0.32 * heights[index]) * (0.75 + 0.25 * seams[index]);
+      colours[index * 4] = Math.round(red * shade);
+      colours[index * 4 + 1] = Math.round(green * shade);
+      colours[index * 4 + 2] = Math.round(blue * shade);
+      colours[index * 4 + 3] = 255;
+      const slopeX = (at(x + 1, y) - at(x - 1, y)) * PAPER_CORD.relief * 0.5;
+      const slopeY = (at(x, y + 1) - at(x, y - 1)) * PAPER_CORD.relief * 0.5;
+      const normal = new THREE.Vector3(-slopeX, -slopeY, 1).normalize();
+      normals[index * 4] = Math.round((normal.x * 0.5 + 0.5) * 255);
+      normals[index * 4 + 1] = Math.round((normal.y * 0.5 + 0.5) * 255);
+      normals[index * 4 + 2] = Math.round((normal.z * 0.5 + 0.5) * 255);
+      normals[index * 4 + 3] = 255;
+    }
+  const texture = (data: Uint8Array, colour: boolean): THREE.DataTexture => {
+    const picture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    if (colour) picture.colorSpace = THREE.SRGBColorSpace;
+    picture.magFilter = THREE.LinearFilter;
+    picture.minFilter = THREE.LinearMipmapLinearFilter;
+    picture.generateMipmaps = true;
+    picture.anisotropy = 4;
+    picture.needsUpdate = true;
+    return picture;
+  };
+  paperCordShared = new THREE.MeshStandardMaterial({
+    map: texture(colours, true),
+    normalMap: texture(normals, false),
+    roughness: 0.82,
+  });
+  return paperCordShared;
+}
+/** A seat woven of paper cord w × d, `thickness` thick, its bottom at (x, y, z). */
+function paperCordSeat(
+  g: THREE.Object3D,
+  w: number,
+  d: number,
+  thickness: number,
+  x: number,
+  y: number,
+  z: number,
+): THREE.Mesh {
+  if (!realMaterials()) return part(g, w, thickness, d, mat(0xc9b48c, 0.9), x, y, z, 0.008);
+  return part(g, w, thickness, d, paperCordMaterial(), x, y, z, 0.008);
+}
+/** A cane panel `width` × `height` facing +z (both ways), its middle at (x, y, z), turned by `turn` round the upright. */
+function canePanel(
+  g: THREE.Object3D,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  z: number,
+  turn = 0,
+): THREE.Mesh {
+  const mesh = caneSheet(width, height);
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = turn;
+  g.add(mesh);
+  return mesh;
+}
+
+// The armchair's 'cane' (Japandi): a solid oak frame, square legs running up under flat arms and a raked back frame, woven
+// cane in the sides and the back, a loose seat cushion and a back cushion in the item's fabric and colour.
+const CANE_CHAIR = {bar: 0.036, rail: 0.05, armTop: 0.6, seatRail: 0.3, cushion: 0.12, rake: 0.22};
+function caneChair(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const oak = scandiOak();
+  const cloth = upholsteryOf(item, 'linen');
+  const {bar, rail, seatRail, cushion, rake} = CANE_CHAIR;
+  const armTop = Math.min(CANE_CHAIR.armTop, h - 0.12);
+  const legX = w / 2 - bar / 2 - 0.02;
+  // the front legs set back under the arms' ends, the back legs at the back
+  const frontZ = d / 2 - bar / 2 - 0.06;
+  const backZ = -d / 2 + bar / 2 + 0.02;
+  // the four legs, up to the arms
+  for (const x of [-1, 1])
+    for (const z of [frontZ, backZ]) part(g, bar, armTop - 0.025, bar, oak, x * legX, 0, z, 0.008);
+  // the arms: flat boards over the legs, a little past the front ones
+  const armBack = backZ - bar / 2;
+  const armFront = frontZ + 0.05;
+  for (const x of [-1, 1])
+    part(g, 0.065, 0.026, armFront - armBack, oak, x * legX, armTop - 0.026, (armFront + armBack) / 2, 0.008);
+  // each side: a low rail, the cane between it and the arm
+  const sideBottom = 0.18;
+  for (const x of [-1, 1]) {
+    part(
+      g,
+      bar * 0.8,
+      rail * 0.7,
+      frontZ - backZ,
+      oak,
+      x * legX,
+      sideBottom - rail * 0.7,
+      (frontZ + backZ) / 2,
+      0.006,
+    );
+    canePanel(
+      g,
+      frontZ - backZ - bar,
+      armTop - 0.026 - sideBottom,
+      x * legX,
+      (armTop - 0.026 + sideBottom) / 2,
+      (frontZ + backZ) / 2,
+      Math.PI / 2,
+    );
+  }
+  // the back: a raked frame standing on the seat, its top's back over the back legs
+  const frameBottom = seatRail - 0.02;
+  const frameHeight = (h - frameBottom) / Math.cos(rake) - 0.01;
+  const backFrameZ = -d / 2 + bar * 0.45 + 0.005 + frameHeight * Math.sin(rake);
+  // the seat: front and back rails, a deck, the cushion from the back frame to the front
+  const frameWidth = 2 * legX - bar;
+  part(g, frameWidth, rail, bar, oak, 0, seatRail - rail, frontZ, 0.006);
+  part(g, frameWidth, rail, bar, oak, 0, seatRail - rail, backZ, 0.006);
+  part(g, frameWidth, 0.02, frontZ - backZ, oak, 0, seatRail - 0.02, (frontZ + backZ) / 2, 0.004);
+  const cushionBack = backFrameZ + bar * 0.45;
+  const cushionFront = frontZ + bar / 2;
+  sewn(
+    g,
+    'cushion',
+    frameWidth - 0.01,
+    cushion,
+    cushionFront - cushionBack,
+    cloth,
+    0,
+    seatRail,
+    (cushionBack + cushionFront) / 2,
+    {seed: 5},
+  );
+  const holder = new THREE.Group();
+  holder.position.set(0, frameBottom, backFrameZ);
+  holder.rotation.x = -rake;
+  g.add(holder);
+  for (const x of [-1, 1])
+    part(holder, bar, frameHeight, bar * 0.9, oak, x * (frameWidth / 2 - bar / 2), 0, 0, 0.008);
+  part(holder, frameWidth, rail, bar * 0.9, oak, 0, frameHeight - rail, 0, 0.008);
+  part(holder, frameWidth, rail * 0.8, bar * 0.9, oak, 0, 0.06, 0, 0.006);
+  canePanel(
+    holder,
+    frameWidth - 2 * bar,
+    frameHeight - rail - 0.06 - rail * 0.8,
+    0,
+    (frameHeight - rail + 0.06 + rail * 0.8) / 2,
+    0,
+  );
+  // a back cushion leaning on the cane, from the seat cushion to under the top rail
+  const backBottom = (seatRail + cushion - frameBottom) / Math.cos(rake) - 0.015;
+  const backHeight = frameHeight - 0.05 - backBottom;
+  sewn(holder, 'back', frameWidth - 2 * bar - 0.02, backHeight, 0.13, cloth, 0, backBottom, 0.08, {
+    upright: true,
+    lean: 0,
+    seed: 9,
+  });
+}
 // ---------- grand beds ----------
 // The bed's 'tufted' and 'channel' headboards: a tall upholstered headboard as wide as the bed, standing on the floor, over an
 // upholstered base. 'tufted' (neoclassic): its face deep-buttoned in diamonds inside a rolled frame, the base on turned feet.
@@ -3044,6 +7434,185 @@ function grandBed(g: THREE.Object3D, item: GenItem): void {
   // the mattress and the bedding on it
   part(g, w - 0.08, 0.2, d - 0.16, mat(0xf1eee8, 0.85), 0, baseTop, 0.05, 0.05);
   madeBed(g, w, d, colour, item.color2);
+}
+// ---------- beds in the styles ----------
+// The bed's 'platform' (Japandi): a low solid-wood platform wider and longer than its mattress, floating over a dark plinth
+// set back in its shadow, a low headboard of the same wood. 'arched': a plump upholstered headboard with an arched top over an
+// upholstered base, in bouclé unless the item has its own fabric. 'cane': a wooden frame on tapered legs, its headboard posts
+// and rails with woven cane between them. 'canopy': four slim black steel posts joined by a frame at the top, round an
+// upholstered headboard and base. Each made as every bed is (madeBed), on a mattress as high as its frame puts it.
+
+/** Wood in the item's colour: oak or walnut veneer, any other colour lacquered over the wood. */
+function woodIn(colour: string): THREE.Material {
+  const hex = hexOf(colour);
+  if (!realMaterials()) return mat(hex, 0.55);
+  if (colour === 'oak' || colour === 'walnut') return surfaceMaterial(colour, hex);
+  // a light colour is paint: lacquer tinted light keeps its own pale wood's grain
+  if (new THREE.Color(hex).getHSL({h: 0, s: 0, l: 0}).l > 0.7) return mat(hex, 0.38);
+  return surfaceMaterial('lacquerWood', hex);
+}
+/** A bed's soft parts: wood when the item is in a wood's colour, else upholstery in its fabric, or the style's. */
+function bedBody(item: GenItem, fabric: string): THREE.Material {
+  return item.color === 'oak' || item.color === 'walnut' ? woodIn(item.color) : upholsteryOf(item, fabric);
+}
+/** Where madeBed puts a mattress's top. */
+const BED_MATTRESS_TOP = 0.52;
+/**
+ * The mattress and the made bedding of a sleeping area `w` × `d` (as a whole bed's, madeBed), its middle `z` along the bed
+ * and its mattress's top at `top`.
+ */
+function madeMattress(g: THREE.Object3D, w: number, d: number, z: number, top: number, item: GenItem): void {
+  const holder = new THREE.Group();
+  holder.position.set(0, top - BED_MATTRESS_TOP, z);
+  g.add(holder);
+  part(holder, w - 0.06, 0.2, d - 0.16, mat(0xf1eee8, 0.85), 0, BED_MATTRESS_TOP - 0.2, 0.05, 0.05);
+  madeBed(holder, w, d, hexOf(item.color), item.color2);
+}
+
+const PLATFORM_BED = {
+  plinth: 0.08,
+  plinthInset: 0.16,
+  top: 0.27,
+  /** the platform round the mattress at the sides and at the foot */
+  ledge: 0.12,
+  foot: 0.14,
+  head: 0.06,
+};
+function platformBed(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const {plinth, plinthInset, top, ledge, foot, head} = PLATFORM_BED;
+  part(g, w - 2 * plinthInset, plinth + 0.01, d - 2 * plinthInset, plinthShadow(), 0, 0, 0, 0.004);
+  part(g, w, top - plinth, d - head, wood, 0, plinth, head / 2, 0.012);
+  // the headboard: one board from the floor, its top capped a little proud
+  part(g, w, h - 0.025, head, wood, 0, 0, -d / 2 + head / 2, 0.01);
+  part(g, w + 0.02, 0.025, head + 0.03, wood, 0, h - 0.025, -d / 2 + head / 2 + 0.01, 0.008);
+  const sleepWidth = w - 2 * ledge;
+  const sleepDepth = d - head - foot;
+  madeMattress(g, sleepWidth, sleepDepth, -d / 2 + head + sleepDepth / 2, top + 0.2, item);
+}
+
+const ARCHED_BED = {base: 0.08, baseTop: 0.32, head: 0.12, edge: 0.04};
+function archedBed(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const cloth = upholsteryOf(item, 'boucle');
+  const {base, baseTop, head, edge} = ARCHED_BED;
+  // the headboard: an arch's outline, its edges rounded off as upholstery is
+  const half = w / 2 - edge;
+  const rise = THREE.MathUtils.clamp(h - 0.75, 0.15, half);
+  const shoulder = h - edge - rise;
+  const outline = new THREE.Shape();
+  outline.moveTo(-half, edge);
+  outline.lineTo(half, edge);
+  outline.lineTo(half, shoulder);
+  const steps = 48;
+  for (let i = 1; i < steps; i++) {
+    const angle = (i / steps) * Math.PI;
+    // a superellipse's top half: rounder than a box, fuller than an ellipse
+    const [across, up] = [Math.cos(angle), Math.sin(angle)];
+    outline.lineTo(half * Math.sign(across) * Math.abs(across) ** 0.8, shoulder + rise * Math.abs(up) ** 0.8);
+  }
+  outline.lineTo(-half, shoulder);
+  outline.closePath();
+  const board = new THREE.ExtrudeGeometry(outline, {
+    depth: head - 2 * edge,
+    bevelEnabled: true,
+    bevelThickness: edge,
+    bevelSize: edge,
+    bevelSegments: 6,
+    curveSegments: 12,
+  });
+  const headboard = new THREE.Mesh(board, cloth);
+  headboard.position.z = -d / 2 + edge;
+  headboard.castShadow = headboard.receiveShadow = true;
+  g.add(headboard);
+  // the base, floating over a plinth set back in its shadow
+  const baseDepth = d - head;
+  const baseZ = -d / 2 + head + baseDepth / 2;
+  part(g, w - 0.03, baseTop - base, baseDepth, cloth, 0, base, baseZ, 0.04);
+  part(g, w - 0.22, base + 0.01, baseDepth - 0.2, plinthShadow(), 0, 0, baseZ, 0.004);
+  madeMattress(g, w, d, 0, BED_MATTRESS_TOP, item);
+}
+
+const CANE_BED = {leg: 0.17, frameTop: 0.36, frame: 0.17, post: 0.055, rail: 0.06, head: 0.055};
+function caneBed(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const wood = woodIn(item.color);
+  const {leg, frameTop, frame, post, rail, head} = CANE_BED;
+  // the frame round the mattress on tapered legs
+  for (const x of [-1, 1])
+    for (const z of [-d / 2 + head + 0.08, d / 2 - 0.08])
+      taperedLeg(
+        g,
+        wood,
+        0.026,
+        0.017,
+        new THREE.Vector3(x * (w / 2 - 0.08), leg + 0.02, z),
+        new THREE.Vector3(x * (w / 2 - 0.08), 0, z),
+      );
+  part(g, w, frame, d - head, wood, 0, frameTop - frame, head / 2, 0.012);
+  // the headboard: a post at each side, rails at the top and above the mattress, cane between; two panels on a wide bed
+  const railBottom = frameTop + 0.24;
+  for (const x of [-1, 1]) part(g, post, h, head, wood, x * (w / 2 - post / 2), 0, -d / 2 + head / 2, 0.012);
+  part(g, w - 2 * post + 0.01, rail, head * 0.8, wood, 0, h - rail - 0.02, -d / 2 + head / 2, 0.01);
+  part(g, w - 2 * post + 0.01, rail * 0.8, head * 0.8, wood, 0, railBottom, -d / 2 + head / 2, 0.008);
+  part(g, w - 2 * post, railBottom, head * 0.5, wood, 0, 0, -d / 2 + head / 2, 0.006);
+  const panels = w > 1.3 ? 2 : 1;
+  const between = w - 2 * post;
+  const muntin = panels > 1 ? 0.045 : 0;
+  const panelWidth = (between - muntin * (panels - 1)) / panels;
+  const panelBottom = railBottom + rail * 0.8;
+  const panelTop = h - rail - 0.02;
+  if (panels > 1)
+    part(g, muntin, panelTop - panelBottom, head * 0.7, wood, 0, panelBottom, -d / 2 + head / 2, 0.006);
+  for (let i = 0; i < panels; i++)
+    canePanel(
+      g,
+      panelWidth,
+      panelTop - panelBottom,
+      -between / 2 + panelWidth / 2 + i * (panelWidth + muntin),
+      (panelBottom + panelTop) / 2,
+      -d / 2 + head / 2,
+    );
+  const sleepDepth = d - head - 0.03;
+  madeMattress(g, w - 0.04, sleepDepth, -d / 2 + head + sleepDepth / 2, frameTop + 0.17, item);
+}
+
+const CANOPY_BED = {post: 0.032, base: 0.12, baseTop: 0.34, head: 0.08, headTop: 1.15};
+function canopyBed(g: THREE.Object3D, item: GenItem): void {
+  const {w, d, h} = item;
+  const steel = blackSteel();
+  const body = bedBody(item, 'linen');
+  const {post, base, baseTop, head} = CANOPY_BED;
+  const headTop = Math.min(CANOPY_BED.headTop, h - 0.3);
+  // the posts and the frame joining them at the top and under the base
+  for (const x of [-1, 1])
+    for (const z of [-1, 1])
+      part(g, post, h, post, steel, x * (w / 2 - post / 2), 0, z * (d / 2 - post / 2), 0.004);
+  for (const z of [-1, 1]) {
+    part(g, w - 2 * post, post * 0.8, post * 0.8, steel, 0, h - post * 0.8, z * (d / 2 - post / 2), 0.003);
+    part(g, w - 2 * post, post * 0.8, post * 0.8, steel, 0, base, z * (d / 2 - post / 2), 0.003);
+  }
+  for (const x of [-1, 1]) {
+    part(g, post * 0.8, post * 0.8, d - 2 * post, steel, x * (w / 2 - post / 2), h - post * 0.8, 0, 0.003);
+    part(g, post * 0.8, post * 0.8, d - 2 * post, steel, x * (w / 2 - post / 2), base, 0, 0.003);
+  }
+  // the headboard between the back posts, the base on the frame
+  part(g, w - 2 * post - 0.01, headTop - base, head, body, 0, base, -d / 2 + post + head / 2, 0.035);
+  const baseDepth = d - 2 * post - head;
+  const baseZ = -d / 2 + post + head + baseDepth / 2;
+  part(
+    g,
+    w - 2 * post - 0.02,
+    baseTop - base - post * 0.8,
+    baseDepth,
+    body,
+    0,
+    base + post * 0.8,
+    baseZ,
+    0.03,
+  );
+  madeMattress(g, w - 2 * post - 0.02, baseDepth + 0.04, baseZ - 0.02, baseTop + 0.2, item);
 }
 // ---------- Chesterfield ----------
 // The sofa's and the armchair's 'chesterfield': leather deep-buttoned on the inside of its back and arms, back and arms of
@@ -7302,13 +11871,20 @@ const GEN: Record<string, Generator> = {
     table(g, p);
   },
   console(g, p) {
+    const more = p.v ? MORE_CONSOLES.get(p.v) : undefined;
+    if (more) {
+      more(g, p);
+      return;
+    }
     table(g, p);
     part(g, p.w - 0.12, 0.02, p.d - 0.08, mat(hexOf(p.color)), 0, 0.18, 0);
   },
-  // Bench: a wooden top on four legs; upholstered — a padded seat in the color on dark wooden legs (a hall or dining banquette)
+  // Bench: a thick plank on two solid ends (the first look); upholstered — a padded seat in the color on dark wooden legs
+  // (a hall or dining banquette); the other looks are in MORE_BENCHES
   bench(g, p) {
     if (p.v !== 'upholstered') {
-      table(g, p, 0.07);
+      const look = MORE_BENCHES.get(p.v ?? 'wood') ?? plankBench;
+      look(g, p);
       return;
     }
     const {w, d, h, color} = p;
@@ -7320,14 +11896,17 @@ const GEN: Record<string, Generator> = {
     part(g, w, h - 0.12, d, mat(c, 0.92), 0, 0.12, 0, 0.05);
     part(g, w - 0.02, 0.04, d - 0.02, mat(shade(c, 1.05), 0.94), 0, h - 0.04, 0, 0.02);
   },
-  ottoman(g, {w, d, h, color}) {
-    const c = hexOf(color);
-    part(g, w - 0.08, 0.06, d - 0.08, mat(shade(c, 0.55)), 0, 0, 0);
-    part(g, w, h - 0.12, d, mat(c, 0.95), 0, 0.06, 0, 0.07);
-    part(g, w, 0.065, d, mat(shade(c, 1.08), 0.95), 0, h - 0.065, 0, 0.03);
+  ottoman(g, p) {
+    const style = POUFS.get(p.v ?? 'box') ?? boxPouf;
+    style(g, p);
   },
+  // Shoe cabinet: tilt-out flaps over each other (in a case look, see styledCase) or its own looks (SHOE_CABINETS)
   shoeCabinet(g, p) {
-    drawers(g, p, 3);
+    const columns = p.w >= 1 ? 2 : 1;
+    const rows = p.h >= 1.2 ? 3 : 2;
+    if (styledCase(g, p, area => drawerStack(area, rows, columns))) return;
+    const look = SHOE_CABINETS.get(p.v ?? 'legs') ?? flapShoeCabinet;
+    look(g, p);
   },
   bathShelf(g, p) {
     const {w, d, h, color} = p;
@@ -7475,6 +12054,16 @@ const GEN: Record<string, Generator> = {
   bed(g, p) {
     if (p.v === 'tufted' || p.v === 'channel') {
       grandBed(g, p);
+      return;
+    }
+    const styled: Record<string, (g: THREE.Object3D, item: GenItem) => void> = {
+      platform: platformBed,
+      arched: archedBed,
+      cane: caneBed,
+      canopy: canopyBed,
+    };
+    if (p.v && Object.hasOwn(styled, p.v)) {
+      styled[p.v](g, p);
       return;
     }
     const {w, d, h, color, color2, v} = p;
@@ -8010,6 +12599,18 @@ const GEN: Record<string, Generator> = {
       lowSofa(g, p, false);
       return;
     }
+    if (p.v === 'curved') {
+      curvedSofa(g, p);
+      return;
+    }
+    if (p.v === 'cloud') {
+      cloudSofa(g, p, false);
+      return;
+    }
+    if (p.v === 'channel') {
+      channelSofa(g, p, false);
+      return;
+    }
     sofaBody(g, p);
   },
   loungeChair(g, p) {
@@ -8023,6 +12624,26 @@ const GEN: Record<string, Generator> = {
     }
     if (p.v === 'low') {
       lowSofa(g, p, true);
+      return;
+    }
+    if (p.v === 'barrel') {
+      barrelChair(g, p);
+      return;
+    }
+    if (p.v === 'cloud') {
+      cloudSofa(g, p, true);
+      return;
+    }
+    if (p.v === 'channel') {
+      channelSofa(g, p, true);
+      return;
+    }
+    if (p.v === 'wingback') {
+      wingbackChair(g, p);
+      return;
+    }
+    if (p.v === 'cane') {
+      caneChair(g, p);
       return;
     }
     sofaBody(g, p, {pillows: false, A: Math.min(0.17, p.w * 0.19)});
@@ -8150,6 +12771,10 @@ const GEN: Record<string, Generator> = {
     }
     if (p.v === 'low') {
       lowSofa(g, p, false, sectionalShape(p));
+      return;
+    }
+    if (p.v === 'cloud') {
+      cloudSofa(g, p, false, sectionalShape(p));
       return;
     }
     const {w, d, h, color} = p;
@@ -8447,8 +13072,9 @@ const GEN: Record<string, Generator> = {
         cyl(g, 0.019, h - T, lg, sx * (w / 2 - 0.06), 0, sz * (d / 2 - 0.06), {rb: 0.013, seg: 12});
     }
   },
-  // Round (oval) dining table on a central pedestal with a cross base.
+  // Round (oval) dining table on a central pedestal with a cross base; the newer styles: dining tables, more styles.
   tableRound(g, p) {
+    if (styledRoundTable(g, p)) return;
     const {w, d, h, color} = p;
     if (p.v === 'drum') {
       const stone = stoneOf(p, 'travertine');
@@ -9370,6 +13996,10 @@ const GEN: Record<string, Generator> = {
       lowSofa(g, p, false, sectionalShape(p));
       return;
     }
+    if (p.v === 'cloud') {
+      cloudSofa(g, p, false, sectionalShape(p));
+      return;
+    }
     const {w, d, h, color} = p;
     const M = softMats(color);
     const {leg, base, back} = SOFA;
@@ -9416,7 +14046,9 @@ const GEN: Record<string, Generator> = {
     pillow(g, M.pil2, 0.35, Z + back + 0.27, 0.05);
   },
   // Side table: round on a pedestal or C-shaped (the base slides under the sofa, the top sits over the seat).
-  sideTable(g, {w, d, h, color, v}) {
+  sideTable(g, p) {
+    if (styledSideTable(g, p)) return;
+    const {w, d, h, color, v} = p;
     const m = sideM(color);
     const mt = mat(0x2b2c2f, 0.4, 0.5);
     const T = 0.022;
@@ -9430,29 +14062,10 @@ const GEN: Record<string, Generator> = {
       cyl(g, 0.5, 0.012, mt, 0, 0, 0, {sx: w * 0.6, sz: d * 0.6, seg: 36});
     }
   },
-  // Dressing table: a tabletop on legs with a drawer, a mirror above it, small items on the table.
-  dressingTable(g, {w, d, h, color}) {
-    const c = hexOf(color);
-    const m = mat(c, 0.5);
-    const body = mat(shade(c, 0.9), 0.55);
-    const gold = mat(0xc9ad7c, 0.3, 0.7);
-    const mir = mat(0xeef3f6, 0.04, 0.8);
-    const H = 0.76;
-    const T = 0.025;
-    for (const sx of [-1, 1])
-      for (const sz of [-1, 1])
-        cyl(g, 0.018, H - 0.14, m, sx * (w / 2 - 0.05), 0, sz * (d / 2 - 0.05), {rb: 0.012, seg: 12});
-    part(g, w, 0.12, d, body, 0, H - 0.14, 0, 0.006);
-    part(g, w * 0.5, 0.09, 0.016, m, 0, H - 0.125, d / 2, 0.003);
-    cyl(g, 0.012, 0.012, gold, 0, H - 0.08, d / 2 + 0.012, {axis: 'z', seg: 12});
-    part(g, w, T, d, m, 0, H - T - 0.0, 0, 0.006);
-    const mw = Math.min(w * 0.7, 0.7);
-    const mh = h - H - 0.04;
-    part(g, mw, mh, 0.025, m, 0, H + 0.02, -d / 2 + 0.04, 0.012);
-    part(g, mw - 0.05, mh - 0.05, 0.004, mir, 0, H + 0.045, -d / 2 + 0.054, 0.002);
-    cyl(g, 0.025, 0.11, mat(0xd8c3d0, 0.15), w * 0.3, H, 0.02, {seg: 16});
-    cyl(g, 0.012, 0.03, gold, w * 0.3, H + 0.11, 0.02, {seg: 10});
-    part(g, 0.14, 0.05, 0.1, mat(0xe8dccb, 0.6), -w * 0.3, H, 0.04, 0.01);
+  // Dressing table: a table with a mirror standing on its back, in the looks of DRESSING_TABLES
+  dressingTable(g, p) {
+    const look = DRESSING_TABLES.get(p.v ?? 'modern') ?? modernDressingTable;
+    look(g, p);
   },
   // Floor mirror: tall, framed, leaning against the wall at an angle.
   floorMirror(g, {w, d, h, color}) {
@@ -9844,10 +14457,17 @@ const GEN: Record<string, Generator> = {
         mt,
       );
   },
-  // Bar stool: base, column, foot ring, seat and a low back.
-  barStool(g, {w, d, h, color}) {
+  // Bar stool: base, column, foot ring, seat and a low back (the swivel stool); the other styles: bar stools in the styles.
+  barStool(g, p) {
+    const more = p.v ? MORE_BAR_STOOLS.get(p.v) : undefined;
+    if (more) {
+      more(g, p);
+      return;
+    }
+    const {w, d, h, color} = p;
     const m = sideM(color);
-    const seat = mat(color === 'black' ? 0x3a3b3f : 0xd7cfc1, 0.9);
+    // its upholstery in its second colour, when it has one
+    const seat = mat(p.color2 ? hexOf(p.color2) : color === 'black' ? 0x3a3b3f : 0xd7cfc1, 0.9);
     const r = Math.min(w, d) / 2;
     const S = Math.min(0.82, h - 0.25);
     cyl(g, r * 0.82, 0.02, m, 0, 0, 0, {seg: 36});
@@ -10184,23 +14804,10 @@ const GEN: Record<string, Generator> = {
       rod(g, [0, 0.12, -d / 2 + df - 0.1], [0, 0.3, d / 2 - ext / 2], 0.02, mat(0x2b2c2f, 0.4, 0.4));
     }
   },
-  // Daybed: a long seat on legs, a sloping headrest on the left (mirrored — on the right), a low back at the rear, a bolster.
-  chaise(g, {w, d, h, color}) {
-    const M = softMats(color);
-    const {leg, base} = SOFA;
-    const k = 0.06;
-    sofaLegs(g, M, [
-      [-w / 2 + k, -d / 2 + k],
-      [w / 2 - k, -d / 2 + k],
-      [-w / 2 + k, d / 2 - k],
-      [w / 2 - k, d / 2 - k],
-    ]);
-    part(g, w, base, d, M.frame, 0, leg, 0, 0.03);
-    sewn(g, 'cushion', w - 0.02, SOFA.seat, d - 0.02, M.cush, 0, leg + base, 0, {seed: 2});
-    const hb = part(g, 0.2, h - seatTop + 0.12, d - 0.03, M.fab, -w / 2 + 0.14, seatTop - 0.12, 0, 0.08);
-    hb.rotation.z = 0.32;
-    part(g, w * 0.5, 0.3, 0.12, M.fab, -w / 2 + w * 0.27, seatTop - 0.06, -d / 2 + 0.06, 0.05);
-    cyl(g, 0.08, d - 0.12, M.pil2, -w / 2 + 0.34, seatTop + 0.05, 0, {axis: 'z', seg: 24});
+  // Chaise longue: raised at its left end (mirrored — at its right), in the looks of CHAISES
+  chaise(g, p) {
+    const look = CHAISES.get(p.v ?? 'channel') ?? channelChaise;
+    look(g, p);
   },
   // Soundbar: an elongated body, a fabric grille in front, a status light.
   soundbar(g, {w, d, h, color}) {
@@ -11209,89 +15816,34 @@ const GEN: Record<string, Generator> = {
     part(g, 0.05, 0.012, 0.004, glow(0x7ee08a), w / 2 - 0.1, h - 0.12, d / 2 + 0.001, 0.002);
     powerSpots(g, {halo: [w / 2 - 0.1, h - 0.114, d / 2 + 0.005], haloColour: 0x7ee08a});
   },
-  // Garden table: a metal frame, a slatted top (or a round one).
-  patioTable(g, {w, d, h, color, v}) {
-    const fr = sideM(color === 'oak' ? 'black' : color);
-    const wd = mat(color === 'oak' ? COLORS.oak[1] : 0x9a7a55, 0.7);
-    const T = 0.03;
-    if (v === 'round') {
-      cyl(g, 0.5, T, wd, 0, h - T, 0, {sx: w, sz: d, seg: 40});
-      cyl(g, 0.02, h - T, fr, 0, 0, 0, {seg: 12});
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 2 + Math.PI / 4;
-        rod(g, [0, 0.02, 0], [Math.cos(a) * w * 0.35, 0.01, Math.sin(a) * d * 0.35], 0.014, fr);
-      }
-      return;
-    }
-    for (const sx of [-1, 1])
-      for (const sz of [-1, 1])
-        part(g, 0.04, h - T, 0.04, fr, sx * (w / 2 - 0.05), 0, sz * (d / 2 - 0.05), 0.004);
-    for (const sz of [-1, 1]) part(g, w - 0.06, 0.04, 0.03, fr, 0, h - T - 0.04, sz * (d / 2 - 0.05), 0.004);
-    const n = Math.max(4, Math.round(d / 0.09));
-    for (let i = 0; i < n; i++)
-      part(g, w, T, d / n - 0.008, wd, 0, h - T, -d / 2 + ((i + 0.5) * d) / n, 0.004);
+  // Garden table and chair: in the looks of GARDEN_TABLES and GARDEN_CHAIRS
+  patioTable(g, p) {
+    const look = GARDEN_TABLES.get(p.v ?? 'rect') ?? slattedGardenTable;
+    look(g, p);
   },
-  // Garden chair: a frame with armrests, slatted seat and back.
-  patioChair(g, {w, d, h, color}) {
-    const fr = sideM(color === 'oak' ? 'black' : color);
-    const wd = mat(color === 'oak' ? COLORS.oak[1] : 0x9a7a55, 0.7);
-    const S = 0.44;
-    for (const sx of [-1, 1]) {
-      rod(g, [sx * (w / 2 - 0.03), 0, d / 2 - 0.04], [sx * (w / 2 - 0.03), 0.66, d / 2 - 0.06], 0.014, fr);
-      rod(g, [sx * (w / 2 - 0.03), 0, -d / 2 + 0.04], [sx * (w / 2 - 0.03), h, -d / 2 + 0.1], 0.014, fr);
-      rod(
-        g,
-        [sx * (w / 2 - 0.03), 0.66, d / 2 - 0.06],
-        [sx * (w / 2 - 0.03), 0.66, -d / 2 + 0.12],
-        0.014,
-        fr,
-      );
-    }
-    for (let i = 0; i < 5; i++)
-      part(
-        g,
-        w - 0.06,
-        0.02,
-        (d - 0.18) / 5 - 0.01,
-        wd,
-        0,
-        S,
-        d / 2 - 0.06 - ((i + 0.5) * (d - 0.18)) / 5,
-        0.004,
-      );
-    for (let i = 0; i < 4; i++) {
-      const q = part(g, w - 0.06, 0.07, 0.02, wd, 0, S + 0.08 + i * 0.09, -d / 2 + 0.075 + i * 0.007, 0.004);
-      q.rotation.x = -0.12;
-    }
+  patioChair(g, p) {
+    const look = GARDEN_CHAIRS.get(p.v ?? 'slatted') ?? slattedGardenChair;
+    look(g, p);
   },
-  // Sun lounger: a frame on legs, a slatted bed, a raised backrest, wheels at the head end.
-  sunLounger(g, {w, d, h, color}) {
-    const own = isHex(color);
-    const fr = sideM(own ? color : color === 'oak' ? 'oak' : color === 'graphite' ? 'black' : 'white');
-    const sl = mat(
-      own ? hexOf(color) : color === 'graphite' ? 0x3a3b3f : color === 'oak' ? COLORS.oak[1] : 0xf2f2f0,
-      0.6,
-    );
-    const Y = 0.3;
-    const bl = d * 0.32;
-    for (const sx of [-1, 1]) {
-      part(g, 0.04, 0.04, d - 0.1, fr, sx * (w / 2 - 0.03), Y - 0.04, 0.05, 0.008);
-      for (const z of [d / 2 - 0.08, -d / 2 + 0.3])
-        part(g, 0.04, Y - 0.04, 0.04, fr, sx * (w / 2 - 0.03), 0, z, 0.006);
-      part(g, 0.04, Y - 0.09, 0.04, fr, sx * (w / 2 - 0.03), 0.05, -d / 2 + 0.12, 0.006);
-      cyl(g, 0.05, 0.03, mat(0x2b2c2f, 0.6), sx * (w / 2 - 0.03) + sx * 0.035, 0.05, -d / 2 + 0.12, {
-        axis: 'x',
-        seg: 16,
-      });
-    }
-    const n = Math.round((d - bl) / 0.06);
-    for (let i = 0; i < n; i++) part(g, w - 0.08, 0.02, 0.045, sl, 0, Y, d / 2 - 0.05 - i * 0.06, 0.004);
-    const q = new THREE.Group();
-    q.position.set(0, Y, -d / 2 + bl);
-    q.rotation.x = 0.7;
-    g.add(q);
-    for (let i = 0; i < Math.round(bl / 0.06); i++)
-      part(q, w - 0.08, 0.02, 0.045, sl, 0, 0, -0.03 - i * 0.06, 0.004);
+  // Garden sofa, armchair and coffee table: in the looks of LOUNGE_FRAMES and GARDEN_COFFEE_TABLES
+  patioSofa(g, p) {
+    gardenLounge(g, p, false);
+  },
+  patioLoungeChair(g, p) {
+    gardenLounge(g, p, true);
+  },
+  patioCoffee(g, p) {
+    const look = GARDEN_COFFEE_TABLES.get(p.v ?? 'slatted') ?? slattedGardenTable;
+    look(g, p);
+  },
+  // Sun lounger and parasol: in the looks of SUN_LOUNGERS and PARASOLS
+  sunLounger(g, p) {
+    const look = SUN_LOUNGERS.get(p.v ?? 'slatted') ?? slattedLounger;
+    look(g, p);
+  },
+  parasol(g, p) {
+    const look = PARASOLS.get(p.v ?? 'market') ?? marketParasol;
+    look(g, p);
   },
   // Grill: a bowl and a dome lid, a handle, three legs, wheels, a lower shelf.
   grill(g, {w, d, h, color}) {
@@ -12049,6 +16601,8 @@ export interface ThumbnailSubject {
   w: number;
   d: number;
   h: number;
+  /** Its colour, when not the model's. */
+  color?: string;
 }
 
 /**
@@ -12080,7 +16634,7 @@ export function drawThumbnails(
       w: subject.w,
       d: subject.d,
       h: subject.h,
-      color: entry?.color || 'oak',
+      color: subject.color || entry?.color || 'oak',
       ...(subject.v ? {v: subject.v} : {}),
     };
     const obj = makeObject(look as Item3d);

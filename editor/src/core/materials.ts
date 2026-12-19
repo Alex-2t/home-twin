@@ -63,6 +63,14 @@ export const SURFACES: Record<string, SurfaceLook> = {
     clearcoatRoughness: 0.45,
   },
   greyOak: {kind: 'wood', label: N('Gray oak'), roughness: 0.6, bump: 0.3},
+  teak: {
+    kind: 'wood',
+    label: N('Teak'),
+    roughness: 0.6,
+    bump: 0.3,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.55,
+  },
   sapele: {
     kind: 'wood',
     label: N('Cherry'),
@@ -86,6 +94,15 @@ export const SURFACES: Record<string, SurfaceLook> = {
     bump: 0,
     clearcoat: 1,
     clearcoatRoughness: 0.06,
+  },
+  // garden furniture's synthetic rattan, listed with the woods: flat strands in a basket weave, in the item's colour
+  rattan: {
+    kind: 'wood',
+    label: N('Rattan'),
+    roughness: 0.55,
+    bump: 1.4,
+    clearcoat: 0.1,
+    clearcoatRoughness: 0.5,
   },
   woven: {
     kind: 'fabric',

@@ -61,7 +61,15 @@ test('the plants, the sofas and the bathtubs show each of their kinds; a pot or 
     'Peace lily',
     'Spider plant',
   ]);
-  assert.deepEqual(names('loungeSofa'), ['Sofa', 'Scandinavian sofa', 'Low sofa', 'Chesterfield sofa']);
+  assert.deepEqual(names('loungeSofa'), [
+    'Sofa',
+    'Scandinavian sofa',
+    'Low sofa',
+    'Chesterfield sofa',
+    'Curved sofa',
+    'Cloud sofa',
+    'Channel-tufted sofa',
+  ]);
   assert.deepEqual(names('bathFree'), ['Freestanding bathtub', 'Stone bathtub', 'Clawfoot bathtub']);
   assert.deepEqual(names('sofaBed'), ['Sofa bed']);
   assert.deepEqual(names('toilet'), ['Toilet']);
@@ -119,7 +127,12 @@ test("a room's tab has the groups of its things; a group of one card joins the l
 test('the search finds a kind by its own name: an olive tree is the olive, not the plant that places a monstera', () => {
   const found = (query: string): string[] => searchCatalog(catalogCards(), query).map(card => card.key);
   assert.equal(found('olive')[0], 'pottedPlant:olive');
-  assert.deepEqual(found('chesterfield'), ['loungeSofa:chesterfield', 'loungeChair:chesterfield']);
+  assert.deepEqual(found('chesterfield'), [
+    'loungeSofa:chesterfield',
+    'chaise:chesterfield',
+    'loungeChair:chesterfield',
+    'ottoman:tufted',
+  ]);
   // the model's name finds every kind of it
   assert.ok(found('plant').includes('pottedPlant:spider'));
 });

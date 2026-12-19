@@ -36,15 +36,18 @@ interface SurfaceSpec {
   relief: 0 | 256 | 512;
 }
 
-/** The surfaces: 7 woods, 8 fabrics, 3 leathers, 2 carpets, a metal, 10 stones, a plaster. */
+/** The surfaces: 8 woods and a rattan, 8 fabrics, 3 leathers, 2 carpets, a metal, 10 stones, a plaster. */
 const SURFACES: SurfaceSpec[] = [
   {key: 'walnut', source: 'polyhaven', id: 'walnut_veneer', tone: 'natural', size: 1.8, relief: 256},
   {key: 'oak', source: 'polyhaven', id: 'oak_veneer_01', tone: 'natural', size: 1.83, relief: 256},
   {key: 'whiteOak', source: 'polyhaven', id: 'white_oak_veneer', tone: 'natural', size: 0.5, relief: 256},
   {key: 'greyOak', source: 'polyhaven', id: 'washed_grey_oak_veneer', tone: 'natural', size: 1, relief: 256},
+  {key: 'teak', source: 'polyhaven', id: 'teak_veneer', tone: 'natural', size: 1, relief: 256},
   {key: 'sapele', source: 'polyhaven', id: 'sapele_veneer', tone: 'natural', size: 0.5, relief: 256},
   {key: 'maple', source: 'polyhaven', id: 'white_maple_veneer', tone: 'natural', size: 1, relief: 256},
   {key: 'lacquerWood', source: 'polyhaven', id: 'lacquered_cherry_wood', tone: 'natural', size: 1, relief: 0},
+  // garden furniture's synthetic rattan: round strands in a dense weave, one colour (the item's)
+  {key: 'rattan', source: 'ambientcg', id: 'Wicker010A', tone: 'neutral', size: 0.25, relief: 512},
   {key: 'linen', source: 'polyhaven', id: 'rough_linen', tone: 'neutral', size: 0.27, relief: 512},
   {key: 'boucle', source: 'ambientcg', id: 'Fabric045', tone: 'neutral', size: 0.3, relief: 512},
   {key: 'velvet', source: 'polyhaven', id: 'velour_velvet', tone: 'neutral', size: 0.28, relief: 256},
@@ -225,7 +228,8 @@ async function main(): Promise<void> {
     };
     await new Promise(resolve => setTimeout(resolve, 1000));
     for (const spec of specs) {
-      const folder = path.join(DOWNLOADS, spec.key);
+      // by its source as well as its key: a surface given another source downloads that one, not the kept old one
+      const folder = path.join(DOWNLOADS, `${spec.key}-${spec.id}`);
       fs.mkdirSync(folder, {recursive: true});
       const maps =
         spec.source === 'polyhaven' ? await polyHavenMaps(spec, folder) : await ambientCgMaps(spec, folder);

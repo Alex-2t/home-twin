@@ -780,7 +780,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         w: card.w,
         d: card.d,
         h: card.h,
-        color: card.entry.color,
+        color: card.color ?? card.entry.color,
         rot: 0,
         x: 0,
         y: 0,
@@ -910,7 +910,15 @@ export function furnitureMode(ed: Editor): FurnitureMode {
           seen.add(card.key);
           return true;
         })
-        .map(card => ({key: card.key, model: card.entry.id, v: card.v, w: card.w, d: card.d, h: card.h}));
+        .map(card => ({
+          key: card.key,
+          model: card.entry.id,
+          v: card.v,
+          w: card.w,
+          d: card.d,
+          h: card.h,
+          color: card.color,
+        }));
       drawThumbnails(subjects, (key, picture) => {
         pictures[key] = picture;
         for (const image of $('side-body').querySelectorAll(`.item[data-key="${CSS.escape(key)}"] img`))
@@ -1363,9 +1371,14 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       );
     if (c.pats) lines.push(patternLine(f, c.pats));
     if (c.color2) {
-      // a rug's second color: its border, or with a pattern the pattern's second color; a bed's: its bedding
+      // a rug's second color: its border, or with a pattern the pattern's second color; a bed's: its bedding; a chair's or a
+      // bar stool's: its upholstery; a garden chair's, sofa's, armchair's or sun lounger's: its cushions
       const patterned = hasOwnPattern(f) || !!c.pats?.some(([key]) => key === f.pat);
-      const label = f.model === 'bed' ? t('Bedding') : t(patterned ? 'Second color' : 'Border');
+      let label = t(patterned ? 'Second color' : 'Border');
+      if (f.model === 'bed') label = t('Bedding');
+      if (f.model === 'chairCushion' || f.model === 'barStool') label = t('Upholstery');
+      if (['patioChair', 'patioSofa', 'patioLoungeChair', 'sunLounger'].includes(f.model))
+        label = t('Cushions');
       const bl = el(`<div class="line opts"><small>${esc(label)}</small></div>`);
       bl.append(...swatches(f, c, 'color2'));
       lines.push(bl);

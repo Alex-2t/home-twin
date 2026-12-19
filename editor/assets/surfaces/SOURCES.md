@@ -8,9 +8,11 @@ Photo-scanned materials, all CC0 (public domain): made smaller by `tools/fetch-s
 | oak | [oak_veneer_01](https://polyhaven.com/a/oak_veneer_01) |
 | whiteOak | [white_oak_veneer](https://polyhaven.com/a/white_oak_veneer) |
 | greyOak | [washed_grey_oak_veneer](https://polyhaven.com/a/washed_grey_oak_veneer) |
+| teak | [teak_veneer](https://polyhaven.com/a/teak_veneer) |
 | sapele | [sapele_veneer](https://polyhaven.com/a/sapele_veneer) |
 | maple | [white_maple_veneer](https://polyhaven.com/a/white_maple_veneer) |
 | lacquerWood | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) |
+| rattan | [Wicker010A](https://ambientcg.com/view?id=Wicker010A) |
 | linen | [rough_linen](https://polyhaven.com/a/rough_linen) |
 | boucle | [Fabric045](https://ambientcg.com/view?id=Fabric045) |
 | velvet | [velour_velvet](https://polyhaven.com/a/velour_velvet) |

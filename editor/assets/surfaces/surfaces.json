@@ -51,6 +51,19 @@
   ],
   "relief": true
  },
+ "teak": {
+  "source": "polyhaven",
+  "id": "teak_veneer",
+  "page": "https://polyhaven.com/a/teak_veneer",
+  "tone": "natural",
+  "size": 1,
+  "mean": [
+   0.431,
+   0.2225,
+   0.094
+  ],
+  "relief": true
+ },
  "sapele": {
   "source": "polyhaven",
   "id": "sapele_veneer",
@@ -89,6 +102,19 @@
    0.0047
   ],
   "relief": false
+ },
+ "rattan": {
+  "source": "ambientcg",
+  "id": "Wicker010A",
+  "page": "https://ambientcg.com/view?id=Wicker010A",
+  "tone": "neutral",
+  "size": 0.25,
+  "mean": [
+   0.194,
+   0.194,
+   0.194
+  ],
+  "relief": true
  },
  "linen": {
   "source": "polyhaven",
