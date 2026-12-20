@@ -10,7 +10,7 @@
 // longer than TIME_LIMIT gets no roof: the worker is stopped, and a new one started for the outlines after it. Where a
 // worker cannot start (an old browser), the module is loaded on the page and builds there, as it did before.
 
-import type {Point} from './types.ts';
+import type {Point, RoofPlan} from './types.ts';
 import {firstSkeleton, type ChosenSkeleton, type Skeleton, type SkeletonOf} from './roof-shape.ts';
 import type {SkeletonAnswer, SkeletonRequest} from './roof-skeleton-worker.ts';
 
@@ -37,6 +37,8 @@ const START_LIMIT = 30000;
 
 let loading: Promise<SkeletonOf> | null = null;
 let ready: SkeletonOf | null = null;
+/** The module could not be loaded the last time it was asked for (offline, an old build's folder gone after an update). */
+let failed = false;
 
 /** The skeletons worked out, by the outlines offered; null where none has one or it took too long. The latest used last. */
 const skeletons = new Map<string, ChosenSkeleton | null>();
@@ -207,11 +209,13 @@ export function loadSkeleton(): Promise<SkeletonOf> {
     } catch {
       ready = await onThePage(url);
     }
+    failed = false;
     return ready;
   })();
   // a module that did not come (offline, an old build's folder gone after an update) is asked for again a while later
   const tried = loading;
   tried.catch(() => {
+    failed = true;
     setTimeout(() => {
       if (loading === tried) loading = null;
     }, RETRY_AFTER);
@@ -222,6 +226,26 @@ export function loadSkeleton(): Promise<SkeletonOf> {
 /** The builder if it has loaded already; null until then. */
 export function skeletonNow(): SkeletonOf | null {
   return ready;
+}
+
+/** A flat or a shed roof is built with no skeleton (roof-shape.ts roofShape): its builder never gives one. */
+const NO_SKELETON: SkeletonOf = () => null;
+
+/** Whether a roof of this form is built on the skeleton: a gable or a hip roof, not a flat or a shed one. */
+export const needsSkeleton = (roof: RoofPlan): boolean => roof.form !== 'flat' && roof.form !== 'shed';
+
+/**
+ * The builder a roof wants: the module's once it has loaded; until then one that gives no skeleton for a flat or a shed
+ * roof, which need none (they waited for the module, and where it could not load they never came), and null for the others.
+ */
+export function skeletonFor(roof: RoofPlan | null): SkeletonOf | null {
+  if (ready) return ready;
+  return roof && !needsSkeleton(roof) ? NO_SKELETON : null;
+}
+
+/** Whether the module could not be loaded when last asked for, and has not come since: a gable or a hip roof cannot be built. */
+export function skeletonFailed(): boolean {
+  return failed && !ready;
 }
 
 /** Whether an outline asked for is still being worked out: the roof built meanwhile lacks its part. */

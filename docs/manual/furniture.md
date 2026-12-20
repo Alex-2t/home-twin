@@ -90,7 +90,8 @@ Select a piece. Its panel has a line for each choice it has:
   others offer woods (oak, walnut, teak, rattan…), brushed metal, leathers and stones (marbles, granites, travertine,
   terrazzo, concrete). A wood or a stone sets its own colour; a colour picked after it tints it.
 - A second colour: a bed's **Bedding**, a chair's or bar stool's **Upholstery**, garden seats' **Cushions**, a rug's
-  border (with a pattern, **Second color**). Its first swatch, split in two, lets it follow the main colour.
+  **Border** (with a pattern, **Second color**). Its first swatch, split in two, leaves it to the piece: a rug's border
+  a shade darker than the rug, the others their usual fabric.
 - **Pattern** (rugs): **Plain**, **Squares**, **Stripes**, **Mottled**, **Oriental**, **Lattice**, **Chevron**,
   **Dots**, **Rings** or **Plaid**, in the rug's two colours.
 - **Type:** the looks of the piece's cards, or how it is (a sofa bed **Folded** or **Extended**, curtains **Open** or
@@ -190,7 +191,8 @@ Furniture is not linked to any entity by itself. Through other steps:
 - Each floor of a home has its own furniture. A staircase is placed from the **Stairs** group; see
   [Floors and stairs](floors-and-stairs.md).
 - An [AI build](ai-build.md) places furniture from your video. Where nothing in the catalog matched, it makes a named
-  piece of its own from parts: you can rename, move, turn, resize or remove it, but it has no colours or types. A rug it
+  piece of its own from parts: you can rename, move, turn, resize or remove it, but it has no colours, materials or
+  types (each part has its own). A rug it
   made may have a pattern of its own, **Custom** under **Pattern**; another drops it (⌘Z / Ctrl+Z brings it back).
 - **Unknown model “…”: drawn as a box** usually means the plan was made in a newer version of Home Twin: update Home
   Twin. You can still move, turn and remove that piece.

@@ -530,6 +530,25 @@ export const relayLamp = (sw: Pick<HaSwitch, 'entity' | 'name' | 'area'>): PlanL
 export const isLampSwitch = (plan: Pick<Plan, 'lights'>, entity: string): boolean =>
   plan.lights.some(lamp => lamp.entity === entity);
 
+/**
+ * A switch made a lamp of the plan: "It's a light" in "Lights", or "Light" chosen in "Devices". It comes off the model first:
+ * its icon or the item put there for it would stay in 3D, out of reach, as "Devices" no longer lists a lamp's switch (one
+ * placed in "Devices", then made a light in "Lights", kept its icon). What it was told goes; the lamp says it is a light.
+ * → its lamp, the one it is already if it is one.
+ */
+export function makeLampOfSwitch(
+  plan: Pick<Plan, 'lights' | 'furniture'> & Partial<Pick<Plan, 'switches'>>,
+  sw: Pick<HaSwitch, 'entity' | 'name' | 'area'>,
+): PlanLight {
+  unplaceSwitch(plan, sw.entity);
+  tellSwitch(plan, sw.entity, {kind: undefined, ask: undefined});
+  const already = plan.lights.find(lamp => lamp.entity === sw.entity);
+  if (already) return already;
+  const lamp = relayLamp(sw);
+  plan.lights.push(lamp);
+  return lamp;
+}
+
 /** The switches "Devices" and the rooms' pages show: not lamps of the plan, not a richer device's options, not lights. */
 export function deviceSwitches(
   plan: Pick<Plan, 'lights'> & Partial<Pick<Plan, 'switches'>>,

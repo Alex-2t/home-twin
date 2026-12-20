@@ -1202,9 +1202,13 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     };
     const main = hex(f.color ?? c.color);
     const auto = shadeHex(main, 0.78);
+    // only a rug's border is a shade darker by itself; a bed's bedding, a chair's upholstery, a garden chair's cushions each
+    // have their own (furniture3d.ts)
+    const autoTitle =
+      f.model === 'rug' ? t('A shade darker than the rug') : t('Chosen by the kind of item and its color');
     if (two) {
       const b = el(
-        `<button class="sw ${cur ? '' : 'on'}" title="${t('A shade darker than the rug')}" style="background:linear-gradient(135deg,${cssHex(main)} 50%,${cssHex(auto)} 50%)"></button>`,
+        `<button class="sw ${cur ? '' : 'on'}" title="${autoTitle}" style="background:linear-gradient(135deg,${cssHex(main)} 50%,${cssHex(auto)} 50%)"></button>`,
       );
       b.onclick = () => set(null);
       out.push(b);
@@ -1361,7 +1365,8 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       colour.append(...swatches(f, c, 'color'));
       lines.push(colour);
     }
-    if (c.kind === 'gen' || c.run) lines.push(materialLine(f, c));
+    // an item from parts (the AI build's) has a material for each part (parts.ts): one for the whole would change nothing
+    if ((c.kind === 'gen' && c.id !== 'parts') || c.run) lines.push(materialLine(f, c));
     // a model this catalog does not have (a newer editor's, a broken file's): it is a plain box, and says so
     if (c.kind === UNKNOWN_KIND)
       lines.push(
@@ -1374,7 +1379,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       // a rug's second color: its border, or with a pattern the pattern's second color; a bed's: its bedding; a chair's or a
       // bar stool's: its upholstery; a garden chair's, sofa's, armchair's or sun lounger's: its cushions
       const patterned = hasOwnPattern(f) || !!c.pats?.some(([key]) => key === f.pat);
-      let label = t(patterned ? 'Second color' : 'Border');
+      let label = patterned ? t('Second color') : t('Border');
       if (f.model === 'bed') label = t('Bedding');
       if (f.model === 'chairCushion' || f.model === 'barStool') label = t('Upholstery');
       if (['patioChair', 'patioSofa', 'patioLoungeChair', 'sunLounger'].includes(f.model))

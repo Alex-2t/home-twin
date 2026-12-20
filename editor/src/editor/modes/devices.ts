@@ -40,8 +40,8 @@ import {
   itemOf,
   kindInfo,
   kindOf,
+  makeLampOfSwitch,
   noteOf,
-  relayLamp,
   switchState,
   switchModel,
   switchPlaced,
@@ -367,7 +367,9 @@ export function devicesMode(ed: Editor): DevicesMode {
           ? t('Click a window')
           : d.cls === 'window'
             ? t('Click a window')
-            : t('Click a door');
+            : d.cls === 'opening'
+              ? t('Click a door or a window')
+              : t('Click a door');
   const fits = (d: HaDevice, o: Opening): boolean =>
     kind(d) === 'cover'
       ? coverFits(o)
@@ -850,10 +852,7 @@ export function devicesMode(ed: Editor): DevicesMode {
   // A kind chosen. "Light" makes it a lamp on its relay, set up in "Lights" from then on; any other is kept in the plan.
   function chooseKind(sw: HaSwitch, kindId: SwitchKind): void {
     if (kindId === 'light') {
-      // off the model first: its icon or the item put there for it would stay, out of reach of the Devices step
-      unplaceSwitch(plan(), sw.entity);
-      tellSwitch(plan(), sw.entity, {kind: undefined, ask: undefined}); // the lamp says it is a light
-      if (!isLampSwitch(plan(), sw.entity)) plan().lights.push(relayLamp(sw));
+      makeLampOfSwitch(plan(), sw);
       if (sel().device === sw.entity) sel().device = null;
       ed.commit();
       ed.banner(t('“{0}” is a light now: it’s in Lights.', sw.name), [

@@ -46,7 +46,7 @@ import {icon, fillIcons} from './icons.ts';
 import {roomsMode, drawRect} from './modes/rooms.ts';
 import {outsideMode} from './modes/outside.ts';
 import {roofIn3d, roofKey, roofShapes} from '../core/roof.ts';
-import {loadSkeleton, onSkeletonsCome, skeletonNow, skeletonsPending} from '../core/roof-skeleton.ts';
+import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from '../core/roof-skeleton.ts';
 import {furnitureMode} from './modes/furniture.ts';
 import {lightsMode} from './modes/lights.ts';
 import {$, el, esc, ask, banner, find, popover, setHintMarkup, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
@@ -992,7 +992,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.view.setRoof(null);
       return;
     }
-    const skeletonOf = skeletonNow();
+    // a flat or a shed roof needs no skeleton (skeletonFor)
+    const skeletonOf = skeletonFor(roof);
     if (!skeletonOf) {
       // not come (offline): the roof is asked for again with a later edit
       loadSkeleton().then(
@@ -2825,8 +2826,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     for (const row of sideBody.querySelectorAll<HTMLElement>('.row'))
       if (row.parentElement) lists.add(row.parentElement);
     for (const list of lists) rovingFocus(list, '.row');
-    const catalog = sideBody.querySelector<HTMLElement>('.catalog');
-    if (catalog) rovingFocus(catalog, '.item', {grid: true});
+    // each group of the furniture catalog is a grid of its own (only the first one had the arrows)
+    for (const catalog of sideBody.querySelectorAll<HTMLElement>('.catalog'))
+      rovingFocus(catalog, '.item', {grid: true});
   };
   // a row or a tool pressed with the keyboard re-renders its panel: the focus comes back to the same place
   keepFocusThroughRenders(sideBody, rowsByKeyboard);

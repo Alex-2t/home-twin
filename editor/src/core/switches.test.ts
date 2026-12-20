@@ -9,6 +9,7 @@ import {
   deviceSwitches,
   guessKind,
   kindOf,
+  makeLampOfSwitch,
   offeredAsLight,
   relayLamp,
   roomSwitches,
@@ -277,6 +278,27 @@ test('placing a switch: binding it takes away the item it put before; taking it 
     plan.furniture.map(each => each.id),
     ['coffee'],
   );
+});
+
+test('a switch made a light comes off the model: no icon is left in 3D, and it is one lamp however often it is made one', () => {
+  const plan = home();
+  const desk = named('Desk lamp');
+  // placed as its icon in "Devices", then "It's a light" in "Lights": the icon stayed, and "Devices" no longer listed it
+  tellSwitch(plan, desk.entity, {at: [2, 1], ask: true});
+  const lamp = makeLampOfSwitch(plan, desk);
+  assert.equal(lamp.entity, desk.entity);
+  assert.deepEqual(plan.switches, []);
+  const states = (): HassEntityState => ({state: 'on', attributes: {}}) as HassEntityState;
+  assert.deepEqual(switchScene(plan, [desk], states).marks, []);
+  assert.equal(makeLampOfSwitch(plan, desk), lamp);
+  assert.equal(plan.lights.length, 1);
+  // one that had put an item on the plan takes it away
+  const kettlePlan = home([item('kettle1', 'kettle', 4, 1)]);
+  const kettle = named('Kettle');
+  tellSwitch(kettlePlan, kettle.entity, {furn: 'kettle1', made: true, kind: 'kitchen'});
+  makeLampOfSwitch(kettlePlan, kettle);
+  assert.deepEqual(kettlePlan.furniture, []);
+  assert.deepEqual(kettlePlan.switches, []);
 });
 
 test('the plan file: switches are an optional list; a broken entry is mended away, a good one kept', () => {

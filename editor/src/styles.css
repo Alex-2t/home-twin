@@ -4374,6 +4374,12 @@ a.gcard:focus-visible {
 .row.relay .not-light:focus-visible {
   display: inline-flex;
 }
+/* a finger has no hover: "Not a light" stands there always (an iPad could not reach it) */
+@media (hover: none) {
+  .row.relay .not-light {
+    display: inline-flex;
+  }
+}
 .ctx .ib.grip {
   margin-left: auto;
   width: 24px;
@@ -9072,6 +9078,15 @@ body.aib-after #banner {
 .row:hover:has(.row-back) small {
   display: none;
 }
+/* a finger has no hover: the way back stands there always, in place of the note (an iPad could not reach it) */
+@media (hover: none) {
+  .row .row-back {
+    display: inline-flex;
+  }
+  .row:has(.row-back) small {
+    display: none;
+  }
+}
 /* A new version of the home offered in the review (ai-build.ts showOffer): its picture when the service has one, its plan */
 .offer-choice {
   box-shadow:
@@ -9763,6 +9778,13 @@ button.pic-reload-btn {
   color: var(--mut);
   font-size: 12px;
   line-height: 1.35;
+}
+/* a gable or a hip roof that could not be built: its module did not load (outside.ts) */
+.roof-failed {
+  color: var(--bad);
+}
+.roof-retry {
+  align-self: flex-start;
 }
 .roof-remove {
   align-self: flex-start;

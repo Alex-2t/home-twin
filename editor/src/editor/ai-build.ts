@@ -695,8 +695,8 @@ const FILE_PROBLEMS: Record<NonNullable<BuildStatus['fileProblem']>, string> = {
   video: N('The video cannot be opened. It may be damaged: upload it again, or add photos instead.'),
   rooms: N('No room of a home was found in your video or photos. Upload a video or photos of the rooms.'),
 };
-// A build whose photos and videos are no longer kept (removed on request, or by the media retention, which is off), and that
-// needs them for its next steps. It names no time: the terms promise none.
+// A build whose photos and videos are no longer kept (removed on request, or 30 days after the build's last activity, as the
+// privacy page says), and that needs them for its next steps. It names no time: either way, they are to be uploaded again.
 const MEDIA_DELETED_LINE = N(
   'The photos and videos of this build are no longer kept. Upload them again to build your home.',
 );

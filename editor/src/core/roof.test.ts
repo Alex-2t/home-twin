@@ -9,6 +9,7 @@ import {HOMES} from '../../demo/homes.ts';
 import {migrate} from './plan.ts';
 import {dwellingOf, storeysOf, withStoreyShown} from './storeys.ts';
 import {roofParts} from './roof.ts';
+import {skeletonFor} from './roof-skeleton.ts';
 import {
   crossesItself,
   firstSkeleton,
@@ -92,6 +93,19 @@ test('a flat roof follows the walls: its outline is the part’s own', async () 
       `${id}: the flat roof covers ${(ratio * 100).toFixed(1)} % of the part`,
     );
   }
+});
+
+test('a flat and a shed roof are built before the skeleton’s module has come, or where it cannot come; the others wait', async () => {
+  const [first] = await houses();
+  for (const roof of [{form: 'flat'}, {form: 'shed'}] as RoofPlan[]) {
+    const builder = skeletonFor(roof);
+    assert.ok(builder, `${roof.form}: built at once`);
+    for (const part of roofParts(first.plan, roof))
+      assert.ok(roofShape(part, roof, builder), `${first.id}, ${roof.form}: the roof is built`);
+  }
+  assert.equal(skeletonFor({form: 'gable'}), null);
+  assert.equal(skeletonFor({form: 'hip', broken: true}), null);
+  assert.equal(skeletonFor(null), null);
 });
 
 test('tidying an outline never makes it cross itself: a short step beside a narrow slot stays', () => {

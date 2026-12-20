@@ -48,7 +48,7 @@ import {
 import type {Contour, LampCell, StripRuns} from '../../core/fixtures.ts';
 import {autoPlace, bindSeenLamp, placeLight} from '../../core/light-place.ts';
 import {switchLightScore} from '../../core/switch-light.ts';
-import {noteOf, offeredAsLight, relayLamp, tellSwitch} from '../../core/switches.ts';
+import {makeLampOfSwitch, noteOf, offeredAsLight, tellSwitch} from '../../core/switches.ts';
 import {haBacklights} from '../ha.ts';
 import {giveSeenBack, isSeenLamp} from '../../core/seen-lamps.ts';
 import {moved, slideAlongWall} from '../nudge.ts';
@@ -1697,11 +1697,7 @@ export function lightsMode(ed: Editor): LightsMode {
     const relayChoice = (w: HaSwitch): BindChoice => ({
       name: w.name,
       relay: true,
-      light: () => {
-        const lamp = relayLamp(w);
-        plan().lights.push(lamp);
-        return lamp;
-      },
+      light: () => makeLampOfSwitch(plan(), w),
     });
     const choices = [
       ...lampsHere.map(asChoice),
@@ -2117,7 +2113,7 @@ export function lightsMode(ed: Editor): LightsMode {
           );
           // the row's markup has its button
           row.querySelector('button')!.onclick = () => {
-            L0.push(relayLamp(w));
+            makeLampOfSwitch(plan(), w);
             ed.commit();
           };
           // not a light: it goes to "Devices" as something else, where what it powers is chosen (D-147)

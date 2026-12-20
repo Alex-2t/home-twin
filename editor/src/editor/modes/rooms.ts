@@ -1,5 +1,5 @@
 // The “Plan” mode: rooms. Selecting and dragging corners, walls and rooms; rectangle; “Split” — cutting a room with a line.
-// Wall: a click opens the menu (length, add a corner, remove the wall); a separate wall's thickness — only if enabled in the settings.
+// Wall: a click opens its menu (a window, a door, removing the wall; its length under “⋯”); a separate wall's thickness — only if enabled in the settings.
 import {t} from '../../i18n/i18n.ts';
 import {axisCursor} from '../drag-gesture.ts';
 import {
@@ -1705,12 +1705,17 @@ export function roomsMode(ed: Editor): RoomsMode {
       return;
     }
     if ((e.key === 'Delete' || e.key === 'Backspace') && r) {
-      if (sel().vertex != null && removeVertex(plan(), r, sel().vertex!)) sel().vertex = null;
-      else {
-        sel().vertex = null;
+      const corner = sel().vertex;
+      if (corner == null) {
         deleteRoom(r);
         return;
       }
+      // a corner selected is the corner deleted, never the room: a room of three corners keeps them, and says why
+      if (!removeVertex(plan(), r, corner)) {
+        ed.banner(t('A room needs at least three corners.'), [[t('Got it'), () => ed.banner()]]);
+        return;
+      }
+      sel().vertex = null;
       ed.commit();
       return;
     }
@@ -2430,12 +2435,13 @@ export function roomsMode(ed: Editor): RoomsMode {
       line.append(
         ...(W.open
           ? [tog, ...(W.interior ? [mg] : [])]
-          : guided
-            ? // the step is windows and doors, but a wall between rooms can still be removed right here: a wall drawn by
-              // mistake, or one remembered late, is fixed without going back a step
-              [put('window'), put('door'), ...garageDoors, ...(W.interior ? [tog] : [])]
-            : W.rail
-              ? [glass, rail, ...moreIfAny]
+          : W.rail
+            ? // a railing takes no window or door, in the guided step too: it can be made a wall again
+              [glass, rail, ...moreIfAny]
+            : guided
+              ? // the step is windows and doors, but a wall between rooms can still be removed right here: a wall drawn by
+                // mistake, or one remembered late, is fixed without going back a step
+                [put('window'), put('door'), ...garageDoors, ...(W.interior ? [tog] : [])]
               : W.interior
                 ? [...adds, tog, ...moreIfAny]
                 : [...adds, ...moreIfAny]),

@@ -44,6 +44,7 @@ import {
   addOpening,
   setOpeningWidth,
   openingGap,
+  openingTop,
   turnDoor,
   addRoom as add2,
   hasOwnerWork,
@@ -982,6 +983,27 @@ test('deleting an enclosed strip gives its area to a neighbor, no hole', () => {
   assert.equal(q.rooms.length, 4);
   assert.equal(validate(q.rooms).length, 0);
 });
+test('a room deleted gives its area to its neighbour even when it is the larger one: the neighbour stays', () => {
+  // a hall in the middle, smaller rooms all round it: the hall was kept for being larger, and the neighbour went instead
+  const p: PlanCore = {rooms: [], openings: [], furniture: [], lights: []};
+  const square = (x0: number, y0: number, x1: number, y1: number): Outline => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  const hall = add2(p, square(2, 2, 6, 6), 'Hall');
+  add2(p, square(0, 0.5, 8, 2), 'South');
+  add2(p, square(6, 2, 8, 6), 'East');
+  add2(p, square(0, 6, 8, 7.5), 'North');
+  add2(p, square(0, 2, 2, 6), 'West');
+  const to = absorbRoom(p, hall);
+  assert.ok(to);
+  assert.notEqual(to.name, 'Hall');
+  assert.equal(p.rooms.length, 4);
+  assert.ok(!p.rooms.some(room => room.id === hall.id));
+  assert.ok(p.rooms.includes(to));
+});
 test('a wall does not “see” a neighbor through a narrow room between them', () => {
   const p: PlanCore = {rooms: [], openings: [], furniture: [], lights: []};
   const top = add2(
@@ -1065,6 +1087,10 @@ test('window and door: placed at the click point, never overlap each other or ex
     'no overlap',
   );
   assert.ok(w2.at.s1 - w2.at.s0 < 1.4, 'shrank to the free space');
+  // a window's top is the usual 2.40 m, under a ceiling lower than that 10 cm under it; a door's is its own
+  assert.equal(w.top, 2.4);
+  assert.equal(openingTop({wall: {height: 2.3}}, 'window'), 2.2);
+  assert.equal(openingTop({wall: {height: 2.3}}, 'door'), 2.1);
   // a click on an existing opening does nothing
   assert.equal(addOpening(p, A, bot, sAt(1.5), 'window', {outer: true}), null);
   // a door between rooms: 80 cm; a second opening cannot take the same spot from the neighbor's side of the wall

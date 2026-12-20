@@ -1105,7 +1105,7 @@
  "in comfort": "em conforto",
  "ironing iron laundry": "passar roupa ferro",
  "is under 0.25 m²": "área menor que 0,25 m²",
- "its menu: length, corner, remove wall": "menu: comprimento, ângulo, remover parede",
+ "its menu: window, door, remove wall, length": "menu: janela, porta, remover parede, comprimento",
  "kW": "kW",
  "kWh": "kWh",
  "kids children play table activity": "mesa infantil brincar",
@@ -2562,5 +2562,8 @@
  "Cameras": "Câmeras",
  "{0, plural, one {# camera} other {# cameras}}": "{0, plural, one {# câmera} other {# câmeras}}",
  "Open camera": "Abrir câmera",
- "Someone is at the door": "Tocaram a campainha"
+ "Someone is at the door": "Tocaram a campainha",
+ "A room needs at least three corners.": "Um cômodo precisa de pelo menos três cantos.",
+ "Click a door or a window": "Clique numa porta ou numa janela",
+ "Could not load the roof: check the connection and try again": "Não foi possível carregar o telhado: verifique a conexão e tente novamente"
 }

@@ -18,7 +18,15 @@ import {
   type RoofEdge,
   type RoofShape,
 } from '../../core/roof-shape.ts';
-import {loadSkeleton, onSkeletonsCome, skeletonNow, skeletonsPending} from '../../core/roof-skeleton.ts';
+import {
+  loadSkeleton,
+  needsSkeleton,
+  onSkeletonsCome,
+  skeletonFailed,
+  skeletonFor,
+  skeletonNow,
+  skeletonsPending,
+} from '../../core/roof-skeleton.ts';
 import {
   COVERING_ORDER,
   COVERINGS,
@@ -160,7 +168,7 @@ export function outsideMode(ed: Editor): OutsideMode {
    */
   function currentShapes(): RoofShape[] {
     const plan = roof();
-    const skeletonOf = skeletonNow();
+    const skeletonOf = skeletonFor(plan);
     if (!plan || !skeletonOf) return [];
     const key = JSON.stringify([plan, ed.plan.rooms, ed.plan.wall, ed.plan.storey?.id]);
     if (key === shapesKey) return shapes;
@@ -225,9 +233,24 @@ export function outsideMode(ed: Editor): OutsideMode {
       ed.plan.roof = {form};
       ed.commit();
       m.refresh();
-      return;
-    }
-    change({form, pitch: undefined, overhang: undefined});
+    } else change({form, pitch: undefined, overhang: undefined});
+    fetchSkeleton();
+  }
+
+  /**
+   * The skeleton's module, fetched the first time: the plan and the 3D are drawn again once it is there. Where it cannot come
+   * (offline, an old build's file gone after an update) the panel says so, where a gable or a hip roof never came and nothing
+   * was said.
+   */
+  function fetchSkeleton(): void {
+    if (skeletonNow()) return;
+    const panelAgain = (): void => {
+      if (ed.mode.id === 'outside') m.refresh();
+    };
+    loadSkeleton().then(() => {
+      ed.update();
+      panelAgain();
+    }, panelAgain);
   }
 
   /** The kind a wing's end is now, as the roof's shape has it. */
@@ -356,12 +379,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     if (top && top !== shownStorey(ed.plan).id) ed.showStorey(top);
     outsideBefore = ed.view.outsideViewOn();
     ed.view.setOutsideView(true);
-    // the skeleton's module is fetched the first time: the plan and the 3D are drawn again once it is there
-    if (!skeletonNow())
-      loadSkeleton().then(
-        () => ed.update(),
-        () => {},
-      );
+    fetchSkeleton();
   };
 
   // ---------- the roof plan over the plan ----------
@@ -531,6 +549,15 @@ export function outsideMode(ed: Editor): OutsideMode {
       forms.append(button);
     }
     box.append(forms);
+    // a gable or a hip roof is not built while the skeleton's module cannot load (fetchSkeleton): said, with a way to try again
+    if (plan && needsSkeleton(plan) && skeletonFailed()) {
+      const failed = el(
+        `<p class="roof-hint roof-failed">${esc(t('Could not load the roof: check the connection and try again'))}</p>`,
+      );
+      const again = el(`<button class="soft roof-retry">${esc(t('Try again'))}</button>`);
+      again.onclick = fetchSkeleton;
+      box.append(failed, again);
+    }
     if (plan && (plan.form === 'gable' || plan.form === 'hip')) {
       const broken = !!plan.broken;
       const toggle = el(

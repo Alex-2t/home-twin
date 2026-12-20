@@ -36,15 +36,17 @@ A switch Home Twin takes for a light, or one it cannot tell, is offered in **Lig
 1. Open **Lights**.
 2. Find the switch's row. Switches whose names look like something else are folded under **Other switches · N**; the
    search box (**Find a light or switch**) finds them too.
-3. Point at the row: a ✕ shows at its end.
+3. Point at the row: a ✕ shows at its end. On a touch screen it is always there.
 4. Click ✕ (**Not a light**). The switch moves to **Devices** as **Something else**.
 5. In **Devices**, tap its chip and pick what it powers.
 
 To go the other way, pick **Light** in the switch's chip in Devices, or tap **It's a light** on its row in Lights.
+Either way, its icon or the item it put on the plan comes off the model.
 
 A switch made a light by mistake goes back to the switches:
 
-- not placed yet: point at its row in **Lights** and click ↶ (**Not a light: back to the switches**);
+- not placed yet: point at its row in **Lights** and click ↶ (**Not a light: back to the switches**); on a touch screen
+  ↶ is always there;
 - placed: select the light and tap the bin (**Delete**).
 
 Its kind is then guessed again from its icon and name.

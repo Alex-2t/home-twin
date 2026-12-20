@@ -1105,7 +1105,7 @@
  "in comfort": "舒适",
  "ironing iron laundry": "熨烫 熨斗 熨衣板 烫衣板",
  "is under 0.25 m²": "面积小于 0.25 m²",
- "its menu: length, corner, remove wall": "墙体菜单：长度、角度、移除墙",
+ "its menu: window, door, remove wall, length": "墙体菜单：窗、门、移除墙、长度",
  "kW": "kW",
  "kWh": "kWh",
  "kids children play table activity": "儿童桌 游戏桌 小桌子 儿童",
@@ -2562,5 +2562,8 @@
  "Cameras": "摄像头",
  "{0, plural, one {# camera} other {# cameras}}": "{0, plural, other {# 个摄像头}}",
  "Open camera": "打开摄像头",
- "Someone is at the door": "有人按门铃"
+ "Someone is at the door": "有人按门铃",
+ "A room needs at least three corners.": "房间至少需要三个角。",
+ "Click a door or a window": "点击一扇门或一扇窗",
+ "Could not load the roof: check the connection and try again": "无法加载屋顶：请检查网络后重试"
 }

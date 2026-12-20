@@ -16,6 +16,7 @@ import {
   swingOf,
   MIN_OPENING,
   OPENING,
+  openingTop,
 } from '../../core/plan.ts';
 import {openingCoords, ceilingOf, WALL} from '../../core/geometry.ts';
 import {GARAGE_DOOR, isGarageDoor, turnGarageDoor} from '../../core/garage-door.ts';
@@ -510,7 +511,10 @@ export function openingsTool(ed: Editor): OpeningsTool {
       const b = el(`<button class="chip ${pano === k ? 'on' : ''}">${name}</button>`);
       b.onclick = () => {
         if (pano === k) return;
-        Object.assign(o, k ? panoramic() : {bottom: OPENING.window.bottom, top: OPENING.window.top});
+        Object.assign(
+          o,
+          k ? panoramic() : {bottom: OPENING.window.bottom, top: openingTop(plan(), 'window')},
+        );
         ed.commit();
       };
       ln.append(b);

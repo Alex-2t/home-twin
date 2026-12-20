@@ -1105,7 +1105,7 @@
  "in comfort": "w komforcie",
  "ironing iron laundry": "prasowanie żelazko",
  "is under 0.25 m²": "powierzchnia poniżej 0,25 m²",
- "its menu: length, corner, remove wall": "menu: długość, kąt, usuń ścianę",
+ "its menu: window, door, remove wall, length": "menu: okno, drzwi, usuń ścianę, długość",
  "kW": "kW",
  "kWh": "kWh",
  "kids children play table activity": "stolik dziecięcy zabawa",
@@ -2562,5 +2562,8 @@
  "Cameras": "Kamery",
  "{0, plural, one {# camera} other {# cameras}}": "{0, plural, one {# kamera} few {# kamery} many {# kamer} other {# kamery}}",
  "Open camera": "Otwórz kamerę",
- "Someone is at the door": "Ktoś dzwoni do drzwi"
+ "Someone is at the door": "Ktoś dzwoni do drzwi",
+ "A room needs at least three corners.": "Pomieszczenie musi mieć co najmniej trzy narożniki.",
+ "Click a door or a window": "Kliknij drzwi lub okno",
+ "Could not load the roof: check the connection and try again": "Nie udało się wczytać dachu: sprawdź połączenie i spróbuj ponownie"
 }

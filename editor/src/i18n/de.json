@@ -1105,7 +1105,7 @@
  "in comfort": "im Komfortbereich",
  "ironing iron laundry": "bügeln bügeleisen bügelbrett",
  "is under 0.25 m²": "Fläche unter 0,25 m²",
- "its menu: length, corner, remove wall": "Menü: Länge, Winkel, Wand entfernen",
+ "its menu: window, door, remove wall, length": "Menü: Fenster, Tür, Wand entfernen, Länge",
  "kW": "kW",
  "kWh": "kWh",
  "kids children play table activity": "kindertisch spieltisch",
@@ -2562,5 +2562,8 @@
  "Cameras": "Kameras",
  "{0, plural, one {# camera} other {# cameras}}": "{0, plural, one {# Kamera} other {# Kameras}}",
  "Open camera": "Kamera öffnen",
- "Someone is at the door": "Es klingelt an der Tür"
+ "Someone is at the door": "Es klingelt an der Tür",
+ "A room needs at least three corners.": "Ein Raum braucht mindestens drei Ecken.",
+ "Click a door or a window": "Tür oder Fenster anklicken",
+ "Could not load the roof: check the connection and try again": "Das Dach konnte nicht geladen werden: prüfe die Verbindung und versuch es erneut"
 }

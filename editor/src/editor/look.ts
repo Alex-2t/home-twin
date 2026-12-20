@@ -779,14 +779,21 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // The whole home at once (Editor.wholeHome): every floor's plan, the top one first; else the floor shown alone. A room of
   // the whole home is named by its floor too (`floor|room`: two floors may have a room of the same id), and opening it shows
   // its floor (selectRoom).
-  const floorPlans = (): {id: string | null; plan: Plan}[] =>
-    ed.wholeHome?.()
+  // `home`: every floor whichever is shown, as the scenes want it (they are the whole home's, plan.scenes).
+  const floorPlans = (home = false): {id: string | null; plan: Plan}[] =>
+    (home ? hasStoreys(ed.plan) : ed.wholeHome?.())
       ? storeysOf(ed.plan).map(floor => ({id: floor.id, plan: withStoreyShown(ed.plan, floor.id)}))
       : [{id: null, plan: ed.plan}];
   // every lamp of the rooms the panel shows: the whole home's, or the floor's
   const lightsNow = (): PlanLight[] => floorPlans().flatMap(floor => floor.plan.lights);
-  function model(): LookModel {
-    const all = floorPlans().flatMap(floor =>
+  // a lamp by its id: of the rooms the panel shows, else of another floor (a scene's)
+  const lampById = (id: string): PlanLight | undefined =>
+    lightsNow().find(lamp => lamp.id === id) ??
+    floorPlans(true)
+      .flatMap(floor => floor.plan.lights)
+      .find(lamp => lamp.id === id);
+  function model(home = false): LookModel {
+    const all = floorPlans(home).flatMap(floor =>
       overview(floor.plan, ed.sensorCtx(), ed.areaName, ed.ha).map(r =>
         floor.id ? {...r, id: `${floor.id}|${r.id}`} : r,
       ),
@@ -807,7 +814,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         name: l.name,
         kind: KIND[l.form] || l.form,
         form: l.form,
-        opt: lightsNow().find(x => x.id === l.id)?.opt,
+        opt: lampById(l.id)?.opt,
         ...lampState(l.id),
       }));
       const climate = r.dev.acs.map((a): LookClimate => {
@@ -857,7 +864,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     dim: number | null;
     wait: DeviceAwaited | null;
   } {
-    const L = lightsNow().find(x => x.id === id);
+    const L = lampById(id);
     const x = haLamp(L);
     if (!x) return {on: L?.on !== false, status: 'available', dim: null, wait: null};
     const entity = L!.entity!; // haLamp found the lamp's entity
@@ -1646,7 +1653,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       find(s, '.section-head span').textContent = c.title || t('Favorites');
       s.setAttribute('aria-label', c.title || t('Favorites'));
       s.classList.toggle('is-empty', !items.length);
-      const html = items.map(favTile).join('');
+      // a garage door's opener among them is known by its room (favTile)
+      const rooms = items.some(item => item.domain === 'cover') ? model().rooms : [];
+      const html = items.map(item => favTile(item, rooms)).join('');
       const g = find(s, '.fav-tiles');
       if (g.dataset.html !== html) {
         g.dataset.html = html;
@@ -1656,7 +1665,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   const favEntities = (c: FavCard, all = favItems()): FavItem[] =>
     c.entities.map(e => all.get(e) || {entity: e, name: e, domain: e.split('.')[0]});
-  function favTile(it: FavItem): string {
+  // A garage door's opener among the favorites is its own tile (garageTile): it asks before it opens and stops the door while
+  // it runs (D-148). As a plain cover it opened at one tap and a tap while it ran turned it round, and its tile in "Devices"
+  // is hidden while it is a favorite, so that was the only one left.
+  function favTile(it: FavItem, rooms: LookRoom[] = []): string {
+    for (const room of it.domain === 'cover' ? rooms : []) {
+      const contact = room.dev.contacts.find(candidate => candidate.entity === it.entity && candidate.opener);
+      if (contact) return garageTile(contact, room);
+    }
     const v = favView(it, ed.ha?.entity?.(it.entity));
     const busy = pend.has(it.entity);
     const r = roomOfArea(ed.plan, it.area);
@@ -1695,7 +1711,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       if (!r) return;
       for (const [id, html] of Object.entries(roomParts(r, M))) if (!html.trim()) empty.add(id);
     } else {
-      if (!sceneDevices(M.rooms).length) empty.add('scenes');
+      if (!homeSceneDevices(M).length) empty.add('scenes');
       if (!M.rooms.length) empty.add('rooms');
       for (const b of BUILTIN)
         if (
@@ -2083,9 +2099,16 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       .join('');
   }
   const settings = (): SceneSettings => ed.plan.scenes || {};
+  // The devices a scene acts on: every floor's, whichever the panel shows. The scenes are the whole home's (plan.scenes):
+  // "Away" turned off the floor shown only, and a scene saved there dropped what it did on the other floors. `shown`: the
+  // panel's model, taken as it is when it is the whole home already.
+  function homeSceneDevices(shown?: LookModel): SceneDevice[] {
+    const wholeShown = shown && (!hasStoreys(ed.plan) || ed.wholeHome?.());
+    return sceneDevices((wholeShown ? shown : model(true)).rooms);
+  }
   // scene buttons: nothing to control — no section; the tooltip says what it does (a customized one — how many actions)
   function scenes(M: LookModel): void {
-    const D = sceneDevices(M.rooms);
+    const D = homeSceneDevices(M);
     const S = settings();
     $('.scenes-panel').hidden = !D.length;
     for (const b of $$<HTMLButtonElement>('[data-action="scene-run"],[data-action="scene-edit"]'))
@@ -2099,7 +2122,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   // “Customize”: scene tabs, an action for each device grouped by room
   function sceneEditor(): void {
-    const M = model();
+    const M = model(true);
     const D = sceneDevices(M.rooms);
     const d = drafts[editing!]; // the editor shows the open scene
     const opts = (k: string): Array<[string, string]> =>
@@ -2141,7 +2164,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       <button class="scene-reset" data-action="scene-reset">${escape(t('Restore default actions'))}</button>`;
   }
   function openScene(id: string): void {
-    if (!drafts[id]) drafts[id] = sceneDraft(id, sceneDevices(model().rooms), settings()[id]);
+    if (!drafts[id]) drafts[id] = sceneDraft(id, homeSceneDevices(), settings()[id]);
     editing = id;
     ed.view.setGlow?.([]);
     render();
@@ -2156,7 +2179,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   // the plan stores only actions (no “No change”); if they match the defaults — no setting, the scene follows the plan again
   function saveScenes(): void {
-    const D = sceneDevices(model().rooms);
+    const D = homeSceneDevices();
     const S = {...settings()};
     for (const [id, d] of Object.entries(drafts)) {
       // without “No change”, what is left are the actions
@@ -2176,7 +2199,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   async function runScene(id: string): Promise<void> {
     if (busy || !SCENES.some(s => s.id === id)) return;
     const out = $('.scene-result');
-    const steps = scenePlan(id, sceneDevices(model().rooms), settings()[id]);
+    const steps = scenePlan(id, homeSceneDevices(), settings()[id]);
     // Nothing to send: said so, and where to choose, instead of "Completed" over nothing done. "Home" finds the hallway and the
     // kitchen by their names, and names in a language it does not know (a Turkish home, 2026-12-15) left it nothing to turn on.
     if (!steps.length) {
@@ -2197,7 +2220,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     let lights = 0;
     const r = await executeScene(steps, async (s: SceneStep): Promise<boolean | undefined> => {
       if (s.kind === 'light') {
-        const L = ed.plan.lights.find(x => x.id === s.id);
+        // a lamp of any floor (homeSceneDevices)
+        const L = lampById(s.id);
         if (!L) return false;
         if (!haLamp(L)) lights++;
         return lampCmd(L, s.action === 'on');
@@ -2595,12 +2619,17 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (!r) return '';
     const P = roomParts(r, M);
     const all = favItems();
+    // a garage door's opener among the room's favorites is known by the room (favTile)
+    const favTiles = (c: FavCard): string =>
+      favEntities(c, all)
+        .map(item => favTile(item, [r]))
+        .join('');
     const parts = layout(r.id)
       .map(c => {
         const html = !isFav(c)
           ? P[c.id]
           : c.entities.length
-            ? `<div class="section-label">${escape(c.title || t('Favorites'))}</div><div class="tiles room-fav">${favEntities(c, all).map(favTile).join('')}</div>`
+            ? `<div class="section-label">${escape(c.title || t('Favorites'))}</div><div class="tiles room-fav">${favTiles(c)}</div>`
             : '';
         return html.trim() ? `<div class="room-part" data-part="${escape(c.id)}">${html}</div>` : '';
       })
@@ -3182,7 +3211,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     else if (a === 'scene-cancel') closeEditor();
     // the reset button is in the open scene's editor
     else if (a === 'scene-reset') {
-      drafts[editing!] = sceneDraft(editing!, sceneDevices(model().rooms));
+      drafts[editing!] = sceneDraft(editing!, homeSceneDevices());
       sceneEditor();
     } else if (a === 'home') goHome();
     else if (a === 'floor') {

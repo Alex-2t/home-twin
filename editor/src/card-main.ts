@@ -19,7 +19,7 @@ import {
 } from './core/storeys.ts';
 import {createView} from './core/scene.ts';
 import {roofIn3d, roofKey, roofShapes} from './core/roof.ts';
-import {loadSkeleton, onSkeletonsCome, skeletonNow, skeletonsPending} from './core/roof-skeleton.ts';
+import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from './core/roof-skeleton.ts';
 import {migrate} from './core/plan.ts';
 import {syncRuns} from './core/runs.ts';
 import {syncFurnStrips} from './core/fixtures.ts';
@@ -456,7 +456,8 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       view.setRoof(null);
       return;
     }
-    const skeletonOf = skeletonNow();
+    // a flat or a shed roof needs no skeleton (skeletonFor)
+    const skeletonOf = skeletonFor(roof);
     if (!skeletonOf) {
       // not come (offline): asked for again with the next change of the plan
       loadSkeleton().then(

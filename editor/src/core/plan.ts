@@ -6,6 +6,7 @@ import {
   area,
   centroid,
   attachOpening,
+  ceilingOf,
   labelPoint,
   openingCoords,
   pointIn,
@@ -1434,7 +1435,8 @@ export function absorbRoom(
     }
   }
   if (!best || shared < per * 0.9) return null;
-  return mergeRooms(plan, wallAt(plan, room, best.i, best.t));
+  // the neighbour stays, whichever is larger: a hall deleted in the middle of smaller rooms swallowed one of them instead
+  return mergeRooms(plan, wallAt(plan, room, best.i, best.t), best.r);
 }
 
 /** The wall of room r that it shares with only room other (a stretch of one of r's sides, as wallAt gives it); none: null. */
@@ -1534,6 +1536,16 @@ export const OPENING: Record<OpeningKind, {w: number; bottom: number; top: numbe
   door: {w: 0.8, bottom: 0, top: 2.1},
   window: {w: 1.4, bottom: 0.85, top: 2.4},
 };
+// A window's head stays this far under a ceiling lower than its usual top (2.1–2.4 m), as a lowered ceiling leaves it
+// (ceiling.ts): a window put in, or made "Standard" again, reached above the wall
+const WINDOW_HEAD_UNDER_LOW_CEILING_METRES = 0.1;
+/** The top of a new opening of this kind: its usual one, a window's under a low ceiling. */
+export function openingTop(plan: {wall?: {height?: number}}, kind: OpeningKind): number {
+  const usual = OPENING[kind].top;
+  if (kind !== 'window') return usual;
+  const underCeiling = ceilingOf(plan) - WINDOW_HEAD_UNDER_LOW_CEILING_METRES;
+  return +Math.min(usual, underCeiling).toFixed(2);
+}
 export const ENTRY_W = 0.9;
 export const MIN_OPENING = 0.4;
 // A door leaf's positions: hinges at the edge's start (0) or end (1), opening into the room or outward.
@@ -1639,7 +1651,7 @@ export function addOpening(
     kind,
     at: {room: room.id, edge: i, s0: +(c - w / 2).toFixed(3), s1: +(c + w / 2).toFixed(3), d: 0},
     bottom: OPENING[kind].bottom,
-    top: OPENING[kind].top,
+    top: openingTop(plan, kind),
   };
   if (kind === 'door') o.swing = c - lo <= hi - c ? 0 : 1; // hinges at the nearer corner, the leaf opens into the room on the side that was clicked
   plan.openings.push(o);

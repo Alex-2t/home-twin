@@ -176,8 +176,9 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet are in the wa
 - The roof is worked out in the background. After you change a wall, the old roof stays until the new one is ready,
   usually at once, on a slow tablet within a second. A part that takes more than 5 seconds is left without a roof; no
   message is shown.
-- The roof needs a small extra file the first time it is shown. If it cannot be loaded (for example offline), no roof
-  appears; it is tried again with a later change.
+- A gable or hip roof needs a small extra file the first time it is shown; a flat or shed roof does not. If the file
+  cannot be loaded (for example offline), the roof's panel says **Could not load the roof: check the connection and try
+  again**, with **Try again**.
 - An AI build does not make the roof. Later rounds of the same build keep your flat-or-house answer and your roof.
 - Not there yet: chimneys, dormers and roof windows, a choice of facade colour, and the garden or plot around the house.
 - In the plan file the roof is `roof` and the flat-or-house answer is `dwelling` (see

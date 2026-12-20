@@ -72,7 +72,8 @@ Windows have no ⋯.
 
 Select a window. Its panel has two kinds and two numbers:
 
-- **Standard:** a sill at 85 cm and a top at 240 cm.
+- **Standard:** a sill at 85 cm and a top at 240 cm; under a ceiling lower than 250 cm, the top is 10 cm under the
+  ceiling. A new window starts this way.
 - **Floor-to-ceiling:** from the floor up to 10 cm under the ceiling.
 - **Sill:** the sill's height above the floor, in cm. The top stays where it is.
 - **Height:** the window's own height, in cm. The sill stays where it is.

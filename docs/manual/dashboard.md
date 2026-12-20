@@ -119,7 +119,8 @@ Tap **Home**, **Away** or **Night** under **Scenes**; pointing at one tells what
 The main lights are ceiling lights, pendants, spots and coves. The hallway and the kitchen are found by the room's name
 (a hallway, corridor, entrance, kitchen or kitchen-living room) in any of the editor's languages. Only what is not
 already as wanted gets a command; what Home Assistant cannot reach is skipped. The line under the buttons tells how it
-went, for example **Completed** · Commands sent: 3 · Already set: 2.
+went, for example **Completed** · Commands sent: 3 · Already set: 2. In a home of several floors a scene acts on every
+floor, whichever one the panel shows.
 
 ## Change what a scene does
 
@@ -144,7 +145,8 @@ went, for example **Completed** · Commands sent: 3 · Already set: 2.
 The overview's cards are **Now**, **Scenes**, **Rooms**, **Lights & climate**, **Security**, **Cleaning** and
 **Statistics**; a room's are **Lighting**, **Climate**, **Air conditioners**, **Curtains**, **Devices** and **More in
 the room**. A Favorites tile switches a light, switch, fan, siren, humidifier or toggle helper, runs a scene or script,
-presses a button, and opens or closes a cover. Anything else (a lock, a valve, a sensor, a camera…) opens its window in
+presses a button, and opens or closes a cover. A garage door's opener keeps its own tile there: closed, it asks **Tap
+again to open** first, and a tap while the door runs stops it. Anything else (a lock, a valve, a sensor, a camera…) opens its window in
 Home Assistant, so a stray tap never unlocks a door.
 
 ## Cameras and the doorbell

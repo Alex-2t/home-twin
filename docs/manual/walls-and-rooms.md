@@ -83,8 +83,9 @@ outline and removes the walls, doors and windows added since (it asks first).
 2. Press Delete or Backspace, or click the bin in its panel.
 
 Use this for the parts of the outline that are not your home (an empty corner of an L-shaped flat). A room with other
-rooms on almost all its sides is not left as a walled hole: it joins the neighbour it shares the longest wall with, and
-a note says "“Room 5” merged into “Hall”. ⌘Z to undo."
+rooms on almost all its sides is not left as a walled hole: the neighbour it shares the longest wall with takes its
+area and keeps its own name, even when it is the smaller one, and a note says "“Room 5” merged into “Hall”. ⌘Z to
+undo."
 
 ## Draw a separate room
 
@@ -105,7 +106,8 @@ With **Select**:
   walls stay.
 - **A corner**: drag it. The corners of the other rooms that meet there move with it, so the walls stay joined.
 - **A whole room**: drag it from inside. It moves in 5 cm steps; its furniture and lamps stay where they are.
-- **Remove a corner**: click it (it turns solid), then press Delete. A room keeps at least three corners.
+- **Remove a corner**: click it (it turns solid), then press Delete. A room keeps at least three corners: on a room of
+  three, Delete says **A room needs at least three corners.** and removes nothing.
 
 The **Wall** tool drags walls and corners too. Hovering over a wall shows its length.
 
