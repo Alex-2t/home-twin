@@ -226,6 +226,8 @@ export interface SceneView {
    * warm, as a lit room does (their lamps are not drawn: the light the 3D view has is the floor shown's).
    */
   setBelowLit(rooms: string[]): void;
+  /** The rooms someone is in now (core/presence.ts): their floors glow softly; []: none. */
+  setPresence(rooms: string[]): void;
   /** The walls, the floors and the glass; null: an empty scene. */
   set(plan2d: null): void;
   set(plan2d: WallPlan, rooms: Room[], openings: PlacedOpening[], selected?: string | null): void;
@@ -256,6 +258,11 @@ export interface SceneView {
   pick(clientX: number, clientY: number): PickHit | null;
   /** A point of the plan at height z, in the view's pixels. */
   project(point: Point, z?: number): [number, number];
+  /**
+   * Whether a lamp's fitting is drawn now: not while the facade it is on is hidden to show the room, nor for a lamp drawn as
+   * part of another fixture (a tap on the 3D switches only a lamp the eye sees, look/lamp-tap.ts).
+   */
+  lampShown(id: string): boolean;
   /** The view as it is now, drawn once more. */
   snapshot(): HTMLCanvasElement;
   /** The home seen from outside (every facade and the roof shown), or cut away as usual. */
@@ -1113,6 +1120,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let model: THREE.Group | null = null;
   let sides: FacadeGroup[] = [];
   let floors = new Map<string, THREE.Mesh>();
+  // The room selected in the editor (select) and the rooms someone is in (setPresence): their floors glow (glowFloors).
+  let selectedFloor: string | null = null;
+  let presentRooms = new Set<string>();
   let occluders: THREE.Mesh[] = [];
   // the windows' daylight panels by room (the realistic quality): made with the walls, kept to their rooms by the mask
   const windowLights = new Map<string, THREE.RectAreaLight[]>();
@@ -1628,6 +1638,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     selected?: string | null,
   ): void {
     roomsNow = rooms || [];
+    selectedFloor = selected ?? null;
     // another home may be lighter: the next move tries the full resolution again
     resolution.reset();
     dropRoomFx();
@@ -1703,6 +1714,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       floors.set(r.id, mesh);
       addFloorPieces(r, mesh, r.id === selected);
     }
+    glowFloors();
     add(prism(cutWells(plan2d.footprint, wellsUp), -STOREY_SLAB, 0), [slabMat, slabMat], model);
     // the walls under a staircase go up to its underside, not through its steps
     for (const b of underStairs(plan2d.interior, plan2d.stairs ?? [])) {
@@ -2859,6 +2871,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     });
     const meshes = fixtureMeshes(L, form, mat, r.polygon);
     meshes.forEach(m => {
+      // whose fitting it is (lampShown)
+      m.userData.lamp = L0.id;
       if (host) m.userData.off = true;
       else if (form === 'strip' || form === 'wall') {
         m.userData.probe = [r.polygon, Math.min(L.h, lightsCeiling - PROBE_UNDER_CEILING)];
@@ -3465,11 +3479,30 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     ground.material.opacity = d ? 0.4 : 0.22;
   }
   function select(id: string | null | undefined): void {
-    for (const [k, m] of floors)
-      m.traverse(o => {
+    selectedFloor = id ?? null;
+    glowFloors();
+  }
+  function setPresence(rooms: string[]): void {
+    presentRooms = new Set(rooms);
+    glowFloors();
+  }
+  // A floor's glow: blue for the room selected in the editor, a soft violet for a room someone is in, none for the others.
+  // Steady: an open door that glowed and breathed took the eye (setContacts).
+  const SELECTED_GLOW = {color: 0x2f6fd0, intensity: 0.35};
+  const PRESENCE_GLOW = {color: 0x8a6cff, intensity: 0.06};
+  function glowFloors(): void {
+    for (const [room, floor] of floors) {
+      let glow: {color: number; intensity: number} | null = null;
+      if (room === selectedFloor) glow = SELECTED_GLOW;
+      else if (presentRooms.has(room)) glow = PRESENCE_GLOW;
+      floor.traverse(part => {
+        if (!isMesh(part)) return;
         // floors and their pieces have standard materials
-        if (isMesh(o)) (o.material as THREE.MeshStandardMaterial).emissiveIntensity = k === id ? 0.35 : 0;
+        const material = part.material as THREE.MeshStandardMaterial;
+        if (glow) material.emissive.setHex(glow.color);
+        material.emissiveIntensity = glow ? glow.intensity : 0;
       });
+    }
   }
   // Home view (D-035): where the apartment opens and where “Home” leads. Until the user saves their own, the old
   // angle (32° around, 58° tilt), whole model. Their own is {t (look-at target), theta, phi, fit (frame size)}, stored in the plan.
@@ -4701,6 +4734,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       item,
     };
   }
+  function lampShown(id: string): boolean {
+    if (!fixtures.visible) return false;
+    return fixtures.children.some(fitting => fitting.userData.lamp === id && fitting.visible);
+  }
   // The view as it is now, drawn once more and handed over at once: a WebGL canvas keeps its picture only until the frame
   // ends, so the caller copies it straight away (the AI build's pins keep what the owner was looking at, ai-review.ts).
   // The picture's details that change while the view runs (quality.ts): the lamps lighting the rooms, and the sharp picture.
@@ -4839,6 +4876,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     spin,
     setClimate,
     setSwitchMarks,
+    setPresence,
     setContacts,
     setGarageDoors,
     setVacuums,
@@ -4876,6 +4914,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     controls,
     pick,
     project,
+    lampShown,
     snapshot,
     eyeShot,
   };
@@ -4898,6 +4937,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     'onOutsideView',
     'pick',
     'project',
+    'lampShown',
     'snapshot',
     'eyeShot',
   ]);

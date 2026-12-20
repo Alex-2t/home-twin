@@ -54,7 +54,18 @@ import {weatherNow, forecastSlots, degrees} from '../look/weather.ts';
 import {SCENES, sceneDevices, scenePlan, sceneDraft, executeScene} from '../look/scenes.ts';
 import {LAMP_SET_EVENT, type LampSet} from './link.ts';
 import {floorGlyph} from './floor-glyph.ts';
-import {securityDevices, securityAlerts, leakView, waterView, valveCommand} from '../look/security.ts';
+import {
+  allCameras,
+  securityDevices,
+  securityAlerts,
+  leakView,
+  waterView,
+  valveCommand,
+} from '../look/security.ts';
+import {openCameraWall, openDoorbellWindow} from '../look/cameras.ts';
+import type {CameraWindows, DoorbellWindow} from '../look/cameras.ts';
+import {doorbellCamera, doorbellsOf, newRings} from '../look/doorbell.ts';
+import type {Doorbell} from '../look/doorbell.ts';
 import {drawDemoFeed, openCameraPreview} from '../look/camera.ts';
 import {vacuumDevices, vacuumStatus, vacuumButton, vacuumHomeEnabled, vacuumCommand} from '../look/vacuum.ts';
 import {roomOfArea} from '../core/sensors.ts';
@@ -79,6 +90,9 @@ import {
 } from '../look/layout.ts';
 import {FAV_DOMAINS, favView, favCommand} from '../look/favorites.ts';
 import {tipWanted} from '../core/daynight.ts';
+import {presenceSensors, roomsPresence} from '../core/presence.ts';
+import type {RoomPresence} from '../core/presence.ts';
+import {noteAge} from '../look/notes.ts';
 import {dayNightTip} from './daynight-tip.ts';
 import {createNotes, NOTES_MARKUP, NOTE_SETTINGS_MARKUP, NOTE_EASE_STYLE} from './look-notes.ts';
 import {alertCatalog, linkCatalog} from '../look/home-events.ts';
@@ -86,6 +100,8 @@ import {pressHold} from '../look/press-hold.ts';
 import {deviceWait} from '../look/device-wait.ts';
 import type {DeviceAwaited} from '../look/device-wait.ts';
 import {modelTaps} from '../look/model-tap.ts';
+import {lampTipSpot, lampUnder, lampsOnScreen} from '../look/lamp-tap.ts';
+import type {LampOnScreen, ScreenSpot} from '../look/lamp-tap.ts';
 import {roomAt} from './ai-pins.ts';
 import type {EventItem, EventState} from '../look/home-events.ts';
 import type {
@@ -113,7 +129,7 @@ import type {
 } from '../core/types.ts';
 import type {Chip, ClimateTile, LightTile, RoomReadings} from '../look/overview.ts';
 import type {SceneChoice, SceneDevice, SceneStep} from '../look/scenes.ts';
-import type {SecurityDevices} from '../look/security.ts';
+import type {SecurityCamera, SecurityDevices, SecurityRoom} from '../look/security.ts';
 import type {VacuumAction, VacuumDevice} from '../look/vacuum.ts';
 import type {BuiltinCard, FavCard} from '../look/layout.ts';
 import type {EnergyStats, HealthEntity, SectionData, SectionId, StatsSources} from '../look/stats.ts';
@@ -478,7 +494,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   const root = host.attachShadow({mode: 'open'});
   root.innerHTML = `<style>${CARD_CSS}\n${OWN}</style>
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
-      <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div>${NOTES_MARKUP()}</div>
+      <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div>${NOTES_MARKUP()}</div>
         <div class="view-controls"></div><div class="view-wait" role="status" aria-label="${escape(t('Loading…'))}" hidden><span><i class="loader"></i></span></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
       <aside class="sidebar" aria-label="${escape(t('Home controls'))}">
@@ -535,10 +551,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (open) panel.replaceChildren(pictureContent(control, pictureMore));
     $('.view-controls [data-action=picture]')?.setAttribute('aria-expanded', String(open));
   }
-  // A tap on a room in the 3D opens it, as its chip does (look/model-tap.ts, tapRoom). A press on the model is seen before the
-  // popovers over it close on it (the 3D picture's just below, the notifications' on the document): one that closes a popover
-  // is no tap.
-  const taps = modelTaps(tapRoom);
+  // A tap on a room in the 3D opens it, as its chip does; in a room opened, a tap on one of its lamps switches it (look/model-tap.ts,
+  // look/lamp-tap.ts, tapModel). A press on the model is seen before the popovers over it close on it (the 3D picture's just
+  // below, the notifications' on the document): one that closes a popover is no tap.
+  const taps = modelTaps(tapModel);
   const onModel = (e: PointerEvent): boolean => e.composedPath()[0] === ed.view.renderer?.domElement;
   addEventListener(
     'pointerdown',
@@ -551,6 +567,20 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   );
   addEventListener('pointerup', e => taps.up(e), true);
   addEventListener('pointercancel', e => taps.cancel(e), true);
+  // A mouse over a lamp of the room opened: the hand, and the lamp's name and state beside it (a finger sees it after its tap).
+  addEventListener(
+    'pointermove',
+    e => {
+      if (e.pointerType !== 'mouse' || e.buttons) return;
+      const over = on && onModel(e) ? tappableLampAt(e.clientX, e.clientY) : null;
+      hoverLamp(over, [e.clientX, e.clientY]);
+    },
+    true,
+  );
+  // the mouse left the window: no lamp under it
+  addEventListener('pointerout', e => {
+    if (!e.relatedTarget) hoverLamp(null);
+  });
   // a press anywhere else closes it, on the 3D too (outside this panel's shadow root)
   addEventListener(
     'pointerdown',
@@ -622,6 +652,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   const waits = deviceWait(() => render());
   // “Security”: devices; the valve asks {entity, action}; commands in flight
   let sec: SecurityDevices = {camera: null, water: [], leaks: []};
+  // every camera, the overview's first (look/cameras.ts: a tap on the tile shows them all when there are several)
+  let cams: SecurityCamera[] = [];
   let vac: VacuumDevice[] = [];
   let ask: {entity: string; action: string} | null = null;
   let askT: ReturnType<typeof setTimeout> | 0 = 0;
@@ -925,11 +957,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     $('[data-action="all-off"]').hidden = !M.rooms.some(r => r.lamps.some(l => l.on));
   }
   function rows(M: LookModel): void {
+    const presence = presenceShown();
     $('.room-list').innerHTML = M.rooms
       .map(r => {
         const lit = r.lamps.filter(l => l.on).length;
         const parts = roomLine(M.climate[r.id], {lit, lights: r.lamps.length});
         const on: Array<{kind: string; icon: string; label: string}> = [];
+        if (presence.get(r.id)?.here)
+          on.push({kind: 'presence', icon: 'person', label: t('someone in the room')});
         if (lit)
           on.push({
             kind: 'light',
@@ -1078,14 +1113,56 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       return r ? M.rooms.find(x => x.id === r.id) || null : null;
     });
   }
+  function camsOf(M: LookModel): SecurityCamera[] {
+    return allCameras(ed.ha, (area): SecurityRoom | null => {
+      const room = roomOfArea(ed.plan, area);
+      return room ? M.rooms.find(found => found.id === room.id) || null : null;
+    });
+  }
+  // The cameras' screen and the doorbell's window (look/cameras.ts): a camera's still as Home Assistant has it now, and its
+  // own window with the live stream.
+  const cameraWindows: CameraWindows = {
+    frameOf: entity => {
+      const state = ed.ha?.entity?.(entity);
+      if (!state || ['unavailable', 'unknown'].includes(state.state)) return null;
+      const picture = state.attributes?.entity_picture;
+      if (typeof picture !== 'string' || !picture) return null;
+      return ed.ha?.url?.(picture) || picture;
+    },
+    openCamera: entity => ed.ha?.moreInfo?.(entity),
+  };
+  // ---------- the doorbell (look/doorbell.ts): a ring heard while the dashboard is open shows the door's camera ----------
+  // when each doorbell last rang, as last heard; cleared as the dashboard opens
+  const doorbellsHeard = new Map<string, string | null>();
+  let doorbellShown: {entity: string; opened: DoorbellWindow} | null = null;
+  function listenForDoorbells(): void {
+    if (ed.ha?.demo) return;
+    const doorbells = doorbellsOf(ed.ha?.entities?.() ?? []);
+    if (!doorbells.length) return;
+    const rang = newRings(doorbells, entity => ed.ha?.entity?.(entity) ?? null, doorbellsHeard, Date.now());
+    for (const doorbell of rang) showDoorbell(doorbell);
+  }
+  function showDoorbell(doorbell: Doorbell): void {
+    const now = Date.now();
+    const stillOpen = !!root.querySelector('.doorbell-dialog');
+    if (stillOpen && doorbellShown?.entity === doorbell.entity) {
+      doorbellShown.opened.rangAgain(now);
+      return;
+    }
+    const camera = doorbellCamera(doorbell, camsOf(model()), area => roomOfArea(ed.plan, area)?.id ?? null);
+    const opened = openDoorbellWindow(root, {name: doorbell.name, at: now}, camera, cameraWindows);
+    doorbellShown = {entity: doorbell.entity, opened};
+  }
   // tiles are rebuilt only when the set changes: otherwise the camera frame would flicker with every home event
   function watch(): void {
     const grid = $('.watch-grid');
     const one = sec.water.length === 1;
     const hl = (r: string | null | undefined): string => (r ? ` data-highlight="${escape(r)}"` : '');
     const off = vac.filter(v => v.status !== 'available'); // an unavailable robot shows here as a small tile; it has no row in “Cleaning”
+    const several = !ed.ha?.demo && cams.length > 1;
     const key = JSON.stringify([
       sec.camera && [sec.camera.entity, sec.camera.name, sec.camera.room],
+      several && cams.length,
       sec.water.map(w => [w.entity, w.name, w.room]),
       sec.leaks.length > 0,
       off.map(v => [v.entity, v.name]),
@@ -1095,9 +1172,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       const c = sec.camera;
       grid.innerHTML =
         (c
-          ? `<button class="cam-tile loading" data-action="cam-open" data-id="${escape(c.entity)}"${hl(c.room)} aria-label="${escape(c.name)}: ${escape(t('open camera'))}">
+          ? `<button class="cam-tile loading" data-action="cam-open" data-id="${escape(c.entity)}"${hl(c.room)} aria-label="${escape(several ? t('Cameras') : `${c.name}: ${t('open camera')}`)}">
           ${ed.ha?.demo ? '<canvas width="960" height="540" aria-hidden="true"></canvas>' : '<img alt="" decoding="async">'}
-          <span class="cam-badge"><i></i>${escape(c.name)}</span><time class="cam-time"></time><span class="cam-empty">${escape(t('No image'))}</span></button>`
+          <span class="cam-badge"><i></i>${escape(c.name)}</span>${several ? `<span class="cam-count">${escape(t('{0, plural, one {# camera} other {# cameras}}', cams.length))}</span>` : ''}<time class="cam-time"></time><span class="cam-empty">${escape(t('No image'))}</span></button>`
           : '') +
         sec.water
           .map(
@@ -2294,8 +2371,32 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // readings, not controls: rows of icon, name and value, with no button look and no hover (the owner: “sensors must not look like buttons”)
   // The rooms whose technical readings the user opened: kept while the panel redraws.
   const technicalOpen = new Set<string>();
-  const reading = (ic: string, name: string, value: string, on = false): string =>
-    `<div class="reading${on ? ' on' : ''}" role="listitem"><span class="reading-ic">${icon(ic)}</span><span class="reading-name">${escape(name)}</span><span class="reading-value">${escape(value)}</span></div>`;
+  // on: in amber (an open door); tone: a class of its own (here: someone seen, in the presence violet)
+  const reading = (ic: string, name: string, value: string, on = false, tone = ''): string =>
+    `<div class="reading${on ? ' on' : ''}${tone ? ' ' + tone : ''}" role="listitem"><span class="reading-ic">${icon(ic)}</span><span class="reading-name">${escape(name)}</span><span class="reading-value">${escape(value)}</span></div>`;
+  // Someone in a room (core/presence.ts), by the panel's room ids (a floor's `floor|room` in the whole home).
+  function presenceShown(): Map<string, RoomPresence> {
+    const shown = new Map<string, RoomPresence>();
+    const sensors = presenceSensors(ed.ha?.entities?.() ?? []);
+    if (!sensors.length) return shown;
+    const stateOf = (entity: string): HassEntityState | null => ed.ha?.entity?.(entity) ?? null;
+    for (const floor of floorPlans())
+      for (const room of roomsPresence(floor.plan.rooms, sensors, stateOf))
+        shown.set(floor.id ? `${floor.id}|${room.room}` : room.room, room);
+    return shown;
+  }
+  // A room's presence sensors in "More in the room": "Motion" while one sees someone, else when it last saw anyone ("12 min
+  // ago", "yesterday at 21:40"), or "No motion" when Home Assistant does not say when.
+  function presenceReadings(r: LookRoom): string[] {
+    const room = presenceShown().get(r.id);
+    if (!room) return [];
+    return room.sensors.map(sensor => {
+      if (sensor.here === null) return reading('person', sensor.name, t('Device unavailable'));
+      if (sensor.here) return reading('person', sensor.name, t('Motion'), false, 'here');
+      const lastSeen = sensor.since === null ? t('No motion') : noteAge(sensor.since);
+      return reading('person', sensor.name, lastSeen);
+    });
+  }
   function extras(r: LookRoom): string {
     const used = new Set([r.sens.t?.entity, r.sens.h?.entity, r.sens.co2?.entity].filter(Boolean));
     const technical: string[] = [];
@@ -2337,7 +2438,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           c.open,
         ),
       );
-    const all = [...doors, ...reads];
+    const all = [...presenceReadings(r), ...doors, ...reads];
     if (!all.length && !technical.length) return '';
     const label = `<div class="section-label">${escape(t('More in the room'))}</div>`;
     const rows = all.length ? `<div class="readings" role="list">${all.join('')}</div>` : '';
@@ -2751,6 +2852,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
 
   function render(): void {
     if (!on) return;
+    listenForDoorbells();
     if (press.held()) {
       // a press is on: the control under it stays, the 3D still follows HA; the panel is redrawn once it is over
       syncLights();
@@ -2787,6 +2889,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     } else if (lv === 'overview') {
       const on = new Set(layout().map(c => c.id));
       sec = secOf(M);
+      cams = camsOf(M);
       heading(M);
       weather();
       nowChips(M);
@@ -2860,13 +2963,112 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     render();
     $('.sidebar').scrollTop = 0;
   }
-  // A tap on the 3D (model-tap.ts): the room under it, as its chip opens it. Not while a scene or the panel's layout is being
-  // changed (a tap would throw the changes away), and not on a compact card, which opens the whole card itself (card-main.ts).
-  function tapRoom(x: number, y: number): void {
+  // A tap on the 3D (model-tap.ts): in a room opened, one of its lamps under it is switched (lamp-tap.ts); else the room under
+  // it opens, as its chip opens it. Not while a scene or the panel's layout is being changed (a tap would throw the changes
+  // away), and not on a compact card, which opens the whole card itself (card-main.ts).
+  function tapModel(x: number, y: number): void {
     if (!on || host.classList.contains('compact')) return;
     if (editing || lay || dnd) return;
+    const lamp = tappableLampAt(x, y);
+    if (lamp) return switchTappedLamp(lamp, [x, y]);
     const room = roomUnder(x, y);
     if (room && room !== cur()) selectRoom(room);
+  }
+
+  // ---------- a lamp switched by a tap on it in the 3D (look/lamp-tap.ts) ----------
+  // How long a lamp's name and state stay beside it after a tap, when it answers at once.
+  const LAMP_TIP_MS = 1800;
+  // The lamp tapped last, its tip shown until `until` or while the lamp is awaited (device-wait.ts); null: none.
+  let tappedLamp: {id: string; until: number} | null = null;
+  // The lamp under the mouse; null: none.
+  let hoveredLamp: string | null = null;
+  // Where the mouse is over that lamp, or where the lamp was tapped: the tip stands over the spot of the fitting nearest it.
+  let lampPointer: ScreenSpot = [0, 0];
+  let lampTipFrame = 0;
+  let lampTipShownHtml = '';
+  // The lamps of the room opened, each with its fitting on the page. None outside a room, in the whole home of several floors
+  // (its floors are drawn stacked), on a compact card, or while the panel is being changed.
+  function openRoomLampsOnScreen(): LampOnScreen[] {
+    if (!on || nav.current.level !== 'room' || ed.wholeHome?.()) return [];
+    if (host.classList.contains('compact') || editing || lay || dnd) return [];
+    const room = cur();
+    const camera = ed.view.camera;
+    const canvas = ed.view.renderer?.domElement;
+    if (!room || !camera || !canvas) return [];
+    const box = canvas.getBoundingClientRect();
+    // a lamp on a wall hidden to show the room is not drawn, and takes no tap
+    const drawn = ed.plan.lights.filter(light => ed.view.lampShown(light.id));
+    return lampsOnScreen(drawn, room, ([x, y], height): ScreenSpot | null => {
+      const spot = camera.position.clone().set(x, height, -y).project(camera);
+      if (spot.z >= 1) return null;
+      return [box.left + ((spot.x + 1) / 2) * box.width, box.top + ((1 - spot.y) / 2) * box.height];
+    });
+  }
+  // The lamp of the room opened under a spot of the page; null: none within reach.
+  function tappableLampAt(x: number, y: number): string | null {
+    return lampUnder(openRoomLampsOnScreen(), [x, y]);
+  }
+  // A lamp tapped in the 3D: switched as its tile switches it, its name and what it does now shown beside it.
+  function switchTappedLamp(id: string, pointer: ScreenSpot): void {
+    const turnOn = !lampState(id).on;
+    turn([id], turnOn);
+    tappedLamp = {id, until: performance.now() + LAMP_TIP_MS};
+    lampPointer = pointer;
+    showLampTip();
+  }
+  // The mouse came over a lamp of the room opened, or left it: the hand over a lamp, the view's own grab elsewhere.
+  // The cursor is set again on every move over a lamp: the view's own drag sets its grab back when a press ends (scene.ts).
+  function hoverLamp(id: string | null, pointer?: ScreenSpot): void {
+    const canvas = ed.view.renderer?.domElement;
+    if (canvas && id) canvas.style.cursor = 'pointer';
+    if (id && pointer) lampPointer = pointer;
+    if (id === hoveredLamp) return;
+    if (canvas && !id) canvas.style.cursor = 'grab';
+    hoveredLamp = id;
+    showLampTip();
+  }
+  function showLampTip(): void {
+    if (!lampTipFrame) lampTipFrame = requestAnimationFrame(placeLampTip);
+  }
+  // The tip beside the lamp under the mouse or tapped, kept beside it as the camera moves; hidden once there is none.
+  function placeLampTip(): void {
+    lampTipFrame = 0;
+    const tip = $('.lamp-tip');
+    const id = lampTipLamp();
+    const lamp = id ? openRoomLampsOnScreen().find(found => found.id === id) : undefined;
+    const spot = lamp ? lampTipSpot(lamp, lampPointer) : null;
+    if (!id || !spot) {
+      tip.hidden = true;
+      return;
+    }
+    const html = lampTipHtml(id);
+    if (html !== lampTipShownHtml) {
+      lampTipShownHtml = html;
+      tip.innerHTML = html;
+    }
+    const box = tip.parentElement!.getBoundingClientRect();
+    const left = (spot[0] - box.left).toFixed(1);
+    const top = (spot[1] - box.top).toFixed(1);
+    tip.style.transform = `translate(${left}px,${top}px) translate(-50%,calc(-100% - 12px))`;
+    tip.hidden = false;
+    lampTipFrame = requestAnimationFrame(placeLampTip);
+  }
+  // The lamp whose tip is shown: the one under the mouse, else the one tapped while its time lasts or while it is awaited.
+  function lampTipLamp(): string | null {
+    if (hoveredLamp) return hoveredLamp;
+    if (!tappedLamp) return null;
+    const wait = lampState(tappedLamp.id).wait;
+    const awaited = wait !== null && wait.stage !== 'sent';
+    if (awaited || performance.now() < tappedLamp.until) return tappedLamp.id;
+    tappedLamp = null;
+    return null;
+  }
+  // "Ceiling light / On", or what an awaited lamp is doing ("Turning on…", "No response").
+  function lampTipHtml(id: string): string {
+    const light = lightsNow().find(found => found.id === id);
+    const state = lampState(id);
+    const doing = lampWaitText(state.wait) || (state.on ? t('On') : t('Off'));
+    return `<b>${escape(light?.name || id)}</b><small>${escape(doing)}</small>`;
   }
   // The room the panel lists under a spot of the 3D: the spot a little inside from what was hit (a wall's face is a room's
   // wall), else a room within a step of it; null: outside the home, or a room the panel does not list. The whole home of
@@ -3114,6 +3316,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       else if (b.dataset.highlight) flash([b.dataset.highlight]);
     } else if (a === 'cam-open') {
       if (ed.ha?.demo) openCameraPreview(root, sec.camera?.name);
+      else if (cams.length > 1) openCameraWall(root, cams, cameraWindows);
       else ed.ha?.moreInfo?.(id);
     } else if (a === 'now-chip') {
       const c = chips.find(x => x.key === b.dataset.key);
@@ -3366,6 +3569,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       shownDim.clear();
       st.tile = st.html = '';
       unsub = ed.ha?.onState?.(render) || null;
+      doorbellsHeard.clear();
       notes.open();
       render();
       wxT = setInterval(() => {
@@ -3386,7 +3590,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       clearInterval(camT);
       clearTimeout(askT);
       ask = null;
-      root.querySelector<HTMLDialogElement>('.camera-dialog')?.close();
+      // the demo camera's, the cameras' screen, the doorbell's
+      for (const dialog of root.querySelectorAll<HTMLDialogElement>('.camera-dialog')) dialog.close();
       clearTimeout(resultT);
       $('.scene-result').textContent = '';
       editing = null;

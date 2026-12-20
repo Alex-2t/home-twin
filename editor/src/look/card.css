@@ -137,6 +137,37 @@ p {
   pointer-events: none;
   overflow: hidden;
 }
+/* A lamp's name and state beside it in the 3D, while the mouse is over it or just after a tap switched it (look.ts). */
+.lamp-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lamp-tip[hidden] {
+  display: none;
+}
+.lamp-tip b {
+  font-weight: 600;
+}
+.lamp-tip small {
+  color: var(--muted);
+  font-size: 11px;
+}
 .view-controls {
   position: absolute;
   left: 21px;
@@ -1718,6 +1749,10 @@ button.ns-row:focus-visible {
 .room-badge.appliance {
   --badge: var(--green);
 }
+/* someone in the room: the violet its floor glows in the 3D (scene.ts PRESENCE_GLOW) */
+.room-badge.presence {
+  --badge: #8a6cff;
+}
 .room-temp {
   width: 42px;
   text-align: right;
@@ -2078,6 +2113,57 @@ button.ns-row:focus-visible {
   .camera-feed time {
     right: 8px;
   }
+}
+/* Every camera on one screen, and the doorbell's window (look/cameras.ts): the tiles are the overview's camera tile, larger. */
+.cam-wall {
+  width: min(1120px, calc(100vw - 28px));
+}
+.cam-wall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+.cam-wall-tile,
+.doorbell-feed {
+  aspect-ratio: 16 / 9;
+  min-height: 0;
+}
+.cam-wall-tile {
+  cursor: pointer;
+}
+.doorbell-feed {
+  display: block;
+  margin: 0 16px;
+}
+.cam-wall .cam-badge,
+.doorbell-dialog .cam-badge {
+  font-size: 12px;
+}
+.doorbell-dialog {
+  width: min(720px, calc(100vw - 28px));
+}
+.camera-dialog .doorbell-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 16px 16px;
+}
+.doorbell-actions button {
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.doorbell-actions .doorbell-open {
+  background: var(--ink);
+  color: var(--card);
 }
 
 /* Room entities without geometry: a valve, a boiler, an extractor fan, a relay's second channel.
@@ -4146,6 +4232,16 @@ button.ctile-head:hover strong {
   color: #ffffffd9;
   font-variant-numeric: tabular-nums;
 }
+/* the home's cameras, when it has several: a tap on the tile shows them all (look/cameras.ts) */
+.cam-count {
+  position: absolute;
+  left: 9px;
+  bottom: 7px;
+  z-index: 1;
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffffffd9;
+}
 .cam-empty {
   position: absolute;
   inset: 0;
@@ -5276,6 +5372,11 @@ button.mini-tile:hover:not(:disabled) {
 .reading.on .reading-ic,
 .reading.on .reading-value {
   color: var(--amber);
+}
+/* a presence sensor that sees someone: the violet the room's floor glows in (scene.ts PRESENCE_GLOW) */
+.reading.here .reading-ic,
+.reading.here .reading-value {
+  color: #8a6cff;
 }
 /* The technical readings (a valve's current, a plug's voltage): one quiet line that opens them under it. */
 .readings-more {

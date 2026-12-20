@@ -117,6 +117,8 @@ const shapes: Record<string, string> = {
   plug: '<path d="M12 21.5v-4M9 8V2.5M15 8V2.5"/><path d="M6.5 8h11v4.5a4.5 4.5 0 0 1-4.5 4.5h-2a4.5 4.5 0 0 1-4.5-4.5Z"/>',
   // A garage door's opener (D-148): a garage with its sectional door. Our own, in this set's style.
   garage: '<path d="M3 20.5V9l9-5.5L21 9v11.5"/><path d="M6.5 20.5v-9h11v9M6.5 14.5h11M6.5 17.5h11"/>',
+  // Someone in a room (core/presence.ts): a person. Our own, in this set's style.
+  person: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20.5a7 7 0 0 1 14 0"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 };

@@ -80,6 +80,7 @@ import {homeFacts} from './gallery.ts';
 import {NOT_ADMIN_CSS} from '../look/roles.ts';
 import {liveScene, shareStackedCovers} from '../core/devices.ts';
 import {switchScene} from '../core/switches.ts';
+import {roomsWithSomeoneNow} from '../core/presence.ts';
 import {
   lowerStoreys,
   lowerStoreysKey,
@@ -753,6 +754,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     view?: string;
     below?: string;
     belowLit?: string;
+    presence?: string;
   } = {
     walls: '',
     lights: '',
@@ -884,6 +886,13 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.view.setContacts?.(live.contacts);
       ed.view.setGarageDoors?.(live.garages);
       ed.view.setVacuums?.(live.vacuums);
+      // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
+      const present = roomsWithSomeoneNow(plan.rooms, ha);
+      const presentKey = present.join('|');
+      if (presentKey !== keys.presence) {
+        keys.presence = presentKey;
+        ed.view.setPresence?.(present);
+      }
       const placed = plan.lights.filter(l => l.placed);
       const ceiling = ceilingOf(plan);
       // the openings too: the windows' daylight is kept to its rooms by the same mask (D-143)

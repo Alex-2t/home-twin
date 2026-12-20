@@ -2557,5 +2557,10 @@
  "Share usage statistics": "Делиться статистикой использования",
  "Anonymous: the steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has. Never names, places or photos.": "Анонимно: какие шаги вы проходите, какую мебель из каталога ставите, сколько в плане комнат, светильников и устройств. Никогда — названия, места или фото.",
  "No connection to our server": "Нет связи с нашим сервером",
- "We keep trying. Your build is not lost.": "Пробуем снова. Ваша сборка не потеряется."
+ "We keep trying. Your build is not lost.": "Пробуем снова. Ваша сборка не потеряется.",
+ "someone in the room": "в комнате кто-то есть",
+ "Cameras": "Камеры",
+ "{0, plural, one {# camera} other {# cameras}}": "{0, plural, one {# камера} few {# камеры} many {# камер} other {# камеры}}",
+ "Open camera": "Открыть камеру",
+ "Someone is at the door": "Звонят в дверь"
 }

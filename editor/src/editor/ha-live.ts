@@ -558,11 +558,13 @@ export function liveHA(initial: Hass): LiveHaLayer {
         .sort()
         .map(e => {
           const attributes = hass.states[e].attributes;
+          const device = reg(e)?.device_id;
           return {
             entity: e,
             name: nameOf(e),
             area: areaOf(e),
             domain: e.split('.')[0],
+            ...(device ? {device} : {}),
             ...(attributes.device_class ? {cls: attributes.device_class} : {}),
             ...(attributes.unit_of_measurement ? {unit: attributes.unit_of_measurement} : {}),
           };

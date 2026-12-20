@@ -2557,5 +2557,10 @@
  "Share usage statistics": "Compartilhar estatísticas de uso",
  "Anonymous: the steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has. Never names, places or photos.": "Anônimas: os passos que você dá, os móveis do catálogo que você coloca, quantos cômodos, luzes e dispositivos sua planta tem. Nunca nomes, lugares ou fotos.",
  "No connection to our server": "Sem conexão com nosso servidor",
- "We keep trying. Your build is not lost.": "Continuamos tentando. Sua construção não se perde."
+ "We keep trying. Your build is not lost.": "Continuamos tentando. Sua construção não se perde.",
+ "someone in the room": "há alguém no cômodo",
+ "Cameras": "Câmeras",
+ "{0, plural, one {# camera} other {# cameras}}": "{0, plural, one {# câmera} other {# câmeras}}",
+ "Open camera": "Abrir câmera",
+ "Someone is at the door": "Tocaram a campainha"
 }

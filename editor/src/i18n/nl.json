@@ -2557,5 +2557,10 @@
  "Share usage statistics": "Gebruiksstatistieken delen",
  "Anonymous: the steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has. Never names, places or photos.": "Anoniem: welke stappen je zet, welke catalogusmeubels je plaatst, hoeveel kamers, lampen en apparaten je plattegrond heeft. Nooit namen, plaatsen of foto’s.",
  "No connection to our server": "Geen verbinding met onze server",
- "We keep trying. Your build is not lost.": "We blijven het proberen. Je build gaat niet verloren."
+ "We keep trying. Your build is not lost.": "We blijven het proberen. Je build gaat niet verloren.",
+ "someone in the room": "er is iemand in de kamer",
+ "Cameras": "Camera’s",
+ "{0, plural, one {# camera} other {# cameras}}": "{0, plural, one {# camera} other {# camera’s}}",
+ "Open camera": "Camera openen",
+ "Someone is at the door": "Er wordt aangebeld"
 }

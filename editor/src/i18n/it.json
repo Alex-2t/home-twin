@@ -2557,5 +2557,10 @@
  "Share usage statistics": "Condividi statistiche d’uso",
  "Anonymous: the steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has. Never names, places or photos.": "Anonime: i passaggi che fai, gli arredi del catalogo che posizioni, quante stanze, luci e dispositivi ha la tua pianta. Mai nomi, luoghi o foto.",
  "No connection to our server": "Nessuna connessione al nostro server",
- "We keep trying. Your build is not lost.": "Continuiamo a provare. La tua costruzione non va persa."
+ "We keep trying. Your build is not lost.": "Continuiamo a provare. La tua costruzione non va persa.",
+ "someone in the room": "c’è qualcuno nella stanza",
+ "Cameras": "Videocamere",
+ "{0, plural, one {# camera} other {# cameras}}": "{0, plural, one {# videocamera} other {# videocamere}}",
+ "Open camera": "Apri videocamera",
+ "Someone is at the door": "Suonano alla porta"
 }

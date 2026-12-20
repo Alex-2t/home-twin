@@ -1464,6 +1464,8 @@ export interface HaEntityItem {
   name: string;
   area: string | null;
   domain: string;
+  /** Its device in Home Assistant (live only, when it has one). */
+  device?: string;
   /** The demo layer lists its sensors' null class and unit as they are. */
   cls?: string | null;
   unit?: string | null;

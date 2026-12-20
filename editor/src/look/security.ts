@@ -26,6 +26,8 @@ export interface SecurityCamera {
   room: string | null;
   ok: boolean;
   picture: string | null;
+  /** Its device in Home Assistant, when it has one: a doorbell's camera is of the doorbell's device (look/doorbell.ts). */
+  device?: string;
 }
 
 /** A water valve: 'available', 'unavailable' or 'unbound' (no entity); value: its state in HA (open, closed, opening, closing). */
@@ -98,6 +100,36 @@ const lost = (x: HassEntityState | null): boolean => !x || ['unavailable', 'unkn
 const ENTRY =
   /вход|прихож|коридор|двер|front|door|entr|porch|hall|eingang|flur|haustür|entrée|porte|entrada|puerta|ingresso|porta|voordeur|hal\b|wejści|drzwi|门/i;
 
+/**
+ * Every camera of Home Assistant, the one at the entrance first (a hallway's, or one named so), the others in Home
+ * Assistant's order: the overview's tile shows the first, "Cameras" all of them (look/cameras.ts).
+ */
+export function allCameras(
+  ha: SecurityHa | null | undefined,
+  room: (area: string | null) => SecurityRoom | null = () => null,
+): SecurityCamera[] {
+  if (!ha?.devices) return [];
+  const cameras = ha
+    .devices()
+    .filter(device => device.domain === 'camera')
+    .map(device => {
+      const state = ha.entity?.(device.entity) || null;
+      const camera: SecurityCamera = {
+        entity: device.entity,
+        name: device.name || device.entity,
+        room: room(device.area)?.id || null,
+        ok: !lost(state),
+        picture: lost(state) ? null : state?.attributes?.entity_picture || null,
+      };
+      if (device.device) camera.device = device.device;
+      const atEntrance = room(device.area)?.kind === 'hall' || ENTRY.test(device.name || '');
+      return {camera, atEntrance};
+    });
+  const entrance = cameras.find(found => found.atEntrance) ?? cameras[0];
+  if (!entrance) return [];
+  return [entrance.camera, ...cameras.filter(found => found !== entrance).map(found => found.camera)];
+}
+
 // “Security” devices from the HA layer: devices() → [{entity, name, area, domain, cls, battery?, low?}] (battery — charge
 // percentage, low — the “battery low” flag of the same device), entity(e) → {state, attributes, last_changed}.
 // room(area) → {id, short, kind} — the plan room with that area, or null.
@@ -114,18 +146,7 @@ export function securityDevices(
   if (!ha?.devices) return out;
   const ent = (e: string): HassEntityState | null => ha.entity?.(e) || null;
   const list = ha.devices();
-  const cams = list.filter(d => d.domain === 'camera').map(d => ({d, r: room(d.area)}));
-  const cam = cams.find(c => c.r?.kind === 'hall' || ENTRY.test(c.d.name || '')) || cams[0];
-  if (cam) {
-    const x = ent(cam.d.entity);
-    out.camera = {
-      entity: cam.d.entity,
-      name: cam.d.name || cam.d.entity,
-      room: cam.r?.id || null,
-      ok: !lost(x),
-      picture: lost(x) ? null : x?.attributes?.entity_picture || null,
-    };
-  }
+  out.camera = allCameras(ha, room)[0] ?? null;
   for (const d of list.filter(isWaterValve)) {
     const x = ent(d.entity);
     out.water.push({

@@ -2557,5 +2557,10 @@
  "Share usage statistics": "分享使用统计",
  "Anonymous: the steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has. Never names, places or photos.": "匿名：所走的步骤、放置的目录家具、平面图中房间、灯和设备的数量。绝不包含名称、位置或照片。",
  "No connection to our server": "无法连接我们的服务器",
- "We keep trying. Your build is not lost.": "正在重试。你的构建不会丢失。"
+ "We keep trying. Your build is not lost.": "正在重试。你的构建不会丢失。",
+ "someone in the room": "房间里有人",
+ "Cameras": "摄像头",
+ "{0, plural, one {# camera} other {# cameras}}": "{0, plural, other {# 个摄像头}}",
+ "Open camera": "打开摄像头",
+ "Someone is at the door": "有人按门铃"
 }

@@ -25,6 +25,7 @@ import {syncRuns} from './core/runs.ts';
 import {syncFurnStrips} from './core/fixtures.ts';
 import {liveScene} from './core/devices.ts';
 import {switchScene} from './core/switches.ts';
+import {roomsWithSomeoneNow} from './core/presence.ts';
 import {ceilingOf, validate} from './core/geometry.ts';
 import {
   tryPlanWalls,
@@ -102,7 +103,7 @@ type SubscribePlan = (
 
 /** What a drawn part of the scene was last drawn from (JSON): the home view, the lights, the walls, the room mask. */
 type DrawnKeys = Partial<
-  Record<'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit' | 'roof', string>
+  Record<'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit' | 'roof' | 'presence', string>
 >;
 
 let models: Promise<void> | null = null; // furniture models: loaded once per page for every card
@@ -503,6 +504,13 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     view.setContacts?.(l.contacts);
     view.setGarageDoors?.(l.garages);
     view.setVacuums?.(l.vacuums);
+    // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
+    const present = roomsWithSomeoneNow(plan.rooms, ha);
+    const presentKey = present.join('|');
+    if (presentKey !== keys.presence) {
+      keys.presence = presentKey;
+      view.setPresence?.(present);
+    }
   }
   // no home yet: say so, and administrators get a way to the editor
   function empty(on: boolean): void {
