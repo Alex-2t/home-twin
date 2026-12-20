@@ -5,13 +5,14 @@
   "scripts": {
     "build": "node build.ts",
     "dev": "node build.ts --serve",
-    "test": "node --test src/*.test.ts src/core/*.test.ts src/editor/*.test.ts src/look/*.test.ts src/i18n/*.test.ts tools/sync-check/*.test.ts tools/release-check/*.test.ts",
+    "test": "node --test src/*.test.ts src/core/*.test.ts src/editor/*.test.ts src/look/*.test.ts src/i18n/*.test.ts tools/sync-check/*.test.ts tools/release-check/*.test.ts tools/release-review/*.test.ts",
     "format": "prettier --write \"src/**/*.ts\" \"demo/**/*.ts\" \"tools/**/*.ts\" \"*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"demo/**/*.ts\" \"tools/**/*.ts\" \"*.ts\"",
     "typecheck": "tsc -p .",
     "english": "node tools/no-cyrillic.ts",
     "sync": "node tools/sync-check/index.ts",
     "release-check": "node tools/release-check/index.ts",
+    "release-review": "node tools/release-review/index.ts",
     "check": "npm run format:check && npm run typecheck && npm test && npm run english && npm run sync -- --warn-only"
   },
   "dependencies": {

@@ -30,7 +30,9 @@ later:
 - **A release**: a line or two for the version at the top of every `editor/src/i18n/whats-new/*.json`;
   `npm run sync -- --release X.Y.Z` checks them. Before the release is made, `npm run release-check -- X.Y.Z` in `editor/`
   checks the committed `HEAD` as a release (the zip, a clean `npm run check`, Home Assistant in Docker); every step it
-  names as failed is fixed first ([integration/README.md](integration/README.md)).
+  names as failed is fixed first ([integration/README.md](integration/README.md)). Then `npm run release-review -- X.Y.Z`
+  asks Claude, on the maintainer's own subscription and only on the maintainer's machine, what needs judgement: is the
+  manual true of each commit, are the notes. It lists; the maintainer decides. An assistant runs it only when asked to.
 
 ## Pushing
 
