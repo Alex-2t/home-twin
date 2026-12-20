@@ -72,7 +72,7 @@ example `floor: Upstairs` or `height: 70vh`:
 
 | Option      | What it does                                                                                                                                                                           |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dashboard` | The ID after `home-twin-3d-` in a published dashboard’s address. Omit it for the main dashboard.                                                                                       |
+| `dashboard` | The ID after `home-twin-3d-` in a published dashboard’s address. Omit it for the main dashboard. An ID that matches no dashboard takes the main dashboard's view, without a message.   |
 | `floor`     | Floor name, Home Assistant floor or ID, in any letter case. By default, **Sky island** opens **Outside** and **Standard view** opens on the saved floor or the nearest entrance floor. |
 | `height`    | A number is pixels. Without it: 600 px, a compact card 360 px. In a panel view and in a sections view the card fills the space Home Assistant gives it instead.                        |
 | `compact`   | `false` keeps the card whole on any dashboard.                                                                                                                                         |
@@ -121,7 +121,9 @@ smoke, a vacuum's error) always show.
 
 **Switch a lamp in 3D.** In a room you opened, tap a lamp in the 3D (within about 22 px of it) to switch it, as its tile
 does. With a mouse the pointer turns into a hand over a lamp, with its name and state beside it; after a tap they show
-for a moment. A drag that starts on a lamp turns the view. In the overview, a tap opens the room instead.
+for a moment. A drag that starts on a lamp turns the view. In the overview, a tap opens the room instead. Lamps take no
+tap in the whole home of several floors (its floors are drawn stacked), and a lamp on a wall hidden to show the room is
+not drawn, so it takes none either.
 
 <!-- picture: a bedroom opened, the tip "Ceiling light / On" over the lamp that was tapped -->
 

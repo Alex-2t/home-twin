@@ -75,8 +75,8 @@ has no colour choice.
 ## Cover a terrace or leave it open
 
 Outdoor rooms with no floor over them can be under the roof or open to the sky. An outdoor room is one with a railing on
-some side (a wall's **Railing** button in the Plan step) or one named as outdoors: a balcony, terrace, patio, porch,
-loggia, veranda or garden.
+some side (click its outer wall, then **⋯** › **Railing instead of the wall**; see [Walls and rooms](walls-and-rooms.md))
+or one named as outdoors: a balcony, terrace, patio, porch, loggia, veranda or garden.
 
 At first, an outdoor room with walls all round (a covered patio, a porch, a loggia) is under the roof. One with a
 railing on some side, or a garden, is open. Open ones are outlined with a dashed line and marked **No roof**.

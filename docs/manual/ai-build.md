@@ -25,7 +25,8 @@ While a build is on its way, the card shows it: its state, a bar and the time le
 
 ## Sign in
 
-The AI build needs an account. The upload page asks for it first: **Sign in to read your plan free**.
+The AI build needs an account. The upload page asks for it first: **Sign in to read your plan free**. Adding a video to
+a build while signed out asks **Sign in to build** instead.
 
 1. Type your email and click **Send code**.
 2. Type the 6-digit code from the email and click **Sign in**.

@@ -1,6 +1,6 @@
 {
  "0.8.0": [
-  "Ilha flutuante: qualquer painel pode mostrar sua casa numa ilha flutuante, com o dia, a noite e o tempo do Home Assistant no céu. Escolha-a para cada painel em Ambiente, o passo que substitui Fora: toda casa o tem, com o telhado, então uma casa nova não pergunta mais se é apartamento ou casa.",
+  "Ilha flutuante: qualquer painel pode mostrar sua casa numa ilha flutuante, com o dia, a noite e o tempo do Home Assistant no céu. Escolha-a em Ambiente, onde agora você pode criar vários painéis da mesma casa, cada um com seu próprio visual. Ambiente substitui Fora e existe em toda casa, com o telhado, então uma casa nova não pergunta mais se é apartamento ou casa.",
   "Toque numa luminária no 3D para ligá-la ou desligá-la. Cômodos onde há alguém brilham de leve, todas as câmeras abrem numa só tela, e a campainha tocando abre sua própria janela.",
   "As cenas atuam em todos os andares, e um portão da garagem nos Favoritos pede um segundo toque antes de abrir. No fim da configuração, o editor pede uma vez uma estrela no GitHub; um clique só é contado se você compartilhar estatísticas de uso."
  ],

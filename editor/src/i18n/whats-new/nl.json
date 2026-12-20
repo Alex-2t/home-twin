@@ -1,6 +1,6 @@
 {
  "0.8.0": [
-  "Zwevend eiland: elk dashboard kan je woning op een zwevend eiland tonen, met dag, nacht en het weer uit Home Assistant in de lucht. Je kiest het per dashboard in Omgeving, de stap die Buiten vervangt: elke woning heeft hem, met het dak, dus een nieuwe woning vraagt niet meer of het een appartement of huis is.",
+  "Zwevend eiland: elk dashboard kan je woning op een zwevend eiland tonen, met dag, nacht en het weer uit Home Assistant in de lucht. Je kiest het in Omgeving, waar je nu meerdere dashboards van dezelfde woning kunt maken, elk met een eigen weergave. Omgeving vervangt Buiten en is er voor elke woning, met het dak, dus een nieuwe woning vraagt niet meer of het een appartement of huis is.",
   "Tik op een lamp in 3D om hem te schakelen. Kamers waar iemand is lichten zacht op, alle camera’s openen op één scherm en een deurbel die gaat opent een eigen venster.",
   "Scènes werken op alle verdiepingen, en een garagedeur in Favorieten vraagt om een tweede tik voordat hij opengaat. Aan het eind van de instelling vraagt de editor één keer om een ster op GitHub; een klik telt alleen mee als je gebruiksstatistieken deelt."
  ],

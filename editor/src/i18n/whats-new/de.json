@@ -1,6 +1,6 @@
 {
  "0.8.0": [
-  "Schwebende Insel: Jedes Dashboard kann dein Zuhause auf einer schwebenden Insel zeigen, mit Tag, Nacht und dem Wetter aus Home Assistant am Himmel. Du wählst sie pro Dashboard im Schritt Umgebung, der Außen ersetzt: Jedes Zuhause hat ihn, samt Dach, daher fragt ein neues Zuhause nicht mehr nach Wohnung oder Haus.",
+  "Schwebende Insel: Jedes Dashboard kann dein Zuhause auf einer schwebenden Insel zeigen, mit Tag, Nacht und dem Wetter aus Home Assistant am Himmel. Du wählst sie im Schritt Umgebung, wo du jetzt mehrere Dashboards desselben Zuhauses anlegen kannst, jedes mit eigenem Aussehen. Umgebung ersetzt Außen und ist bei jedem Zuhause da, samt Dach, daher fragt ein neues Zuhause nicht mehr nach Wohnung oder Haus.",
   "Tippe im 3D auf eine Lampe, um sie zu schalten. Räume, in denen jemand ist, leuchten leicht, alle Kameras öffnen sich auf einem Bildschirm, und eine klingelnde Türklingel öffnet ihr eigenes Fenster.",
   "Szenen wirken auf allen Etagen, und ein Garagentor in den Favoriten öffnet erst nach einem zweiten Tippen. Am Ende der Einrichtung bittet der Editor einmal um einen Stern auf GitHub; ein Klick wird nur gezählt, wenn du die Nutzungsstatistik teilst."
  ],
