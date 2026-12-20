@@ -17,6 +17,8 @@ export interface ReviewOptions {
   out: string | null;
   /** Only list what would be asked. */
   list: boolean;
+  /** Ask every commit anew, even one asked before with the same question (memory.ts). */
+  again: boolean;
 }
 
 export interface CommitInfo {
@@ -32,10 +34,20 @@ export interface CommitInfo {
   toolingOnly: boolean;
 }
 
+/** A line of the release's code: a file from the repository's root and its line. */
+export interface CodePlace {
+  file: string;
+  line: number;
+}
+
 export interface ManualFinding {
   kind: 'wrong' | 'missing';
   file: string;
   line?: number;
+  /** "wrong": the page's words that are false, as the page has them. */
+  quote?: string;
+  /** "wrong": where the code shows what it does instead. */
+  code: CodePlace[];
   text: string;
 }
 
@@ -51,6 +63,8 @@ export interface NoteClaim {
   verdict: 'true' | 'wrong' | 'unclear';
   /** What in the code shows it. */
   why: string;
+  /** Where the code shows it. */
+  code: CodePlace[];
 }
 
 export interface LeftOut {
@@ -61,6 +75,20 @@ export interface LeftOut {
 export interface NotesAnswer {
   claims: NoteClaim[];
   leftOut: LeftOut[];
+}
+
+/** The second reading of a "wrong": is what the page, or the notes' line, says false of the code. */
+export interface Verdict {
+  verdict: 'confirmed' | 'refuted';
+  why: string;
+}
+
+/** What became of a "wrong" before it may stop the tag. */
+export interface FindingCheck {
+  /** Why its evidence does not hold (the words are not on the page, a line of code is not there); null when it holds. */
+  unsupported: string | null;
+  /** The second reading; null while not asked (its evidence did not hold, or the subscription's limit came first). */
+  verification: ClaudeRun<Verdict> | null;
 }
 
 /** One `claude -p` call: its answer when it gave one, else why not. */

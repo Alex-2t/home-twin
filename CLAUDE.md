@@ -31,10 +31,10 @@ later:
   tag, made only when the maintainer asks: `git tag vX.Y.Z` on the commit with the notes, then `git push origin vX.Y.Z`.
   Pushing the tag runs the sync check with the notes, the release check (the zip, a clean `npm run check`, Home
   Assistant in Docker) and the release review (Claude, on the maintainer's own subscription, reads the manual and the
-  notes against the commits), and stops the tag on a failure or a finding. Only then is the GitHub release published,
-  from that tag: `gh release create vX.Y.Z --verify-tag`. Never a release that makes its own tag (GitHub's page, or
-  `gh release create` before the tag is pushed): it passes by all of it. How each works:
-  [integration/README.md](integration/README.md).
+  notes against the commits), and stops the tag on a failure, or on what the review confirms false in the manual or the
+  notes; what it finds missing is in its report, to read. Only then is the GitHub release published, from that tag:
+  `gh release create vX.Y.Z --verify-tag`. Never a release that makes its own tag (GitHub's page, or `gh release create`
+  before the tag is pushed): it passes by all of it. How each works: [integration/README.md](integration/README.md).
 
 ## Pushing
 

@@ -11,7 +11,7 @@ const CALL_TIMEOUT_MS = 25 * 60 * 1000;
 const MS_PER_MINUTE = 60 * 1000;
 // the subscription's login, as `claude auth status` names it; an API key or a cloud provider is refused
 const SUBSCRIPTION_LOGIN = 'claude.ai';
-const INSTRUCTIONS_FILE = path.join(import.meta.dirname, 'instructions.md');
+export const INSTRUCTIONS_FILE = path.join(import.meta.dirname, 'instructions.md');
 
 /**
  * The environment without what would take Claude Code off the subscription: an API key or token, a proxy's address, and

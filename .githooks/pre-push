@@ -7,7 +7,8 @@
 #   1. the sync check with the release's notes in every language;
 #   2. the release check (editor/tools/release-check): the zip, a clean npm run check, Home Assistant in Docker;
 #   3. the release review (editor/tools/release-review): Claude, on the maintainer's own subscription, reads the manual
-#      and the notes against the commits, and stops the tag when it finds anything.
+#      and the notes against the commits, and stops the tag on what it finds false there, with its evidence checked and
+#      confirmed by a second reading; what it finds missing is in its report, to read.
 # Each of 2 and 3 leaves a stamp for the commit when it passes, so a tag pushed again for the same commit is not checked
 # twice. The GitHub release is published from the pushed tag after: gh release create vX.Y.Z --verify-tag.
 #
@@ -81,7 +82,7 @@ Release check of $release failed: fix it and tag the fixed commit, or, on the ma
   fi
 
   if [ -f "$stamps/$release-$commit.review" ]; then
-    echo "Release review of $release: found nothing before for this commit ($stamps/$release-$commit.review)."
+    echo "Release review of $release: nothing stopped the tag before for this commit ($stamps/$release-$commit.review)."
   elif [ "$RELEASE_REVIEW_OK" = "1" ]; then
     echo "Release review of $release: its findings accepted (RELEASE_REVIEW_OK=1)."
   else
@@ -90,8 +91,8 @@ Release check of $release failed: fix it and tag the fixed commit, or, on the ma
     if [ ! -f "$stamps/$release-$commit.review" ]; then
       status=1
       notes="$notes
-Release review of $release found something, or could not ask: read its report. Fix it and tag the fixed commit, or, once
-the maintainer has read it and accepts it: RELEASE_REVIEW_OK=1 git push …"
+Release review of $release found something false in the manual or the notes, or could not finish: read its report. Fix
+it and tag the fixed commit, or, once the maintainer has read it and accepts it: RELEASE_REVIEW_OK=1 git push …"
     fi
   fi
 done

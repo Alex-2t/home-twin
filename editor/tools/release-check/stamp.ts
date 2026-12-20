@@ -10,12 +10,17 @@ export type StampKind = 'check' | 'review';
 
 const STAMP_FOLDER = 'home-twin-release';
 
-/** `<git folder>/home-twin-release/<version>-<commit>.<kind>` */
-export function stampFile(repository: string, version: string, sha: string, kind: StampKind): string {
+/** `<git folder>/home-twin-release`: the stamps, and the release review's memory of commits. */
+export function releaseFolder(repository: string): string {
   const gitFolder = runOrThrow('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
     cwd: repository,
   }).trim();
-  return path.join(gitFolder, STAMP_FOLDER, `${version}-${sha}.${kind}`);
+  return path.join(gitFolder, STAMP_FOLDER);
+}
+
+/** `<git folder>/home-twin-release/<version>-<commit>.<kind>` */
+export function stampFile(repository: string, version: string, sha: string, kind: StampKind): string {
+  return path.join(releaseFolder(repository), `${version}-${sha}.${kind}`);
 }
 
 /** Leaves the stamp, with what passed in it for a reader; gives back its path. */
