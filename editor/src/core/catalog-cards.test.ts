@@ -7,6 +7,7 @@ import {
   cardsOf,
   popularCards,
   shownModels,
+  tileCards,
   variantSize,
 } from './catalog-cards.ts';
 import {searchCatalog} from './catalog-search.ts';
@@ -141,5 +142,20 @@ test("Popular is the most used models' own cards", () => {
   assert.deepEqual(
     popularCards().map(card => card.key),
     TOP,
+  );
+});
+
+test("a group's tile shows each of its models before a second kind of one", () => {
+  const sofas = catalogGroups(null).find(group => group.key === 'sofas');
+  assert.ok(sofas);
+  assert.deepEqual(
+    tileCards(sofas, 4).map(card => card.key),
+    ['loungeSofa', 'sofaCorner', 'sofaU', 'sofaBed'],
+  );
+  // a group of fewer models fills the tile with more kinds of them, in the group's order
+  const oneModel = {key: 'test', name: 'test', cards: cardsOf(entry('loungeSofa')).slice(0, 3)};
+  assert.deepEqual(
+    tileCards(oneModel, 4).map(card => card.key),
+    ['loungeSofa', 'loungeSofa:scandi', 'loungeSofa:low'],
   );
 });

@@ -11,11 +11,20 @@ guided setup (**Run setup**) has a **Furniture** step after **Link rooms**. It n
 The tabs at the top of the catalog are rooms: **All**, **Bedroom**, **Living room**, **Kitchen**, **Storage**,
 **Office**, **Hallway**, **Bathroom**, **Kids' room**, **Climate**, **Decor** and **Garage & outdoor**.
 
-- **All** starts with **Popular** (the bed, the sofa, the wardrobe, kitchen units, the toilet, curtains, a rug…), then
-  every group by what things are: **Sofas**, **Beds**, **Wardrobes**, **Kitchen units**, **Appliances**, **Baths &
-  showers**, **Plants & vases**, **Heating & air** and more. Last: **Not in the catalog**, with the **Custom item**.
-- A room's tab shows that room's groups only; groups of one card go under **Other**. A click on a group's heading folds
-  it, and the catalog remembers that in this browser.
+- **All** starts with two rows of **Popular** (the bed, the nightstand, the wardrobes, the sofa, the corner sofa).
+  **25 more** under them shows the rest of it (the coffee table, kitchen units, the toilet, curtains, a rug…), and
+  **Show fewer** hides them again.
+- Under **Categories** each group of things is a tile: **Sofas**, **Beds**, **Wardrobes**, **Kitchen units**,
+  **Appliances**, **Baths & showers**, **Plants & vases**, **Heating & air** and more. A tile shows up to four of the
+  group's pieces, its name and how many cards it has.
+- A click on a tile opens the group: its cards alone, and above them, under the tabs, the way back (**All**, with an
+  arrow), the group's name and its count. The group stays open while you place its pieces; the way back returns to the
+  tiles where you left them, and another tab closes the group.
+- Last: **Not in the catalog**, with the **Custom item**.
+- A room's tab shows that room's groups only, each with its cards under its heading; groups of one card go under
+  **Other**.
+- A click on a heading (**Popular**, **Categories**, **Not in the catalog**, a group's in a room's tab) folds it, and
+  the catalog remembers that in this browser.
 - Each card shows the piece, its name and the size it comes in (width × depth, cm).
 
 Many pieces come in several looks, each a card of its own. Sofas, corner and U-shaped sofas and armchairs come in

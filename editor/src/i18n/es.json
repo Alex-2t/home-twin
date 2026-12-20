@@ -2593,5 +2593,7 @@
  "Preview only": "Solo vista previa",
  "A room needs at least three corners.": "Una habitación necesita al menos tres esquinas.",
  "Click a door or a window": "Haz clic en una puerta o una ventana",
- "Could not load the roof: check the connection and try again": "No se pudo cargar el tejado: revisa la conexión e inténtalo de nuevo"
+ "Could not load the roof: check the connection and try again": "No se pudo cargar el tejado: revisa la conexión e inténtalo de nuevo",
+ "Categories": "Categorías",
+ "Show fewer": "Mostrar menos"
 }

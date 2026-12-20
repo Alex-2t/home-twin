@@ -68,13 +68,26 @@ import {stairsShapeLine} from '../stairs-ui.ts';
 import {isStairs} from '../../core/catalog.ts';
 import {snapKeepingTurn} from '../../core/stairs-place.ts';
 import {searchCatalog} from '../../core/catalog-search.ts';
-import {catalogCards, catalogGroups, modelCard, popularCards} from '../../core/catalog-cards.ts';
-import type {CatalogCard} from '../../core/catalog-cards.ts';
+import {catalogCards, catalogGroups, modelCard, popularCards, tileCards} from '../../core/catalog-cards.ts';
+import type {CatalogCard, CatalogGroup} from '../../core/catalog-cards.ts';
 
 // How long a finger is held still on a thing before the "what is here" menu opens, ms (a phone's own long press).
 const HOLD_MS = 500;
 // The pattern chip that stands for an item's own pattern (patSpec): no named pattern has this key.
 const CUSTOM_PATTERN = ' custom';
+// The catalog's grid has three columns (styles.css, .catalog); "Popular" shows two rows of it until "N more" is pressed.
+const CATALOG_COLUMNS = 3;
+const POPULAR_ROWS = 2;
+// The pieces a group's tile shows, two by two.
+const TILE_PICTURES = 4;
+
+/** A catalog tab's name on its chip: the long room names shortened. */
+function tabLabel(tab: string): string {
+  if (tab === t('Kitchen & dining')) return t('Kitchen');
+  if (tab === t('Home office')) return t('Office');
+  if (tab === t('Lighting & decor')) return t('Decor');
+  return tab;
+}
 
 /** Whether an item has a pattern of its own that is drawn (a patSpec that is not drawable is drawn as its pat). */
 const hasOwnPattern = (item: FurnitureItem): boolean =>
@@ -851,6 +864,13 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   // ---------- top row, catalog, panel above the object ----------
   let query = '';
   let cat = t('All');
+  // "All" shows its groups as tiles; a tile opens its group, whose cards are then shown alone under a way back (the owner:
+  // "All" was 300 cards in a row). The open group stays open while the panel is drawn again, as placing a piece does.
+  let openGroup: string | null = null;
+  // How far the tiles were scrolled when a group was opened: the way back returns there.
+  let tilesScroll = 0;
+  // "Popular" shows its first rows until "N more" is pressed.
+  let popularWhole = false;
   m.refresh = () => {
     if (ed.mode !== m) return;
     $('tools').innerHTML = '';
@@ -884,19 +904,29 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       }
     };
     for (const c of [t('All'), ...CATEGORIES]) {
-      const b = el(
-        `<button class="${c === cat ? 'on' : ''}">${esc(c === t('Kitchen & dining') ? t('Kitchen') : c === t('Home office') ? t('Office') : c === t('Lighting & decor') ? t('Decor') : c)}</button>`,
-      );
+      const b = el(`<button class="${c === cat ? 'on' : ''}">${esc(tabLabel(c))}</button>`);
       b.onclick = () => {
         cat = c;
+        openGroup = null;
+        side.scrollTop = 0;
         chips.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
         renderCatalog();
       };
       chips.appendChild(b);
     }
+    // the way back from an open group, pinned with the search and the tabs
+    const crumb = el(`<div class="cat-crumb" hidden></div>`);
+    top.appendChild(crumb);
     const holder = el(`<div></div>`);
     side.appendChild(holder);
     const size = (card: CatalogCard): string => `${Math.round(card.w * 100)}×${Math.round(card.d * 100)}`;
+    // Back from a group with the keyboard: the focus returns to the group's tile, the one the arrows go on from.
+    const focusTile = (key: string): void => {
+      const tile = holder.querySelector<HTMLElement>(`.tile[data-group="${CSS.escape(key)}"]`);
+      if (!tile) return;
+      tile.dataset.rovingLast = '';
+      tile.focus();
+    };
     // The pictures are drawn once, the first time the catalog is shown, a few at a time (drawThumbnails): the catalog opens at
     // once and each picture comes into its card as it is drawn, in whichever catalog is shown by then. "Popular" first.
     function drawCatalogPictures(): void {
@@ -921,14 +951,21 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         }));
       drawThumbnails(subjects, (key, picture) => {
         pictures[key] = picture;
-        for (const image of $('side-body').querySelectorAll(`.item[data-key="${CSS.escape(key)}"] img`))
+        const selector = `.item[data-key="${CSS.escape(key)}"] img, img[data-thumb="${CSS.escape(key)}"]`;
+        for (const image of $('side-body').querySelectorAll(selector))
           if (image instanceof HTMLImageElement) image.src = picture;
       });
     }
     function renderCatalog(): void {
       drawCatalogPictures();
       holder.innerHTML = '';
+      crumb.innerHTML = '';
+      crumb.hidden = true;
       const q = query.trim().toLowerCase();
+      // the tab's groups (catalog-cards.ts), and the one opened from a tile of "All", if any; a search shows its finds
+      // instead
+      const groups = catalogGroups(cat === t('All') ? null : cat);
+      const group = q || cat !== t('All') ? undefined : groups.find(tabGroup => tabGroup.key === openGroup);
       const own = modelCard(byId('custom')!); // the catalog's custom item
       const cardHint = t('Select an item, then click the plan. You can also drag it.');
       const addCard = (grid: HTMLElement, card: CatalogCard, name?: string | null): void => {
@@ -956,6 +993,29 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         };
         grid.appendChild(it);
       };
+      // A group's tile: a few of its pieces (tileCards), its name and how many cards it has; a click opens it. A tile is
+      // an .item of a .catalog grid, so the arrows walk the tiles as they walk the cards (app.ts).
+      const addTile = (grid: HTMLElement, tileGroup: CatalogGroup): void => {
+        const pictures = tileCards(tileGroup, TILE_PICTURES)
+          .map(
+            card =>
+              `<img data-thumb="${esc(card.key)}" src="${ed.thumbs?.[card.key] || ''}" draggable="false" alt="">`,
+          )
+          .join('');
+        const count = tileGroup.cards.length;
+        const tile = el(
+          `<button type="button" class="item tile" data-group="${esc(tileGroup.key)}" aria-label="${esc(tileGroup.name)}, ${count}"><span class="pics">${pictures}</span><b>${esc(tileGroup.name)}</b><small>${count}</small></button>`,
+        );
+        tile.onclick = e => {
+          tilesScroll = side.scrollTop;
+          openGroup = tileGroup.key;
+          renderCatalog();
+          side.scrollTop = 0;
+          // Enter or Space: the focus goes on to the group's first card
+          if (e.detail === 0) holder.querySelector<HTMLElement>('.catalog .item')?.focus();
+        };
+        grid.appendChild(tile);
+      };
       // a search: the cards named by it first, then by a word of the name, then inside a name, then by its room or tags
       // (“kitchen” also finds the kitchen cabinets, “oven” — the hob and the tall cabinet); the custom item last
       if (q) {
@@ -969,22 +1029,68 @@ export function furnitureMode(ed: Editor): FurnitureMode {
             grid,
           );
         addCard(grid, own, found.length ? null : query.trim().replace(/^./, x => x.toUpperCase()));
+      } else if (group) {
+        // an open group: its cards alone, under the way back to the tiles
+        crumb.hidden = false;
+        const back = el(
+          `<button type="button" class="back" title="${t('Back')}">${icon('left', 14)}${esc(tabLabel(cat))}</button>`,
+        );
+        back.onclick = e => {
+          openGroup = null;
+          renderCatalog();
+          side.scrollTop = tilesScroll;
+          if (e.detail === 0) focusTile(group.key);
+        };
+        crumb.append(back, el(`<span class="name">${esc(group.name)}</span>`));
+        crumb.append(el(`<span class="count">${group.cards.length}</span>`));
+        const grid = el(`<div class="catalog"></div>`);
+        holder.appendChild(grid);
+        group.cards.forEach(card => addCard(grid, card));
+      } else if (cat === t('All')) {
+        // "All": the most used first, its first rows only; then every group as a tile; last the custom item. Each section
+        // folds, and stays as the user left it.
+        const popular = popularCards();
+        const popularBody = section(holder, 'catalog-popular', t('Popular'), {
+          count: popular.length,
+          className: 'cat-group',
+        });
+        const popularGrid = el(`<div class="catalog"></div>`);
+        popularBody.appendChild(popularGrid);
+        const shown = popularWhole ? popular.length : POPULAR_ROWS * CATALOG_COLUMNS;
+        popular.slice(0, shown).forEach(card => addCard(popularGrid, card));
+        if (popular.length > POPULAR_ROWS * CATALOG_COLUMNS) {
+          const notShown = popular.length - shown;
+          const label = popularWhole ? t('Show fewer') : t('{0} more', notShown);
+          const more = el(`<button type="button" class="soft cat-more">${esc(label)}</button>`);
+          more.onclick = () => {
+            popularWhole = !popularWhole;
+            renderCatalog();
+          };
+          popularBody.appendChild(more);
+        }
+        const tilesBody = section(holder, 'catalog-groups', t('Categories'), {className: 'cat-group'});
+        const tiles = el(`<div class="catalog tiles"></div>`);
+        tilesBody.appendChild(tiles);
+        groups.forEach(tabGroup => addTile(tiles, tabGroup));
+        const customBody = section(holder, 'catalog-custom', t('Not in the catalog'), {
+          count: 1,
+          className: 'cat-group',
+        });
+        const customGrid = el(`<div class="catalog"></div>`);
+        customBody.appendChild(customGrid);
+        addCard(customGrid, own);
       } else {
-        // the groups by what things are (catalog-cards.ts): "All" — the most used first, then every group; a room — its own;
-        // each folds, and stays as the user left it
-        const groups =
-          cat === t('All')
-            ? [{key: 'popular', name: t('Popular'), cards: popularCards()}, ...catalogGroups(null)]
-            : catalogGroups(cat);
-        groups.push({key: 'custom', name: t('Not in the catalog'), cards: [own]});
-        for (const group of groups) {
-          const body = section(holder, `catalog-${group.key}`, group.name, {
-            count: group.cards.length,
+        // a room's tab: its own groups' cards under their headings, few enough to show at once (a tile there would be a
+        // click for a handful of cards); last the custom item. Each group folds, and stays as the user left it.
+        const custom = {key: 'custom', name: t('Not in the catalog'), cards: [own]};
+        for (const tabGroup of [...groups, custom]) {
+          const body = section(holder, `catalog-${tabGroup.key}`, tabGroup.name, {
+            count: tabGroup.cards.length,
             className: 'cat-group',
           });
           const grid = el(`<div class="catalog"></div>`);
           body.appendChild(grid);
-          group.cards.forEach(card => addCard(grid, card));
+          tabGroup.cards.forEach(card => addCard(grid, card));
         }
       }
       const foot = el(`<div class="foot"></div>`);
@@ -1552,6 +1658,9 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   m.reset = () => {
     stepKey = null;
     placing = null;
+    openGroup = null;
+    tilesScroll = 0;
+    popularWhole = false;
   };
   function stepBanner(): void {
     if (!wizOn()) {

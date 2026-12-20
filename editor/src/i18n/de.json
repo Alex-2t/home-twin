@@ -2593,5 +2593,7 @@
  "Preview only": "Nur Vorschau",
  "A room needs at least three corners.": "Ein Raum braucht mindestens drei Ecken.",
  "Click a door or a window": "Tür oder Fenster anklicken",
- "Could not load the roof: check the connection and try again": "Das Dach konnte nicht geladen werden: prüfe die Verbindung und versuch es erneut"
+ "Could not load the roof: check the connection and try again": "Das Dach konnte nicht geladen werden: prüfe die Verbindung und versuch es erneut",
+ "Categories": "Kategorien",
+ "Show fewer": "Weniger zeigen"
 }

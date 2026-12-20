@@ -1457,6 +1457,71 @@ body:not([data-mode='rooms']) #rotate-plan {
 .sec.cat-group > .sec-body {
   padding: 0 0 8px;
 }
+/* A group's tile (modes/furniture.ts): up to four of its pieces two by two, its name and how many it has; a click opens it.
+   Two or three pieces stand centred. */
+.catalog button.item.tile {
+  cursor: pointer;
+}
+.item.tile .pics {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: 2px;
+  width: 74px;
+  height: 74px;
+}
+.item.tile .pics img {
+  width: 36px;
+  height: 36px;
+}
+/* "N more" under the first rows of Popular. */
+button.cat-more {
+  width: 100%;
+  height: 28px;
+  margin-top: 6px;
+  border-radius: 8px;
+  color: var(--acc);
+  font-size: 12px;
+}
+/* The way back from an open group, pinned under the tabs: "‹ All", the group's name and its count. */
+.cat-crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  margin: -2px 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.cat-crumb .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 0 8px 0 2px;
+  border-radius: 8px;
+  color: var(--acc);
+  font-weight: 500;
+  font-size: 12px;
+}
+.cat-crumb .back:hover {
+  background: var(--hov);
+}
+.cat-crumb .name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cat-crumb .count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mut);
+  background: var(--chip);
+  padding: 1px 7px;
+  border-radius: 99px;
+}
 .ctx input.nm {
   height: 28px;
   width: 150px;

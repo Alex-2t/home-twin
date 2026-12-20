@@ -466,3 +466,22 @@ export function catalogGroups(room: string | null): CatalogGroup[] {
 /** The models the panel shows: neither hidden nor the custom item (its card is the panel's own). */
 export const shownModels = (): CatalogEntry[] =>
   CATALOG.filter(entry => !entry.hidden && entry.id !== 'custom');
+
+/**
+ * The cards a group's tile shows, at most `count`: one of each of its models first, in the group's order (a sofa, a corner
+ * sofa, a U-shaped sofa, a sofa bed), then more kinds of the first ones while there is room, so a tile tells what the group
+ * holds rather than four looks of one sofa.
+ */
+export function tileCards(group: CatalogGroup, count: number): CatalogCard[] {
+  const firstOfModel: CatalogCard[] = [];
+  const others: CatalogCard[] = [];
+  const models = new Set<string>();
+  for (const card of group.cards) {
+    if (models.has(card.entry.id)) others.push(card);
+    else {
+      models.add(card.entry.id);
+      firstOfModel.push(card);
+    }
+  }
+  return [...firstOfModel, ...others].slice(0, count);
+}
