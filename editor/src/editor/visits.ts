@@ -1,10 +1,10 @@
 // What people do in the editor, told to the AI build's service (POST <api>/api/visits, the ai-build repository's
 // tools/visits.ts) for the developer's statistics: where a visitor came from and how far they got (opened the editor, an
-// example, their own plan, the 3D view, furniture placed, the AI build, sign-in, the payment). Most never sign in, so a
-// visitor is a random id this browser keeps; the service ties it to an account when the browser is signed in. Nothing of
-// the plan goes: no names of rooms, no pictures, no devices, no places. On our site the first event also says which site
-// linked here (its domain only) and the link's ref or utm_source; in Home Assistant's panel neither (the address there is
-// the owner's own).
+// example, their own plan, the 3D view, furniture placed, the AI build, sign-in, the payment, a click on "Star on
+// GitHub"). Most never sign in, so a visitor is a random id this browser keeps; the service ties it to an account when the
+// browser is signed in. Nothing of the plan goes: no names of rooms, no pictures, no devices, no places. On our site the
+// first event also says which site linked here (its domain only) and the link's ref or utm_source; in Home Assistant's
+// panel neither (the address there is the owner's own).
 // Each kind is told once per page load, but 'furniture': it goes at the first piece placed by hand, then with the pieces
 // placed since, every HEARTBEAT_SECONDS and when the page goes out of sight. A piece is told only as its catalog card and
 // the kind of room it went into (a bedroom, a kitchen), never the room's own name or where in it.
@@ -38,6 +38,7 @@ export type VisitEvent =
   | 'sign-in'
   | 'checkout'
   | 'builder'
+  | 'star'
   | 'here';
 
 /** Pieces of one catalog card placed by hand into one kind of room. */

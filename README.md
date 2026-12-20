@@ -72,10 +72,11 @@ Everything runs in your Home Assistant, and every computer and browser sees the 
 - which steps you take;
 - which furniture you place by hand (its catalog card and the kind of room, such as "bedroom");
 - how far your plan has got: the steps done, whether the Home Twin dashboard is made, and how many rooms, pieces of furniture, lights, devices and sensors it has;
+- whether you click **Star on GitHub**;
 - every half minute while the panel is open, that it still is.
 
 Your plan, photos and names go there only when you build with AI or report a problem.
-<!-- sync-check: server calls account-plan builds estimate feedback health plan-pages problems uploads visits whats-new; statistics 71f49c7ec348 -->
+<!-- sync-check: server calls account-plan builds estimate feedback health plan-pages problems uploads visits whats-new; statistics 602edc941e51 -->
 
 <details><summary>Where your data is</summary>
 

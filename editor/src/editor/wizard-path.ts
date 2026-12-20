@@ -5,6 +5,7 @@ import {t, N} from '../i18n/i18n.ts';
 import {icon} from './icons.ts';
 import {lightsSkippedWhenDecided, setupLeftOn, stepFacts, stepStatus, recordStep} from './wizard-state.ts';
 import {find} from './ui.ts';
+import {starAskOnce} from './star-ask.ts';
 import type {OnboardingStepId} from '../core/types.ts';
 import type {BannerItem, Editor, PathStep, PathStepStatus} from './editor-types.ts';
 
@@ -326,16 +327,23 @@ export function createPath(ed: Editor): WizardPath {
     );
     const back = ed.backBtn();
     back.path = true; // the wizard card — with the path strip
+    // lights finished with some skipped are decided, not deferred: with nothing else left, the basics are done
+    const deferred = open.filter(([k]) => !(k === 'lights' && lightsSkippedWhenDecided(ed.plan)));
+    // the end of the path, every step decided and no floor left: the moment to ask for a GitHub star, once (star-ask.ts)
+    const star = deferred.length || nextFloor ? null : starAskOnce();
+    const done = t('The basics are done — your home is in 3D.');
     ed.step(
-      open.length
+      deferred.length
         ? t('You can return to deferred steps at any time.')
         : nextFloor
           ? t('{0} is ready.', shownStorey(ed.plan).name)
-          : t('The basics are done — your home is in 3D.'),
+          : star
+            ? `${done} ${star.sentence}`
+            : done,
       [
         ...(open.length ? [result] : []),
         back,
-        ...(open.length
+        ...(deferred.length
           ? ([
               [
                 t('Continue later'),
@@ -376,6 +384,7 @@ export function createPath(ed: Editor): WizardPath {
               ],
             ] satisfies BannerItem[])
           : []),
+        ...(star ? [star.link] : []),
       ],
       null,
       {exit: false, id: 'fin', fixed: true},
