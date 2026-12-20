@@ -1,7 +1,7 @@
 {
  "0.8.0": [
   "Umgebung ersetzt Außen und bietet für jedes Zuhause das Dach und mehrere Dashboards mit eigenen Ansichten. Die Einrichtung fragt nicht mehr nach Wohnung oder Haus. Auf der schwebenden Insel kannst du je Dashboard Ortszeit und Wetter aus Home Assistant nutzen oder beides selbst festlegen. Nachts erscheinen Fabelwesen. Für Lichterketten und den Schlitten des Weihnachtsmanns wählst du den Zeitraum.",
-  "Neu sind Einrichtungsstile, Gartenmöbel und Smart-Home-Modelle mit Statusanzeige. Tippe im 3D auf eine Lampe, um sie zu schalten. Räume, in denen jemand ist, leuchten leicht, alle Kameras öffnen sich auf einem Bildschirm, und eine klingelnde Türklingel öffnet ihr eigenes Fenster.",
+  "Neu sind Einrichtungsstile, Gartenmöbel und Smart-Home-Modelle mit Statusanzeige. Im Möbelkatalog zeigt der Reiter Alle die Gruppen jetzt als Bildkacheln statt aller Möbel auf einmal. Tippe im 3D auf eine Lampe, um sie zu schalten. Räume, in denen jemand ist, leuchten leicht, alle Kameras öffnen sich auf einem Bildschirm, und eine klingelnde Türklingel öffnet ihr eigenes Fenster.",
   "Szenen wirken auf allen Etagen, und ein Garagentor in den Favoriten öffnet erst nach einem zweiten Tippen. Am Ende der Einrichtung bittet der Editor einmal um einen Stern auf GitHub; ein Klick wird nur gezählt, wenn du die Nutzungsstatistik teilst."
  ],
  "0.7.0": [

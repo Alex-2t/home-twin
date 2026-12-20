@@ -1,7 +1,7 @@
 {
  "0.8.0": [
   "Omgeving vervangt Buiten en biedt voor elke woning een dak en meerdere dashboards met eigen weergaven. De installatie vraagt niet meer naar huis of appartement. Op het zwevende eiland kan elk dashboard de lokale tijd en het weer uit Home Assistant volgen of je eigen keuzes behouden. ’s Nachts verschijnen fantasiewezens. Kies zelf de periode voor de lichtslingers en de slee van de kerstman.",
-  "Ontdek nieuwe interieurstijlen, tuinmeubels en modellen die de status van slimme apparaten tonen. Tik op een lamp in 3D om hem te schakelen. Kamers waar iemand is lichten zacht op, alle camera’s openen op één scherm en een deurbel die gaat opent een eigen venster.",
+  "Ontdek nieuwe interieurstijlen, tuinmeubels en modellen die de status van slimme apparaten tonen. In de meubelcatalogus toont het tabblad Alle de groepen nu als tegels met afbeeldingen in plaats van alle meubels tegelijk. Tik op een lamp in 3D om hem te schakelen. Kamers waar iemand is lichten zacht op, alle camera’s openen op één scherm en een deurbel die gaat opent een eigen venster.",
   "Scènes werken op alle verdiepingen, en een garagedeur in Favorieten vraagt om een tweede tik voordat hij opengaat. Aan het eind van de instelling vraagt de editor één keer om een ster op GitHub; een klik telt alleen mee als je gebruiksstatistieken deelt."
  ],
  "0.7.0": [

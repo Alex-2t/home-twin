@@ -1,7 +1,7 @@
 {
  "0.8.0": [
   "Otoczenie zastępuje Na zewnątrz i pozwala ustawić dach oraz utworzyć kilka pulpitów z różnymi widokami każdego domu. Konfiguracja nie pyta już, czy to mieszkanie, czy dom. Na latającej wyspie każdy pulpit może śledzić lokalny czas i pogodę z Home Assistant lub zachować twoje ustawienia. Nocą pojawiają się fantastyczne stworzenia. Wybierz daty dla lampek i sań Mikołaja.",
-  "Wypróbuj nowe style wnętrz, meble ogrodowe i modele pokazujące stan inteligentnych urządzeń. Dotknij lampy w 3D, aby ją włączyć lub wyłączyć. Pokoje, w których ktoś jest, lekko się podświetlają, wszystkie kamery otwierają się na jednym ekranie, a dzwonek do drzwi otwiera własne okno.",
+  "Wypróbuj nowe style wnętrz, meble ogrodowe i modele pokazujące stan inteligentnych urządzeń. W katalogu mebli karta Wszystkie pokazuje teraz grupy jako kafelki z obrazkami zamiast wszystkich mebli naraz. Dotknij lampy w 3D, aby ją włączyć lub wyłączyć. Pokoje, w których ktoś jest, lekko się podświetlają, wszystkie kamery otwierają się na jednym ekranie, a dzwonek do drzwi otwiera własne okno.",
   "Sceny działają na wszystkich piętrach, a brama garażowa w Ulubionych otwiera się dopiero po drugim dotknięciu. Na końcu konfiguracji edytor raz prosi o gwiazdkę na GitHubie; kliknięcie jest liczone tylko wtedy, gdy udostępniasz statystyki użycia."
  ],
  "0.7.0": [
