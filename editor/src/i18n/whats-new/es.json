@@ -1,8 +1,8 @@
 {
  "0.8.0": [
-  "Isla flotante: un panel puede mostrar tu casa en una isla flotante, con el día, la noche y el tiempo de Home Assistant en su cielo. La eliges en el nuevo paso Entorno; cada panel mantiene su propio aspecto.",
+  "Isla flotante: cualquier panel puede mostrar tu casa en una isla flotante, con el día, la noche y el tiempo de Home Assistant en su cielo. La eliges para cada panel en Entorno, el paso que sustituye a Exterior: toda vivienda lo tiene, con su tejado, así que una vivienda nueva ya no pregunta piso o casa.",
   "Toca una lámpara en el 3D para encenderla o apagarla. Las habitaciones donde hay alguien brillan levemente, todas las cámaras se abren en una sola pantalla y, cuando suena el timbre, se abre su propia ventana.",
-  "Las escenas actúan en todas las plantas, y una puerta de garaje en Favoritos pide un segundo toque antes de abrirse."
+  "Las escenas actúan en todas las plantas, y una puerta de garaje en Favoritos pide un segundo toque antes de abrirse. Al final de la configuración, el editor pide una vez una estrella en GitHub; un clic solo se cuenta si compartes las estadísticas de uso."
  ],
  "0.7.0": [
   "Las casas tienen tejado: lo eliges en el nuevo paso Exterior, y la vista previa y la tarjeta muestran la casa desde fuera. Una vivienda nueva pregunta primero: piso o casa.",

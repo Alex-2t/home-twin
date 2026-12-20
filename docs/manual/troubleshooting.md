@@ -62,10 +62,9 @@ device answers.
 
 ## Something is missing in the editor
 
-A light, switch, device or sensor shows in the editor's lists only when, in Home Assistant:
-
-- it has an area, its own or its device's;
-- it is not hidden, and has no entity category (settings and diagnostics are left out).
+A light, switch, device or sensor shows in the editor's lists only when, in Home Assistant, it is not hidden and has no
+entity category (settings and diagnostics are left out). A switch also needs an area, its own or its device's. A light,
+device or sensor without one is listed under **No area**.
 
 Then link the room to that area in **Link rooms** (see [Rooms and areas](areas.md)) and place it in its step:
 [Lights](lights.md), [Switches and smart plugs](switches.md), [Devices](devices.md), [Sensors](sensors.md). A device

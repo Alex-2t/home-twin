@@ -91,8 +91,8 @@ On the panel's tiles, in Preview and on the dashboard:
 ## Without a mouse
 
 - Tab and Shift+Tab move between the controls. Enter or Space presses the one in focus.
-- A list in the left panel is one Tab stop: ↑ ↓ move in it, Home and End go to its ends. The furniture catalog is a
-  grid: all four arrows move in it.
+- A list in the left panel is one Tab stop: ↑ ↓ move in it, Home and End go to its ends. Each group of the furniture
+  catalog is a grid and one Tab stop: all four arrows move in it, Tab goes on to the next group.
 - Tab from the last button of the step's card, or from the selected row of a list, goes into the selected thing's panel;
   Shift+Tab from its first control goes back.
 - In a menu, ↑ ↓ (and ← →) move between its items and Esc closes it.

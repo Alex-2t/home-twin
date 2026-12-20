@@ -89,7 +89,7 @@ Tap it again to turn it back.
 
 1. In **Environment**, tap **Remove the roof** at the bottom of the panel.
 
-The home stays a house; pick a form to put a roof on again. Every roof change can be undone. Putting a roof on and
+Pick a form to put a roof on again. Every roof change can be undone. Putting a roof on and
 removing it also keep a copy of the plan in the version history, named **Before changing the roof** (see
 [Versions](versions.md)).
 
@@ -157,10 +157,9 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet are in the wa
 - A gable or hip roof needs a small extra file the first time it is shown; a flat or shed roof does not. If the file
   cannot be loaded (for example offline), the roof's panel says **Could not load the roof: check the connection and try
   again**, with **Try again**.
-- An AI build does not make the roof. Later rounds of the same build keep your flat-or-house answer and your roof.
+- An AI build does not make the roof. Later rounds of the same build keep your roof.
 - Not there yet: chimneys, dormers and roof windows, a choice of facade colour, and the garden or plot around the house.
-- In the plan file the roof is `roof` and the flat-or-house answer is `dwelling` (see
-  [the plan format](../plan-format.md)).
+- In the plan file the roof is `roof` (see [the plan format](../plan-format.md)).
 
 ## Questions
 

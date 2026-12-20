@@ -1,8 +1,8 @@
 {
  "0.8.0": [
-  "Latająca wyspa: pulpit może pokazać twój dom na latającej wyspie, z dniem, nocą i pogodą z Home Assistant na niebie. Wybierz ją w nowym kroku Otoczenie; każdy pulpit ma własny wygląd.",
+  "Latająca wyspa: każdy pulpit może pokazać twój dom na latającej wyspie, z dniem, nocą i pogodą z Home Assistant na niebie. Wybierasz ją dla każdego pulpitu w kroku Otoczenie, który zastępuje Na zewnątrz: ma go każdy dom, razem z dachem, więc nowy dom nie pyta już, czy to mieszkanie, czy dom.",
   "Dotknij lampy w 3D, aby ją włączyć lub wyłączyć. Pokoje, w których ktoś jest, lekko się podświetlają, wszystkie kamery otwierają się na jednym ekranie, a dzwonek do drzwi otwiera własne okno.",
-  "Sceny działają na wszystkich piętrach, a brama garażowa w Ulubionych otwiera się dopiero po drugim dotknięciu."
+  "Sceny działają na wszystkich piętrach, a brama garażowa w Ulubionych otwiera się dopiero po drugim dotknięciu. Na końcu konfiguracji edytor raz prosi o gwiazdkę na GitHubie; kliknięcie jest liczone tylko wtedy, gdy udostępniasz statystyki użycia."
  ],
  "0.7.0": [
   "Domy mają dach: wybierz go w nowym kroku Na zewnątrz, a podgląd i karta pokażą dom z zewnątrz. Nowy dom zaczyna się od pytania: mieszkanie czy dom.",

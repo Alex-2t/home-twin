@@ -116,7 +116,9 @@ The last two are optional: where Home Assistant has something for them, the setu
 readings on the walls — temperature, humidity, CO₂?** Click **Show** or **Skip**; a skipped one is not asked again.
 
 At the end a summary says **The basics are done — your home is in 3D.**, or **You can return to deferred steps at any
-time.** with each step left and its state; click one to go to it. **See the result** opens **Preview**; in Home
+time.** with each step left and its state; click one to go to it. When every step is done and no floor is left, it also
+says **A star on GitHub helps others find Home Twin.** with **Star on GitHub** beside **See the result**. That is asked
+once in each browser: a browser asked there is not asked again after **Add to dashboard**. **See the result** opens **Preview**; in Home
 Assistant, **Add to dashboard** there makes the home's dashboard (see [The dashboard](dashboard.md)). **Continue
 later**, shown while steps are left, closes the summary. In a home of several floors, a floor still to set up is offered
 instead: **Downstairs is ready.** and **Next: Upstairs**.
@@ -192,6 +194,21 @@ previous plan is kept in Home Assistant, and the dashboard shows it while a new 
   area.
 - An example or a gallery home counts as your own plan once you change its rooms (not only its furniture or lights).
   Starting another home then keeps it as the previous plan, in place of the one kept before.
+
+## Settings: theme, language, statistics
+
+**Settings** is the **⋯** button at the top right.
+
+- **Theme**: follow the system, or always light or dark.
+- **Language**: the language of the interface, one of ten.
+- **Share usage statistics**, in Home Assistant only: anonymous counts of the steps you take, the catalog furniture you
+  place, how many rooms, lights and devices your plan has and how long the editor is open; never names, places or
+  photos. The first time the editor opens in a browser, it asks **Share anonymous usage statistics?**. Nothing is sent
+  before a yes, and this box turns them on or off at any time.
+- **Star on GitHub** opens the project's page on GitHub.
+
+The same menu sets the walls' thickness and the ceiling height ([Walls and rooms](walls-and-rooms.md)) and opens the
+keyboard shortcuts ([Keyboard](keyboard.md)).
 
 ## Questions
 
