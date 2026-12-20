@@ -28,7 +28,9 @@ later:
   works" says so, and its `sync-check` marker is updated. The site's privacy page is the maintainer's to change: say so.
 - **New text in the interface**: every language in `editor/src/i18n/` (i18n.test.ts).
 - **A release**: a line or two for the version at the top of every `editor/src/i18n/whats-new/*.json`;
-  `npm run sync -- --release X.Y.Z` checks them.
+  `npm run sync -- --release X.Y.Z` checks them. Before the release is made, `npm run release-check -- X.Y.Z` in `editor/`
+  checks the committed `HEAD` as a release (the zip, a clean `npm run check`, Home Assistant in Docker); every step it
+  names as failed is fixed first ([integration/README.md](integration/README.md)).
 
 ## Pushing
 
