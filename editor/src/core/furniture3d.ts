@@ -2,6 +2,7 @@
 // Item coordinate system: origin on the floor at the center, width along X, depth along Z, facing +Z.
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {furniturePart, mergeFurnitureParts} from './furniture-geometry.ts';
 import {softGeometry} from './soft.ts';
 import {channelPanel, tuftedPanel} from './tufting.ts';
 import {bladeGeometry, floretGeometry, paintAlong, paintGeometry} from './leaf-blade.ts';
@@ -15881,7 +15882,6 @@ const GEN: Record<string, Generator> = {
 
 // The parts of one item are merged by material (and by shadow casting): dozens of meshes become a few, fewer draw calls
 // (the owner: so it doesn't lag on weak devices). It looks the same. If merging fails, it stays as it was.
-const ATTR = ['position', 'normal', 'uv'];
 function bake(inner: THREE.Group): THREE.Group {
   // a group of parts that move (movingGroup) stays as it is
   const moving = inner.children.filter(o => o.userData.moves);
@@ -15897,19 +15897,8 @@ function bake(inner: THREE.Group): THREE.Group {
   });
   const out = new THREE.Group();
   for (const {m, cast, list} of groups.values()) {
-    // a material shaded by its vertices (shadedByVertex) keeps their colours
-    const kept = m.vertexColors ? [...ATTR, 'color'] : ATTR;
-    const geos = list.map(o => {
-      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-      for (const k of Object.keys(g.attributes)) if (!kept.includes(k)) g.deleteAttribute(k);
-      if (!g.attributes.uv)
-        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-      if (!g.attributes.normal) g.computeVertexNormals();
-      g.clearGroups();
-      g.applyMatrix4(o.matrixWorld);
-      return g;
-    });
-    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    const geos = list.map(o => furniturePart(o.geometry, o.matrixWorld, m.vertexColors));
+    const merged = mergeFurnitureParts(geos);
     if (!merged) {
       geos.forEach(x => x.dispose());
       for (const o of moving) inner.add(o);

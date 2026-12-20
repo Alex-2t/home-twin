@@ -1,0 +1,82 @@
+import {Group, Mesh} from 'three';
+import {byId} from './catalog.ts';
+import {makeObject} from './furniture3d.ts';
+import type {Item3d} from './furniture3d.ts';
+import {realMaterials} from './materials.ts';
+import {partsKey} from './parts.ts';
+
+/** What changes the model itself. Moving, turning and operating it only change the instance. */
+export function furnitureKey(it: Item3d): string {
+  return JSON.stringify([
+    it.model,
+    it.w,
+    it.d,
+    it.h,
+    it.color,
+    it.color2,
+    it.top,
+    it.v,
+    it.fronts,
+    it.style,
+    it.pat,
+    it.patSpec,
+    it.tex,
+    it.topTex,
+    realMaterials(),
+    it.mx,
+    it.z,
+    it.geo?.key,
+    partsKey(it.parts),
+    // a switch powering it adds its on-look (power-looks.ts); on and off only change it in place
+    it.power ? 'powered' : '',
+  ]);
+}
+
+// One per view. Each item keeps its own transform, visibility and picking id.
+// Only a plain, baked group can serve as a template. Moving parts have callbacks
+// bound to their own meshes, and a built-in run hides each of its sides separately.
+export class FurnitureModels {
+  private shared = new Map<string, {model: Group; users: number}>();
+
+  acquire(item: Item3d, key = furnitureKey(item)): Group {
+    let cached = this.shared.get(key);
+    if (!cached) {
+      const model = makeObject(item);
+      const entry = byId(item.model);
+      if (
+        entry?.kind !== 'gen' ||
+        entry.run ||
+        item.model === 'parts' ||
+        item.power ||
+        item.geo ||
+        Object.keys(model.userData).length
+      ) {
+        model.userData.key = key;
+        // Imported meshes borrow buffers from the catalogue for as long as it is loaded.
+        if (entry?.kind === 'kenney' && !model.userData.plainBox) model.userData.borrowed = true;
+        return model;
+      }
+      cached = {model, users: 0};
+      this.shared.set(key, cached);
+    }
+    // Keep the template out of the scene. Three clones the nodes, sharing their buffers.
+    const instance = cached.model.clone();
+    instance.userData.key = key;
+    instance.userData.shared = true;
+    cached.users++;
+    return instance;
+  }
+
+  release(object: Group): void {
+    if (object.userData.borrowed) return;
+    if (object.userData.shared) {
+      const key = object.userData.key;
+      const cached = this.shared.get(key);
+      if (!cached || --cached.users > 0) return;
+      this.shared.delete(key);
+    }
+    object.traverse(part => {
+      if (part instanceof Mesh) part.geometry.dispose();
+    });
+  }
+}

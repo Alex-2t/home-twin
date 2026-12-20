@@ -10,8 +10,7 @@ import {trimBoxes} from './trim.ts';
 import {OPENING} from './plan.ts';
 import {formFor, lineForm, shadeOf, housingOf, lampStyleOf} from './fixtures.ts';
 import {isHex, hexNum, shadeHex} from './color.ts';
-import {makeObject} from './furniture3d.ts';
-import {partsKey} from './parts.ts';
+import {FurnitureModels, furnitureKey} from './furniture-models.ts';
 import {createAirflow} from './airflow.ts';
 import {
   GARAGE_DOOR,
@@ -1401,7 +1400,23 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   /** The floors drawn whole under the shown one (LowerStorey.whole), by id: their group and rooms, for a room's glow. */
   const wholeFloors = new Map<string, {group: THREE.Group; rooms: Room[]; covered: boolean}>();
+  const furnitureModels = new FurnitureModels();
+  const lowerModels: THREE.Group[] = [];
+  function lowerModel(item: Item3d): THREE.Group {
+    const object = furnitureModels.acquire(item);
+    lowerModels.push(object);
+    return object;
+  }
+  function releaseLowerModels(): void {
+    // Detach furniture before disposing the floor. Another floor can still use its buffers.
+    for (const object of lowerModels) {
+      object.removeFromParent();
+      furnitureModels.release(object);
+    }
+    lowerModels.length = 0;
+  }
   function setBelow(list: LowerStorey[]): void {
+    releaseLowerModels();
     below.traverse(o => {
       if (isMesh(o)) {
         o.geometry.dispose();
@@ -1491,7 +1506,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       }
       if (storey.filler) add(prism(storey.filler, -STOREY_SLAB, walls.height), belowWallMat);
       for (const item of storey.stairs) {
-        const stairs = makeObject(item);
+        const stairs = lowerModel(item);
         stairs.position.set(item.x, 0, -item.y);
         stairs.rotation.y = THREE.MathUtils.degToRad(item.rot || 0);
         stairs.traverse(o => {
@@ -1552,7 +1567,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   /** An item on a floor under the one shown, placed as the floor shown places its furniture (placeItem), never picked. */
   function placedBelow(item: Item3d): THREE.Object3D {
-    const object = makeObject(item);
+    const object = lowerModel(item);
     // a built-in run comes in plan coordinates, hiding piece by piece
     if (item.geo) {
       object.userData.tall = false;
@@ -1852,6 +1867,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const furn = new THREE.Group();
   scene.add(furn);
   const objs = new Map<string, THREE.Group>();
+  function removeItem(object: THREE.Group): void {
+    furn.remove(object);
+    running.delete(object);
+    furnitureModels.release(object);
+  }
   function setFurniture(items: Item3d[], selected?: string | null): void {
     itemsNow = items;
     floorChanged('items', itemsKey(items));
@@ -1862,8 +1882,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     }
     for (const [id, o] of objs)
       if (!keep.has(id)) {
-        furn.remove(o);
-        running.delete(o);
+        removeItem(o);
         objs.delete(id);
         coverMotions.delete(id);
         coverShown.delete(id);
@@ -1874,38 +1893,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // An item is built again only when something it is built from has changed; otherwise it is only moved (and a cover only set to how
   // far it is open).
   function placeItem(it: Item3d): void {
-    const key = [
-      it.model,
-      it.w,
-      it.d,
-      it.h,
-      it.color,
-      it.color2,
-      it.top,
-      it.v,
-      it.fronts,
-      it.style,
-      it.pat,
-      it.patSpec ? JSON.stringify(it.patSpec) : '',
-      it.tex,
-      it.topTex,
-      realMaterials(),
-      it.mx,
-      it.z,
-      it.geo?.key,
-      partsKey(it.parts),
-      // a switch powering it adds its on-look (power-looks.ts); on and off only change it in place
-      it.power ? 'powered' : '',
-    ].join('|');
+    const key = furnitureKey(it);
     let o = objs.get(it.id);
     if (!o || o.userData.key !== key) {
-      if (o) {
-        furn.remove(o);
-        running.delete(o);
-        o.traverse(m => isMesh(m) && m.geometry.dispose());
-      }
-      o = makeObject(it);
-      o.userData.key = key;
+      if (o) removeItem(o);
+      o = furnitureModels.acquire(it, key);
       objs.set(it.id, o);
       furn.add(o);
     }
@@ -4597,6 +4589,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     pause();
     sizes.disconnect();
     motion?.removeEventListener('change', onMotion);
+    releaseLowerModels();
+    for (const object of objs.values()) removeItem(object);
+    objs.clear();
     controls.dispose();
     occlusion.dispose();
     renderer.dispose();
