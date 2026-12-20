@@ -1,5 +1,5 @@
 import {getPosition, getTimes, getMoonPosition, getMoonIllumination} from 'suncalc';
-import type {DayNightMode, HaLayer, HaWeather, Plan} from '../core/types.ts';
+import type {IslandHolidays, DayNightMode, HaLayer, HaWeather, Plan} from '../core/types.ts';
 
 export type SunEvents = Pick<HaWeather, 'sunrise' | 'sunset'>;
 const dayMs = 86400000;
@@ -67,6 +67,14 @@ function wallClock(at: number, zone?: string) {
   if (!formatter) return instant - new Date(instant).getTimezoneOffset() * 60000;
   const parts = Object.fromEntries(formatter.formatToParts(at).map(p => [p.type, Number(p.value)]));
   return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+}
+
+// Decorations follow the real home date even when the island slider shows midnight tomorrow.
+export function holidaysActive(schedule: IslandHolidays | undefined, now: number, zone?: string): boolean {
+  if (!schedule?.enabled) return false;
+  const date = new Date(wallClock(now, zone)).toISOString().slice(5, 10);
+  const {from, to} = schedule;
+  return from <= to ? date >= from && date <= to : date >= from || date <= to;
 }
 
 export function clockMinutes(at: number, zone?: string) {
@@ -145,7 +153,6 @@ export function solarSky(
   mode: DayNightMode,
   home: HomeLocation | null,
   events: SunEvents | null,
-  starsOnly: boolean,
   zone?: string,
 ) {
   // Manual previews stay usable even during polar day or night.
@@ -163,6 +170,8 @@ export function solarSky(
           moonlight: 1,
         };
   const daylight = smooth(0, 19, altitude);
+  const month = new Date(wallClock(now, zone)).getUTCMonth();
+  const season = Math.floor(((month + 1 + ((home?.lat ?? 0) < 0 ? 6 : 0)) % 12) / 3);
   const darkness = 1 - smooth(-9, 0, altitude);
   // North is the top of the plan (-Z). Both bearings increase clockwise.
   const heading = (body.azimuth + (home?.north ?? 0)) * rad;
@@ -173,7 +182,8 @@ export function solarSky(
   const brightness = smooth(-6, 16, altitude);
   return {
     night,
-    dream: night && !starsOnly,
+    season,
+    dream: night,
     daylight,
     darkness,
     dawn: (1 - daylight) * (1 - darkness) * smooth(0, 0.65, Math.sin(sunBearing * rad)),

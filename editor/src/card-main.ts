@@ -242,8 +242,11 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     night: () => night,
     dayMode: () => dayMode,
     toggleNight: () => {
-      dayMode = nextMode(dayMode);
-      saveMode(dayMode);
+      if (ed.island?.enabled) ed.island.stepTime();
+      else {
+        dayMode = nextMode(dayMode);
+        saveMode(dayMode);
+      }
       showNight();
     },
     themeName: () => (themeDark ? 'dark' : 'light'),

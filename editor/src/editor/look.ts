@@ -2663,7 +2663,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       .join('');
     // day / night (D-068): the icon — what is shown now, “A” in the corner — auto; the tip on hover — how auto works
     const n = ed.night?.();
-    const auto = ed.dayMode?.() === 'auto';
+    const mode = ed.island?.enabled ? ed.island.quickMode : ed.dayMode?.();
+    const auto = mode === 'auto';
     const dn = t('Day / night') + ': ' + (auto ? t('Auto') : n ? t('Night') : t('Day'));
     // A home of several floors (D-145): a button per floor, the top one first, before the view's own buttons. A floor where
     // a light is on in Home Assistant carries a dot: what goes on upstairs is seen from downstairs.
@@ -2687,10 +2688,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
             .join('')}</div><div class="divider"></div>`
         : '';
     $('.view-controls').innerHTML =
-      `${floors}<button class="icon-btn" data-action="home" title="${escape(t('Whole home'))}" aria-label="${escape(t('Whole home'))}">${icon('home')}</button><div class="divider"></div>
-      <button class="icon-btn${auto ? ' dn-auto' : ''}" data-action="night"${tipWanted() ? '' : ` title="${escape(dn)}"`} aria-label="${escape(dn)}">${icon(n ? 'moon' : 'sun')}</button>${pictureButton()}`;
+      `${floors}<button class="icon-btn" data-action="home" title="${escape(t('Whole home'))}" aria-label="${escape(t('Whole home'))}">${icon('home')}</button>
+      ${mode === null ? '' : `<div class="divider"></div><button class="icon-btn${auto ? ' dn-auto' : ''}" data-action="night"${tipWanted() ? '' : ` title="${escape(dn)}"`} aria-label="${escape(dn)}">${icon(n ? 'moon' : 'sun')}</button>`}${pictureButton()}`;
+    if (mode === null) return;
     const nb = $('.view-controls [data-action=night]');
-    dayNightTip(nb, nb.closest('.canvas-wrap') || nb.closest('.map-card'), 'right');
+    dayNightTip(nb, nb.closest('.canvas-wrap') || nb.closest('.map-card'), 'right', () => mode ?? 'auto');
     nb.addEventListener('dn-tip-off', () => strip(M));
   }
   // the 3D picture's button, under day / night: only where the picture can be set (the editor's Preview, the card)

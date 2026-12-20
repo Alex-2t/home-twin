@@ -4,6 +4,7 @@
 // colour kept. Variants that say how a placed thing is (folded, wall-hung, its fronts, its pot) stay in the item's panel only.
 // The cards stand in groups by what they are (sofas, beds, plants): "All" shows every group, a room's tab the groups of its
 // things. The plan file is not touched: an item is its model and its variant, as before.
+import {smartModels, gardenModels} from './accessories.ts';
 import {t, N} from '../i18n/i18n.ts';
 import {CATALOG, TOP, byId} from './catalog.ts';
 import type {CatalogEntry} from './types.ts';
@@ -262,12 +263,28 @@ const VARIANT_CARDS: Record<string, VariantCard[]> = {
     ['peaceLily', N('Peace lily')],
     ['spider', N('Spider plant')],
   ],
+  picture: [
+    ['art'],
+    ['poster', N('Poster')],
+    ['botanical', N('Botanical print')],
+    ['alpine', N('Mountains')],
+    ['sea', N('Seaside')],
+    ['arches', N('Arches')],
+    ['diptych', N('Diptych')],
+    ['triptych', N('Triptych')],
+  ],
   decor: [
     ['books', N('Books')],
     ['vase', N('Vase')],
     ['candles', N('Candles')],
     ['bowl', N('Fruit bowl')],
     ['dish', N('Bowl')],
+    ['tea', N('Tea tray')],
+    ['spices', N('Spice jars')],
+    ['dinner', N('Place setting')],
+    ['bread', N('Bread board')],
+    ['tools', N('Kitchen utensils')],
+    ['herbs', N('Herbs')],
   ],
 };
 
@@ -325,11 +342,27 @@ const GROUPS: [key: string, name: string, models: string[]][] = [
   ['rugs', N('Rugs'), ['rug']],
   ['plants', N('Plants & vases'), ['pottedPlant', 'floorVase']],
   ['decor', N('Decor'), ['picture', 'decor', 'lampRoundFloor', 'screen', 'aquarium']],
-  ['pets', N('Pets'), ['catTree', 'petBed']],
+  ['pets', N('Pets'), ['catTree', 'petBed', 'sleepingCat']],
   [
     'heating',
     N('Heating & air'),
-    ['radiator', 'convector', 'towelRail', 'aircon', 'fireplace', 'purifier', 'humidifier', 'fan'],
+    [
+      'radiator',
+      'convector',
+      'towelRail',
+      'aircon',
+      'fireplace',
+      'logStove',
+      'purifier',
+      'humidifier',
+      'fan',
+    ],
+  ],
+  ['smart', N('Smart home'), smartModels.map(m => m.id)],
+  [
+    'garden',
+    N('Garden'),
+    gardenModels.map(m => m.id).filter(id => id !== 'sleepingCat' && id !== 'logStove'),
   ],
   ['utilities', N('Utilities'), ['gasBoiler', 'waterHeater', 'elPanel', 'router', 'netRack', 'thermostat']],
   [

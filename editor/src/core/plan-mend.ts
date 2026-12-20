@@ -8,7 +8,9 @@
 // - a value that is well formed but unknown here (a furniture model, a variant, a finish, a light's form from a newer editor) is
 //   kept: the drawing code degrades it where it is drawn (an unknown model is a plain box of its size).
 // A valid plan comes out exactly as it went in. What was mended is listed, for the console.
-import {isDashboards} from './dashboards.ts';
+import {validPrint} from './wall-art.ts';
+import {validSignal} from './smart-state.ts';
+import {isIslandHolidays, isIslandTime, isIslandCondition, isDashboards} from './dashboards.ts';
 import {byId} from './catalog.ts';
 import {isHex} from './color.ts';
 import type {Plan} from './types.ts';
@@ -302,6 +304,8 @@ export class PlanMender {
     this.dropField(item, list, 'topTex', isText);
     this.dropField(item, list, 'pat', isText);
     this.dropField(item, list, 'fronts', isText);
+    this.dropField(item, list, 'displayEntity', validSignal);
+    this.dropField(item, list, 'printRGB', validPrint);
     this.dropField(item, list, 'style', isText);
     this.dropField(item, list, 'patSpec', isObject);
     this.dropField(item, list, 'v', x => typeof x === 'string');
@@ -424,6 +428,13 @@ export class PlanMender {
     this.dropField(plan, list, 'panel', isPanelLayout);
     this.dropField(plan, list, 'islandWeather', x => typeof x === 'boolean');
     this.dropField(plan, list, 'islandSleigh', x => typeof x === 'boolean');
+    // A damaged sky setting should not remove the dashboard or the other views.
+    for (const owner of [plan, ...(Array.isArray(plan.dashboards) ? plan.dashboards : [])]) {
+      if (!isObject(owner)) continue;
+      this.dropField(owner, list, 'islandHolidays', isIslandHolidays);
+      this.dropField(owner, list, 'islandTime', isIslandTime);
+      this.dropField(owner, list, 'islandCondition', isIslandCondition);
+    }
     this.dropField(plan, list, 'dashboards', isDashboards);
     this.dropField(plan, list, 'north', x => isNumber(x) && x >= 0 && x < 360);
     this.dropField(plan, list, 'onboarding', x => isObject(x) && isObject(x.steps));

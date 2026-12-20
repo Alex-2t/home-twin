@@ -108,11 +108,11 @@ test("a room's tab has the groups of its things; a group of one card joins the l
   const living = catalogGroups('Living room');
   assert.deepEqual(
     living.map(group => group.key),
-    ['sofas', 'armchairs', 'smallTables', 'media', 'other'],
+    ['sofas', 'armchairs', 'smallTables', 'media', 'heating', 'other'],
   );
   assert.deepEqual(
     living.at(-1)?.cards.map(card => card.entry.id),
-    ['fireplace'],
+    ['sleepingCat'],
   );
   for (const group of living.slice(0, -1)) assert.ok(group.cards.length >= 2, group.key);
   // a model shown in other rooms too (a built-in wardrobe: the bedroom, storage, the hallway) is in each of their tabs

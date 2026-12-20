@@ -5,6 +5,9 @@ plan; you can swap the two so that the 3D fills the screen. **Preview**, near th
 the way the Home Assistant dashboard does. This page tells how to move around in 3D, how to set the view your home opens
 with, how to choose the picture quality, and how day and night work.
 
+As you zoom out, detailed objects such as plants, sofas and cars use simpler geometry. Zoom in for full detail.
+This changes only the rendering and keeps every item's saved size and position.
+
 <!-- picture: the editor with the plan large and the 3D in its small window at the bottom right, the window's buttons showing -->
 
 ## Swap the plan and the 3D
@@ -121,13 +124,16 @@ supplies your home's location and time zone automatically. If coordinates are un
 sunset times. The standalone editor uses the device clock and the example's schedule. North is at the top of the plan
 unless the project already has a saved orientation.
 
-Expand **Time and weather** (**Time of day** if weather effects are off) and drag the slider to see a full day from
-midnight to midnight. The sun, shadows, birds and night sky change as you drag. Turn **Night creatures** on to see the
-herd after sunset. Click **Now** to return to the current time. Closing the section, switching dashboards or leaving
-**Environment** ends the preview. The dashboard keeps its own day and night setting.
+Expand **Time and weather** (**Time of day** if weather effects are off) and drag the slider from midnight to
+midnight to keep a particular time on this dashboard. The sun, shadows, birds and night sky change as you drag.
+The selected time follows the home's time zone and the sun's position on the current date. Choose **Day** or
+**Night** for constant lighting in every season. At night, a herd of creatures automatically appears behind the island.
+Choose **Auto** to follow the clock again. You can set [weather](dashboard.md) independently.
 
-In **Preview** and on the dashboard card, the sun or moon button (**Day / night**) switches between three modes. Each
-click goes to the next:
+In **Preview** and on the dashboard card, the sun or moon button (**Day / night**) is available in **Standard view**
+and on islands with automatic time. On an island the shortcut lasts until you leave the view. It has no effect
+on the other dashboards. When you set a fixed time in **Environment**, the shortcut disappears. Each click
+goes to the next mode:
 
 1. **Auto**, the default: night after sunset, day after sunrise. The button has a small A in its corner.
 2. **Day**: always day, at any hour.

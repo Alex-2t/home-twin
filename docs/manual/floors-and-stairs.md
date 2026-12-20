@@ -31,7 +31,8 @@ or tap a floor to show it: the plan, its photo and the 3D window change to it, a
 floor's own setup is. Click or tap the floor shown to open its menu (below).
 
 If the home has a roof or the selected dashboard uses **Sky island**, choose **Outside** above the floors to open
-**Environment** and see the whole home. Choose a floor to return to editing it.
+**Environment** and see the whole home. Choose a floor to return to editing it. The roof is visible only in
+**Outside**. Selecting any floor, including the top one, reveals its rooms.
 
 ## Add a floor
 

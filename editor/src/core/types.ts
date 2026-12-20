@@ -345,6 +345,10 @@ export interface FurnitureItem {
    * or one this editor does not know: the model's first style, as it always looked.
    */
   style?: string;
+  /** A framed photo, 128 × 128 RGB bytes encoded in base64. */
+  printRGB?: string;
+  /** A read-only Home Assistant state displayed on a smart model. */
+  displayEntity?: string;
   /**
    * A pattern of the item's two colours: a key of the model's catalog pats (a rug's 'tiles', 'stripes', 'oriental'…); none, or one
    * the model does not have — its own look (a rug's field and border).
@@ -684,10 +688,16 @@ export interface Plan {
   scenes?: Partial<Record<SceneId, Record<string, SceneSetting>>>;
   /** The project's 3D environment. Island includes the night herd unless only stars were chosen. */
   environment?: Environment;
-  /** Follow current weather on this island. Enabled unless explicitly turned off. */
+  /** Show weather on this island. Enabled unless explicitly turned off. */
   islandWeather?: boolean;
+  /** Fixed lighting or minutes from midnight at home. Absent follows the sun. */
+  islandTime?: IslandTime;
+  /** The scene alone uses this condition. Absent follows Home Assistant. */
+  islandCondition?: IslandCondition;
   /** Occasional festive sleigh flights, off unless explicitly enabled. */
   islandSleigh?: boolean;
+  /** Recurring holiday decorations, using the calendar at home. */
+  islandHolidays?: IslandHolidays;
   /** Compass north clockwise from the top of the plan, in degrees. No home coordinates in the file. */
   north?: number;
   /** Additional named views of this plan. The main dashboard keeps its original settings. */
@@ -715,12 +725,28 @@ export interface Plan {
 
 export type Environment = 'standard' | 'island' | 'island-stars';
 
+export interface IslandHolidays {
+  enabled: boolean;
+  /** Inclusive month and day, MM-DD. An end before the start spans New Year. */
+  from: string;
+  to: string;
+}
+
+export type IslandTime = 'day' | 'night' | number;
+export type IslandCondition = 'sunny' | 'cloudy' | 'rainy' | 'snowy' | 'fog';
+
 export interface Dashboard {
   id: string;
   name: string;
   environment: Environment;
   islandWeather?: boolean;
+  /** Fixed lighting or minutes from midnight at home. Absent follows the sun. */
+  islandTime?: IslandTime;
+  /** The scene alone uses this condition. Absent follows Home Assistant. */
+  islandCondition?: IslandCondition;
   islandSleigh?: boolean;
+  /** Recurring holiday decorations, using the calendar at home. */
+  islandHolidays?: IslandHolidays;
 }
 
 /** A flat in a building, or a house of its own. */

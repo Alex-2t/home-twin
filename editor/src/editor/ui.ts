@@ -327,6 +327,19 @@ export function tip(target: HTMLElement, text: string | (() => string), info?: H
       );
     });
 }
+/** A setting's row explains itself on hover or focus. Tapping the icon leaves the setting alone. */
+export function settingTip(control: HTMLElement, text: string): void {
+  const row = control.closest('label') ?? control;
+  const info = el(`<i class="setting-help" aria-hidden="true">${icon('help', 15)}</i>`);
+  const caption = find(row, 'b, span');
+  caption.after(info);
+  control.setAttribute('aria-description', text);
+  if (control !== row) tipTexts.set(control, () => text);
+  // Suppress the default click on a label or summary, including on touch screens.
+  info.addEventListener('click', e => e.preventDefault());
+  tip(row, text, info);
+}
+
 /**
  * A small "?" in markup made as a string (data-help="text"), where tip() cannot be attached: its text on hover with a mouse,
  * on a tap with a finger (until the next touch), and on keyboard focus (tipsOnFocus). One set of listeners for the page,

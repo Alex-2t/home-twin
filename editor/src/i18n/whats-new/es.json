@@ -1,7 +1,7 @@
 {
  "0.8.0": [
-  "Isla flotante: cualquier panel puede mostrar tu casa en una isla flotante, con el día, la noche y el tiempo de Home Assistant en su cielo. La eliges en Entorno, donde ahora puedes crear varios paneles de la misma vivienda, cada uno con su propio aspecto. Entorno sustituye a Exterior y está en todas las viviendas, con su tejado, así que una vivienda nueva ya no pregunta piso o casa.",
-  "Toca una lámpara en el 3D para encenderla o apagarla. Las habitaciones donde hay alguien brillan levemente, todas las cámaras se abren en una sola pantalla y, cuando suena el timbre, se abre su propia ventana.",
+  "Entorno sustituye a Exterior e incluye el tejado y varios paneles con vistas distintas para cada vivienda. Ya no se pregunta si es un piso o una casa. En la isla flotante, cada panel puede seguir la hora local y el tiempo de Home Assistant o mantener los que elijas. De noche aparecen criaturas fantásticas. Elige las fechas de las guirnaldas de luces y el trineo de Papá Noel.",
+  "Hay nuevos estilos de interior, muebles de jardín y modelos de dispositivos inteligentes que muestran su estado. Toca una lámpara en el 3D para encenderla o apagarla. Las habitaciones donde hay alguien brillan levemente, todas las cámaras se abren en una sola pantalla y, cuando suena el timbre, se abre su propia ventana.",
   "Las escenas actúan en todas las plantas, y una puerta de garaje en Favoritos pide un segundo toque antes de abrirse. Al final de la configuración, el editor pide una vez una estrella en GitHub; un clic solo se cuenta si compartes las estadísticas de uso."
  ],
  "0.7.0": [

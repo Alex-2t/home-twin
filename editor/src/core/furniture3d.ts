@@ -1,5 +1,9 @@
 // Furniture in 3D: size-driven furniture generators and Kenney models. Catalog data lives in catalog.ts.
 // Item coordinate system: origin on the floor at the center, width along X, depth along Z, facing +Z.
+import {smartModels, gardenModels} from './accessories.ts';
+import {buildAccessory} from './accessory-model.ts';
+import {hangPrint, validPrint} from './wall-art.ts';
+import {copySurfaceHooks} from './card/room-light-mask.ts';
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {furniturePart, mergeFurnitureParts} from './furniture-geometry.ts';
@@ -54,6 +58,7 @@ export type Item3d = FurnitureItem & {
   open?: number;
   heading?: 1 | -1;
   power?: SwitchPower;
+  passLength?: number;
 };
 
 /** What the shared builders read of an item: its size, its colour, its worktop, its variant and a kitchen unit's fronts. */
@@ -587,7 +592,10 @@ function kitBase(
   const {P, T} = KB;
   part(g, w, P, d - 0.09, mat(0x2c2d30, 0.7), 0, 0, -0.045, 0.002);
   if (body) part(g, w, h - T - P, d - 0.05, mat(shade(c, 0.82)), 0, P, -0.025, 0.003);
-  if (top) part(g, w, T, d, TOP(tk), 0, h - T, 0, 0.004);
+  if (top) {
+    part(g, w, T, d, TOP(tk), 0, h - T, 0, 0.007);
+    part(g, w, 0.009, 0.01, mat(shade(c, 0.32)), 0, h - T - 0.009, d / 2 - 0.016, 0.001);
+  }
   return {
     c,
     front: mat(c, 0.5),
@@ -636,7 +644,7 @@ function row(
   hp = 'top',
   n = Math.max(1, Math.round(len / 0.6)),
 ): void {
-  const gap = 0.004;
+  const gap = 0.006;
   const dw = (len - gap * (n + 1)) / n;
   for (let i = 0; i < n; i++) {
     const x = x0 + gap + dw / 2 + i * (dw + gap);
@@ -1125,14 +1133,35 @@ function sofaBody(
  * pillows and a cushion propped up in front of them. The throw is the bedding the owner chose (color2: pink, a check), else a
  * muted tone off the bed's colour c.
  */
-function madeBed(g: THREE.Object3D, w: number, d: number, c: number, color2: string | undefined): void {
+function madeBed(
+  g: THREE.Object3D,
+  w: number,
+  d: number,
+  c: number,
+  color2: string | undefined,
+  style?: string,
+): void {
   const linen = mat(0xf1eee8, 0.85);
   const duvet = mat(0xe8e3da, 0.9);
   const blanket = color2 ? mat(hexOf(color2, 0xb9a88f), 0.95) : throwFabric(c);
   const mattress = {w: w - 0.06, d: d - 0.16, top: 0.52, z: 0.05};
   if (onMattress(g, 'duvet', duvet, mattress)) {
     onMattress(g, 'fold', linen, mattress);
-    onMattress(g, 'throw', blanket, mattress);
+    if (style === 'cozy' || style === 'scandi') {
+      const thick = style === 'cozy';
+      const mesh = sewn(
+        g,
+        'cushion',
+        w * 0.9,
+        thick ? 0.11 : 0.055,
+        d * (thick ? 0.39 : 0.27),
+        blanket,
+        0,
+        0.563,
+        d * 0.21,
+      );
+      mesh.rotation.y = thick ? -0.085 : 0.16;
+    } else if (style !== 'modern') onMattress(g, 'throw', blanket, mattress);
   } else {
     const cover = (d - 0.16) * 0.72;
     const coverZ = d / 2 + 0.02 - cover / 2;
@@ -1151,6 +1180,46 @@ function madeBed(g: THREE.Object3D, w: number, d: number, c: number, color2: str
       lean: 0.2,
       seed: sx + 4,
     });
+  if (style === 'hotel' || style === 'modern') {
+    if (style === 'hotel')
+      for (const side of w > 1.2 ? [-1, 1] : [0])
+        sewn(g, 'pillow', pw, 0.32, 0.17, linen, side * (pw / 2 + 0.03), 0.54, -d / 2 + 0.52, {
+          upright: true,
+          lean: 0.26,
+        });
+    sewn(
+      g,
+      'pillow',
+      Math.min(w * 0.62, 0.85),
+      0.2,
+      0.16,
+      blanket,
+      0,
+      0.56,
+      -d / 2 + (style === 'hotel' ? 0.7 : 0.51),
+      {upright: true},
+    );
+    return;
+  }
+  if (style === 'kids') {
+    const toy = mat(0xc78b56, 0.93);
+    for (const [x, y, r] of [
+      [0, 0.678, 0.13],
+      [0, 0.85, 0.106],
+      [-0.085, 0.92, 0.048],
+      [0.085, 0.92, 0.048],
+      [-0.11, 0.62, 0.057],
+      [0.11, 0.62, 0.057],
+    ]) {
+      const bear = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), toy);
+      bear.position.set(x, y, -d / 2 + 0.64);
+      g.add(bear);
+    }
+    for (const side of [-1, 1])
+      cyl(g, 0.012, 0.01, mat(0x342720), side * 0.04, 0.87, -d / 2 + 0.738, {axis: 'z'});
+    cyl(g, 0.024, 0.018, mat(0x553527), 0, 0.83, -d / 2 + 0.746, {axis: 'z'});
+    return;
+  }
   // a cushion in front of the pillows, propped up
   if (w > 1.2)
     sewn(g, 'square', 0.46, 0.44, 0.15, blanket, 0, 0.57, -d / 2 + 0.62, {
@@ -2296,7 +2365,7 @@ function standingMirror(
     frameMaterial,
     -depth / 2,
   );
-  const glass = mat(MIRROR_GLASS, 0.04, 0.8);
+  const glass = silver;
   addFlat(
     holder,
     new THREE.ShapeGeometry(outline(frame - 0.002), 48),
@@ -6096,7 +6165,7 @@ function pushFront(
   part(g, front.w, 0.006, 0.014, m, front.x, front.y + front.h - cut, z - 0.002, 0.002);
 }
 // ---------- mirrors ----------
-const MIRROR_GLASS = 0xd3d9de;
+
 const MIRROR = {
   // a slim frame's width, a carved one's (at most), how far back in the frame the glass sits (a share of its depth)
   slimFrame: 0.022,
@@ -6277,7 +6346,7 @@ function scandiSofa(
   const oak = scandiOak();
   const legHeight = SCANDI_SOFA.leg;
   const frameHeight = SCANDI_SOFA.frame;
-  const arm = armchair ? 0.1 : 0.12;
+  const arm = armchair ? 0.085 : 0.09;
   const armTop = Math.min(0.6, h - 0.14);
   const backDepth = 0.13;
   const inset = 0.06;
@@ -6303,7 +6372,7 @@ function scandiSofa(
       block.x1 - block.x0,
       frameHeight,
       block.z1 - block.z0,
-      M.frame,
+      oak,
       (block.x0 + block.x1) / 2,
       legHeight,
       (block.z0 + block.z1) / 2,
@@ -6394,7 +6463,7 @@ function lowSofa(
   const plinth = LOW_SOFA.plinth;
   const plinthInset = LOW_SOFA.plinthInset;
   const bodyHeight = LOW_SOFA.body;
-  const arm = armchair ? 0.2 : Math.min(0.26, Math.max(0.2, w * 0.1));
+  const arm = armchair ? 0.2 : Math.min(0.3, Math.max(0.21, w * 0.128));
   const frameTop = Math.min(h - 0.06, 0.62);
   const backDepth = 0.2;
   const shadow = plinthShadow();
@@ -7437,7 +7506,7 @@ function grandBed(g: THREE.Object3D, item: GenItem): void {
   }
   // the mattress and the bedding on it
   part(g, w - 0.08, 0.2, d - 0.16, mat(0xf1eee8, 0.85), 0, baseTop, 0.05, 0.05);
-  madeBed(g, w, d, colour, item.color2);
+  madeBed(g, w, d, colour, item.color2, item.style);
 }
 // ---------- beds in the styles ----------
 // The bed's 'platform' (Japandi): a low solid-wood platform wider and longer than its mattress, floating over a dark plinth
@@ -7470,7 +7539,7 @@ function madeMattress(g: THREE.Object3D, w: number, d: number, z: number, top: n
   holder.position.set(0, top - BED_MATTRESS_TOP, z);
   g.add(holder);
   part(holder, w - 0.06, 0.2, d - 0.16, mat(0xf1eee8, 0.85), 0, BED_MATTRESS_TOP - 0.2, 0.05, 0.05);
-  madeBed(holder, w, d, hexOf(item.color), item.color2);
+  madeBed(holder, w, d, hexOf(item.color), item.color2, item.style);
 }
 
 const PLATFORM_BED = {
@@ -7668,8 +7737,7 @@ function shadedByVertex(material: THREE.Material): THREE.Material {
   const shaded = material.clone();
   shaded.vertexColors = true;
   // a real surface draws its pictures in its own shader code, which a copy does not carry over
-  shaded.onBeforeCompile = material.onBeforeCompile;
-  shaded.customProgramCacheKey = material.customProgramCacheKey;
+  copySurfaceHooks(material, shaded);
   vertexShaded.set(material, shaded);
   return shaded;
 }
@@ -8314,8 +8382,7 @@ function doubleSided(material: THREE.Material): THREE.Material {
   const copy = material.clone();
   copy.side = THREE.DoubleSide;
   // a real surface draws its pictures in its own shader code, which a copy does not carry over
-  copy.onBeforeCompile = material.onBeforeCompile;
-  copy.customProgramCacheKey = material.customProgramCacheKey;
+  copySurfaceHooks(material, copy);
   seenFromBothSides.set(material, copy);
   return copy;
 }
@@ -11803,7 +11870,28 @@ function staircase(
   }
 }
 
+// A soft diagonal window reflection with no extra scene render.
+const silver = new THREE.MeshPhysicalMaterial({color: 0xd8e3ed, metalness: 0.32, roughness: 0.12});
+silver.onBeforeCompile = shader => {
+  shader.vertexShader =
+    'varying vec2 mirrorPoint;\n' +
+    shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nmirrorPoint=position.xy;',
+    );
+  shader.fragmentShader =
+    'varying vec2 mirrorPoint;\n' +
+    shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+  float across=mirrorPoint.x*.65+mirrorPoint.y;
+  float broad=exp(-pow(abs(across-.36)*6.,2.));
+  float edge=exp(-pow(abs(across-.58)*32.,2.));
+  diffuseColor.rgb*=.6+.21*smoothstep(-.4,1.,mirrorPoint.y)+.35*broad+.21*edge;`,
+    );
+};
 const GEN: Record<string, Generator> = {
+  ...Object.fromEntries([...smartModels, ...gardenModels].map(m => [m.id, buildAccessory])),
   // Our own generic model: two compartments, recessed handles, no brand and no external assets.
   // The bounding box includes the doors; all parts stay within w/d/h for an accurate plan.
   fridge(g, p) {
@@ -12086,7 +12174,7 @@ const GEN: Record<string, Generator> = {
       part(g, 0.05, 0.08, 0.05, leg, sx * (w / 2 - 0.06), 0, sz * (d / 2 - 0.06), 0.01);
     part(g, w, 0.24, d - 0.06, frame, 0, 0.08, 0.03, soft ? 0.03 : 0.012);
     part(g, w - 0.06, 0.2, d - 0.16, linen, 0, 0.32, 0.05, 0.05);
-    madeBed(g, w, d, c, color2);
+    madeBed(g, w, d, c, color2, p.style);
     if (v === 'wood') {
       const wood = soft ? mat(COLORS.oak[1], 0.55) : mat(c, 0.55);
       const seam = mat(shade(soft ? COLORS.oak[1] : c, 0.72), 0.6);
@@ -13231,6 +13319,75 @@ const GEN: Record<string, Generator> = {
   // The color is the ceramic (books, vase, bowl) or the tray.
   decor(g, {w, d, h, color = 'white', v = 'books'}) {
     const c = hexOf(color);
+    if (['tea', 'dinner', 'bread', 'spices', 'herbs', 'tools'].includes(v)) {
+      const set = new THREE.Group();
+      set.scale.set(w, h, d);
+      g.add(set);
+      const ceramic = mat(c, 0.27);
+      const wood = mat(0xaa7043, 0.74);
+      const ivory = mat(0xede4ce);
+      if (v === 'dinner') {
+        cyl(set, 0.49, 0.04, ceramic, 0, 0, 0, {sx: 0.73});
+        cyl(set, 0.38, 0.025, ivory, 0, 0.04, 0, {sx: 0.73});
+        part(set, 0.2, 0.09, 0.56, ceramic, 0, 0.07, 0);
+        for (const side of [-1, 1]) part(set, 0.033, 0.046, 0.67, METAL(), side * 0.422, 0, 0);
+        cyl(set, 0.075, 0.75, transp(0xa3d2da, 0.42, 0.1), 0.38, 0, -0.4, {sz: 1.26});
+      } else if (v === 'tea') {
+        part(set, 1, 0.09, 1, wood, 0, 0, 0, 0.04);
+        for (const x of [-0.214, 0.214]) {
+          cyl(set, 0.186, 0.04, ivory, x, 0.09, 0, {sz: 1.5});
+          cyl(set, 0.122, 0.67, ceramic, x, 0.13, 0, {rb: 0.089, sz: 1.5});
+          cyl(set, 0.107, 0.01, mat(0x683925), x, 0.8, 0, {sz: 1.5});
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.083, 0.018, 6, 16), ceramic);
+          ring.scale.y = 2.5;
+          ring.position.set(x + 0.126, 0.5, 0);
+          set.add(ring);
+        }
+      } else if (v === 'bread') {
+        part(set, 1, 0.14, 1, wood, 0, 0, 0, 0.06);
+        for (let i = 0; i < 5; i++)
+          part(
+            set,
+            0.097,
+            0.68,
+            0.62,
+            mat(i % 2 ? 0xd99c5c : 0xc08647),
+            -0.35 + i * 0.11,
+            0.14,
+            -0.05,
+            0.045,
+          );
+        part(set, 0.055, 0.21, 0.78, ceramic, 0.32, 0.14, 0);
+        part(set, 0.035, 0.18, 0.4, METAL(), 0.32, 0.15, -0.17);
+      } else if (v === 'tools') {
+        cyl(set, 0.46, 0.49, ceramic, 0, 0, 0);
+        for (let i = -1; i <= 1; i++) {
+          rod(set, [0, 0.26, 0], [i * 0.29, 0.85, 0], 0.035, wood);
+          cyl(set, 0.14, 0.07, wood, i * 0.29, 0.85, 0, {axis: 'z', sz: 0.72});
+        }
+      } else
+        for (let i = -1; i <= 1; i++) {
+          const x = i * 0.326;
+          if (v === 'spices') {
+            cyl(set, 0.14, 0.79, [mat(0x8c3c25), ceramic, mat(0xaa762c)][i + 1], x, 0, 0, {sz: 2.7});
+            cyl(set, 0.144, 0.13, wood, x, 0.79, 0, {sz: 2.7});
+            part(set, 0.135, 0.25, 0.01, ivory, x, 0.31, 0.375);
+          } else {
+            cyl(set, 0.153, 0.4, ceramic, x, 0, 0, {rb: 0.114, sz: 2.5});
+            for (let j = 0; j < 9; j++) {
+              const leaf = new THREE.Mesh(
+                new THREE.SphereGeometry(1, 8, 5),
+                mat(j % 2 ? 0x587538 : 0x84954a),
+              );
+              leaf.scale.set(0.058, 0.23, 0.096);
+              leaf.rotation.z = Math.sin(j * 4) * 0.44;
+              leaf.position.set(x + 0.068 * Math.cos(j * 4), 0.54 + 0.02 * j, 0.21 * Math.sin(j * 4));
+              set.add(leaf);
+            }
+          }
+        }
+      return;
+    }
     const cer = mat(c, color === 'terracotta' || color === 'sand' ? 0.7 : 0.35);
     const rnd = seeded(Math.round(w * 1000) * 13 + Math.round(d * 1000) * 7 + Math.round(h * 1000));
     const small = (R: number, H: number, y: number, x = 0, z = 0): void => {
@@ -13411,7 +13568,7 @@ const GEN: Record<string, Generator> = {
   // Framed mirror: rectangular, round (an oval sized to fit) or arched.
   wallMirror(g, {w, d, h, color, v}) {
     const fr = color === 'chrome' ? CHROME() : mat(hexOf(color), 0.5, color === 'black' ? 0.3 : 0);
-    const mir = mat(0xeef3f6, 0.04, 0.8);
+    const mir = silver;
     const F = Math.min(0.03, w * 0.06);
     const z = -d / 2;
     if (v === 'round') {
@@ -14074,7 +14231,7 @@ const GEN: Record<string, Generator> = {
   // Floor mirror: tall, framed, leaning against the wall at an angle.
   floorMirror(g, {w, d, h, color}) {
     const fr = color === 'chrome' ? CHROME() : mat(hexOf(color), 0.5, color === 'black' ? 0.3 : 0);
-    const mir = mat(0xeef3f6, 0.04, 0.8);
+    const mir = silver;
     const F = 0.035;
     const T = 0.03;
     const run = Math.max(0.05, d - 0.06);
@@ -15022,12 +15179,28 @@ const GEN: Record<string, Generator> = {
     const zc = (z0 + d / 2) / 2;
     if (wall) {
       part(g, w, h + 0.1, back, mat(0xdedbd5, 0.7), 0, 0, -d / 2 + back / 2, 0.004);
-      cyl(g, 0.5, 0.2, cer, 0, h - 0.2, zc, {rb: 0.32, sx: w * 0.96, sz: bl});
+      cyl(g, 0.5, 0.1, cer, 0, h - 0.2, zc, {rb: 0.32, sx: w * 0.96, sz: bl});
     } else {
       cyl(g, 0.5, 0.2, cer, 0, 0, zc + 0.02, {sx: w * 0.55, sz: bl * 0.6});
-      cyl(g, 0.5, h - 0.18, cer, 0, 0.18, zc, {rb: 0.4, sx: w * 0.96, sz: bl});
+      cyl(g, 0.5, h - 0.28, cer, 0, 0.18, zc, {rb: 0.4, sx: w * 0.96, sz: bl});
     }
-    cyl(g, 0.5, 0.004, mat(0xeceae4, 0.14), 0, h, zc + 0.01, {sx: w * 0.76, sz: bl * 0.74});
+    const bowl = vessel(
+      g,
+      [
+        [0.435, -0.102],
+        [0.485, -0.015],
+        [0.47, 0],
+        [0.405, 0.003],
+        [0.38, -0.006],
+        [0.32, -0.055],
+        [0.12, -0.087],
+        [0, -0.087],
+      ],
+      cer,
+    );
+    bowl.scale.set(w, 1, bl);
+    bowl.position.set(0, h, zc);
+    drain(g, 0, h - 0.086, zc, 0.017);
     part(g, w * 0.8, 0.04, 0.08, cer, 0, h - 0.04, z0 + 0.04, 0.015);
     cyl(g, 0.014, 0.06, ch, 0, h, z0 + 0.04, {seg: 12});
     cyl(g, 0.01, 0.06, ch, 0, h + 0.055, z0 + 0.07, {axis: 'z', seg: 10});
@@ -15186,16 +15359,41 @@ const GEN: Record<string, Generator> = {
     cyl(g, 0.03, 0.03, m, 0, hy, z + 0.01, {axis: 'z', seg: 16});
   },
   // Picture: a frame, a mat and an abstract composition; poster — a thin frame, the print fills the whole area.
-  picture(g, {w, d, h, color, v}) {
+  picture(g, {w, d, h, color, v, printRGB}) {
     const fr = sideM(color);
     const F = v === 'poster' ? 0.012 : Math.min(0.04, w * 0.07);
     const T = d;
     const k = Math.round(w * 7 + h * 11) % ART.length;
     const A = (i: number): THREE.MeshStandardMaterial => mat(ART[(k + i) % ART.length], 0.7);
+    if (v === 'diptych' || v === 'triptych') {
+      const count = v === 'diptych' ? 2 : 3;
+      const gap = Math.min(w * 0.04, 0.05);
+      const width = (w - gap * (count - 1)) / count;
+      const border = Math.min(0.02, width * 0.07, h * 0.07);
+      for (let i = 0; i < count; i++)
+        part(g, width, h, T, fr, (i - (count - 1) / 2) * (width + gap), 0, 0, 0.003);
+      hangPrint(
+        g,
+        v === 'diptych' ? 'sea' : 'alpine',
+        width - 2 * border,
+        h - 2 * border,
+        T / 2 + 0.001,
+        h / 2,
+        printRGB,
+        count,
+        width + gap,
+      );
+      return;
+    }
     part(g, w, h, T, fr, 0, 0, 0, 0.003);
     const iw = w - 2 * F;
     const ih = h - 2 * F;
     const z = T / 2 + 0.001;
+    if (validPrint(printRGB) || v === 'alpine' || v === 'sea' || v === 'arches') {
+      part(g, iw, ih, 0.002, mat(0xf7f3ea), 0, F, z, 0.0005);
+      hangPrint(g, v ?? 'art', iw * 0.89, ih * 0.89, z + 0.0015, h / 2, printRGB);
+      return;
+    }
     if (v === 'botanical') {
       part(g, iw, ih, 0.002, mat(0xf2ede2, 0.85), 0, F, z, 0.0005);
       const G = [0x56704a, 0x7b9160, 0x445c3b, 0x8fa070];
@@ -15244,7 +15442,7 @@ const GEN: Record<string, Generator> = {
   // environment), as a mirror does.
   mirror(g, {w, d, h, v, color}) {
     const frame = color === 'brass' ? brass() : color === 'black' ? blackSteel() : mat(hexOf(color), 0.45);
-    const glass = mat(MIRROR_GLASS, 0.04, 0.8);
+    const glass = silver;
     if (v === 'round' || v === 'arch') {
       const radius = v === 'round' ? Math.min(w, h) / 2 : w / 2;
       const outline = (inset: number): THREE.Shape =>
@@ -16577,8 +16775,24 @@ function modelObject(item: Item3d, c: Entry): THREE.Group {
   // curtains and blinds move in place (D-122); a robot vacuum drives off its dock; an appliance shows its switch on or off
   // (D-147: setPower, and tickPower while it moves when on)
   if (inner.userData.setOpen) g.userData.setOpen = inner.userData.setOpen;
+  if (inner.userData.setLevel) g.userData.setLevel = inner.userData.setLevel;
   if (inner.userData.setPower) g.userData.setPower = inner.userData.setPower;
+  if (inner.userData.waterMotion) g.userData.waterMotion = true;
   if (inner.userData.tickPower) g.userData.tickPower = inner.userData.tickPower;
+  if (item.model === 'mower' && item.power) {
+    let phase = 0;
+    g.userData.setPass = (distance: number): void => {
+      if (!distance) {
+        b.position.z = phase = 0;
+        delete g.userData.tickPower;
+        return;
+      }
+      g.userData.tickPower = (dt: number): void => {
+        phase += (0.46 * Math.min(dt, 0.1)) / distance;
+        b.position.z = (distance * (1 - Math.cos(phase))) / 2;
+      };
+    };
+  }
   if (inner.userData.rover) g.userData.rover = inner.userData.rover;
   return g;
 }

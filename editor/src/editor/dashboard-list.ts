@@ -6,9 +6,7 @@ import {icon} from './icons.ts';
 import {el, esc, find} from './ui.ts';
 
 function description(value: Environment): string {
-  if (value === 'standard') return t('Standard view');
-  const night = value === 'island-stars' ? t('Starry sky') : t('Dreams');
-  return t('Sky island') + ' · ' + night;
+  return value === 'standard' ? t('Standard view') : t('Sky island');
 }
 
 export function dashboardList(
@@ -197,7 +195,10 @@ export function dashboardList(
         name: label,
         environment: current(editingId),
         islandWeather: (item ?? ed.plan).islandWeather,
+        islandCondition: (item ?? ed.plan).islandCondition,
+        islandTime: (item ?? ed.plan).islandTime,
         islandSleigh: (item ?? ed.plan).islandSleigh,
+        islandHolidays: structuredClone((item ?? ed.plan).islandHolidays),
       });
       select(id);
     } else if (item && !published()) {

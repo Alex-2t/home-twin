@@ -1,10 +1,43 @@
 # Furniture
 
 Furniture makes the 3D look like your home: sofas, beds, kitchen units, built-in wardrobes, rugs, plants and the rest of
-a catalog of about 270 pieces. You place it in **Furniture**, the second step in the row at the top of the editor. The
+a catalog of about 300 pieces. You place it in **Furniture**, the second step in the row at the top of the editor. The
 guided setup (**Run setup**) has a **Furniture** step after **Link rooms**. It needs nothing from Home Assistant.
 
 <!-- picture: Furniture with the catalog on the left, a sofa selected on the plan, its panel with Color and Material, dashed distances to the walls -->
+
+## Give the home a coordinated look
+
+Open **Environment** and expand **Interior style**. The roof lifts so you can see the top floor. Collapse the
+section to put the roof back. Pick Modern, Scandinavian, Japandi, Industrial, Luxury or Chalet.
+Each palette shows wood, fabric and accent colours. A click changes the base finishes on walls and floors, the
+colours of selected furniture families, cabinet fronts, worktops, rugs and bedding throughout the home. This
+updates every dashboard. Undo it in one step. The layout, openings, device links and individual wall pieces stay
+where they were. The island's temporary wall treatment still applies while you view it.
+
+For a single bed, select the bed in **Furniture** and choose **Bedding**. The headboard and linen can change
+independently. For the kitchen, look for **Tea tray**, **Spice jars**, **Kitchen utensils**, **Herbs**,
+**Place setting** and **Bread board** under **Decor**.
+
+Select a **Picture** for a landscape or graphic print. **Diptych** and **Triptych** split a panorama across
+two or three frames that move together. **Use photo** crops an image to the frame and saves a
+small copy in the plan. Anyone who can view the home or receive the plan can see the picture. **Reset** removes
+the copy from that frame and shows its catalog print again. Older saved versions can still contain the picture.
+
+## Show a device's status
+
+Under **Smart home**, place a model and choose its **Status entity**. For example, link a battery percentage
+to **Home battery**, a charging switch to **EV charger**, or an operating signal to **Heat pump**. The indicator
+fills to a percentage. A positive number or an active state lights the full strip. Off, unknown and unavailable
+states leave it dark. An unlocked lock lights the strip. The fans on the outdoor unit and heat pump turn while
+active. A **Robot mower** reporting `mowing` makes a short pass in the direction it faces on a **Lawn**
+with room ahead. The animation illustrates activity. Its position on the plan stays fixed and is independent
+of GPS. These indicators are read-only and show on the current floor. A camera or tablet model does not stream
+video or mirror a dashboard. Use the dashboard's own controls for that.
+
+**Garden** includes a pool, hot tub, path, gazebo, pergola, carport, detached garage, lights, a fire pit
+and a complete fireside seating area. Look under **Pets** for the sleeping cat and **Heating & air** for the
+wood stove. Place them on the plan like other furniture. They keep their position across dashboards.
 
 ## Find a piece in the catalog
 

@@ -1,5 +1,6 @@
 // The plan in the 3D view: the parts the editor (editor/app.ts) and the dashboard card (card-main.ts) both hand to it.
 import {STOREY_SLAB, buildPlan2d, ceilingOf, openingCoords, pointIn, validate} from './geometry.ts';
+import {mowerPass} from './mower.ts';
 import {wallDefaults} from './plan.ts';
 import {shownStorey, storeyAsPlan, storeysOf} from './storeys.ts';
 import type {LowerStorey} from './scene.ts';
@@ -39,6 +40,7 @@ export type SceneItem = FurnitureItem & {
   open?: number;
   heading?: 1 | -1;
   power?: SwitchPower;
+  passLength?: number;
 };
 
 // The rooms the dashboard card can build walls for: a room the plan check finds a problem in (its outline crosses itself, a side
@@ -96,6 +98,7 @@ export const planFurniture = (
     if (isRun(f)) return {...f, geo: runGeo(plan, f)};
     const power = live.power?.get(f.id);
     const powered: SceneItem = power ? {...f, power} : f;
+    if (f.model === 'mower' && power?.mowing) powered.passLength = mowerPass(plan, f);
     if (!live.open.has(f.id)) return powered;
     const heading = live.heading?.get(f.id);
     return heading

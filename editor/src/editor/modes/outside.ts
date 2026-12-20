@@ -40,7 +40,7 @@ import {coveringSample, deckSample} from '../../core/roof3d.ts';
 import {hexNum, isHex, snapColor} from '../../core/color.ts';
 import {shownStorey, storeysOf} from '../../core/storeys.ts';
 import {pointIn} from '../../core/geometry.ts';
-import {$, closePop, el, esc, panelPop} from '../ui.ts';
+import {$, closePop, el, esc, panelPop, find, settingTip} from '../ui.ts';
 import {icon} from '../icons.ts';
 import {FONT, pal} from '../draw.ts';
 import type {Point, RoofCovering, RoofDeck, RoofEndKind, RoofForm, RoofPlan} from '../../core/types.ts';
@@ -157,9 +157,10 @@ export function outsideMode(ed: Editor): OutsideMode {
   let shapesKey = '';
   let hovered: RoofEdge | null = null;
   let hoveredPart: string | null = null;
-  let outsideBefore = false;
   // The roof controls are rebuilt after a change. Keep their disclosure and its open state.
-  const roofSection = el<HTMLDetailsElement>(`<details class="env-section" id="roof-section"></details>`);
+  const roofSection = el<HTMLDetailsElement>(
+    `<details class="env-section" id="roof-section" name="home-twin-finishes"></details>`,
+  );
 
   const roof = (): RoofPlan | null => ed.plan.roof ?? null;
 
@@ -374,14 +375,16 @@ export function outsideMode(ed: Editor): OutsideMode {
     hovered = null;
     hoveredPart = null;
     ed.v.cv.style.cursor = '';
+    // Selecting the top storey during enter can already refresh the exterior.
+    // A floor must always open cut away, even if that refresh showed the roof.
+    ed.view.setOutsideView(false);
     ed.island?.set(false);
-    ed.view.setOutsideView(outsideBefore);
+    if (ed.environment) ed.environment.interiorSection.open = false;
   };
   m.enter = () => {
     // the roof stands on the top floor: the plan shows that one, and the 3D the whole home from outside
     const top = topFloor(ed);
     if (top && top !== shownStorey(ed.plan).id) ed.showStorey(top);
-    outsideBefore = ed.view.outsideViewOn();
     ed.syncEnvironment();
     fetchSkeleton();
   };
@@ -547,6 +550,10 @@ export function outsideMode(ed: Editor): OutsideMode {
         `<summary>${icon('down', 15)}<b>${esc(t('Roof'))}</b>${formLabel ? `<span>${esc(t(formLabel))}</span>` : ''}</summary>`,
       ),
       box,
+    );
+    settingTip(
+      find(roofSection, 'summary'),
+      t('The roof is shared by all dashboards. Select a floor to see inside.'),
     );
     side.append(roofSection);
     box.append(el(`<small class="roof-shared">${esc(t('The roof is shared by all dashboards.'))}</small>`));

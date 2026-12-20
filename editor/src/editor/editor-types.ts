@@ -524,6 +524,7 @@ export interface EditorWizardStore {
 export interface Editor {
   /** The selected dashboard is local to the editor. The card gets its id from its own configuration. */
   environment?: {
+    interiorSection: HTMLDetailsElement;
     panel: HTMLElement;
     selected(): import('../core/types.ts').Dashboard | undefined;
     sync(): void;
@@ -534,6 +535,9 @@ export interface Editor {
     readonly active: boolean;
     readonly enabled: boolean;
     readonly brightness: number;
+    /** The local day/night shortcut is available only while the dashboard follows the sun. */
+    readonly quickMode: DayNightMode | null;
+    stepTime(): void;
     readonly ready: Promise<unknown> | undefined;
     set(on: boolean, interior?: boolean): void;
     syncTime(): {night: boolean; light: SkyLight};

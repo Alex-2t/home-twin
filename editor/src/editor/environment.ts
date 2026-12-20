@@ -1,19 +1,21 @@
+import {holidayPanel} from './holidays.ts';
+import {schemes, applyScheme, swatchHex} from '../core/interior.ts';
 import {weatherCondition} from '../look/weather.ts';
 import {icon as weatherIcon} from '../look/icons.ts';
-import {dayPreview} from './day-preview.ts';
+import {islandConditions, isIslandCondition} from '../core/dashboards.ts';
+import {dayControls} from './day-preview.ts';
 import {dashboardList} from './dashboard-list.ts';
 import type {Environment} from '../core/types.ts';
 import {N, t} from '../i18n/i18n.ts';
 import type {Editor} from './editor-types.ts';
 import {icon} from './icons.ts';
-import {el, esc, find} from './ui.ts';
+import {el, esc, find, settingTip, tip} from './ui.ts';
 
-// Keep the mode picker independent of its controls. Night scenes belong to
-// the island and are not additional dashboard modes.
 const modes = [
   {
     id: 'standard',
     label: N('Standard view'),
+    help: N('See your 3D home on a plain background with its original finishes.'),
     picture: `
     <path fill="#a7bec8" d="M11 36 63 15 109 33 109 40 57 62 11 43Z"/>
     <path fill="#efcf9e" d="M11 36 63 15 109 33 57 55Z"/>
@@ -26,6 +28,7 @@ const modes = [
   {
     id: 'island',
     label: N('Sky island'),
+    help: N('Your home floats above the clouds. The sky, light and weather change around it.'),
     picture: `
     <circle fill="#ffefbb" cx="93" cy="14" r="10"/>
     <path fill="#705244" d="M14 33 45 28 102 31 85 50 73 49 57 65 38 51 27 50Z"/>
@@ -59,19 +62,12 @@ export function environmentPanel(ed: Editor, current: (id?: string) => Environme
       </button>
     </div>
     <div id="island-settings" hidden>
-      <label class="menu-row check"><span>${esc(t('Night creatures'))}</span>
-        <input type="checkbox" id="night-creatures">
-      </label>
       <label class="menu-row check"><span>${esc(t('Weather effects'))}</span>
         <input type="checkbox" id="island-weather">
-      </label>
-      <label class="menu-row check"><span>${esc(t('Santa’s sleigh'))}</span>
-        <input type="checkbox" id="island-sleigh">
       </label>
       <details class="sky-preview">
         <summary>${icon('down', 15)}<b></b>
           <span class="sky-current"><time></time><span class="sky-condition"></span></span>
-          <span id="preview-note">${esc(t('Preview only'))}</span>
         </summary>
         <div class="preview-controls">
           <div class="weather-preview">
@@ -79,44 +75,92 @@ export function environmentPanel(ed: Editor, current: (id?: string) => Environme
               <b>${esc(t('Weather'))}</b>
               <span role="status"></span>
             </div>
-            <div role="group" aria-label="${esc(t('Preview weather'))}" aria-describedby="preview-note">
-              <button type="button" data-weather="">${esc(t('Now'))}</button>
-              ${['sunny', 'cloudy', 'rainy', 'snowy', 'fog']
+            <div role="group" aria-label="${esc(t('Weather'))}" aria-describedby="sky-note">
+              <button type="button" data-weather="">${esc(t('Auto'))}</button>
+              ${islandConditions
                 .map(value => {
                   const {icon, label} = weatherCondition(value);
-                  return `<button type="button" data-weather="${value}" title="${esc(label)}" aria-label="${esc(label)}">${weatherIcon(icon)}</button>`;
+                  return `<button type="button" data-weather="${value}" aria-label="${esc(label)}">${weatherIcon(icon)}</button>`;
                 })
                 .join('')}
             </div>
           </div>
+          <small id="sky-note">${esc(t('Auto follows your home. Manual choices stay on this dashboard.'))}</small>
         </div>
       </details>
     </div>
     </div>
     </details>
+    <details class="env-section" id="interior-section" name="home-twin-finishes">
+      <summary>${icon('down', 15)}<b>${esc(t('Interior style'))}</b></summary>
+      <div class="scheme-options">
+        <small>${esc(t('Applies to all floors and dashboards. Undo restores the previous finishes.'))}</small>
+        <div class="scheme-grid"></div>
+        <span role="status"></span>
+      </div>
+    </details>
     <div class="dash-actions"><button id="dash-preview">${icon('eye', 16)}${esc(t('Preview'))}</button>
     <button id="dash-publish" class="primary" hidden></button></div>
   </section>`);
+  const interiorSection = find<HTMLDetailsElement>(panel, '#interior-section');
+  interiorSection.ontoggle = () => ed.syncEnvironment();
+  const grid = find(panel, '.scheme-grid');
+  const schemeStatus = find(panel, '.scheme-options [role="status"]');
+  for (const scheme of schemes) {
+    const button = el('<button type="button"></button>');
+    const strip = el('<span aria-hidden="true"></span>');
+    for (const color of [scheme.wood, scheme.textile, scheme.accent]) {
+      const sample = el('<i></i>');
+      sample.style.background = swatchHex(color);
+      strip.append(sample);
+    }
+    button.append(strip, t(scheme.name));
+    button.onclick = () => {
+      applyScheme(ed.plan, scheme);
+      ed.commit();
+      schemeStatus.textContent = t('Applied · {0}', t(scheme.name));
+    };
+    grid.append(button);
+  }
   const dashboards = dashboardList(ed, current, apply);
   panel.prepend(dashboards.root);
   const {selected} = dashboards;
   const publish = find<HTMLButtonElement>(panel, '#dash-publish');
   const display = find<HTMLDetailsElement>(panel, '#display-section');
-  const creatures = find<HTMLInputElement>(panel, '#night-creatures');
   const details = find(panel, '#island-settings');
   const weather = find<HTMLInputElement>(panel, '#island-weather');
-  const sleigh = find<HTMLInputElement>(panel, '#island-sleigh');
   const sky = find<HTMLDetailsElement>(panel, '.sky-preview');
+  const holidays = holidayPanel(
+    () => selected() ?? ed.plan,
+    () => apply(true),
+  );
+  sky.before(holidays.root);
+  settingTip(
+    find(display, 'summary'),
+    t(
+      'Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.',
+    ),
+  );
+  settingTip(weather, t('Show the weather from Home Assistant or choose your own. The forecast stays live.'));
+  settingTip(
+    find(sky, 'summary'),
+    t('Drag the slider to keep a time. Set time and weather to Auto separately to follow your home.'),
+  );
+  settingTip(
+    find(interiorSection, 'summary'),
+    t('Change the colours and materials on every floor and dashboard. Furniture stays in place.'),
+  );
+  tip(find(display, '.dash-soon'), t('More display modes are coming.'));
   const heading = find(sky, 'summary b');
   const conditionIcon = find(sky, '.sky-condition');
   const preview = find(sky, '.weather-preview');
   const status = find(preview, '[role=status]');
   const samples = preview.querySelectorAll<HTMLButtonElement>('[data-weather]');
-  let override = '';
   let lastWeather: string | undefined;
   let lastOverride: string | undefined;
-  function showWeather() {
+  function showWeather(): void {
     if (!weather.checked) return;
+    const override = (selected() ?? ed.plan).islandCondition ?? '';
     const value = override || ed.ha.currentCondition?.() || '';
     if (value === lastWeather && override === lastOverride) return;
     lastWeather = value;
@@ -129,40 +173,35 @@ export function environmentPanel(ed: Editor, current: (id?: string) => Environme
     for (const button of samples)
       button.setAttribute('aria-pressed', String(button.dataset.weather === override));
   }
-  function resetPreview() {
-    sky.open = false;
-    override = '';
-    clock.reset();
-    showWeather();
-  }
-  for (const button of samples)
+  for (const button of samples) {
+    const value = button.dataset.weather;
+    tip(button, value ? weatherCondition(value).label : t('Follow the current weather in Home Assistant.'));
     button.onclick = () => {
-      override = button.dataset.weather ?? '';
+      const owner = selected() ?? ed.plan;
+      const condition = button.dataset.weather;
+      if (isIslandCondition(condition)) owner.islandCondition = condition;
+      else delete owner.islandCondition;
+      ed.history.save(ed.plan);
       showWeather();
       ed.syncEnvironment();
     };
-  sleigh.onchange = () => {
-    const owner = selected() ?? ed.plan;
-    if (sleigh.checked) owner.islandSleigh = true;
-    else delete owner.islandSleigh;
-    apply(true);
-  };
+  }
   weather.onchange = () => {
     (selected() ?? ed.plan).islandWeather = weather.checked;
-    override = '';
     apply(true);
   };
-  const clock = dayPreview(
+  const clock = dayControls(
     sky,
+    choice => {
+      const owner = selected() ?? ed.plan;
+      if (choice === undefined) delete owner.islandTime;
+      else owner.islandTime = choice;
+      ed.history.save(ed.plan);
+      ed.syncEnvironment();
+    },
     () => ed.syncEnvironment(),
     () => ed.view.redraw(),
   );
-  sky.ontoggle = () => {
-    if (!sky.open && (override || clock.previewing)) {
-      resetPreview();
-      ed.syncEnvironment();
-    }
-  };
   display.ontoggle = () => {
     if (!display.open) sky.open = false;
   };
@@ -174,28 +213,23 @@ export function environmentPanel(ed: Editor, current: (id?: string) => Environme
   }
   let clockOwner = '';
   function sync() {
+    schemeStatus.textContent = '';
     const owner = JSON.stringify([ed.plan.id, selected()?.id]);
     if (clockOwner !== owner) {
       sky.open = false;
-      override = '';
       clockOwner = owner;
       clock.reset();
     }
     dashboards.sync();
     const value = current();
     for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-environment]')) {
-      button.setAttribute(
-        'aria-pressed',
-        String(button.dataset.environment === (value === 'island-stars' ? 'island' : value)),
-      );
+      button.setAttribute('aria-pressed', String(button.dataset.environment === value));
     }
-    creatures.checked = value === 'island';
     details.hidden = value === 'standard';
     weather.checked = (selected() ?? ed.plan).islandWeather !== false;
-    sleigh.checked = (selected() ?? ed.plan).islandSleigh === true;
+    holidays.sync();
     heading.textContent = weather.checked ? t('Time and weather') : t('Time of day');
     preview.hidden = conditionIcon.hidden = !weather.checked;
-    if (details.hidden || !weather.checked) override = '';
     if (!details.hidden) showWeather();
     find(display, 'summary span').textContent = value === 'standard' ? t('Standard view') : t('Sky island');
     syncBoard();
@@ -213,13 +247,16 @@ export function environmentPanel(ed: Editor, current: (id?: string) => Environme
     else ed.plan.environment = value;
     apply(true);
   }
-  for (const {id} of modes) {
+  for (const {id, help} of modes) {
     const button = find(panel, '[data-environment="' + id + '"]');
+    const description =
+      id === 'island' ? t(help) + ' ' + t('Fantasy creatures walk behind the island at night.') : t(help);
+    button.setAttribute('aria-description', description);
+    tip(button, description);
     button.onclick = () => {
       if (button.getAttribute('aria-pressed') !== 'true') setMode(id);
     };
   }
-  creatures.onchange = () => setMode(creatures.checked ? 'island' : 'island-stars');
   find(panel, '#dash-preview').onclick = () => ed.setLook(true);
   publish.onclick = async () => {
     publish.disabled = true;
@@ -232,14 +269,12 @@ export function environmentPanel(ed: Editor, current: (id?: string) => Environme
   };
   return {
     sync,
+    interiorSection,
     panel,
     selected,
     syncBoard,
     clock,
-    resetPreview,
     showWeather,
-    get weatherPreview() {
-      return override;
-    },
+    showHolidays: holidays.showActive,
   };
 }

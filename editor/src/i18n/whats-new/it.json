@@ -1,7 +1,7 @@
 {
  "0.8.0": [
-  "Isola volante: ogni dashboard può mostrare la tua casa su un’isola volante, con il giorno, la notte e il meteo di Home Assistant nel suo cielo. La scegli in Ambiente, dove ora puoi creare più dashboard della stessa abitazione, ognuna con il proprio aspetto. Ambiente sostituisce Esterno ed è presente in ogni abitazione, con il suo tetto, quindi una nuova abitazione non chiede più appartamento o casa.",
-  "Tocca una lampada nel 3D per accenderla o spegnerla. Le stanze in cui c’è qualcuno si illuminano appena, tutte le videocamere si aprono in un’unica schermata e un campanello che suona apre la sua finestra.",
+  "Ambiente sostituisce Esterno e permette di configurare il tetto e creare più dashboard con viste diverse per ogni abitazione. Non viene più chiesto se è un appartamento o una casa. Sull’isola volante ogni dashboard può seguire l’ora locale e il meteo di Home Assistant o mantenere le tue scelte. Di notte compaiono creature fantastiche. Scegli le date delle luminarie e della slitta di Babbo Natale.",
+  "Prova i nuovi stili di interni, i mobili da giardino e i modelli che mostrano lo stato dei dispositivi intelligenti. Tocca una lampada nel 3D per accenderla o spegnerla. Le stanze in cui c’è qualcuno si illuminano appena, tutte le videocamere si aprono in un’unica schermata e un campanello che suona apre la sua finestra.",
   "Le scene agiscono su tutti i piani e una porta del garage nei Preferiti chiede un secondo tocco prima di aprirsi. Alla fine della configurazione l’editor chiede una volta una stella su GitHub; un clic viene contato solo se condividi le statistiche d’uso."
  ],
  "0.7.0": [

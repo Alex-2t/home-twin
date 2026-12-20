@@ -1,8 +1,16 @@
 // Validate a file before it replaces the current project. Geometry errors can be fixed in the editor;
 // an invalid structure must not turn into an empty saved plan, and a file of a newer format is refused (NewerPlanError, D-121).
-import {isDashboards, isEnvironment} from './dashboards.ts';
+import {validSignal} from './smart-state.ts';
+import {
+  isIslandHolidays,
+  isIslandTime,
+  isIslandCondition,
+  isDashboards,
+  isEnvironment,
+} from './dashboards.ts';
 import {migrate} from './plan.ts';
 import {NewerPlanError, PLAN_VERSION} from './plan-format.ts';
+import {validPrint} from './wall-art.ts';
 import {checkItem} from './parts.ts';
 import {isHex} from './color.ts';
 import {CEILING_RANGE} from './geometry.ts';
@@ -115,6 +123,8 @@ export function readPlan(text: string): Plan {
     optional(f, 'pat', str); // a pattern the model does not have is drawn as its own look
     optional(f, 'fronts', str); // a kitchen's fronts: one this editor does not know draws plain
     optional(f, 'style', str); // a sofa bed's style: one this editor does not know draws its own look
+    optional(f, 'displayEntity', validSignal);
+    optional(f, 'printRGB', validPrint);
     optional(f, 'patSpec', obj); // its own pattern: what is not well formed in it is left out when drawn (rugSpecOf)
   }
   // an item's color: a named one (catalog COLORS) or a custom #rrggbb; color2 — the second one (a rug's border)
@@ -180,6 +190,9 @@ export function readPlan(text: string): Plan {
     );
   }
   optional(p, 'environment', isEnvironment);
+  optional(p, 'islandHolidays', isIslandHolidays);
+  optional(p, 'islandTime', isIslandTime);
+  optional(p, 'islandCondition', isIslandCondition);
   optional(p, 'islandWeather', x => typeof x === 'boolean');
   optional(p, 'islandSleigh', x => typeof x === 'boolean');
   optional(p, 'north', x => isNumber(x) && x >= 0 && x < 360);

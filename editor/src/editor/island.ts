@@ -1,7 +1,9 @@
-import {islandSky} from './island-weather.ts';
+import {islandSky, surfaceWeather} from './island-weather.ts';
 import {dashboardOf, environmentOf} from '../core/dashboards.ts';
 import {environmentPanel} from './environment.ts';
-import {solarSky, nextSunTimes, assistantSunLocation} from './solar.ts';
+import type {DayNightMode} from '../core/types.ts';
+import {nextMode} from '../core/daynight.ts';
+import {holidaysActive, atMinute, solarSky, nextSunTimes, assistantSunLocation} from './solar.ts';
 import type {Editor, LookEditor} from './editor-types.ts';
 import type {Landscape} from '../core/scene.ts';
 import type {PictureControl} from '../core/picture.ts';
@@ -54,8 +56,12 @@ export function bindIsland(ed: LookEditor, editor?: Editor, cardId?: () => strin
   const current = (id = dashboard()) => environmentOf(ed.plan, id, fallback);
   const controls = editor ? environmentPanel(editor, current) : undefined;
   if (editor) editor.environment = controls;
-  let sky = islandSky(solarSky(Date.now(), 'day', null, null, false));
+  let sky = islandSky(solarSky(Date.now(), 'day', null, null));
+  const surfaces = surfaceWeather();
   let lastSample = '';
+  // A viewer trying the day/night shortcut on an automatic island changes only this view.
+  let quickMode: DayNightMode = 'auto';
+  const settings = () => dashboardOf(ed.plan, dashboard()) ?? ed.plan;
   let active = false;
   let interior = false;
   const island: NonNullable<Editor['island']> = {
@@ -69,7 +75,13 @@ export function bindIsland(ed: LookEditor, editor?: Editor, cardId?: () => strin
       return sky.light.brightness;
     },
     get enabled() {
-      return current() === 'island' || current() === 'island-stars';
+      return current() === 'island';
+    },
+    get quickMode() {
+      return settings().islandTime === undefined ? quickMode : null;
+    },
+    stepTime() {
+      if (island.quickMode !== null) quickMode = nextMode(quickMode);
     },
     sunTimes(now) {
       const home = island.enabled && assistantSunLocation(ed);
@@ -79,38 +91,52 @@ export function bindIsland(ed: LookEditor, editor?: Editor, cardId?: () => strin
       const clock = editor && !editor.look() && editor.mode.id === 'outside' ? controls?.clock : undefined;
       const realTime = Date.now();
       const zone = ed.ha.homeConfig?.()?.time_zone;
-      const now = clock?.time(realTime, zone) ?? realTime;
       const home = assistantSunLocation(ed);
-      const mode = clock ? 'auto' : ed.dayMode();
-      const owner = dashboardOf(ed.plan, dashboard()) ?? ed.plan;
-      const sleigh = owner.islandSleigh === true;
+      const owner = settings();
+      const choice = clock?.draft ?? owner.islandTime;
+      if (clock || choice !== undefined) quickMode = 'auto';
+      const mode = typeof choice === 'string' ? choice : quickMode;
+      const schedule = owner.islandHolidays;
+      const fixedWeather = owner.islandWeather !== false && owner.islandCondition !== undefined;
       const condition =
-        owner.islandWeather !== false
-          ? (clock && controls?.weatherPreview) || ed.ha.currentCondition?.()
-          : undefined;
+        owner.islandWeather === false ? undefined : (owner.islandCondition ?? ed.ha.currentCondition?.());
+      const minute = Math.floor(realTime / 60000);
+      const surfaceOwner = JSON.stringify([ed.plan.id, dashboard(), owner.islandWeather !== false]);
       const sample = [
+        surfaceOwner,
+        minute,
+        fixedWeather,
         condition,
-        sleigh,
-        ed.plan.id,
+        schedule?.enabled,
+        schedule?.from,
+        schedule?.to,
+        owner.islandSleigh,
         current(),
         mode,
-        clock ? (clock.previewing ? 'preview' : 'live') : 'dashboard',
+        !!clock,
+        choice,
         zone,
         home?.lat,
         home?.lng,
         home?.north,
-        mode === 'auto' ? Math.floor(now / 60000) : 0,
       ].join('/');
       if (sample !== lastSample) {
         lastSample = sample;
+        const now = typeof choice === 'number' ? atMinute(realTime, choice, zone) : realTime;
         const events = home ? null : (ed.ha.sunEvents?.() ?? ed.ha.weather());
+        const festive = holidaysActive(schedule, realTime, zone);
         sky = islandSky(
-          solarSky(now, mode, home, events, current() === 'island-stars', zone),
+          solarSky(now, mode, home, events, zone),
           condition,
-          sleigh,
+          schedule ? festive : owner.islandSleigh === true,
+          festive,
         );
-        if (clock) controls?.showWeather();
-        clock?.show(realTime, sky.night, home, events, zone);
+        sky.ground = surfaces(surfaceOwner, minute, sky.weather, fixedWeather);
+        if (clock) {
+          controls?.showWeather();
+          controls?.showHolidays(festive);
+        }
+        clock?.show(realTime, choice, sky.night, home, events, zone);
       }
       return sky;
     },
@@ -119,7 +145,9 @@ export function bindIsland(ed: LookEditor, editor?: Editor, cardId?: () => strin
       interior = inside;
       active = on;
       if (!on) {
-        controls?.resetPreview();
+        controls?.clock.reset();
+        quickMode = 'auto';
+        lastSample = '';
         ed.view.setLandscape(null);
       } else if (layer) ed.view.setLandscape(layer, interior);
       else

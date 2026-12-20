@@ -118,7 +118,7 @@ function decorateEdge(floor, edge, beam, bloom) {
 }
 
 // Batch by facade so the cutaway hides the decorations with the wall behind them.
-export function timber(facades) {
+export function timber(facades, fitGarlands) {
   let previous = '';
   const material = new T.MeshStandardMaterial({roughness: 0.86});
   const cube = new T.BoxGeometry(),
@@ -126,7 +126,7 @@ export function timber(facades) {
   const obj = new T.Object3D();
   return (plan, house, apart) => {
     const floors = storeysOf(plan)
-      .filter(f => apart ? f.id === shownStorey(plan).id : f.level <= shownStorey(plan).level)
+      .filter(f => (apart ? f.id === shownStorey(plan).id : f.level <= shownStorey(plan).level))
       .map(f => storeyAsPlan(plan, f.id));
     const pitch = house ? (plan.roof ? roofSettings(plan.roof).pitch : 36) : 0;
     const slope = Math.tan(T.MathUtils.degToRad(pitch));
@@ -134,6 +134,7 @@ export function timber(facades) {
     if (key === previous) return;
     previous = key;
     const batches = {};
+    const eaves = [];
     for (const [side, parent] of Object.entries(facades)) {
       for (const batch of parent.children) batch.dispose();
       parent.clear();
@@ -153,6 +154,12 @@ export function timber(facades) {
           if (edge.interior || edge.rail || edge.open) return;
           const {a, u, n, t} = edge;
           const side = batches[sideOf(n)];
+          if (!index) {
+            const offset = t - WALL.inner + 0.16;
+            const level = y + height - 0.09 - Math.min(0.35, slope * 0.18);
+            const anchor = p => [p[0] + offset * n[0], level, -p[1] - offset * n[1]];
+            eaves.push([anchor(a), anchor(edge.b)]);
+          }
           obj.rotation.y = Math.atan2(u[1], u[0]);
           const add =
             geometry =>
@@ -175,6 +182,7 @@ export function timber(facades) {
         });
       }
     }
+    fitGarlands(eaves);
     for (const [side, batch] of Object.entries(batches))
       for (const [geometry, parts] of batch) {
         if (!parts.length) continue;

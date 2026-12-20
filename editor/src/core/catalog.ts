@@ -17,6 +17,7 @@
 // free: stands on its own, away from the walls (a car), or is seen through (a staircase): tall, yet in 3D it does not hide with its back to
 // the camera like a wardrobe by a facade.
 // At a window any item centers on it; fit: when placed, takes the window width + fit m (curtains); soft: conflicts with nothing (curtains hang in front of furniture).
+import {smartModels, gardenModels} from './accessories.ts';
 import {t, N} from '../i18n/i18n.ts';
 import {isHex, hexNum} from './color.ts';
 import type {CatalogEntry, FrontsGroup, FurnitureItem, VariantSize} from './types.ts';
@@ -105,6 +106,8 @@ const SANITARY = ['white', 'beige', 'grey', 'graphite', 'black'];
 const SCREEN = ['black', 'white', 'steel'];
 export const colorsOf = (c: Pick<CatalogEntry, 'colors'>): string[] => c.colors || WOOD;
 export const CATALOG: CatalogEntry[] = [
+  ...smartModels,
+  ...gardenModels,
   // A custom item is anything not in the catalog (boxing, column, exercise machine, safe): a block or a cylinder, its own name (f.name), any size and color.
   {
     id: 'custom',
@@ -877,6 +880,15 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: 'bed',
+    stylesLabel: N('Bedding'),
+    styles: [
+      ['classic', N('Classic')],
+      ['scandi', N('Scandinavian')],
+      ['hotel', N('Hotel')],
+      ['cozy', N('Cozy')],
+      ['modern', N('Modern')],
+      ['kids', N("Kids' room")],
+    ],
     cat: N('Bedroom'),
     name: N('Bed'),
     kind: 'gen',
@@ -2524,6 +2536,11 @@ export const CATALOG: CatalogEntry[] = [
       ['art', N('Picture')],
       ['poster', N('Poster')],
       ['botanical', N('Botanical print')],
+      ['alpine', N('Mountains')],
+      ['sea', N('Seaside')],
+      ['arches', N('Arches')],
+      ['diptych', N('Diptych'), {w: 1.16, d: 0.03, h: 0.74}],
+      ['triptych', N('Triptych'), {w: 1.62, d: 0.03, h: 0.75}],
     ],
     tags: N('picture poster frame photo wall art'),
     min: [0.2, 0.015, 0.2],
@@ -2663,6 +2680,12 @@ export const CATALOG: CatalogEntry[] = [
       ['candles', N('Candles'), {w: 0.32, d: 0.14, h: 0.22}],
       ['bowl', N('Fruit bowl'), {w: 0.32, d: 0.32, h: 0.14}],
       ['dish', N('Bowl'), {w: 0.26, d: 0.26, h: 0.08}],
+      ['tea', N('Tea tray'), {w: 0.38, d: 0.25, h: 0.12}],
+      ['spices', N('Spice jars'), {w: 0.32, d: 0.12, h: 0.16}],
+      ['dinner', N('Place setting'), {w: 0.44, d: 0.33, h: 0.15}],
+      ['bread', N('Bread board'), {w: 0.4, d: 0.24, h: 0.12}],
+      ['tools', N('Kitchen utensils'), {w: 0.16, d: 0.16, h: 0.32}],
+      ['herbs', N('Herbs'), {w: 0.37, d: 0.14, h: 0.24}],
     ],
     tags: N('decor tabletop books vase candles fruit bowl ornament styling shelf sideboard'),
     min: [0.1, 0.08, 0.05],

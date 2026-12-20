@@ -4,15 +4,16 @@
 
 Run `npm run build` from `editor/` and serve `dist/` on localhost.
 In the standalone editor or the Home Assistant panel, open **Environment** and select
-**Sky island**. Open **Time and weather** (**Time of day** when weather is off) and drag the timeline to preview a full day
-using the home's time zone in Home Assistant or the device clock in the standalone editor. Click **Now** to resume live updates. The slider
-never changes the saved dashboard. **Night creatures** switches between **Dreams**
-and **Starry sky**. **Santa’s sleigh** is optional per dashboard. It follows the island clock
-and stays hidden when the device requests reduced motion.
+**Sky island**. In **Time and weather**, select **Auto** to follow the clock at home, **Day** or
+**Night** for constant lighting, or drag the slider to keep a particular local time. The choice is
+saved with this dashboard.
+**New Year mode** adds string lights and sleigh flights on an annual schedule. It defaults to
+December 1 through January 7 in the home's time zone when enabled. Reduced motion keeps the lights
+steady and hides the sleigh.
 Older projects open in **Standard view** by default.
 
 Use **New dashboard** to give another view of the same home a name. Each dashboard
-keeps its own display mode and night scene. **Preview** opens the selected one.
+keeps its own display mode, time and weather. **Preview** opens the selected one.
 In the Home Assistant panel, **Add to dashboard** publishes it to the sidebar.
 The original dashboard keeps its address. A named dashboard uses its stable ID
 in the card's `dashboard` setting and its own `home-twin-3d-<id>` address.
@@ -34,8 +35,8 @@ sunrise and sunset times. Other demo weather data still comes from the profile.
 Without coordinates the editor approximates the arc using the demo weather
 profile's sunrise and sunset, or 07:00 to 19:00 local time without a profile.
 The existing day/night control can override Auto. Birds fly during the day.
-After sunset, **Dreams** adds a ringed planet and a herd of original animated
-creatures. **Starry sky** keeps the night quiet.
+At night a ringed planet and a herd of animated creatures appear automatically,
+including on dashboards saved with the former `island-stars` setting.
 
 The landscape adjusts to the bounds of the current model. It uses the existing
 controls, walls, storeys, furniture, lighting and roof generator. The **Roof** section
@@ -61,8 +62,8 @@ Auto starts the scenery at Light on a coarse pointer and respects lower picture
 levels. Camera motion and explicit updates bypass the ambient frame cap. The
 standalone view pauses when hidden. Reduced motion freezes the outdoor animations.
 
-The old `?island` and `?dream` links preview the automatic island when a
-project has no saved choice. Try `?island&lang=ru#/example/family-house/preview`.
+When a project has no saved choice, `?island` and `?dream` both open **Sky island**.
+Try `?island&lang=ru#/example/family-house/preview`.
 The local demo shortcut `?island&lang=ru#/example/demo/preview` needs the owner's
 local demo build. Keep builds with private example data local.
 
@@ -73,9 +74,9 @@ floor keeps that choice.
 
 ## Weather and animation
 
-**Weather effects** follows the same current condition as the dashboard.
-The editor's weather icons simulate conditions without writing them to the plan.
-Click **Now** in the weather row to return to live weather. Close the section to resume live time and weather.
+With **Weather effects** on, the weather row's **Auto** follows the current condition from Home Assistant.
+A weather icon sets a persistent override for the selected island, independent of its clock.
+The dashboard forecast always shows real conditions.
 Rain and snow share one instanced draw call. The sky pass bakes the cloud cover,
 and fog lifts the existing mist. The scene keeps its usual sky without a weather source.
 

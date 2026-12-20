@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {installRoomLightMask} from './card/room-light-mask.ts';
+import {copySurfaceHooks, installRoomLightMask} from './card/room-light-mask.ts';
 import type {Outline} from './types.ts';
 
 const ROOM: Outline = [
@@ -278,4 +278,17 @@ test('storey changes reuse a shader and update the room edges of the cached prog
   install(Array(13).fill(ROOM));
   assert.notEqual(material.customProgramCacheKey(), key);
   assert.match(compiledFragment(material), /confinedRoomMask12/);
+});
+
+test('a finish copied from a masked mesh keeps only its surface hooks', () => {
+  const scene = new THREE.Scene();
+  const source = new THREE.MeshStandardMaterial();
+  const target = source.clone();
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(), source));
+  const lamp = new THREE.PointLight();
+  scene.add(lamp);
+  installRoomLightMask(scene, [{room: {polygon: ROOM}, lights: [lamp]}], scene);
+  copySurfaceHooks(source, target);
+  assert.doesNotMatch(compiledFragment(target), /confined/);
+  assert.match(compiledFragment(source), /confined/);
 });

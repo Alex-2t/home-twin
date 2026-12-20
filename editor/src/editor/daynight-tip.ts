@@ -18,6 +18,7 @@ export function dayNightTip(
   btn: HTMLElement | null | undefined,
   box: Element | null | undefined,
   side: 'above' | 'below' | 'right' = 'above',
+  mode: () => DayNightMode = readMode,
 ): void {
   if (!btn || !box || btn.dataset.dnTip) return;
   // Checked above; open() below is a function declaration, which does not keep the check.
@@ -53,7 +54,7 @@ export function dayNightTip(
     tip.setAttribute('role', 'tooltip');
     tip.innerHTML = '<p></p><button type="button"></button>';
     // The markup just set has both. (The card's bundle has no ui.ts, so no find here.)
-    tip.querySelector('p')!.textContent = TEXT[readMode()]();
+    tip.querySelector('p')!.textContent = TEXT[mode()]();
     const off = tip.querySelector('button')!;
     off.textContent = t("Don't show again");
     off.onclick = e => {

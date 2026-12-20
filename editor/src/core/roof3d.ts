@@ -514,12 +514,22 @@ function meshOf(pieces: THREE.BufferGeometry[], material: THREE.Material, name: 
   return mesh;
 }
 
+// Keep the actual overhangs for decorations, including sloping gable edges and roofs over lower floors.
+const rims = new WeakMap<THREE.Object3D, RoofRim[]>();
+export function roofRims(roof: THREE.Object3D): readonly RoofRim[] {
+  return rims.get(roof) ?? [];
+}
+
 /** The whole roof (every part of the home's) as one group, covered as the roof says. */
 export function roofObject(shapes: RoofShape[], roof: RoofPlan): THREE.Group {
   const covering = coveringOf(roof);
   const colour = roofColour(roof);
   const group = new THREE.Group();
   group.name = 'roof';
+  rims.set(
+    group,
+    shapes.flatMap(shape => [...shape.eaves, ...shape.rakes]),
+  );
   const roofing: THREE.BufferGeometry[] = [];
   const decks: THREE.BufferGeometry[] = [];
   const undersides: THREE.BufferGeometry[] = [];

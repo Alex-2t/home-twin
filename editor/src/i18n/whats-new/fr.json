@@ -1,7 +1,7 @@
 {
  "0.8.0": [
-  "Île flottante : chaque tableau de bord peut montrer votre logement sur une île flottante, avec le jour, la nuit et la météo de Home Assistant dans son ciel. Choisissez-la dans Environnement, où vous pouvez désormais créer plusieurs tableaux de bord du même logement, chacun avec son propre aspect. Environnement remplace Extérieur et existe pour chaque logement, avec son toit, donc un nouveau logement ne demande plus appartement ou maison.",
-  "Touchez une lampe dans la 3D pour l’allumer ou l’éteindre. Les pièces où quelqu’un se trouve s’éclairent légèrement, toutes les caméras s’ouvrent sur un seul écran, et une sonnette qui sonne ouvre sa propre fenêtre.",
+  "Environnement remplace Extérieur et permet de régler le toit et de créer plusieurs tableaux de bord avec des vues différentes pour chaque logement. La configuration ne demande plus de choisir entre maison et appartement. Sur l’île flottante, chaque tableau de bord suit l’heure locale et la météo de Home Assistant ou garde vos choix. Des créatures apparaissent la nuit. Choisissez les dates des guirlandes et du traîneau du Père Noël.",
+  "Découvrez les nouveaux styles d’intérieur, le mobilier de jardin et les modèles qui affichent l’état des appareils connectés. Touchez une lampe dans la 3D pour l’allumer ou l’éteindre. Les pièces où quelqu’un se trouve s’éclairent légèrement, toutes les caméras s’ouvrent sur un seul écran, et une sonnette qui sonne ouvre sa propre fenêtre.",
   "Les scènes agissent sur tous les étages, et une porte de garage dans les Favoris demande d’appuyer une seconde fois avant de s’ouvrir. À la fin de la configuration, l’éditeur demande une fois une étoile sur GitHub ; un clic n’est compté que si vous partagez les statistiques d’utilisation."
  ],
  "0.7.0": [

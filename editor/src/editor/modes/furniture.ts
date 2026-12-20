@@ -1,4 +1,6 @@
 // The “Furniture” mode: the catalog in the panel, dragging onto the plan, snapping back-to-wall, rotation, sizes.
+import {smartIds} from '../../core/accessories.ts';
+import {readPrint} from '../../core/wall-art.ts';
 import {t} from '../../i18n/i18n.ts';
 import {axisCursor} from '../drag-gesture.ts';
 import {
@@ -1535,6 +1537,58 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         vl.appendChild(b);
       }
       lines.push(vl);
+    }
+    if (smartIds.has(c.id)) {
+      const label = el('<label class="line opts"></label>');
+      const caption = el('<small></small>');
+      caption.textContent = t('Status entity');
+      const select = document.createElement('select');
+      select.style.cssText = 'max-width:100%;min-width:0';
+      select.add(new Option(t('None'), ''));
+      for (const entity of ed.ha.entities())
+        select.add(new Option(entity.name + ' · ' + entity.entity, entity.entity));
+      if (f.displayEntity && ![...select.options].some(o => o.value === f.displayEntity))
+        select.add(new Option(f.displayEntity, f.displayEntity));
+      select.value = f.displayEntity ?? '';
+      select.onchange = () => {
+        if (select.value) f.displayEntity = select.value;
+        else delete f.displayEntity;
+        ed.commit();
+      };
+      label.append(caption, select);
+      lines.push(label);
+    }
+    if (c.id === 'picture') {
+      const upload = el('<div class="line opts"></div>');
+      const button = el('<button class="chip"></button>');
+      button.textContent = t('Use photo');
+      const file = document.createElement('input');
+      file.type = 'file';
+      file.accept = 'image/jpeg,image/png,image/webp';
+      button.onclick = () => file.click();
+      file.onchange = async () => {
+        const photo = file.files?.[0];
+        if (!photo) return;
+        try {
+          const result = await readPrint(photo, f.w / f.h);
+          if (!plan().furniture.includes(f)) return;
+          f.printRGB = result;
+          ed.commit();
+        } catch {
+          button.textContent = t('Try again');
+        }
+      };
+      upload.append(button);
+      if (f.printRGB) {
+        const clear = el('<button class="chip"></button>');
+        clear.textContent = t('Reset');
+        clear.onclick = () => {
+          delete f.printRGB;
+          ed.commit();
+        };
+        upload.append(clear);
+      }
+      lines.push(upload);
     }
     if (c.styles) lines.push(styleLine(f, c.styles, c.stylesLabel));
     if (c.fronts) lines.push(frontsLine(f, c.fronts));

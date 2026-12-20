@@ -121,6 +121,14 @@ interface OwnHooks {
 // Kept the first time a mask covers a material: a new mask wraps these, not the previous mask.
 const ownHooks = new WeakMap<Material, OwnHooks>();
 
+// A furniture finish can already be on a lit floor when a new style reuses
+// it for a curtain or textured cushion. Copy only the underlying surface.
+export function copySurfaceHooks(source: Material, target: Material): void {
+  const hooks = ownHooks.get(source) ?? source;
+  target.onBeforeCompile = hooks.onBeforeCompile;
+  target.customProgramCacheKey = hooks.customProgramCacheKey;
+}
+
 const meshMaterials = (mesh: Mesh): Material[] =>
   Array.isArray(mesh.material) ? mesh.material : [mesh.material];
 

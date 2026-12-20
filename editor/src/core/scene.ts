@@ -11,6 +11,7 @@ import {OPENING} from './plan.ts';
 import {CONE, CONE_MAX, MIN_LIT_SEGMENT, floorLightReserve} from './light-reserve.ts';
 import {formFor, lineForm, shadeOf, housingOf, lampStyleOf} from './fixtures.ts';
 import {isHex, hexNum, shadeHex} from './color.ts';
+import {setDetail} from './model-detail.ts';
 import {FurnitureModels, furnitureKey} from './furniture-models.ts';
 import {createAirflow} from './airflow.ts';
 import {
@@ -2057,6 +2058,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     o.userData.id = it.id; // pick() names the item under the pointer
     // curtains and blinds are not built again as they move: they are set to where they have got to (D-122)
     o.userData.setOpen?.(it.open);
+    o.userData.setPass?.(it.passLength ?? 0);
     showPower(o, it);
     // a built-in wardrobe (it.geo) is built directly in plan coordinates; it hides piece by piece, each wall has its own
     if (it.geo) {
@@ -4216,6 +4218,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     let icon = o.userData.switchIcon as THREE.Sprite | undefined;
     const ownLook = o.userData.setPower as ((on: boolean) => void) | undefined;
     if (ownLook) ownLook(!!it.power?.on && !!it.power.ok);
+    o.userData.setLevel?.(it.power?.level ?? (it.power?.on ? 1 : 0));
     const wantIcon = !!it.power && !ownLook;
     if (!wantIcon) {
       if (icon) {
@@ -4232,7 +4235,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       icon.position.set(0, zOf(it) + it.h + ICON_LIFT_M, 0);
       showSwitchIcon(icon, it.power!);
     }
-    if (it.power?.on && it.power.ok && o.userData.tickPower) running.add(o);
+    if (o.userData.tickPower && (o.userData.waterMotion || (it.power?.on && it.power.ok))) running.add(o);
     else running.delete(o);
   }
   // the appliances that move while on (a drum turning, steam rising): their frames go with the airflow's
@@ -4686,10 +4689,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         a.tick(dt);
         moving = true;
       }
-    for (const o of running) {
-      (o.userData.tickPower as (seconds: number) => void)(dt);
-      moving = true;
-    }
+    if (!reducedMotion())
+      for (const o of running) {
+        (o.userData.tickPower as (seconds: number) => void)(dt);
+        moving = true;
+      }
     return moving;
   } // airflow is an animation: frames while it lasts
   // A panel can float over the 3D view: the model fits into the free part and sits in its center (camera frame offset).
@@ -4872,6 +4876,16 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const m of fixtures.children)
       if (m.userData.side && !m.userData.off)
         showForView(m, sides.find(s => s.id === m.userData.side)?.grp.visible !== false);
+    const pixelsPerMetre = (host.clientWidth * camera.zoom) / (camera.right - camera.left);
+    let detailChanged = false;
+    for (const group of [furn.children, lowerModels]) {
+      for (const model of group)
+        if (model.userData.shared && setDetail(model, pixelsPerMetre)) detailChanged = true;
+    }
+    if (detailChanged) {
+      shadows.markChanged();
+      sceneVersion++;
+    }
     // Tall furniture with its back to the camera hides like a facade: otherwise a wardrobe by an exterior wall blocks the room.
     const faces = (t: number): boolean => -(Math.sin(t) * dir.x + Math.cos(t) * dir.z) > -0.5;
     for (const items of [furn.children, belowItems])
@@ -5035,6 +5049,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     );
     eyeCamera.lookAt(eyeCamera.position.clone().add(ahead));
     renderer.shadowMap.needsUpdate = true;
+    for (const group of [furn.children, lowerModels])
+      for (const item of group) if (item.userData.shared) setDetail(item, Infinity);
     drawScene(eyeCamera);
     dirty = Math.max(dirty, 2);
     return canvas;

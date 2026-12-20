@@ -1,3 +1,7 @@
+import {garlands, roofStrand} from '../../island/garlands.ts';
+import type {LookEditor} from './editor-types.ts';
+import {mendPlan} from '../core/plan-mend.ts';
+import {campfire} from '../../island/campfire.ts';
 import {dashboardCopyName, dashboardPath, environmentOf} from '../core/dashboards.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,9 +14,17 @@ import {chaletFinishes, islandWalls} from '../../island/finishes.ts';
 import {edgePieces, bandsAt} from '../core/pieces.ts';
 import {isWallKind, sideWall, bakeFinish} from '../core/surfaces.ts';
 import {readPlan} from '../core/plan-file.ts';
-import {islandSky} from './island-weather.ts';
-import {sceneryBudget} from './island.ts';
-import {solarSky, homeLocation, nextSunTimes, clockMinutes, atMinute, dayGradient} from './solar.ts';
+import {islandSky, surfaceWeather} from './island-weather.ts';
+import {bindIsland, sceneryBudget} from './island.ts';
+import {
+  holidaysActive,
+  solarSky,
+  homeLocation,
+  nextSunTimes,
+  clockMinutes,
+  atMinute,
+  dayGradient,
+} from './solar.ts';
 import {detailsOf, levelOf, parsePictureSettings} from '../core/quality.ts';
 import type {Room} from '../core/types.ts';
 
@@ -130,15 +142,14 @@ test('Auto limits island detail on a touch screen and follows a further drop by 
 
 test('the clock keeps the profile schedule or falls back to local 07:00 to 19:00', () => {
   const at = (hour: number, minute = 0) => new Date(2026, 11, 20, hour, minute).getTime();
-  const scheduled = (time: number) =>
-    solarSky(time, 'auto', null, {sunrise: at(7, 5), sunset: at(16, 40)}, false);
+  const scheduled = (time: number) => solarSky(time, 'auto', null, {sunrise: at(7, 5), sunset: at(16, 40)});
   assert.equal(scheduled(at(7, 4)).night, true);
   assert.equal(scheduled(at(7, 5)).night, false);
   assert.equal(scheduled(at(16, 39)).night, false);
   assert.equal(scheduled(at(16, 40)).dream, true);
   assert.ok(scheduled(at(16, 30)).daylight < scheduled(at(16)).daylight);
   for (const hour of [6, 7, 18, 19]) {
-    assert.equal(solarSky(at(hour), 'auto', null, null, false).night, hour < 7 || hour >= 19);
+    assert.equal(solarSky(at(hour), 'auto', null, null).night, hour < 7 || hour >= 19);
   }
 });
 
@@ -149,7 +160,7 @@ test('the day preview runs between two local midnights and follows the sunset on
   assert.equal(at(1440), +new Date(2027, 0, 1));
   assert.equal(clockMinutes(at(713)), 713);
   const events = {sunrise: at(420), sunset: at(1000)};
-  const scene = (minute: number) => solarSky(at(minute), 'auto', null, events, false);
+  const scene = (minute: number) => solarSky(at(minute), 'auto', null, events);
   assert.equal(scene(0).dream, true);
   assert.equal(scene(720).night, false);
   assert.equal(scene(999).dream, false);
@@ -172,7 +183,7 @@ test('the solar preview uses the selected location and a constant track for pola
 test('winter sun rises in the southeast, climbs and casts shadows the other way by evening', () => {
   const home = homeLocation(47.01, 28.86, 0)!;
   const at = (hour: number, north = 0) =>
-    solarSky(Date.UTC(2026, 11, 20, hour), 'auto', {...home, north}, null, false);
+    solarSky(Date.UTC(2026, 11, 20, hour), 'auto', {...home, north}, null);
   const [morning, noon, evening] = [at(6), at(10), at(14)];
   const [east, up, south] = morning.light.direction;
   assert.ok(east > 0 && south > 0 && up > 0);
@@ -185,29 +196,25 @@ test('winter sun rises in the southeast, climbs and casts shadows the other way 
   assert.equal(rotated[1], up);
   assert.equal(at(19).dream, true);
   assert.notDeepEqual(at(19).light.direction, at(20).light.direction);
-  assert.equal(
-    solarSky(Date.UTC(2026, 11, 20, 10), 'auto', homeLocation(47, -149, 0), null, false).night,
-    true,
-  );
+  assert.equal(solarSky(Date.UTC(2026, 11, 20, 10), 'auto', homeLocation(47, -149, 0), null).night, true);
 });
 
-test('weather and the sky agree on sunset, manual overrides and stars still work', () => {
+test('island creatures follow sunset and manual day and night overrides', () => {
   const home = homeLocation(47.01, 28.86, 0)!;
   const now = Date.UTC(2026, 11, 20, 12);
   const {sunrise, sunset} = nextSunTimes(now, home);
   assert.ok(sunrise && sunset && sunrise > sunset && sunset > now);
-  assert.equal(solarSky(sunset - 1, 'auto', home, null, false).night, false);
-  assert.equal(solarSky(sunset, 'auto', home, null, false).dream, true);
-  assert.equal(solarSky(sunset, 'auto', home, null, true).dream, false);
-  assert.equal(solarSky(sunrise, 'auto', home, null, false).night, false);
-  assert.equal(solarSky(sunset, 'day', home, null, false).night, false);
-  assert.equal(solarSky(now, 'night', home, null, false).dream, true);
+  assert.equal(solarSky(sunset - 1, 'auto', home, null).night, false);
+  assert.equal(solarSky(sunset, 'auto', home, null).dream, true);
+  assert.equal(solarSky(sunrise, 'auto', home, null).night, false);
+  assert.equal(solarSky(sunset, 'day', home, null).dream, false);
+  assert.equal(solarSky(now, 'night', home, null).dream, true);
 });
 
 test('polar seasons do not need daily horizon crossings', () => {
   const home = homeLocation(78, 16, 0);
-  assert.equal(solarSky(Date.UTC(2026, 5, 21, 0), 'auto', home, null, false).night, false);
-  assert.equal(solarSky(Date.UTC(2026, 11, 21, 12), 'auto', home, null, false).night, true);
+  assert.equal(solarSky(Date.UTC(2026, 5, 21, 0), 'auto', home, null).night, false);
+  assert.equal(solarSky(Date.UTC(2026, 11, 21, 12), 'auto', home, null).night, true);
 });
 
 test('only rounded, valid geographic coordinates are retained', () => {
@@ -229,12 +236,18 @@ test('the environment belongs to the project and is optional in older plans', ()
   assert.throws(() => readPlan(file('unknown')), /Invalid plan file/);
 });
 
+test('old stars-only islands use the same night scene without rewriting the saved plan', () => {
+  const plan = readPlan(JSON.stringify({rooms: [room], environment: 'island-stars'}));
+  assert.equal(environmentOf(plan), 'island');
+  assert.equal(plan.environment, 'island-stars');
+});
+
 test('named dashboards keep independent environments and fall back to the original view', () => {
   const hall = {id: 'hall', name: 'Hall', environment: 'island-stars'};
   const file = (dashboards: unknown) => JSON.stringify({rooms: [room], environment: 'standard', dashboards});
   const plan = readPlan(file([hall, {...hall, id: 'study', name: 'Study', environment: 'island'}]));
   assert.equal(environmentOf(plan), 'standard');
-  assert.equal(environmentOf(plan, 'hall'), 'island-stars');
+  assert.equal(environmentOf(plan, 'hall'), 'island');
   assert.equal(environmentOf(plan, 'missing'), 'standard');
   plan.dashboards?.reverse();
   assert.equal(environmentOf(plan, 'study'), 'island');
@@ -285,8 +298,8 @@ test('a plan carries only its orientation and accepts older files without it', (
 });
 
 test('weather changes light and precipitation independently of the sun, moon and creatures', () => {
-  const day = solarSky(0, 'day', null, null, false);
-  const night = solarSky(0, 'night', null, null, false);
+  const day = solarSky(0, 'day', null, null);
+  const night = solarSky(0, 'night', null, null);
   const clear = islandSky(day, 'sunny');
   const rain = islandSky(day, 'rainy');
   const snow = islandSky(day, 'snowy');
@@ -371,4 +384,208 @@ test('sleigh uses the scenery clock, alternating short flights with long pauses'
   assert.ok(team.visible && team.position.x > 1.6);
   tick(0);
   assert.ok(!team.visible);
+});
+
+test('calendar seasons follow the hemisphere and roof weather stays local to the island', () => {
+  const when = Date.UTC(2026, 11, 20, 12);
+  const sky = (lat: number) => solarSky(when, 'day', {lat, lng: 0, north: 0}, null, 'UTC');
+  assert.equal(sky(50).season, 0);
+  assert.equal(sky(-40).season, 2);
+  const finishes = chaletFinishes();
+  const roof = new THREE.Group();
+  const original = new THREE.MeshStandardMaterial({color: 0x7b2921});
+  const tile = new THREE.Mesh(new THREE.BoxGeometry(), original);
+  tile.name = 'roofing';
+  roof.add(tile);
+  const restore = finishes.dressRoof(roof);
+  finishes.weather({precipitation: 1, snow: 1});
+  assert.notEqual(tile.material, original);
+  assert.ok(tile.material.color.r > original.color.r);
+  finishes.weather({precipitation: 1, snow: 0});
+  assert.ok(tile.material.roughness < original.roughness);
+  restore();
+  assert.equal(tile.material, original);
+});
+
+test('surface weather persists only for live readings within the same dashboard', () => {
+  const surfaces = surfaceWeather();
+  const rain = {precipitation: 1, snow: 0};
+  const snow = {precipitation: 1, snow: 1};
+  const clear = {precipitation: 0, snow: 0};
+  surfaces('one', 0, rain, false);
+  assert.deepEqual(surfaces('one', 1, clear, true), clear);
+  assert.deepEqual(surfaces('one', 2, snow, true), snow);
+  const wet = surfaces('one', 5, clear, false);
+  assert.ok(wet.precipitation > 0 && wet.precipitation < 1 && wet.snow === 0);
+  assert.deepEqual(surfaces('one', 15, clear, false), clear);
+  surfaces('one', 20, snow, false);
+  assert.equal(surfaces('one', 65, clear, false).snow, 0.5);
+  assert.deepEqual(surfaces('two', 66, clear, false), clear);
+});
+
+test('the lookout fire follows daylight, rain, motion and the economy budget', () => {
+  const effects = new THREE.Group();
+  const draw = campfire(effects, new THREE.Texture());
+  const group = effects.children[0];
+  draw(0, 1, 0, false);
+  assert.equal(group.visible, false);
+  draw(0, 0, 0, false);
+  assert.equal(group.visible, true);
+  const flames = group.children[0];
+  assert.ok(flames instanceof THREE.InstancedMesh);
+  const withSparks = flames.count;
+  const still = flames.instanceMatrix.array.slice();
+  draw(0, 0, 0, false);
+  assert.deepEqual(flames.instanceMatrix.array, still);
+  draw(2, 0, 0, true);
+  assert.ok(flames.count > 0 && flames.count < withSparks);
+  assert.notDeepEqual(flames.instanceMatrix.array, still);
+  assert.ok(flames.instanceMatrix.array.every(Number.isFinite));
+  draw(3, 0, 1, false);
+  assert.equal(group.visible, false);
+});
+
+test('the holiday calendar follows midnight at home, repeats and includes both ends', () => {
+  const schedule = {enabled: true, from: '12-01', to: '01-07'};
+  const at = (time: string) => holidaysActive(schedule, Date.parse(time), 'Europe/Chisinau');
+  assert.equal(at('2026-11-30T21:59Z'), false);
+  assert.equal(at('2026-11-30T22:00Z'), true);
+  assert.equal(at('2027-01-07T21:59Z'), true);
+  assert.equal(at('2027-01-07T22:00Z'), false);
+  assert.equal(at('2027-12-31T23:58Z'), true);
+  schedule.enabled = false;
+  assert.equal(at('2027-12-31T23:58Z'), false);
+  const leap = {enabled: true, from: '02-29', to: '02-29'};
+  assert.ok(holidaysActive(leap, Date.UTC(2028, 1, 29), 'UTC'));
+  assert.ok(!holidaysActive(leap, Date.UTC(2028, 2, 1), 'UTC'));
+  assert.ok(!holidaysActive(undefined, Date.UTC(2028, 2, 1), 'UTC'));
+});
+
+test('dashboard sky settings survive a file round trip and damaged settings fall back independently', () => {
+  const schedule = {enabled: true, from: '12-01', to: '01-07'};
+  const winter = {
+    id: 'hall',
+    name: 'Hall',
+    environment: 'island',
+    islandCondition: 'snowy',
+    islandTime: 0,
+    islandHolidays: schedule,
+  };
+  const file = (settings: object, view: object) =>
+    JSON.stringify({...emptyPlan(), rooms: [room], ...settings, dashboards: [{...winter, ...view}]});
+  for (const islandTime of ['day', 'night', 0, 733, 1440]) {
+    const loaded = readPlan(file({islandCondition: 'rainy', islandTime}, {}));
+    assert.equal(loaded.islandTime, islandTime);
+    assert.equal(loaded.islandCondition, 'rainy');
+    assert.deepEqual(loaded.dashboards?.[0], winter);
+  }
+  for (const bad of [
+    {islandTime: -1},
+    {islandTime: 1.5},
+    {islandTime: 1441},
+    {islandTime: 'late'},
+    {islandCondition: 'undefined'},
+    {islandCondition: 42},
+    {islandHolidays: {...schedule, from: '02-30'}},
+    {islandHolidays: {...schedule, to: '2027-01-07'}},
+    {islandHolidays: {...schedule, enabled: 'true'}},
+  ]) {
+    assert.throws(() => readPlan(file({}, bad)), /Invalid plan file/);
+    assert.throws(() => readPlan(file(bad, {})), /Invalid plan file/);
+    const plan = JSON.parse(file(bad, bad));
+    mendPlan(plan);
+    assert.equal(plan.dashboards[0].id, 'hall');
+    const key = Object.keys(bad)[0];
+    assert.equal(plan[key], undefined);
+    assert.equal(plan.dashboards[0][key], undefined);
+  }
+});
+
+test('garlands track pitched roof lines and share one shader without real lights', () => {
+  const yard = new THREE.Group();
+  const effects = new THREE.Group();
+  const lights = garlands(yard, effects, [[2, 1, 3, 6]]);
+  const slope = roofStrand({a: [0, 2, 3], b: [4, 2, 6], out: [0, -1]});
+  lights.fit([slope]);
+  lights.draw(false, 0, 1, false, 40);
+  assert.equal(yard.children.length, 0);
+  lights.draw(true, 0, 1, false, 40);
+  const home = effects.children[0];
+  const bulbs = home.children[1];
+  assert.ok(bulbs instanceof THREE.Points);
+  const p = bulbs.geometry.getAttribute('position');
+  assert.ok(Math.abs(p.getY(p.count - 1) - p.getY(0) - 3) < 1e-5);
+  assert.ok(p.getZ(0) > -2);
+  assert.equal(yard.children[0].children.length, 2);
+  assert.equal(home.children.length, 2);
+  lights.draw(true, 1, 0, true, 40);
+  assert.equal(home.visible, false);
+  assert.equal(yard.children[0].visible, true);
+  assert.equal(bulbs.material.uniforms.time.value, 1);
+  lights.fit([slope]);
+  assert.equal(effects.children.length, 0);
+  lights.draw(true, 2, 0, false, 40);
+  assert.equal(effects.children.length, 1);
+  lights.draw(false, 3, 0, false, 40);
+  assert.equal(effects.children[0].visible, false);
+  assert.equal(yard.children[0].visible, false);
+});
+
+test('card skies follow the selected dashboard, home clock and live condition independently', context => {
+  const now = Date.UTC(2026, 11, 20, 12);
+  context.mock.method(Date, 'now', () => now);
+  // Bind the card without ever mounting its WebGL scene.
+  const globals = {location: globalThis.location, matchMedia: globalThis.matchMedia};
+  Object.assign(globalThis, {location: {search: ''}, matchMedia: () => new EventTarget()});
+  context.after(() => {
+    Object.assign(globalThis, globals);
+  });
+  let id: string | undefined;
+  let weather = 'rainy';
+  const ed = {
+    plan: {
+      ...emptyPlan(),
+      environment: 'island',
+      islandTime: 0,
+      islandCondition: 'snowy',
+      islandHolidays: {enabled: true, from: '12-01', to: '01-07'},
+      dashboards: [{id: 'desk', name: 'Desk', environment: 'island-stars'}],
+    },
+    ha: {
+      homeConfig: () => ({time_zone: 'UTC'}),
+      entity: () => null,
+      weather: () => null,
+      currentCondition: () => weather,
+    },
+    dayMode: () => 'night',
+  } as unknown as LookEditor;
+  const cleanup = bindIsland(ed, undefined, () => id);
+  context.after(cleanup);
+  const island = ed.island!;
+  const sky = () => island.syncTime() as ReturnType<typeof islandSky>;
+  assert.equal(sky().night, true);
+  assert.equal(sky().dream, true);
+  assert.equal(sky().weather.snow, 1);
+  assert.ok(sky().garlands && sky().sleigh);
+  island.stepTime();
+  assert.equal(island.quickMode, null);
+  id = 'desk';
+  assert.ok(island.enabled);
+  assert.equal(sky().dream, false);
+  assert.equal(sky().night, false);
+  assert.equal(sky().weather.snow, 0);
+  assert.ok(sky().weather.precipitation > 0 && !sky().garlands);
+  weather = 'fog';
+  assert.equal(sky().weather.fog, 1);
+  ed.plan.dashboards![0].islandTime = 'night';
+  assert.equal(sky().night, true);
+  assert.equal(sky().dream, true);
+  assert.equal(sky().weather.fog, 1);
+  id = undefined;
+  delete ed.plan.islandTime;
+  assert.equal(sky().night, false);
+  assert.equal(sky().weather.snow, 1);
+  delete ed.plan.islandCondition;
+  assert.equal(sky().weather.fog, 1);
+  assert.equal(sky().ground.snow, 0);
 });

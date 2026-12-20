@@ -3,6 +3,7 @@ import {byId} from './catalog.ts';
 import {makeObject} from './furniture3d.ts';
 import type {Item3d} from './furniture3d.ts';
 import {realMaterials} from './materials.ts';
+import {prepareDetail} from './model-detail.ts';
 import {partsKey} from './parts.ts';
 
 /** What changes the model itself. Moving, turning and operating it only change the instance. */
@@ -18,6 +19,7 @@ export function furnitureKey(it: Item3d): string {
     it.v,
     it.fronts,
     it.style,
+    it.printRGB,
     it.pat,
     it.patSpec,
     it.tex,
@@ -34,7 +36,13 @@ export function furnitureKey(it: Item3d): string {
 
 function disposeGeometry(model: Group): void {
   model.traverse(part => {
-    if (part instanceof Mesh) part.geometry.dispose();
+    if (part instanceof Mesh) {
+      if (part.material.userData?.wallPrint) {
+        part.material.map.dispose();
+        part.material.dispose();
+      }
+      part.geometry.dispose();
+    }
   });
 }
 
@@ -95,6 +103,7 @@ export class FurnitureModels {
         if (entry?.kind === 'kenney' && !model.userData.plainBox) model.userData.borrowed = true;
         return model;
       }
+      prepareDetail(item.model, model);
       cached = {model, users: 0};
       this.shared.set(key, cached);
     } else if (!cached.users) {

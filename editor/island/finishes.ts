@@ -35,10 +35,43 @@ export function islandWalls(room: Room, height: number): Room {
   };
 }
 
-export function chaletFinishes(): NonNullable<Landscape['finishes']> {
+export function chaletFinishes(): NonNullable<Landscape['finishes']> & {
+  readonly roof: THREE.Object3D | undefined;
+  weather(value: {snow: number; precipitation: number}): void;
+} {
+  const coverings = new Map<THREE.Mesh, THREE.MeshStandardMaterial>();
+  let currentRoof: THREE.Object3D | undefined;
+  let last = '';
+  const snowColour = new THREE.Color(0xe4edf7);
   const cedar = new THREE.MeshStandardMaterial({color: 0x7c4526, side: THREE.DoubleSide});
   const gable = new THREE.MeshStandardMaterial({color: 0xd69d62, side: THREE.DoubleSide});
   return {
+    get roof() {
+      return currentRoof;
+    },
+    weather({snow, precipitation}) {
+      const key = snow + '/' + precipitation;
+      if (last === key) return;
+      last = key;
+      for (const [mesh, source] of coverings) {
+        if (!precipitation && !snow) {
+          if (mesh.material instanceof THREE.MeshStandardMaterial && mesh.material !== source)
+            mesh.material.dispose();
+          mesh.material = source;
+          continue;
+        }
+        const material =
+          mesh.material instanceof THREE.MeshStandardMaterial && mesh.material !== source
+            ? mesh.material
+            : source.clone();
+        material.color
+          .copy(source.color)
+          .multiplyScalar(1 - 0.32 * precipitation)
+          .lerp(snowColour, snow);
+        material.roughness = THREE.MathUtils.lerp(source.roughness, 0.24, precipitation * (1 - snow));
+        mesh.material = material;
+      }
+    },
     walls: islandWalls,
     colors: {
       wall: 0xa97449,
@@ -49,10 +82,18 @@ export function chaletFinishes(): NonNullable<Landscape['finishes']> {
       belowWall: 0xd5af7d,
     },
     dressRoof(roof) {
+      currentRoof = roof;
       // Swap only this roof's trim. Its covering and all cached editor materials stay intact.
       const originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
       for (const part of roof.children) {
         if (!(part instanceof THREE.Mesh)) continue;
+        if (
+          ['roofing', 'deck', 'ridge caps'].includes(part.name) &&
+          part.material instanceof THREE.MeshStandardMaterial
+        ) {
+          coverings.set(part, part.material);
+          last = '';
+        }
         const material =
           part.name === 'gable walls'
             ? gable
@@ -64,6 +105,13 @@ export function chaletFinishes(): NonNullable<Landscape['finishes']> {
         part.material = material;
       }
       return () => {
+        for (const [mesh, source] of coverings) {
+          if (mesh.material instanceof THREE.MeshStandardMaterial && mesh.material !== source)
+            mesh.material.dispose();
+          mesh.material = source;
+        }
+        currentRoof = undefined;
+        coverings.clear();
         for (const [part, material] of originals) part.material = material;
       };
     },

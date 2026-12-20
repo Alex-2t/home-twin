@@ -10,6 +10,8 @@
 // A kind with a 3D look of its own (a hood's fan, a towel rail's warmth) will take the item's place from the default light,
 // kind by kind: the table below is where a kind is added. What the owner told is kept in plan.switches (types.ts PlanSwitch).
 // Data only: no DOM, no Three.
+import {smartIds} from './accessories.ts';
+import {smartState, validSignal} from './smart-state.ts';
 import {N} from '../i18n/i18n.ts';
 import {pointIn} from './geometry.ts';
 import {re} from './fixtures.ts';
@@ -720,6 +722,8 @@ export function roomSwitches(
 
 /** A switch's state in 3D: whether it is on, whether Home Assistant answers, and its kind's icon (editor/icons.ts). */
 export interface SwitchPower {
+  mowing?: boolean;
+  level?: number;
   on: boolean;
   ok: boolean;
   icon: string;
@@ -744,6 +748,9 @@ export function switchScene(
   entityOf: EntityOf,
 ): SwitchScene {
   const out: SwitchScene = {power: new Map(), marks: []};
+  for (const item of plan.furniture)
+    if (smartIds.has(item.model) && validSignal(item.displayEntity))
+      out.power.set(item.id, smartState(entityOf(item.displayEntity)));
   for (const note of plan.switches ?? []) {
     const sw = switches.find(candidate => candidate.entity === note.entity);
     if (!sw) continue;

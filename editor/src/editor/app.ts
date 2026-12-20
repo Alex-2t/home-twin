@@ -170,12 +170,15 @@ const previewSettings = [
   'panel',
   'environment',
   'islandWeather',
+  'islandTime',
+  'islandCondition',
   'islandSleigh',
+  'islandHolidays',
   'north',
   'dashboards',
 ] as const;
 const carryOver = <Key extends (typeof previewSettings)[number]>(key: Key, from: Plan, to: Plan): void => {
-  if (from[key]) to[key] = from[key];
+  if (from[key] !== undefined) to[key] = from[key];
   else delete to[key];
 };
 
@@ -734,9 +737,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   ed.syncEnvironment = () => {
     if (look || ed.mode.id !== 'outside') return;
     const switching = ed.island && ed.island.active !== ed.island.enabled;
-    ed.island?.set(ed.island.enabled);
+    const interior = !!ed.environment?.interiorSection.open;
+    ed.island?.set(ed.island.enabled, ed.island.enabled && interior);
     if (switching) waitForView();
-    const roof = !!ed.plan.roof;
+    const roof = !!ed.plan.roof && !interior;
     if (ed.view.outsideViewOn() !== roof) {
       ed.view.setOutsideView(roof);
       ed.view.reframe();
@@ -3099,10 +3103,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     // A home of several floors opens in Preview on the floor shown, and the editor comes back on the floor seen last in
     // Preview (the walks of 12.12: Preview from the basement opened the top floor, leaving it went to another floor); from the
     // whole home side by side, on the floor shown before it.
+    const backToExterior = !v && ed.mode.id === 'outside';
     if (!v && wholeHome) {
       wholeHome = false;
       keys.below = '';
       if (
+        !backToExterior &&
         wholeFrom &&
         wholeFrom !== shownStorey(ed.plan).id &&
         storeysOf(ed.plan).some(s => s.id === wholeFrom)
@@ -3135,7 +3141,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       waitForView();
     } else {
       lookUI.close();
-      if (ed.mode.id === 'outside') ed.mode.refresh?.();
+      if (backToExterior) {
+        // Preview may have ended on a lower floor. Environment fits the roof over the top one.
+        ed.mode.enter?.();
+        ed.mode.refresh?.();
+      }
     }
     // the dashboard may have been made or deleted in HA since: “Add to dashboard” is shown only while there is none
     ed.flows?.syncBoard?.();
@@ -3460,8 +3470,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   ed.night = () => night;
   ed.dayMode = () => dayMode;
   ed.toggleNight = () => {
-    dayMode = nextMode(dayMode);
-    if (!SHOWCASE) saveMode(dayMode);
+    if (look && ed.island?.enabled) ed.island.stepTime();
+    else {
+      dayMode = nextMode(dayMode);
+      if (!SHOWCASE) saveMode(dayMode);
+    }
     showNight(true);
   };
   // The light a home is shown in (D-116): a small home by day with every lamp off, a larger one in the evening — night (not kept)

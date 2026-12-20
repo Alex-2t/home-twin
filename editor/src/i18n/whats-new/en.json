@@ -1,7 +1,7 @@
 {
  "0.8.0": [
-  "Sky island: any dashboard can show your home on a floating island, with day, night and Home Assistant’s weather in its sky. Pick it in Environment, where you can now make several dashboards of the same home, each with its own look. Environment replaces Outside and every home has it, roof included, so a new home no longer asks flat or house.",
-  "Tap a lamp in the 3D to switch it. Rooms where someone is glow faintly, all cameras open on one screen, and a ringing doorbell opens its own window.",
+  "Environment replaces Outside, includes the roof for every home and lets you create several dashboards with different views. Setup no longer asks whether you live in a flat or a house. On Sky island, each dashboard can follow local time and Home Assistant weather or keep your choices. Creatures appear at night. Schedule festive lights and Santa’s sleigh for the dates you choose.",
+  "Try new interior styles, garden furniture and smart home models that show device status. Tap a lamp in the 3D to switch it. Rooms where someone is glow faintly, all cameras open on one screen, and a ringing doorbell opens its own window.",
   "Scenes act on every floor, and a garage door in Favorites asks for a second tap before it opens. The end of the setup asks once for a star on GitHub; a click on it is counted only with usage statistics on."
  ],
  "0.7.0": [

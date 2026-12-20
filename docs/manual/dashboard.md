@@ -15,34 +15,60 @@ the editor from the card. If loading fails or takes longer than 15 seconds, **Re
 1. Open **Environment** after **Sensors**. Select **Main dashboard** or click **New dashboard**, enter a name and click
    **Save**. A name up to 64 characters, not empty and not one already used (**Main dashboard** included, in any letter
    case); otherwise it says **Choose a different dashboard name.**
-2. Expand **Display mode** and choose **Standard view** or **Sky island**. Turn **Night creatures** on for **Dreams** or
-   off for **Starry sky**.
+2. Expand **Display mode** and choose **Standard view** or **Sky island**. Birds fly over the island by day.
+   At night, creatures walk behind it under a ringed planet.
 3. Click **Preview** to check the selected dashboard. In Home Assistant, click **Add to dashboard** to give it its own
    sidebar entry.
 
+Hover over a display mode or setting to see what it does. On a touch screen, tap **?** next to a setting
+to read its explanation without changing it.
+
 For example, keep the main dashboard in **Standard view** and put **Sky island** on a hall tablet. Both show the same
-rooms, [roof](roof.md), devices, scenes and panel layout. Each keeps its own view and night scene. The **Dashboards**
-list shows each name, display mode and night scene. Select a row to edit its view. Click **⋯** beside any name to open
+rooms, [roof](roof.md), devices, scenes and panel layout. Each keeps its own view, time and weather. The **Dashboards**
+list shows each name and display mode. Select a row to edit its view. Click **⋯** beside any name to open
 its menu. The current preview stays in place. Choose **Duplicate** to copy that dashboard's settings under a new name. A
 copy starts as a draft. You can **Rename** or **Delete** a draft from the same menu. A dashboard already in the sidebar
 has **Open dashboard** there instead, which opens it in Home Assistant. The main dashboard always stays in the list. To
 rename or remove a published sidebar entry, use Home Assistant.
 
-Enable **Santa’s sleigh** to see reindeer fly over the island. The first flight starts as you enable it. The sleigh
-returns from the opposite side about every two minutes while the island is visible. The effect defaults to off.
-New dashboards inherit the selected dashboard's settings. Reduced motion keeps the sleigh out of view.
+Turn on **New Year mode** for string lights on the house, trees, deck and bridge and a sleigh that flies over
+the island about every two minutes. Set **From** and **Through** to choose the first and last day. The dates repeat
+every year in the home's time zone, even when you set a fixed time for the sky. The default is December 1 through
+January 7, including January 7. Choose January 1 through December 31 for the whole year. Turning the mode off
+keeps your dates. Reduced motion keeps the lights steady and hides the sleigh.
+
+**New dashboard** inherits the selected dashboard's settings. **New Year mode** starts off on a new plan.
+If an older dashboard already has **Santa’s sleigh** on, its year-round flights continue until you turn
+them off or enable **New Year mode**. The schedule then controls both decorations.
 
 On **Sky island**, selecting a floor opens the house from above. Selecting a room moves the camera closer.
 The house stays on the island throughout. Select **Outside** to see the whole house again. The island's wall
 finishes and trim only affect this view. Switch to **Standard view** to see your original finishes.
 
-**Weather effects** is on by default for each island dashboard. It follows the current conditions in Home Assistant. If
-weather is unavailable, the island keeps its usual day and night sky. Open **Time and weather** to try clear skies,
-clouds, rain, snow or fog. These previews are temporary. Click **Now** in that row to go back to live conditions. The
-slider previews the time of day. Collapse the section to restore both the time and the weather.
+Open **Time and weather** to set the sky for the selected dashboard. Time and weather each have their own
+**Auto** button. With both on, the sun moves with the time at home and weather follows Home Assistant.
+When weather data is unavailable the island keeps its usual day and night sky.
+
+- Choose **Day** or **Night** for constant lighting, or drag the slider to set a time at home.
+- Choose **Clear**, **Cloudy**, **Rain**, **Snow** or **Fog** to keep that weather. For snow all day and all
+  night, choose **Snow** and leave the time on **Auto**. The forecast still shows the real weather.
+- Select **Auto** in either row to follow live conditions again. Turn **Weather effects** off to hide
+  the weather without losing your selection.
+
+Your choices stay with this dashboard in **Environment**, **Preview** and on the card, even after you close
+the section or reopen the home.
 
 In **Sky island**, the panel follows the light in the scene. Its translucent cards turn pale blue by day and deep blue
 at night. Clouds soften the daytime colors. **Standard view** keeps the colors of your theme.
+
+Across the bridge, a stone fire pit lights up at dusk. Rain weakens the flames and a downpour puts them
+out. In **Economy**, the fire burns without flying sparks.
+
+The grove changes colour with the season at home. In winter, smoke rises from a chimney on a pitched roof.
+Snow lightens the trees, ground and roof. Rain darkens the ground and makes the roofing glossier. With weather on
+**Auto**, wet surfaces dry over about 15 minutes and
+snow fades over about 90 minutes after precipitation stops. Reloading the view resets this effect.
+Manual weather changes take effect immediately and leave no trace when you return to **Auto**.
 
 The island animates while visible and respects reduced motion. Hidden tabs and offscreen cards pause. Configure screen
 sleep and wake on the device or dashboard.

@@ -16,9 +16,10 @@ const itemOf = (look: Partial<Item3d>): Item3d => look as Item3d;
 const colorsIn = (g: THREE.Object3D): Set<number> => {
   const s = new Set<number>();
   g.traverse(o => {
-    // the generated models' materials are MeshStandardMaterial
+    // Skip shader overlays such as water ripples when collecting model colours.
     if (isMesh(o))
-      for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) s.add(m.color.getHex());
+      for (const m of [o.material].flat() as THREE.MeshStandardMaterial[])
+        if (m.color) s.add(m.color.getHex());
   });
   return s;
 };
@@ -68,7 +69,7 @@ test("a bed's bedding in color2, the owner's (a pink cover); without it a muted 
 const texturesIn = (g: THREE.Object3D): THREE.DataTexture[] => {
   const found: THREE.DataTexture[] = [];
   g.traverse(o => {
-    // the generated models' materials are MeshStandardMaterial
+    // Skip shader overlays such as water ripples when collecting model colours.
     if (isMesh(o))
       for (const m of [o.material].flat() as THREE.MeshStandardMaterial[])
         if (m.map) found.push(m.map as THREE.DataTexture);

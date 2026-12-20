@@ -1,6 +1,10 @@
+import {garlands} from './garlands.ts';
+import {campfire} from './campfire.ts';
+import {chimney} from './chimney.js';
 // Scenery and temporary finishes around Home Twin’s live building.
 import * as T from 'three';
-import {takeIsland, flush, resetSeed, textures, stone, leaves, mossy} from './kit.js';
+import {takeIsland, halo, flush, resetSeed, textures, stone, leaves, mossy} from './kit.js';
+import {seasons} from './seasons.js';
 import {landscape} from './land.js';
 import {timber} from './trim.js';
 import {islandFootprint} from './framing.ts';
@@ -18,7 +22,8 @@ export function makeIsland(view, getPlan, currentSky, budget) {
   const flowing = new T.Group();
   const cache = islandCache(view, effects);
   resetSeed();
-  const flow = motion(landscape(true), null, flowing);
+  const trees = [];
+  const flow = motion(landscape(true, trees), null, flowing);
   flush();
   const {root, light, glows} = takeIsland();
   // Birds and the herd share the same distant plane, in units of visible sky height.
@@ -37,12 +42,17 @@ export function makeIsland(view, getPlan, currentSky, budget) {
   });
   const ready = Promise.allSettled(textures).then(() => view.redraw());
   const facades = {N: new T.Group(), E: new T.Group(), S: new T.Group(), W: new T.Group()};
-  const dress = timber(facades);
+  const lights = garlands(flowing, effects, trees);
+  const dress = timber(facades, lights.fit);
   group.add(...Object.values(facades));
   const canopy = root.children.find(o => o.material === leaves).geometry;
   const outcrops = root.children.filter(
     o => o.isInstancedMesh && (o.material === mossy || o.material === stone),
   );
+  const season = seasons(root);
+  const smoke = chimney(effects);
+  const fire = campfire(flowing, halo);
+  const finishes = chaletFinishes();
   let nightStart = 0;
   let herd, previous, previousSky, lastWidth, lastHeight, lastInset;
 
@@ -55,7 +65,7 @@ export function makeIsland(view, getPlan, currentSky, budget) {
       return budget().fps;
     },
     facades,
-    finishes: chaletFinishes(),
+    finishes,
     fit(box, ground, apart) {
       const plan = getPlan();
       const footprint = islandFootprint(plan, box, apart);
@@ -87,8 +97,13 @@ export function makeIsland(view, getPlan, currentSky, budget) {
       const visibleHeight = Math.max(1, height - insetBottom);
       const skyNow = currentSky();
       const {dream, darkness, daylight} = skyNow;
+      smoke(finishes.roof, skyNow, seconds);
+      season(skyNow);
+      finishes.weather(skyNow.ground);
       const mode = night ? 2 : daylight < 0.5 ? 0 : 1;
       const quality = budget();
+      const rain = skyNow.weather.precipitation * (1 - skyNow.weather.snow);
+      fire(seconds, daylight, rain, quality.fps <= 20);
       if (quality !== previous) {
         canopy.setDrawRange(0, 3 * Math.floor((canopy.index.count * quality.foliage) / 3));
         for (const o of outcrops) o.castShadow = quality.shadows;
@@ -136,6 +151,14 @@ export function makeIsland(view, getPlan, currentSky, budget) {
       const y = insetBottom > 0 ? 0.54 + 0.16 * Math.sqrt(up) : 0.696 + 0.193 * Math.sqrt(up);
       paint.orb(x, y, skyNow);
       const span = (camera.top - camera.bottom) / camera.zoom;
+      lights.draw(
+        skyNow.garlands,
+        seconds,
+        daylight,
+        interior,
+        (height * view.renderer.getPixelRatio()) / span,
+        finishes.roof,
+      );
       horizon.quaternion.copy(camera.quaternion);
       horizon.position
         .set(

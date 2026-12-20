@@ -1,3 +1,4 @@
+import {campfire} from './campfire.ts';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import home from '../demo/homes/family-house.ts';
@@ -6,7 +7,7 @@ import {migrate} from '../src/core/plan.ts';
 import {storeyAsPlan} from '../src/core/storeys.ts';
 import {createView} from '../src/core/scene.ts';
 import {planFurniture, planWalls} from '../src/core/plan-scene.ts';
-import {root, flush, V, glows, light, textures} from './kit.js';
+import {root, halo, flush, V, glows, light, textures} from './kit.js';
 import {house, windows} from './house.js';
 import {landscape} from './land.js';
 import {sky, atmosphere} from './sky.js';
@@ -46,6 +47,7 @@ async function init() {
   const chimney = house(floors),
     falls = landscape();
   const flow = motion(falls, chimney);
+  const fire = campfire(root, halo);
   flush();
   const paint = sky(renderer, scene),
     air = atmosphere(scene);
@@ -184,6 +186,7 @@ async function init() {
     sunlight.target.position.y = bob;
     sunlight.target.updateMatrixWorld();
     flow(t, undefined, mode === 1 ? 1 : 0, mode === 2 ? 1 : 0);
+    fire(t, mode === 1 ? 1 : 0, 0, false);
     air(t, mode);
     renderer.render(scene, camera);
   }

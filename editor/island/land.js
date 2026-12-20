@@ -1,3 +1,4 @@
+import {hearth} from './campfire.ts';
 import * as T from 'three';
 import {
   C,
@@ -186,7 +187,7 @@ function spruce(x, y, z, h) {
     }
   }
 }
-function grove(wide) {
+function grove(wide, trees) {
   for (const [x, z, h] of [
     [-9, -2, 9.1],
     [-10, 1.4, 7.9],
@@ -207,7 +208,9 @@ function grove(wide) {
   ]) {
     // Leave the central rectangle clear even for a wide apartment.
     const u = wide && abs(x) > 6 ? Math.sign(x) * max(abs(x), 9) : x;
-    spruce(u, ground(u, z), z, wide ? h * 0.84 : h);
+    const tree = [u, ground(u, z), z, wide ? h * 0.84 : h];
+    trees.push(tree);
+    spruce(...tree);
   }
   for (let i = 0; i < 29000; i++) {
     const x = range(-13, 13),
@@ -272,10 +275,15 @@ function grove(wide) {
     );
   }
 }
-function lookout() {
+function lookout(trees) {
   land(22.5, -0.65, 0, 0.28);
-  spruce(23.4, -0.56, -1.37, 5.8);
-  spruce(24.5, -0.42, 0.48, 3.7);
+  for (const tree of [
+    [23.4, -0.56, -1.37, 5.8],
+    [24.5, -0.42, 0.48, 3.7],
+  ]) {
+    trees.push(tree);
+    spruce(...tree);
+  }
   // A deck follows a catenary between the two rims.
   const path = t => [12 + 8 * t, 0.97 - 0.95 * t - 1.26 * 4 * t * (1 - t)];
   for (let j = 0; j <= 32; j++) {
@@ -288,8 +296,8 @@ function lookout() {
       if (j % 8 === 0 && z > 0) lamp(x, y + 0.97, z, 0.22);
     }
   }
-  const x = 21.77,
-    z = 0.46;
+  const x = 20.74,
+    z = -0.76;
   beam(0x382b29, [x, -0.7, z], [x, 2.3, z], 0.19);
   beam(0xffefb4, [x, 2.25, z], [x, 3.35, z], 0.52, light);
   for (let j = 0; j < 6; j++) {
@@ -316,10 +324,10 @@ function lookout() {
     blob(i % 9 ? 0x819445 : 0xffb047, px, py, pz, 0.15, h, 0.15);
   }
 }
-export function landscape(wide = false) {
+export function landscape(wide = false, trees = []) {
   land(0, 0, 0, 1);
-  grove(wide);
-  lookout();
+  grove(wide, trees);
+  lookout(trees);
   for (const [x, z] of [
     [-4.85, 7.35],
     [-0.78, 7.48],
@@ -341,6 +349,7 @@ export function landscape(wide = false) {
     blob(0xa09bb2, u * 1.14, range(-8, -3), v * 1.14, s, s * 1.33, s, stone);
   }
   if (wide) deck();
+  fireRing();
   const canopy = geometry(foliage, tints);
   // Take every fourth triangle first, then the other even ones. A shorter
   // draw range still covers the whole grove, including the distant trees.
@@ -388,5 +397,33 @@ function deck() {
         0.13,
         0.12,
       );
+  }
+}
+
+// Keep the bridge landing clear. The shallow ash bed meets the uneven grass.
+function fireRing() {
+  const {x, y, z} = hearth;
+  beam(0x302423, [x, y - 0.22, z], [x, y + 0.14, z], 0.77);
+  for (let i = 0; i < 13; i++) {
+    const angle = (i * tau) / 13;
+    blob(
+      i % 2 ? 0xb7987e : 0x887264,
+      x + 0.78 * cos(angle),
+      y + 0.08,
+      z + 0.78 * sin(angle),
+      0.245,
+      range(0.21, 0.32),
+      0.25,
+      stone,
+    );
+  }
+  for (let i = 0; i < 5; i++) {
+    const angle = (i * tau) / 5;
+    beam(
+      0x58301e,
+      [x + 0.6 * cos(angle), y + 0.18, z + 0.6 * sin(angle)],
+      [x - 0.23 * cos(angle), y + 0.47, z - 0.23 * sin(angle)],
+      0.112,
+    );
   }
 }
