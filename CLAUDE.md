@@ -27,18 +27,22 @@ later:
 - **A new call to our server, or more in the usage statistics** (`editor/src/editor/visits.ts`): the README's "How it
   works" says so, and its `sync-check` marker is updated. The site's privacy page is the maintainer's to change: say so.
 - **New text in the interface**: every language in `editor/src/i18n/` (i18n.test.ts).
-- **A release**: a line or two for the version at the top of every `editor/src/i18n/whats-new/*.json`;
-  `npm run sync -- --release X.Y.Z` checks them. Before the release is made, `npm run release-check -- X.Y.Z` in `editor/`
-  checks the committed `HEAD` as a release (the zip, a clean `npm run check`, Home Assistant in Docker); every step it
-  names as failed is fixed first ([integration/README.md](integration/README.md)). Then `npm run release-review -- X.Y.Z`
-  asks Claude, on the maintainer's own subscription and only on the maintainer's machine, what needs judgement: is the
-  manual true of each commit, are the notes. It lists; the maintainer decides. An assistant runs it only when asked to.
+- **A release**: a line or two for the version at the top of every `editor/src/i18n/whats-new/*.json`. A release is its
+  tag, made only when the maintainer asks: `git tag vX.Y.Z` on the commit with the notes, then `git push origin vX.Y.Z`.
+  Pushing the tag runs the sync check with the notes, the release check (the zip, a clean `npm run check`, Home
+  Assistant in Docker) and the release review (Claude, on the maintainer's own subscription, reads the manual and the
+  notes against the commits), and stops the tag on a failure or a finding. Only then is the GitHub release published,
+  from that tag: `gh release create vX.Y.Z --verify-tag`. Never a release that makes its own tag (GitHub's page, or
+  `gh release create` before the tag is pushed): it passes by all of it. How each works:
+  [integration/README.md](integration/README.md).
 
 ## Pushing
 
 The pre-push hook (`.githooks/pre-push`; turn it on once with `git config core.hooksPath .githooks`) runs the sync check
-on each commit being pushed and stops the push when it finds anything. `SKIP_SYNC_CHECK=1 git push …` lets it through.
-That is the maintainer's call alone: an AI assistant never sets it on its own, it asks.
+on each commit being pushed and stops the push when it finds anything. `SKIP_SYNC_CHECK=1 git push …` lets it through;
+for a release's tag, `SKIP_RELEASE_CHECK=1` lets it go without the release check and `RELEASE_REVIEW_OK=1` with the
+review's findings read and accepted. Each is the maintainer's call alone: an AI assistant never sets one on its own, it
+asks.
 
 ## Not here
 

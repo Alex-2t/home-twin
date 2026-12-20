@@ -21,6 +21,7 @@ import {runChecks} from '../sync-check/index.ts';
 import {checkInHomeAssistant} from './ha.ts';
 import {run, tail} from './process.ts';
 import {buildSiteEditor, checkServiceNamesFiles, checkSiteServes, SITE} from './site.ts';
+import {resolveSha, writeStamp} from './stamp.ts';
 import {describeRelease, unpackHead} from './tree.ts';
 import type {ReleaseContext, ReleaseZip, StepResult} from './types.ts';
 import {buildReleaseZip} from './zip.ts';
@@ -112,13 +113,15 @@ async function main(): Promise<void> {
     workFolder,
   };
   const results: Array<[string, StepResult]> = [];
-  console.log(`Release check of ${options.version}: ${workFolder}`);
+  // the commit as it is now: a branch may move while the check runs, the stamp is for what was checked
+  const sha = resolveSha(context.repository, options.ref);
+  console.log(`Release check of ${options.version} at ${sha.slice(0, 7)}: ${workFolder}`);
 
   await step(results, 'What is released', () =>
     describeRelease(context.repository, context.version, options.ref),
   );
   await step(results, 'The commit unpacked', () => {
-    unpackHead(context.repository, context.tree, options.ref);
+    unpackHead(context.repository, context.tree, sha);
     return {status: 'pass', lines: [context.tree]};
   });
   await step(results, 'Sync check with the release notes', () => syncStep(context));
@@ -162,6 +165,14 @@ async function main(): Promise<void> {
   const failed = results.filter(([, result]) => result.status === 'fail').length;
   console.log(failed === 0 ? `Ready to release ${options.version}.` : `${failed} failed: not ready.`);
   if (failed > 0) process.exitCode = 1;
+  // a check without Home Assistant is not the whole check: only the whole one lets the tag's push through
+  if (failed === 0 && options.haVersions.length > 0) {
+    const lines = results.map(([name, result]) => `${result.status} ${name}`);
+    const stamp = writeStamp(context.repository, options.version, sha, 'check', lines);
+    console.log(
+      `The push of the tag v${options.version} at ${sha.slice(0, 7)} will not run it again: ${stamp}`,
+    );
+  }
 }
 
 if (import.meta.main) {

@@ -1,13 +1,29 @@
 #!/bin/sh
 # Stops a push whose commits leave the manual, the README's word on what goes to our server or a release's notes behind
 # the code (editor/tools/sync-check). It checks each commit being pushed as it was committed, not the working tree, so
-# what other work in this checkout has not committed yet plays no part. A tag v* is also checked for its release notes.
+# what other work in this checkout has not committed yet plays no part.
+#
+# A release is its tag: a tag v* being pushed is the release being made, and only goes out once the release passes:
+#   1. the sync check with the release's notes in every language;
+#   2. the release check (editor/tools/release-check): the zip, a clean npm run check, Home Assistant in Docker;
+#   3. the release review (editor/tools/release-review): Claude, on the maintainer's own subscription, reads the manual
+#      and the notes against the commits, and stops the tag when it finds anything.
+# Each of 2 and 3 leaves a stamp for the commit when it passes, so a tag pushed again for the same commit is not checked
+# twice. The GitHub release is published from the pushed tag after: gh release create vX.Y.Z --verify-tag.
+#
 #   turn it on once per clone:   git config core.hooksPath .githooks
-#   let a push through:          SKIP_SYNC_CHECK=1 git push …   (the maintainer's call; the findings are still shown)
+#   optional, per clone:         git config hometwin.serviceRepo <the AI build service's folder>   (release check)
+#                                git config hometwin.reviewFolder <where the review's reports go>
+#   on the maintainer's word only (an assistant never sets these on its own, it asks):
+#     SKIP_SYNC_CHECK=1 git push …      the sync check's findings are shown but let through
+#     SKIP_RELEASE_CHECK=1 git push …   the tag goes out without the release check
+#     RELEASE_REVIEW_OK=1 git push …    the tag goes out with the review's findings read and accepted
 
 zero=0000000000000000000000000000000000000000
 repository=$(git rev-parse --show-toplevel)
+stamps="$(git rev-parse --path-format=absolute --git-common-dir)/home-twin-release"
 status=0
+notes=""
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   # a branch or tag being deleted has nothing to check
@@ -17,27 +33,71 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in
     refs/tags/v*) release="${remote_ref#refs/tags/v}" ;;
   esac
+  # an annotated tag names a tag object: the release is its commit
+  commit=$(git rev-parse "$local_sha^{commit}")
 
   # a commit from before the check has nothing to run
-  if ! git cat-file -e "$local_sha:editor/tools/sync-check/index.ts" 2>/dev/null; then
+  if ! git cat-file -e "$commit:editor/tools/sync-check/index.ts" 2>/dev/null; then
     continue
   fi
 
   tree=$(mktemp -d)
-  git archive "$local_sha" README.md docs editor/src editor/tools | tar -x -C "$tree"
+  git archive "$commit" README.md docs editor/src editor/tools | tar -x -C "$tree"
   ln -s "$repository/editor/node_modules" "$tree/editor/node_modules"
 
-  echo "Sync check of $(git rev-parse --short "$local_sha") for $remote_ref"
+  echo "Sync check of $(git rev-parse --short "$commit") for $remote_ref"
+  synced=0
   if [ -n "$release" ]; then
-    node "$tree/editor/tools/sync-check/index.ts" --root "$tree" --release "$release" </dev/null || status=1
+    node "$tree/editor/tools/sync-check/index.ts" --root "$tree" --release "$release" </dev/null || synced=1
   else
-    node "$tree/editor/tools/sync-check/index.ts" --root "$tree" </dev/null || status=1
+    node "$tree/editor/tools/sync-check/index.ts" --root "$tree" </dev/null || synced=1
   fi
   rm -rf "$tree"
+  if [ "$synced" -ne 0 ]; then
+    status=1
+    notes="$notes
+Sync check: fix what it found, or, on the maintainer's word: SKIP_SYNC_CHECK=1 git push …"
+  fi
+
+  # the release itself: only for a tag whose commit has the tools and passed the sync check
+  [ -n "$release" ] || continue
+  [ "$synced" -eq 0 ] || continue
+  git cat-file -e "$commit:editor/tools/release-review/index.ts" 2>/dev/null || continue
+  editor="$repository/editor"
+
+  if [ -f "$stamps/$release-$commit.check" ]; then
+    echo "Release check of $release: passed before for this commit ($stamps/$release-$commit.check)."
+  elif [ "$SKIP_RELEASE_CHECK" = "1" ]; then
+    echo "Release check of $release: skipped (SKIP_RELEASE_CHECK=1)."
+  else
+    service=$(git config --get hometwin.serviceRepo)
+    node "$editor/tools/release-check/index.ts" "$release" --ref "$commit" ${service:+--service "$service"} </dev/null
+    if [ ! -f "$stamps/$release-$commit.check" ]; then
+      status=1
+      notes="$notes
+Release check of $release failed: fix it and tag the fixed commit, or, on the maintainer's word: SKIP_RELEASE_CHECK=1 git push …"
+      continue
+    fi
+  fi
+
+  if [ -f "$stamps/$release-$commit.review" ]; then
+    echo "Release review of $release: found nothing before for this commit ($stamps/$release-$commit.review)."
+  elif [ "$RELEASE_REVIEW_OK" = "1" ]; then
+    echo "Release review of $release: its findings accepted (RELEASE_REVIEW_OK=1)."
+  else
+    folder=$(git config --get hometwin.reviewFolder)
+    node "$editor/tools/release-review/index.ts" "$release" --ref "$commit" ${folder:+--out "$folder"} </dev/null
+    if [ ! -f "$stamps/$release-$commit.review" ]; then
+      status=1
+      notes="$notes
+Release review of $release found something, or could not ask: read its report. Fix it and tag the fixed commit, or, once
+the maintainer has read it and accepts it: RELEASE_REVIEW_OK=1 git push …"
+    fi
+  fi
 done
 
 if [ "$status" -ne 0 ]; then
   echo
-  echo "Push stopped by the sync check. Fix what it found, or, on the maintainer's word: SKIP_SYNC_CHECK=1 git push …"
+  echo "Push stopped.$notes"
 fi
 exit "$status"

@@ -19,6 +19,7 @@ import {parseArgs} from 'node:util';
 import {askClaude, checkSubscription} from './claude.ts';
 import type {Question} from './claude.ts';
 import {previousTag, releaseCommits, resolveCommit, unpackRelease, writeMessages} from './git.ts';
+import {writeStamp} from '../release-check/stamp.ts';
 import {countFindings, renderReport} from './report.ts';
 import type {CommitReview, NotesReview, ReviewReport} from './report.ts';
 import {
@@ -215,6 +216,13 @@ async function main(): Promise<void> {
     console.log('The subscription’s limit was reached: what was not asked is marked in the report.');
   console.log(`Report: ${reportFile}`);
   if (counts.failedCalls > 0 || limitReached) process.exitCode = 1;
+  // only a whole review of the committed release with nothing found lets the tag's push through by itself
+  const nothingFound = counts.manual === 0 && counts.notes === 0 && counts.failedCalls === 0 && !limitReached;
+  const whole = options.only.length === PARTS.length && !options.workingTree;
+  if (nothingFound && whole) {
+    const stamp = writeStamp(REPOSITORY_ROOT, options.version, refSha, 'review', [`report ${reportFile}`]);
+    console.log(`Nothing found: the push of the tag v${options.version} will not ask again (${stamp}).`);
+  }
 }
 
 if (import.meta.main) {
