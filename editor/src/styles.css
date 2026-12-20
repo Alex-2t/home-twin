@@ -3265,8 +3265,9 @@ html[data-theme='dark'] .ul-thumb {
   .ex-featured .ex:nth-child(n + 5) {
     display: none;
   }
+  /* the top clears the account in the corner (.start-account), which sat over the heading */
   .start {
-    padding: 16px 0;
+    padding: 52px 0 16px;
   }
 }
 /* The gallery (D-113): a page of its own like the start screen; a sticky head with the chips, a grid of large cards */
@@ -5796,6 +5797,20 @@ button.chip.kind.unknown {
 .choice.magic .magic-go span {
   color: var(--acc-tx);
 }
+/* the button and, signed out, what the free plan asks for beside it */
+.magic-act {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.choice.magic .magic-note {
+  color: var(--mut);
+  font-size: 13px;
+}
+.magic-note[hidden] {
+  display: none;
+}
 .choice.magic.aib-following {
   grid-template-columns: auto 1fr auto;
   column-gap: 14px;
@@ -5875,12 +5890,23 @@ button.chip.kind.unknown {
     min-height: 0;
     height: 190px;
   }
+  .magic-act {
+    flex-direction: column;
+    align-items: stretch;
+  }
   .magic-go {
     align-self: stretch;
     justify-content: center;
   }
+  .choice.magic .magic-note {
+    text-align: center;
+  }
   .choices.hand {
     flex-wrap: wrap;
+  }
+  /* a long line wraps inside, beside the icon, instead of moving under it */
+  .hand-text {
+    flex: 1 1 0;
   }
   .hand-acts {
     margin-left: 0;

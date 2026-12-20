@@ -26,8 +26,8 @@ import {
 import {closeOnAddressChange} from './route.ts';
 import type {Account, Offer, Provider} from './ai-account.ts';
 
-/** Why the sign-in is asked for now: its title says so. */
-export type SignInReason = 'build' | 'see' | 'account';
+/** Why the sign-in is asked for now: its title says so. 'plan': a new home's plan, read free once an account (D-144). */
+export type SignInReason = 'plan' | 'build' | 'see' | 'account';
 
 /** What openSignIn is given. */
 export interface SignInOptions {
@@ -95,9 +95,18 @@ const LINK_ASK_MS = 2000;
 const LINK_WAIT_MS = 15 * 60 * 1000;
 
 const TITLES: Record<SignInReason, string> = {
+  plan: N('Sign in to read your plan free'),
   build: N('Sign in to build'),
   see: N('Sign in to see this build'),
   account: N('Sign in'),
+};
+
+/** The line under the title: why an account; for the free plan, that it is one per account and asks for no card. */
+const LEADS: Record<SignInReason, string> = {
+  plan: N('One free plan per account. No card needed.'),
+  build: N('Your builds stay with your account, on any device.'),
+  see: N('Your builds stay with your account, on any device.'),
+  account: N('Your builds stay with your account, on any device.'),
 };
 
 const PROVIDER_NAMES: Record<Provider, string> = {google: 'Google', github: 'GitHub'};
@@ -143,7 +152,7 @@ export function openSignIn(host: HTMLElement, options: SignInOptions): SignInShe
         <b id="aib-sign-title">${esc(t(TITLES[reason]))}</b>
         ${closeButton}
       </header>
-      <p class="aib-sign-lead">${esc(t('Your builds stay with your account, on any device.'))}</p>
+      <p class="aib-sign-lead">${esc(t(LEADS[reason]))}</p>
       ${providerButtons}
       ${orLine}
       <form class="aib-sign-row" data-step="email" novalidate>

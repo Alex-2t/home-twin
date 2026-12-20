@@ -1269,6 +1269,16 @@ export function aiStartCard(
     }
     const go = card.querySelector<HTMLElement>('.magic-go span');
     if (go) go.textContent = free && !hasPackage ? t('Start free') : t('Start');
+    // Signed out, the free plan asks for an account (D-144): said beside the button, not first on the upload page.
+    const signInNote = card.querySelector<HTMLElement>('.magic-note');
+    if (signInNote) signInNote.hidden = !offerNow || !!accountNow;
+  }
+  async function refreshPrices(): Promise<void> {
+    try {
+      offerNow ||= await accountOffer(api);
+      accountNow = offerNow ? await currentAccount(api).catch(() => null) : null;
+    } catch {} // the service does not answer: the card stays as it was
+    fillPrices();
   }
   // In Home Assistant the panel has no examples of its own: the homes our site shows, under the ways to start, open there in
   // 3D (ai-showcase.ts); once they are there the plain link to them goes.
@@ -1282,13 +1292,9 @@ export function aiStartCard(
       if (link && filled) link.hidden = true;
     });
   }
-  accountOffer(api)
-    .then(async offer => {
-      offerNow = offer;
-      accountNow = offer ? await currentAccount(api).catch(() => null) : null;
-      fillPrices();
-    })
-    .catch(() => {});
+  void refreshPrices();
+  // signed in or out in the start screen's corner: the prices, the button and the note follow at once
+  addEventListener(ACCOUNT_CHANGED, () => void refreshPrices());
 
   // The account's builds this browser may be offered; none without accounts (local work lists every build there).
   async function accountBuilds(): Promise<BuildStatus[]> {
@@ -2363,7 +2369,8 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     gate.innerHTML = '';
     gateSheet = openSignIn(gate, {
       ...signInWays(),
-      reason: 'build',
+      // a new home's plan is read free once an account: the card says so; adding to a build it asks to sign in to build
+      reason: addingTo ? 'build' : 'plan',
       inline: true,
       onSignedIn: signedIn => {
         gateSheet = null;
@@ -2983,6 +2990,15 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       showable(file)
         ? `<img alt="">`
         : `<span class="aib-drop-name">${icon(file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'file' : 'image', 22)}<em>${esc(file.name)}</em></span>`;
+    // A plan chosen while signed out: the sign-in card is the next step, brought into sight (on a phone it is below the
+    // furniture's card, and the one button in sight was "Buy a package").
+    const showSignInNext = (): void => {
+      if (uploadGate() !== 'sign-in') return;
+      const gate = root.querySelector<HTMLElement>('.aib-gate');
+      if (!gate || gate.hidden) return;
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      gate.scrollIntoView({block: 'nearest', behavior: reduced ? 'auto' : 'smooth'});
+    };
     // The plan's box: the plan chosen (its picture, or an icon and its name), with a caption for a page taken from a PDF.
     const planLabel = find(root, '.aib-drop[data-kind=plan]');
     const planShown = find(planLabel, '.aib-drop-file');
@@ -3001,6 +3017,7 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
       const img = planShown.querySelector<HTMLImageElement>('img');
       if (plan && img) img.src = URL.createObjectURL(plan);
       syncStart();
+      if (plan) showSignInNext();
     };
     // While the service reads a PDF: its name and a spinner; no plan yet, so the build cannot start.
     const showPlanBusy = (pdf: File): void => {
