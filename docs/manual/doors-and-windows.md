@@ -15,11 +15,11 @@ door can also be an opening with no door, a glass door, or a garage door that li
 
 The new opening is centred on the spot you clicked, as far as the wall allows, and it is selected. Its size:
 
-| What                    | Width  | Height                       |
-| ----------------------- | ------ | ---------------------------- |
-| Door between rooms      | 80 cm  | from the floor to 210 cm     |
-| Door in an outside wall | 90 cm  | from the floor to 210 cm     |
-| Window                  | 140 cm | sill at 85 cm, top at 240 cm |
+| What                    | Width  | Height                                                       |
+| ----------------------- | ------ | ------------------------------------------------------------ |
+| Door between rooms      | 80 cm  | from the floor to 210 cm                                     |
+| Door in an outside wall | 90 cm  | from the floor to 210 cm                                     |
+| Window                  | 140 cm | sill at 85 cm, top at 240 cm, or 10 cm under a lower ceiling |
 
 Where less wall is free, the opening takes the free width. It needs at least 40 cm. Where it does not fit, its button is
 greyed and says **Doesn't fit here**. Where nothing fits, the panel shows a greyed + that says **No room for a window or

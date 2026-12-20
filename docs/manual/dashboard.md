@@ -13,7 +13,8 @@ the editor from the card. If loading fails or takes longer than 15 seconds, **Re
 ## Choose a view for each dashboard
 
 1. Open **Environment** after **Sensors**. Select **Main dashboard** or click **New dashboard**, enter a name and click
-   **Save**.
+   **Save**. A name up to 64 characters, not empty and not one already used (**Main dashboard** included, in any letter
+   case); otherwise it says **Choose a different dashboard name.**
 2. Expand **Display mode** and choose **Standard view** or **Sky island**. Turn **Night creatures** on for **Dreams** or
    off for **Starry sky**.
 3. Click **Preview** to check the selected dashboard. In Home Assistant, click **Add to dashboard** to give it its own
@@ -23,8 +24,9 @@ For example, keep the main dashboard in **Standard view** and put **Sky island**
 rooms, [roof](roof.md), devices, scenes and panel layout. Each keeps its own view and night scene. The **Dashboards**
 list shows each name, display mode and night scene. Select a row to edit its view. Click **⋯** beside any name to open
 its menu. The current preview stays in place. Choose **Duplicate** to copy that dashboard's settings under a new name. A
-copy starts as a draft. You can **Rename** or **Delete** a draft from the same menu. The main dashboard always stays in
-the list. To rename or remove a published sidebar entry, use Home Assistant.
+copy starts as a draft. You can **Rename** or **Delete** a draft from the same menu. A dashboard already in the sidebar
+has **Open dashboard** there instead, which opens it in Home Assistant. The main dashboard always stays in the list. To
+rename or remove a published sidebar entry, use Home Assistant.
 
 Enable **Santa’s sleigh** to see reindeer fly over the island. The first flight starts as you enable it. The sleigh
 returns from the opposite side about every two minutes while the island is visible. The effect defaults to off.
@@ -56,8 +58,9 @@ under Devices & services opens it too). To give everyone the home:
 
 The editor makes a Home Assistant dashboard named after your home or the selected dashboard, with a house icon, in every
 user's sidebar, one view filled by the card. A note says **Your home is on the dashboard “My home” in the sidebar.**
-(with your home's name), and the menu item then reads **Open dashboard**. It is an ordinary dashboard: rename or hide it
-in Home Assistant's settings.
+(with your home's name), and the menu item then reads **Open dashboard**. A browser the setup's summary did not ask for
+a star gets **A star on GitHub helps others find Home Twin.** in that note, with **Star on GitHub**. It is an ordinary
+dashboard: rename or hide it in Home Assistant's settings.
 
 ## Add the card to any dashboard
 
@@ -67,12 +70,12 @@ in Home Assistant's settings.
 The integration loads the card itself: there is no resource to add. In the card's code you can add four options, for
 example `floor: Upstairs` or `height: 70vh`:
 
-| Option      | What it does                                                                                                                                                                                    |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dashboard` | The ID after `home-twin-3d-` in a published dashboard’s address. Omit it for the main dashboard.                                                                                                |
-| `floor`     | Floor name, Home Assistant floor or ID, in any letter case. By default, **Sky island** opens **Outside** and **Standard view** opens on the saved floor or the nearest entrance floor.          |
-| `height`    | A number is pixels. Without it: 600 px, a compact card 360 px. In a panel view and in a sections view the card fills the space Home Assistant gives it instead.                                 |
-| `compact`   | `false` keeps the card whole on any dashboard.                                                                                                                                                  |
+| Option      | What it does                                                                                                                                                                           |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dashboard` | The ID after `home-twin-3d-` in a published dashboard’s address. Omit it for the main dashboard.                                                                                       |
+| `floor`     | Floor name, Home Assistant floor or ID, in any letter case. By default, **Sky island** opens **Outside** and **Standard view** opens on the saved floor or the nearest entrance floor. |
+| `height`    | A number is pixels. Without it: 600 px, a compact card 360 px. In a panel view and in a sections view the card fills the space Home Assistant gives it instead.                        |
+| `compact`   | `false` keeps the card whole on any dashboard.                                                                                                                                         |
 
 **The compact card.** Once the Home Twin dashboard exists, the card on any other dashboard (not in a panel view) is
 compact: the 3D as a live picture that does not turn (the page scrolls over it), **Now** over its top and the room chips
@@ -184,8 +187,9 @@ floor, whichever one the panel shows.
 The overview's cards are **Now**, **Scenes**, **Rooms**, **Lights & climate**, **Security**, **Cleaning** and
 **Statistics**; a room's are **Lighting**, **Climate**, **Air conditioners**, **Curtains**, **Devices** and **More in
 the room**. A Favorites tile switches a light, switch, fan, siren, humidifier or toggle helper, runs a scene or script,
-presses a button, and opens or closes a cover. A garage door's opener keeps its own tile there: closed, it asks **Tap
-again to open** first, and a tap while the door runs stops it. Anything else (a lock, a valve, a sensor, a camera…) opens its window in
+presses a button, and opens or closes a cover. The opener of a garage door on the plan keeps its own tile there,
+whichever floor is shown: closed, it asks **Tap again to open** first, and a tap while the door runs stops it. Anything
+else (a lock, a valve, a sensor, a camera…) opens its window in
 Home Assistant, so a stray tap never unlocks a door.
 
 ## Cameras and the doorbell

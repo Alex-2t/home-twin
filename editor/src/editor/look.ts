@@ -1660,8 +1660,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       find(s, '.section-head span').textContent = c.title || t('Favorites');
       s.setAttribute('aria-label', c.title || t('Favorites'));
       s.classList.toggle('is-empty', !items.length);
-      // a garage door's opener among them is known by its room (favTile)
-      const rooms = items.some(item => item.domain === 'cover') ? model().rooms : [];
+      // a garage door's opener among them is known by its room (favTile), on whichever floor it is: the favorites are the
+      // whole home's, and an opener of a floor not shown was a plain cover again, opening at one tap
+      const rooms = items.some(item => item.domain === 'cover') ? model(true).rooms : [];
       const html = items.map(item => favTile(item, rooms)).join('');
       const g = find(s, '.fav-tiles');
       if (g.dataset.html !== html) {
@@ -2541,7 +2542,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       aria-label="${escape(contact.name)}: ${escape(text)}"><span class="tile-chip">${icon('garage')}</span><span class="tile-text"><strong>${escape(contact.name)}</strong><small>${escape(text)}</small></span></button>`;
   }
   function garagePress(id: string): void {
-    const opener = model()
+    // every floor's: a favorite's opener may be on a floor the panel does not show
+    const opener = model(true)
       .rooms.flatMap(room => room.dev.contacts)
       .find(candidate => candidate.entity === id)?.opener;
     if (!opener?.ok || pend.has(id)) return;
