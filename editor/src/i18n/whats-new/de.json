@@ -1,4 +1,9 @@
 {
+ "0.8.0": [
+  "Schwebende Insel: Ein Dashboard kann dein Zuhause auf einer schwebenden Insel zeigen, mit Tag, Nacht und dem Wetter aus Home Assistant am Himmel. Du wählst sie im neuen Schritt Umgebung; jedes Dashboard behält sein eigenes Aussehen.",
+  "Tippe im 3D auf eine Lampe, um sie zu schalten. Räume, in denen jemand ist, leuchten leicht, alle Kameras öffnen sich auf einem Bildschirm, und eine klingelnde Türklingel öffnet ihr eigenes Fenster.",
+  "Szenen wirken auf allen Etagen, und ein Garagentor in den Favoriten öffnet erst nach einem zweiten Tippen."
+ ],
  "0.7.0": [
   "Häuser bekommen ein Dach: Du wählst es im neuen Schritt Außen, und Vorschau und Karte zeigen das Haus von außen. Ein neues Zuhause fragt zuerst: Wohnung oder Haus.",
   "Schalter richten sich danach, was sie versorgen: Wasserkocher, Fernseher oder Waschmaschine stehen unter Geräte und haben ein eigenes 3D-Modell, das zeigt, wenn sie an sind.",

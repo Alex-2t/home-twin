@@ -1,4 +1,9 @@
 {
+ "0.8.0": [
+  "Ilha flutuante: um painel pode mostrar sua casa numa ilha flutuante, com o dia, a noite e o tempo do Home Assistant no céu. Escolha-a no novo passo Ambiente; cada painel mantém seu próprio visual.",
+  "Toque numa luminária no 3D para ligá-la ou desligá-la. Cômodos onde há alguém brilham de leve, todas as câmeras abrem numa só tela, e a campainha tocando abre sua própria janela.",
+  "As cenas atuam em todos os andares, e um portão da garagem nos Favoritos pede um segundo toque antes de abrir."
+ ],
  "0.7.0": [
   "As casas ganham telhado: escolha-o no novo passo Fora, e a pré-visualização e o cartão mostram a casa por fora. Uma moradia nova pergunta primeiro: apartamento ou casa.",
   "Os interruptores seguem o que alimentam: chaleira, TV ou máquina de lavar ficam em Dispositivos e têm um modelo 3D próprio que mostra quando estão ligados.",

@@ -1,4 +1,9 @@
 {
+ "0.8.0": [
+  "Isola volante: una dashboard può mostrare la tua casa su un’isola volante, con il giorno, la notte e il meteo di Home Assistant nel suo cielo. La scegli nel nuovo passo Ambiente; ogni dashboard mantiene il proprio aspetto.",
+  "Tocca una lampada nel 3D per accenderla o spegnerla. Le stanze in cui c’è qualcuno si illuminano appena, tutte le videocamere si aprono in un’unica schermata e un campanello che suona apre la sua finestra.",
+  "Le scene agiscono su tutti i piani e una porta del garage nei Preferiti chiede un secondo tocco prima di aprirsi."
+ ],
  "0.7.0": [
   "Le case hanno un tetto: lo scegli nel nuovo passo Esterno, e l’anteprima e la scheda mostrano la casa da fuori. Una nuova abitazione chiede prima: appartamento o casa.",
   "Gli interruttori seguono ciò che alimentano: bollitore, TV o lavatrice si impostano in Dispositivi e hanno un proprio modello 3D che mostra quando sono accesi.",

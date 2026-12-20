@@ -1,4 +1,9 @@
 {
+ "0.8.0": [
+  "Latająca wyspa: pulpit może pokazać twój dom na latającej wyspie, z dniem, nocą i pogodą z Home Assistant na niebie. Wybierz ją w nowym kroku Otoczenie; każdy pulpit ma własny wygląd.",
+  "Dotknij lampy w 3D, aby ją włączyć lub wyłączyć. Pokoje, w których ktoś jest, lekko się podświetlają, wszystkie kamery otwierają się na jednym ekranie, a dzwonek do drzwi otwiera własne okno.",
+  "Sceny działają na wszystkich piętrach, a brama garażowa w Ulubionych otwiera się dopiero po drugim dotknięciu."
+ ],
  "0.7.0": [
   "Domy mają dach: wybierz go w nowym kroku Na zewnątrz, a podgląd i karta pokażą dom z zewnątrz. Nowy dom zaczyna się od pytania: mieszkanie czy dom.",
   "Przełączniki działają według tego, co zasilają: czajnik, telewizor czy pralka są w Urządzeniach i mają własny model 3D, który pokazuje, kiedy są włączone.",

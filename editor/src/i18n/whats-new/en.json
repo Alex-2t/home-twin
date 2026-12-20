@@ -1,4 +1,9 @@
 {
+ "0.8.0": [
+  "Sky island: a dashboard can show your home on a floating island, with day, night and Home Assistant’s weather in its sky. Pick it in the new Environment step; each dashboard keeps its own look.",
+  "Tap a lamp in the 3D to switch it. Rooms where someone is glow faintly, all cameras open on one screen, and a ringing doorbell opens its own window.",
+  "Scenes act on every floor of the home, and a garage door in Favorites asks for a second tap before it opens."
+ ],
  "0.7.0": [
   "Houses get a roof: pick it in the new Outside step, and Preview and the card show the house from outside. A new home first asks: flat or house.",
   "Switches go by what they power: a kettle, TV or washing machine is set up in Devices and has its own 3D model that shows when it is on.",
