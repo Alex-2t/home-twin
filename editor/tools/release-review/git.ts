@@ -14,6 +14,7 @@ const TOOLING_FILES: RegExp[] = [
   /^\.githooks\//,
   /^\.github\//,
   /^CLAUDE\.md$/,
+  /^AGENTS\.md$/,
   /^CONTRIBUTING\.md$/,
   /^docs\/code-style\.md$/,
   /^docs\/manual\/coverage\.json$/,

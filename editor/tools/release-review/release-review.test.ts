@@ -35,7 +35,7 @@ const ANSWER: CommitAnswer = {
 
 test('release review: a commit of tooling only is not asked of', () => {
   assert.equal(
-    isToolingOnly(['editor/tools/sync-check/index.ts', '.githooks/pre-push', 'CLAUDE.md'], ''),
+    isToolingOnly(['editor/tools/sync-check/index.ts', '.githooks/pre-push', 'CLAUDE.md', 'AGENTS.md'], ''),
     true,
   );
   assert.equal(isToolingOnly(['editor/src/core/plan-file.test.ts', 'docs/manual/coverage.json'], ''), true);
