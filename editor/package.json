@@ -5,12 +5,13 @@
   "scripts": {
     "build": "node build.ts",
     "dev": "node build.ts --serve",
-    "test": "node --test src/*.test.ts src/core/*.test.ts src/editor/*.test.ts src/look/*.test.ts src/i18n/*.test.ts",
+    "test": "node --test src/*.test.ts src/core/*.test.ts src/editor/*.test.ts src/look/*.test.ts src/i18n/*.test.ts tools/sync-check/*.test.ts",
     "format": "prettier --write \"src/**/*.ts\" \"demo/**/*.ts\" \"tools/**/*.ts\" \"*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"demo/**/*.ts\" \"tools/**/*.ts\" \"*.ts\"",
     "typecheck": "tsc -p .",
     "english": "node tools/no-cyrillic.ts",
-    "check": "npm run format:check && npm run typecheck && npm test && npm run english"
+    "sync": "node tools/sync-check/index.ts",
+    "check": "npm run format:check && npm run typecheck && npm test && npm run english && npm run sync -- --warn-only"
   },
   "dependencies": {
     "@matthewjacobson/str8": "0.5.0",

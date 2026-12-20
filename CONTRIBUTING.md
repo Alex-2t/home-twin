@@ -14,9 +14,10 @@ Thank you for looking into Home Twin. It is in beta and made by one person, so t
 cd editor
 npm install
 npm run dev        # http://localhost:8766/ with the demo homes, rebuilt on every change
-npm run check      # the formatter, tsc (strict), the tests and the English-only check — what CI runs
+npm run check      # the formatter, tsc (strict), the tests, the English-only check and the sync check — what CI runs
 ```
 
+- **The sync check** (`npm run sync`) compares what follows the code with the code: the [manual](docs/manual/README.md) (its links, its labels, and a page for each field of the plan in `docs/manual/coverage.json`), the README's word on what goes to our server, and a release's notes. CI only reports it; with the hook on (`git config core.hooksPath .githooks`) it stops a push until what it found is fixed.
 - Keep a pull request to one change. Say in its description what it does and why, and how you tested it.
 - Add or extend a test when the change is in logic that has one (the core, the HA layer, the wizard). The code is written to be read: types on named functions, one statement per line, names that say what a thing is, no `any`.
 - A change to the integration (`custom_components/home_twin`) is checked by `hassfest` and the HACS action in CI; try it in a test Home Assistant as described in the [integration's README](integration/README.md).

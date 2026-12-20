@@ -1,6 +1,7 @@
 # Checks: hassfest (the integration as HA itself validates it), HACS (whether the repository is fit for the catalog — public repos only),
 # the editor builds and the tests pass, no Cyrillic anywhere in the repository (English only; Russian lives in ru.json),
-# the integration's Python passes ruff (pyproject.toml).
+# the integration's Python passes ruff (pyproject.toml), and the sync check's report (editor/tools/sync-check: the manual,
+# the README's word on our server and the release notes against the code; warnings here, the pre-push hook stops a push).
 name: Validate
 on:
   push:
@@ -35,6 +36,10 @@ jobs:
       - name: English only
         working-directory: editor
         run: node tools/no-cyrillic.ts
+      # Reports only: the pre-push hook (.githooks/pre-push) is what stops a push, and the maintainer may let one through
+      - name: Sync check (the manual, the README, the release notes)
+        working-directory: editor
+        run: node tools/sync-check/index.ts --warn-only --github
   python:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,43 @@
+#!/bin/sh
+# Stops a push whose commits leave the manual, the README's word on what goes to our server or a release's notes behind
+# the code (editor/tools/sync-check). It checks each commit being pushed as it was committed, not the working tree, so
+# what other work in this checkout has not committed yet plays no part. A tag v* is also checked for its release notes.
+#   turn it on once per clone:   git config core.hooksPath .githooks
+#   let a push through:          SKIP_SYNC_CHECK=1 git push …   (the maintainer's call; the findings are still shown)
+
+zero=0000000000000000000000000000000000000000
+repository=$(git rev-parse --show-toplevel)
+status=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # a branch or tag being deleted has nothing to check
+  [ "$local_sha" = "$zero" ] && continue
+
+  release=""
+  case "$remote_ref" in
+    refs/tags/v*) release="${remote_ref#refs/tags/v}" ;;
+  esac
+
+  # a commit from before the check has nothing to run
+  if ! git cat-file -e "$local_sha:editor/tools/sync-check/index.ts" 2>/dev/null; then
+    continue
+  fi
+
+  tree=$(mktemp -d)
+  git archive "$local_sha" README.md docs editor/src editor/tools | tar -x -C "$tree"
+  ln -s "$repository/editor/node_modules" "$tree/editor/node_modules"
+
+  echo "Sync check of $(git rev-parse --short "$local_sha") for $remote_ref"
+  if [ -n "$release" ]; then
+    node "$tree/editor/tools/sync-check/index.ts" --root "$tree" --release "$release" </dev/null || status=1
+  else
+    node "$tree/editor/tools/sync-check/index.ts" --root "$tree" </dev/null || status=1
+  fi
+  rm -rf "$tree"
+done
+
+if [ "$status" -ne 0 ]; then
+  echo
+  echo "Push stopped by the sync check. Fix what it found, or, on the maintainer's word: SKIP_SYNC_CHECK=1 git push …"
+fi
+exit "$status"

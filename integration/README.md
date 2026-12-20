@@ -44,7 +44,7 @@ A GitHub release tagged `v0.1.0` → [release.yml](../.github/workflows/release.
 To build the same archive locally: `cd editor && npm run build && cd ../custom_components/home_twin && zip -r /tmp/home_twin.zip . -x '__pycache__/*'`.
 
 **What's new.** The release workflow builds the editor with `HOME_TWIN_VERSION` set from the tag, so the editor knows which release it is. An older release's editor then shows a popup once per newer release: "Home Twin 0.6.2 is out". The popup lists what changed and has a button to Settings → Updates ([whats-new.ts](../editor/src/editor/whats-new.ts)). It appears only in the editor, never on dashboards, and never in a build of one's own.
-- **Before tagging a release,** add a line or two for it at the top of every [editor/src/i18n/whats-new/](../editor/src/i18n/whats-new/) file (`{"0.6.2": ["…"]}`, one file per editor language) and push `main`.
+- **Before tagging a release,** add a line or two for it at the top of every [editor/src/i18n/whats-new/](../editor/src/i18n/whats-new/) file (`{"0.6.2": ["…"]}`, one file per editor language) and push `main`. `npm run sync -- --release 0.6.2` in `editor/` checks them along with the rest of the sync check, and the pre-push hook does the same when a `v*` tag is pushed. A release made on GitHub's page or with `gh release create` makes its tag there, past the hook: run the check first.
 - **What the service reads.** It takes those files from `main` on GitHub. It tells of a release only once that release has been out for 12 hours, so HACS has seen it by then. Notes for a version not yet released are never shown.
 
 ## Older Home Assistant versions

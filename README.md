@@ -75,6 +75,7 @@ Everything runs in your Home Assistant, and every computer and browser sees the 
 - every half minute while the panel is open, that it still is.
 
 Your plan, photos and names go there only when you build with AI or report a problem.
+<!-- sync-check: server calls account-plan builds estimate feedback health plan-pages problems uploads visits whats-new; statistics 71f49c7ec348 -->
 
 <details><summary>Where your data is</summary>
 
