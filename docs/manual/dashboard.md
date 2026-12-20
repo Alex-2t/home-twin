@@ -8,7 +8,9 @@ places: the Home Twin dashboard in Home Assistant's sidebar, the Home Twin card 
 <!-- picture: the Home Twin dashboard on a wide screen, the 3D on the left, the panel on the right with Now, Scenes and Rooms -->
 
 The loading indicator stays up until the home is drawn. If the plan is empty, administrators can open
-the editor from the card. If loading fails or takes longer than 15 seconds, **Reload** refreshes the page.
+the editor from the card. If loading fails or takes longer than 15 seconds, **Reload** refreshes the page. Right after
+Home Assistant restarts, a card that is open waits up to three minutes for Home Twin to start, then draws the home by
+itself.
 
 ## Choose a view for each dashboard
 

@@ -9,6 +9,7 @@
 // with ?room=, which the whole card opens.
 import {firstFrame} from './editor/view-switch.ts';
 import {cardShell, sizeCard} from './card-loading.ts';
+import {integrationNotReady, subscribeWhenReady} from './card-subscribe.ts';
 import {
   cardFloor,
   floorNamed,
@@ -626,7 +627,8 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   }
   // HA hands a card a hass with its connection; home_twin/plan/subscribe sends a PlanMessage. dashboard: while the plan has no
   // room, the home kept before it comes instead, so a dashboard never goes empty; an integration not restarted since the
-  // update does not know it yet, and is asked again without it.
+  // update does not know it yet, and is asked again without it. Right after Home Assistant starts, the integration may not
+  // be set up yet: the card waits for it under its loading cover (card-subscribe.ts).
   const connection = hass.connection!;
   const subscribePlan: SubscribePlan = (onMessage, message) =>
     (connection.subscribeMessage as SubscribePlan).call(connection, onMessage, message);
@@ -658,13 +660,17 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     showingPrevious = previous;
     openPlan(m.plan);
   };
-  const unsubPlan = subscribePlan(onPlan, {type: 'home_twin/plan/subscribe', dashboard: true})
-    .catch(() => subscribePlan(onPlan, {type: 'home_twin/plan/subscribe'}))
-    .catch(error => {
-      console.error('Home Twin subscription:', error);
-      if (!destroyed && !received) loading.fail();
-      return () => {};
+  function subscribeOnce(): Promise<() => void> {
+    return subscribePlan(onPlan, {type: 'home_twin/plan/subscribe', dashboard: true}).catch(error => {
+      if (integrationNotReady(error)) throw error;
+      return subscribePlan(onPlan, {type: 'home_twin/plan/subscribe'});
     });
+  }
+  const unsubPlan = subscribeWhenReady(subscribeOnce, {stopped: () => destroyed}).catch(error => {
+    console.error('Home Twin subscription:', error);
+    if (!destroyed && !received) loading.fail();
+    return () => {};
+  });
 
   // Apply only the latest device states when a hidden card becomes visible again.
   let pendingState = false;
