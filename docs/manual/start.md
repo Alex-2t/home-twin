@@ -1,10 +1,9 @@
 # Start a home
 
 Every home in Home Twin begins on the start screen. You trace your plan over a photo of it, draw it from scratch, let
-the AI build it, or open an example to look around. A new home then asks a few questions (flat or house, how many
-floors, the floor area), and the guided setup takes you through the steps one at a time. The editor works the same in
-Home Assistant (the Home Twin panel in the sidebar) and in a browser at [twin.sync.md](https://twin.sync.md); what
-differs is at the end of this page.
+the AI build it, or open an example to look around. A new home then asks about the number of floors and floor area, and
+the guided setup takes you through the steps one at a time. The editor works the same in Home Assistant (the Home Twin
+panel in the sidebar) and in a browser at [twin.sync.md](https://twin.sync.md); what differs is at the end of this page.
 
 <!-- picture: the start screen on a return, with the Continue card, Build with AI, Draw it yourself and the examples row -->
 
@@ -72,24 +71,21 @@ card does it later ([Walls and rooms](walls-and-rooms.md#trace-over-a-plan-photo
 
 ## The questions of a new home
 
-<!-- picture: the new home dialog with Flat or house?, How many floors? with four tiles, Basement, Floor area and the balcony box -->
+<!-- picture: the new home dialog with How many floors? with four tiles, Basement, Floor area and the balcony box -->
 
 Both ways open one dialog:
 
-- **Flat or house?** Tap **Flat** or **House**. A house gets the **Outside** step for its roof; a flat has none. Until
-  you tap one, it follows the floors: two floors or more, or a basement, make it a house. You can change it later in
-  **Settings**, **Home type** (see [The roof](roof.md)).
 - **How many floors?** 1, 2, 3 or 4. When Home Assistant has floors, the count starts at how many of them are not below
   ground, and the floors take their names. Otherwise two floors are **Downstairs** and **Upstairs**; other homes get
   **Ground floor**, **Floor 2** and so on, and **Basement**. You draw the ground floor first. More floors come later
   with **Add a floor**; see [Floors and stairs](floors-and-stairs.md).
-- **Basement**: a box offered for a house or a home of two floors or more. It is ticked already when Home Assistant has
-  a floor below ground, and then shows that floor's name.
+- Tick **Basement** for a floor below ground. It is ticked already when Home Assistant has a floor below ground, and
+  then shows that floor's name.
 - **Floor area**: the area from your documents, in m², from 5 to 5000 (a comma or a point for decimals). With several
   floors it is the ground floor's only, and the title names it, for example **Floor area: Downstairs**. The other floors
   come later, one at a time.
-- **Balcony is included in the area**: shown for a flat of one floor. Tick it when the area in your documents counts the
-  balcony or loggia. It is ticked at first, and this browser remembers your last answer.
+- **Balcony is included in the area**: shown for a single floor without a basement. Tick it when the area in your
+  documents counts the balcony or loggia. It is ticked at first, and this browser remembers your last answer.
 
 Click **Next** to go on. **Don't know — use a wall** or **Don't know — draw by eye**, or Esc, goes on without an area.
 To change the area before you draw the outline, click **Back** on the **Outline** step: the dialog opens again.
@@ -191,9 +187,9 @@ previous plan is kept in Home Assistant, and the dashboard shows it while a new 
 - During **Outline** and **Rooms**, and while the home has no rooms, the steps after **Plan** in the top bar and
   **Preview** are dimmed. They still open.
 - Each floor of a home of several goes through the setup on its own ([Floors and stairs](floors-and-stairs.md)).
-- An [AI build](ai-build.md) of one floor asks **Flat or house?** when it finishes.
-- For a house, or a home of several floors, the balcony box is not shown, and rooms named balcony or terrace never count
-  in its area.
+- Open **Environment** to choose a [roof](roof.md) or [dashboard view](dashboard.md).
+- For a home of several floors, the balcony box is not shown, and rooms named balcony or terrace never count in its
+  area.
 - An example or a gallery home counts as your own plan once you change its rooms (not only its furniture or lights).
   Starting another home then keeps it as the previous plan, in place of the one kept before.
 
@@ -213,8 +209,8 @@ step's dot on the setup card. Every step also works from the top bar.
 **Should I tick the balcony box?** Tick it when the area in your documents counts the balcony or loggia. It only changes
 which rooms count when the sizes are fitted to the area.
 
-In the plan file, the home's name is `name`, the area you gave `docArea` with `docBalcony` for the balcony box, flat or
-house `dwelling`, and the setup's steps `onboarding.steps` (each `in_progress`, `confirmed` or `deferred`). See the
+In the plan file, `name` holds the home's name, `docArea` the area and `docBalcony` the balcony choice. The editor
+preserves `dwelling` for older versions. Each step in `onboarding.steps` is `in_progress`, `confirmed` or `deferred`. See the
 [plan format](../plan-format.md).
 
 _Checked against Home Twin 0.7.0 and later changes (20 December 2026)._

@@ -20,14 +20,15 @@
 // Not yet: TV.
 //   open() / close(); esc() — one step back; insets() — {right, bottom}: what covers the 3D; room(id) — a room's screen
 import {
-  dwellingOf,
   floorPlace,
   hasStoreys,
   shownStorey,
   storeyLights,
+  storeyRooms,
   storeysOf,
   withStoreyShown,
 } from '../core/storeys.ts';
+import {switchWithFeedback} from './view-switch.ts';
 import CARD_CSS from '../look/card.css';
 import {icon} from '../look/icons.ts';
 import {pictureContent} from './picture-panel.ts';
@@ -343,6 +344,10 @@ const DARK: Record<string, string> = {
 const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-events:none}
 .shell{background:transparent!important}.map-card{background:transparent!important;border-color:transparent!important}.canvas-wrap,.room-strip{pointer-events:none}
 .sidebar,.room-strip>*,.view-controls{pointer-events:auto}
+@container twin (aspect-ratio<=1/1) or (width<540px){
+.shell.island-view .main:not(.model-expanded){--island-map:clamp(265px,min(105cqw,52cqh),620px);background:linear-gradient(transparent calc(var(--island-map) - 18px),var(--paper) calc(var(--island-map) + 26px))}
+.shell.island-view .main:not(.model-expanded) .map-card{height:var(--island-map)}
+}
 .notifications{pointer-events:none}.notification-card,.note-gear,.note-settings{pointer-events:auto}.notification.leaving .notification-card{pointer-events:none}
 .notifications.raised{pointer-events:auto;touch-action:pan-y}
 @container twin (width<600px) or (height<500px){.notifications,.note-gear,.note-settings{display:none}}
@@ -360,8 +365,8 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .card-off{display:none!important}
 .overview-h{display:flex;align-items:center;gap:6px;min-width:0}.overview-h h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .floor-row{display:flex;gap:6px;align-items:stretch;margin:12px 0 2px}.floor-row[hidden]{display:none!important}
-.view-wait{position:absolute;inset:0 var(--panel-w,0px) 0 0;z-index:5;display:grid;place-items:center;pointer-events:none;background:color-mix(in srgb,var(--paper) 16%,transparent)}.view-wait[hidden]{display:none}
-.view-wait>span{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--card) 82%,transparent);box-shadow:0 8px 28px rgba(0,0,0,.25)}.view-wait .loader{width:26px;height:26px;border-width:3px;border-color:color-mix(in srgb,var(--ink) 16%,transparent);border-top-color:var(--ink);will-change:transform}
+.view-wait{position:absolute;inset:0 var(--panel-w,0px) 0 0;z-index:8;display:grid;place-items:center;pointer-events:auto;cursor:progress;background:rgba(10,16,27,.22)}.view-wait[hidden]{display:none}
+.view-wait>span{display:flex;align-items:center;gap:12px;max-width:90%;padding:14px 18px;border-radius:16px;color:var(--ink);background:var(--card);box-shadow:0 8px 28px rgba(0,0,0,.25)}.view-wait b{font-size:14px;font-weight:600;overflow-wrap:anywhere}.view-wait .loader{flex:none;width:26px;height:26px;border-width:3px;border-color:color-mix(in srgb,var(--ink) 16%,transparent);border-top-color:var(--ink);will-change:transform}
 .floor-float{position:absolute;z-index:6;margin:0;right:calc(var(--panel-w,0px) + 14px);top:max(86px,calc(50% - 110px));flex-direction:column;align-items:stretch;padding:5px;gap:5px;border-radius:16px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);box-shadow:0 8px 28px rgba(0,0,0,.3);pointer-events:auto}
 .floor-float .floor-switch{flex-direction:column;gap:3px;background:transparent;padding:0;overflow:visible}
 .floor-float .floor-tab{display:flex;align-items:center;gap:7px;text-align:left;padding:9px 13px;border-radius:11px;font-size:13.5px}
@@ -405,7 +410,7 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .layout-tray[hidden]{display:none}.layout-tray.drop-remove{outline:2px dashed rgb(var(--color-red,219,68,55));outline-offset:-7px}
 @container twin (aspect-ratio>1/1) and (width>=540px){.layout-tray{inset:var(--tray-top,14px) auto 14px auto;right:calc(var(--panel-w) + 14px);width:min(340px,calc(100% - var(--panel-w) - 28px))}}
 @keyframes tray-in{from{opacity:0;transform:translateX(18px)}}
-@media (prefers-reduced-motion:reduce){.layout-tray{animation:none}}
+@media (prefers-reduced-motion:reduce){.layout-tray,.view-wait .loader{animation:none}}
 .tray-head strong{display:block;font-size:15px;font-weight:600;letter-spacing:-.2px}.tray-head small{display:block;margin-top:3px;font-size:11px;color:var(--muted)}
 .layout-tray .section-label{margin:18px 2px 8px}.tray-cards{display:flex;flex-direction:column;gap:6px}
 .tray-card{display:flex;align-items:center;gap:10px;padding:7px 4px 7px 8px;border-radius:12px;background:var(--card);border:1px solid var(--line);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -447,6 +452,7 @@ interface NavView {
 /** A step back: the screen, and the camera shot it had. */
 interface NavStep {
   view: NavView;
+  island?: boolean;
   camera: HomeView | undefined;
 }
 
@@ -458,8 +464,8 @@ class Navigation {
     this.current = {level: 'overview'};
     this.history = [];
   }
-  room(id: string, camera: HomeView | undefined): void {
-    if (this.current.level === 'overview') this.history = [{view: this.current, camera}];
+  room(id: string, camera: HomeView | undefined, island: boolean): void {
+    if (this.current.level === 'overview') this.history = [{view: this.current, camera, island}];
     else this.history = this.history.slice(0, 1);
     this.current = {level: 'room', room: id};
   }
@@ -495,8 +501,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   root.innerHTML = `<style>${CARD_CSS}\n${OWN}</style>
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
       <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div>${NOTES_MARKUP()}</div>
-        <div class="view-controls"></div><div class="view-wait" role="status" aria-label="${escape(t('Loading…'))}" hidden><span><i class="loader"></i></span></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav>
+        <div class="view-controls"></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
+      <div class="panel-glass" aria-hidden="true"></div>
       <aside class="sidebar" aria-label="${escape(t('Home controls'))}">
         <div class="panel-navigation" hidden><button class="nav-round" data-action="back" aria-label="${escape(t('Back'))}">${icon('arrow')}</button><span class="panel-path"></span>
           <button class="nav-round" data-nav-end data-action="home" aria-label="${escape(t('Home overview'))}">${icon('home')}</button></div>
@@ -2073,8 +2080,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // ---------- weather and scenes — as in 3d_floor/card.js (updateWeather, scenes-panel, renderSceneEditor, runScene) ----------
   // current weather to the right of the title, the forecast strip below it; no weather in HA — neither is shown
   function weather(): void {
-    const w = ed.ha?.weather?.() || null;
     const now = Date.now();
+    const weather = ed.ha?.weather?.();
+    const w = weather ? {...weather, ...ed.island?.sunTimes(now)} : null;
     const cur = weatherNow(w, now);
     const box = $('.weather-now');
     const bar = $('.forecast');
@@ -2695,6 +2703,16 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     for (const [k, v] of Object.entries(DARK))
       dark ? host.style.setProperty(k, v) : host.style.removeProperty(k);
   }
+  function refreshSky(): void {
+    const shell = $('.shell');
+    const brightness = ed.island?.active ? ed.island.brightness : undefined;
+    shell.classList.toggle('island-view', brightness !== undefined);
+    // The sky changes gradually. Switch text polarity before the cards get too light.
+    const daylightThreshold = 0.45;
+    shell.classList.toggle('dim-sky', brightness !== undefined && brightness < daylightThreshold);
+    if (brightness === undefined) shell.style.removeProperty('--sky-light');
+    else shell.style.setProperty('--sky-light', `${Math.round(brightness * 100)}%`);
+  }
   // The whole home and each floor, the one shown on; beside it, how the whole home stands: stacked as built, or its floors
   // side by side (a tap shows the whole home so).
   // What the floating floor switch covers at the view's right edge, with its margin: none where it is hidden.
@@ -2713,62 +2731,45 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function floorLit(floor: string): boolean {
     return storeyLights(ed.plan, floor).some(light => light.placed && lampLit(light));
   }
-  // Another floor, the whole home or the home from outside is built anew (its walls, its furniture, the shaders for it): half a
-  // second on a laptop, seconds on a tablet, the page standing still meanwhile (the owner, 2026-12-18: "everything freezes").
-  // The tab pressed lights at once and a spinner over the 3D says it is coming: both are painted first (two frames), then the
-  // switch is made, and the spinner goes once the frames come evenly again. It turns on the compositor, so it keeps turning
-  // while the page is busy.
-  let switching = false;
-  function switchView(pressed: HTMLElement, change: () => void): void {
-    const wait = root.querySelector<HTMLElement>('.view-wait');
-    if (switching) return;
-    if (!wait) {
-      change();
-      return;
+  const wait = $('.view-wait');
+  function switchView(pressed: HTMLElement | string, change: () => void): void {
+    if (!wait.hidden) return;
+    if (typeof pressed !== 'string') {
+      const row = pressed.closest('.floor-row') ?? pressed.parentElement;
+      for (const tab of row?.querySelectorAll<HTMLElement>('[data-action]') ?? []) {
+        tab.style.transition = 'none';
+        tab.classList.toggle('on', tab === pressed);
+      }
     }
-    switching = true;
-    // at once, with no fade: a fade is the page's to run, and it would stand half done while the page is busy
-    const row = pressed.closest('.floor-row') ?? pressed.parentElement;
-    for (const tab of row?.querySelectorAll<HTMLElement>('[data-action]') ?? []) {
-      tab.style.transition = 'none';
-      tab.classList.toggle('on', tab === pressed);
+    const name = typeof pressed === 'string' ? pressed : (pressed.textContent?.trim() ?? '');
+    switchWithFeedback(ed, wait, name, () => {
+      if (!on) return;
+      const apply = () => {
+        resetNavigation();
+        change();
+      };
+      if (ed.batchView) ed.batchView(apply);
+      else {
+        apply();
+        render();
+      }
+    });
+  }
+  function showFloor(floor: string) {
+    ed.setOutsideLook?.(false);
+    if (ed.wholeHome?.()) ed.setWholeHome?.(false, floor);
+    else if (floor !== shownStorey(ed.plan).id) ed.showStorey?.(floor);
+  }
+  function showOutside() {
+    if (hasStoreys(ed.plan)) {
+      if (!ed.island?.enabled) ed.setWholeLayout?.('stacked');
+      ed.setWholeHome?.(true);
     }
-    wait.hidden = false;
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        try {
-          change();
-        } finally {
-          whenFramesEven(() => {
-            wait.hidden = true;
-            switching = false;
-          });
-        }
-      }),
-    );
+    ed.setOutsideLook?.(true);
   }
-  // Two frames in a row close together after the third at least (the new view is built on the frame after the switch and its
-  // shaders made on the one after that), or ten seconds at most.
-  function whenFramesEven(done: () => void): void {
-    const EVEN_GAP = 50;
-    const AT_LEAST = 3;
-    const AT_MOST = 10000;
-    const started = performance.now();
-    let frames = 0;
-    let evenRun = 0;
-    let last = started;
-    const frame = (now: number): void => {
-      frames++;
-      evenRun = now - last < EVEN_GAP ? evenRun + 1 : 0;
-      last = now;
-      if ((frames >= AT_LEAST && evenRun >= 2) || now - started > AT_MOST) done();
-      else requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
-  }
-  // Preview's "Outside" (ed.setOutsideLook): offered where the home is a house with a roof, over its top floor
+  // An island can also be viewed from outside without adding a roof.
   function outsideOffered(): boolean {
-    return !!ed.setOutsideLook && !!ed.plan.roof && dwellingOf(ed.plan) === 'house';
+    return !!ed.setOutsideLook && (!!ed.plan.roof || !!ed.island?.enabled);
   }
   function floorRow(column: boolean): string {
     const outside = !!ed.outsideLook?.();
@@ -2881,6 +2882,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
 
   function render(): void {
     if (!on) return;
+    refreshSky();
     listenForDoorbells();
     if (press.held()) {
       // a press is on: the control under it stays, the 3D still follows HA; the panel is redrawn once it is over
@@ -2963,20 +2965,15 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     render();
   }
   // a room — the room screen in the panel, the camera flies to it, an outline on the floor (like selectRoom in 3d_floor)
-  function selectRoom(id: string): void {
-    // a room is seen from inside: the home from outside opens again, then the room is flown to (after its fit of the home)
-    if (ed.outsideLook?.()) {
-      ed.setOutsideLook?.(false);
-      requestAnimationFrame(() => requestAnimationFrame(() => selectRoom(id)));
-      return;
-    }
-    // a room of the whole home (`floor|room`): its floor shown, then the room on it, as on any floor
+  function selectRoom(id: string, fromIsland = !!ed.island?.active && !!ed.outsideLook?.()): void {
     const [floor, own] = id.includes('|') ? id.split('|') : [null, id];
-    if (floor) {
-      goHome();
-      ed.setWholeHome?.(false);
-      if (floor !== shownStorey(ed.plan).id) ed.showStorey?.(floor);
-      requestAnimationFrame(() => requestAnimationFrame(() => selectRoom(own)));
+    if (floor || ed.outsideLook?.()) {
+      const target = floor ?? shownStorey(ed.plan).id;
+      const name = storeyRooms(ed.plan, target).find(r => r.id === own)?.name;
+      switchView(name ?? '', () => {
+        showFloor(target);
+        requestAnimationFrame(() => requestAnimationFrame(() => selectRoom(own, fromIsland)));
+      });
       return;
     }
     const r = ed.plan.rooms.find(x => x.id === id);
@@ -2985,7 +2982,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     editing = null;
     drafts = {};
     lay = null;
-    nav.room(id, ed.view.getView?.());
+    nav.room(id, ed.view.getView?.(), fromIsland);
     ed.view.setGlow?.([]);
     ed.view.setOutline?.(id);
     flyToRoom(r);
@@ -3120,6 +3117,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   function goBack(): void {
     const e = nav.back();
+    if (e?.island) return goHome(true);
     if (nav.current.level !== 'room' && nav.current.level !== 'device') ed.setRoomView?.(null);
     ed.view.setOutline?.(cur());
     if (e?.camera) ed.view.flyTo?.(e.camera);
@@ -3130,16 +3128,20 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // the overview's name: the whole home, or the floor shown of a home of several (its rooms are the ones listed)
   const wholeName = (): string =>
     hasStoreys(ed.plan) && !ed.wholeHome?.() ? shownStorey(ed.plan).name : t('Whole home');
-  function goHome(): void {
+  function resetNavigation(): void {
     editing = null;
     drafts = {};
     lay = null;
     nav.home();
     ed.setRoomView?.(null);
     ed.view.setOutline?.(null);
+    $('.sidebar').scrollTop = 0;
+  }
+  function goHome(overview = false): void {
+    if (overview && ed.island?.enabled && !ed.outsideLook?.()) return switchView(t('Outside'), showOutside);
+    resetNavigation();
     ed.view.home();
     render();
-    $('.sidebar').scrollTop = 0;
   }
   // hovering in the overview (and on the room buttons at the bottom — always) — light rises from the floor of those rooms
   const glowAt = (e: PointerEvent, anywhere: boolean): void => {
@@ -3213,44 +3215,23 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     else if (a === 'scene-reset') {
       drafts[editing!] = sceneDraft(editing!, homeSceneDevices());
       sceneEditor();
-    } else if (a === 'home') goHome();
+    } else if (a === 'home') goHome(true);
     else if (a === 'floor') {
       const floor = b.dataset.floor;
       if (floor && (ed.wholeHome?.() || ed.outsideLook?.() || floor !== shownStorey(ed.plan).id)) {
-        switchView(b, () => {
-          // another floor: the whole of it, from the overview, open from above
-          goHome();
-          ed.setOutsideLook?.(false);
-          ed.setWholeHome?.(false);
-          // after the overview: its flight home is stopped and the floor's walls fit the view (ed.showStorey reframes)
-          if (floor !== shownStorey(ed.plan).id) ed.showStorey?.(floor);
-          render();
-        });
-      }
+        switchView(b, () => showFloor(floor));
+      } else if (floor && nav.current.level === 'room') goHome();
     } else if (a === 'whole-layout') {
       switchView(b, () => {
-        goHome();
         if (ed.wholeHome?.() && !ed.outsideLook?.()) ed.setWholeHome?.(false);
         else {
           ed.setOutsideLook?.(false);
           ed.setWholeLayout?.('apart');
           ed.setWholeHome?.(true);
         }
-        render();
       });
     } else if (a === 'outside') {
-      // the home from outside: a home of several floors stacked as built, under its roof
-      if (!ed.outsideLook?.()) {
-        switchView(b, () => {
-          goHome();
-          if (hasStoreys(ed.plan)) {
-            ed.setWholeLayout?.('stacked');
-            ed.setWholeHome?.(true);
-          }
-          ed.setOutsideLook?.(true);
-          render();
-        });
-      }
+      if (!ed.outsideLook?.()) switchView(b, showOutside);
     } else if (a === 'night') {
       ed.toggleNight?.();
       render();
@@ -3683,6 +3664,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       return gear.getBoundingClientRect().left;
     },
     refresh: render,
+    refreshSky,
     // a room's screen, as a click on its chip (the dashboard card opened with ?room=)
     room: id => {
       if (on) selectRoom(id);

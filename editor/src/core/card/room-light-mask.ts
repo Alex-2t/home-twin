@@ -138,11 +138,78 @@ function removeMask(model: Object3D): void {
   });
 }
 
-/** Which room each light belongs to, as the shaders read it: confinedMasks' index per light, 0 for one not confined. */
+const EDGE_TEST = `
+        vec2 edge=b-a;
+        float t=clamp(dot(p-a,edge)/dot(edge,edge),0.0,1.0);
+        distanceToEdge=min(distanceToEdge,length(p-a-t*edge));
+        if ((a.y>p.y)!=(b.y>p.y)) {
+          if(p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x) inside=!inside;
+        }
+`;
+
+// Reuse one program across storeys. Keep the uniform budget bounded; larger
+// plans and GPUs with less uniform space use the original polygon shaders.
+const MAX_ROOMS = 12;
+const MAX_EDGES = 64;
+function floorMask(active: RoomLights[]) {
+  if (
+    active.length > MAX_ROOMS ||
+    active.some(({room}) => room.polygon.length < 3) ||
+    active.reduce((n, g) => n + g.room.polygon.length, 0) > MAX_EDGES
+  )
+    return;
+  const bounds = new Float32Array(MAX_ROOMS * 4);
+  const edges = new Float32Array(MAX_EDGES * 4);
+  const ranges = new Int32Array(MAX_ROOMS * 2);
+  let end = 0;
+  active.forEach(({room: {polygon}}, i) => {
+    const start = end;
+    let xmin = Infinity,
+      xmax = -Infinity,
+      zmin = Infinity,
+      zmax = -Infinity;
+    polygon.forEach(([x, y], j) => {
+      const [bx, by] = polygon[(j + 1) % polygon.length];
+      edges.set([x, -y, bx, -by], 4 * end++);
+      xmin = Math.min(xmin, x);
+      xmax = Math.max(xmax, x);
+      zmin = Math.min(zmin, -y);
+      zmax = Math.max(zmax, -y);
+    });
+    bounds.set([xmin - MASK_FEATHER, zmin - MASK_FEATHER, xmax + MASK_FEATHER, zmax + MASK_FEATHER], 4 * i);
+    ranges.set([start, end], 2 * i);
+  });
+  return {bounds, edges, ranges};
+}
+
+const FLOOR_MASK = `
+    uniform vec4 confinedBounds[${MAX_ROOMS}];
+    uniform vec4 confinedEdges[${MAX_EDGES}];
+    uniform ivec2 confinedRanges[${MAX_ROOMS}];
+    uniform int confinedCount;
+
+    float confinedFloorMask(int i, vec2 p) {
+      vec4 box=confinedBounds[i];
+      if(any(lessThan(p,box.xy)) || any(greaterThan(p,box.zw))) return 0.0;
+      ivec2 span=confinedRanges[i];
+      bool inside=false; float distanceToEdge=10000.0;
+      for(int k=span.x;k<span.y;k++) {
+        vec2 a=confinedEdges[k].xy, b=confinedEdges[k].zw;
+        ${EDGE_TEST}
+      }
+      return inside ? 1.0 : 1.0-smoothstep(0.0,${number(MASK_FEATHER)},distanceToEdge);
+    }
+`;
+
 type MaskUniforms = Record<
   'confinedAreaRooms' | 'confinedPointRooms' | 'confinedSpotRooms',
   {value: number[]}
->;
+> & {
+  confinedCount: {value: number};
+  confinedBounds: {value: Float32Array};
+  confinedEdges: {value: Float32Array};
+  confinedRanges: {value: Int32Array};
+};
 // One set per scene, shared by every mask installed on it. three.js keeps a material's program by its cache key together with the
 // uniforms it was built with: back to rooms shown before (a floor, then another, then the first again) the material takes its old
 // program, and with uniforms of its own each install's would be stale, no longer refreshed, every lamp lighting through the walls.
@@ -152,6 +219,10 @@ function sceneUniforms(scene: Scene): MaskUniforms {
   if (!uniforms) {
     uniforms = {
       confinedAreaRooms: {value: []},
+      confinedCount: {value: 0},
+      confinedBounds: {value: new Float32Array()},
+      confinedEdges: {value: new Float32Array()},
+      confinedRanges: {value: new Int32Array()},
       confinedPointRooms: {value: []},
       confinedSpotRooms: {value: []},
     };
@@ -165,29 +236,32 @@ function sceneUniforms(scene: Scene): MaskUniforms {
 // each fragment evaluates each room boundary once, not once per light.
 // A mesh added to the model later (an item rebuilt when a curtain moves or its colour changes, a new item) is covered on the first
 // frame it is drawn: before, it had no mask until the lights or rooms changed, and every lamp in reach lit it through the walls.
-export function installRoomLightMask(model: Object3D, groups: RoomLights[], scene: Scene): void {
+export function installRoomLightMask(
+  model: Object3D,
+  groups: RoomLights[],
+  scene: Scene,
+  sharedFloorProgram = false,
+): void {
   removeMask(model);
   const active = groups.filter(g => g.lights.length);
   const lights = active.flatMap(g => g.lights);
   if (!lights.length) return;
-  const roomFunctions = active
-    .map(({room}, index) => {
-      const vertices = room.polygon.map(([x, y]) => `vec2(${number(x)},${number(-y)})`);
-      const boxTest = outsideBoxTest(room.polygon);
-      const edges = vertices
-        .map((a, i) => {
-          const b = vertices[(i + 1) % vertices.length];
-          return `{ vec2 a=${a}, b=${b};
-        vec2 edge=b-a;
-        float t=clamp(dot(p-a,edge)/dot(edge,edge),0.0,1.0);
-        distanceToEdge=min(distanceToEdge,length(p-a-t*edge));
-        if ((a.y>p.y)!=(b.y>p.y)) {
-          if(p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x) inside=!inside;
-        }
+  const floor = sharedFloorProgram && floorMask(active);
+  const roomFunctions = floor
+    ? FLOOR_MASK
+    : active
+        .map(({room}, index) => {
+          const vertices = room.polygon.map(([x, y]) => `vec2(${number(x)},${number(-y)})`);
+          const boxTest = outsideBoxTest(room.polygon);
+          const edges = vertices
+            .map((a, i) => {
+              const b = vertices[(i + 1) % vertices.length];
+              return `{ vec2 a=${a}, b=${b};
+        ${EDGE_TEST}
       }`;
-        })
-        .join('\n');
-      return `
+            })
+            .join('\n');
+          return `
     float confinedRoomMask${index}(vec2 p) {
       ${boxTest}
       bool inside=false; float distanceToEdge=10000.0;
@@ -197,12 +271,18 @@ export function installRoomLightMask(model: Object3D, groups: RoomLights[], scen
       return inside ? 1.0 : 1.0-smoothstep(0.0,${number(MASK_FEATHER)},distanceToEdge);
     }
   `;
-    })
-    .join('\n');
+        })
+        .join('\n');
   // The model is usually the scene itself (scene.ts): its meshes are then covered in the walk that finds the lights.
   const coverInSceneWalk = model === scene;
   const roomByLight = new Map(active.flatMap((g, i) => g.lights.map((l): [Light, number] => [l, i + 1])));
   const uniforms = sceneUniforms(scene);
+  if (floor) {
+    uniforms.confinedCount.value = active.length;
+    uniforms.confinedBounds.value = floor.bounds;
+    uniforms.confinedEdges.value = floor.edges;
+    uniforms.confinedRanges.value = floor.ranges;
+  }
   // Mirror Three.js WebGLLights ordering (shadow lights, then textured lights).
   // Refresh before traversal so visibility, camera layers and shadow changes
   // cannot silently assign an emitter to another room.
@@ -252,10 +332,10 @@ export function installRoomLightMask(model: Object3D, groups: RoomLights[], scen
   let chunk = ShaderChunk.lights_fragment_begin.replace(
     'IncidentLight directLight;',
     `
-    float confinedMasks[${active.length + 1}];
+    float confinedMasks[${(floor ? MAX_ROOMS : active.length) + 1}];
     confinedMasks[0]=1.0;
     vec2 confinedPosition=${worldPosition};
-    ${active.map((_, i) => `confinedMasks[${i + 1}]=confinedRoomMask${i}(confinedPosition);`).join('\n')}
+    ${floor ? 'for(int j=0;j<confinedCount;j++) confinedMasks[j+1]=confinedFloorMask(j,confinedPosition);' : active.map((_, i) => `confinedMasks[${i + 1}]=confinedRoomMask${i}(confinedPosition);`).join('\n')}
     IncidentLight directLight;
   `,
   );

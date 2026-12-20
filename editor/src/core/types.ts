@@ -682,6 +682,16 @@ export interface Plan {
   onboarding?: {steps: Partial<Record<OnboardingStepId, OnboardingStatus>>};
   /** Preview scenes' settings (look/scenes.ts). */
   scenes?: Partial<Record<SceneId, Record<string, SceneSetting>>>;
+  /** The project's 3D environment. Island includes the night herd unless only stars were chosen. */
+  environment?: Environment;
+  /** Follow current weather on this island. Enabled unless explicitly turned off. */
+  islandWeather?: boolean;
+  /** Occasional festive sleigh flights, off unless explicitly enabled. */
+  islandSleigh?: boolean;
+  /** Compass north clockwise from the top of the plan, in degrees. No home coordinates in the file. */
+  north?: number;
+  /** Additional named views of this plan. The main dashboard keeps its original settings. */
+  dashboards?: Dashboard[];
   /** The overview dashboard's layout (look/layout.ts). */
   panel?: PanelLayout;
   /** The home view in 3D, as the card opens it. */
@@ -697,14 +707,20 @@ export interface Plan {
    */
   storey?: StoreyFacts;
   storeys?: Storey[];
-  /**
-   * What the home is: a flat in a building, or a house of its own, which has the "Outside" step and its roof. Asked with its
-   * floors when it is started, changed in the settings. None (a plan from before it was asked): see core/storeys.ts
-   * dwellingOf.
-   */
+  /** Kept for older projects. Every plan can have a roof. */
   dwelling?: Dwelling;
   /** The home's roof (core/roof-shape.ts): one for the whole home, over every floor's part open to the sky. None: no roof. */
   roof?: RoofPlan;
+}
+
+export type Environment = 'standard' | 'island' | 'island-stars';
+
+export interface Dashboard {
+  id: string;
+  name: string;
+  environment: Environment;
+  islandWeather?: boolean;
+  islandSleigh?: boolean;
 }
 
 /** A flat in a building, or a house of its own. */
@@ -1232,6 +1248,9 @@ export interface HassLocale {
 
 /** An entity's attributes; the ones the code reads are named, the rest are open. */
 export interface HassAttributes {
+  /** Home zone. */
+  latitude?: number;
+  longitude?: number;
   friendly_name?: string;
   /** The icon Home Assistant shows ('mdi:kettle'): the owner's own, copied into the state. */
   icon?: string;
@@ -1360,7 +1379,7 @@ export interface Hass {
   hassUrl?(path?: string): string;
   /** Registered panels and dashboards by url path; only whether one exists is read. */
   panels?: Record<string, unknown>;
-  config?: {location_name?: string};
+  config?: {location_name?: string; latitude?: number; longitude?: number; time_zone?: string};
   language?: string;
   locale?: HassLocale;
   themes?: {darkMode?: boolean};
@@ -1533,9 +1552,9 @@ export interface HaEnergyPrefs {
 
 /** The Home Twin dashboard in HA (D-059): whether it exists, make it (an administrator), go there. */
 export interface HaBoard {
-  exists(): boolean;
-  add(title: string): Promise<void>;
-  open(): void;
+  exists(id?: string): boolean;
+  add(title: string, id?: string): Promise<void>;
+  open(id?: string): void;
 }
 
 /** The HA layer (editor/ha.ts describes each member). */
@@ -1562,6 +1581,11 @@ export interface HaLayer {
   /** A sensor's last 3 hours, a point every 5 minutes, the last one now; none: []. */
   history(entity: string): number[];
   weather(): HaWeather | null;
+  /** The current condition alone, without fetching a forecast. */
+  currentCondition?(): string | undefined;
+  /** The live home, independent of the phone or tablet viewing it. */
+  homeConfig?(): Hass['config'];
+  sunEvents?(): Pick<HaWeather, 'sunrise' | 'sunset'>;
   /** The sun is below the horizon; the demo takes the time to check. */
   sunDown(now?: number): boolean;
   statistics(ids: string[], query: HaStatisticsQuery): Promise<Record<string, HaStatisticsRow[]>>;

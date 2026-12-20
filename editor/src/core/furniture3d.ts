@@ -396,6 +396,9 @@ function rugPile(): THREE.CanvasTexture {
     const stop = onSurfaceLoad(() => {
       const detail = surfaceDetail(RUG_PILE.surface);
       if (!detail) return;
+      // WebGL texture storage is immutable. The neutral 2px canvas may
+      // already have been uploaded before this full-size picture arrived.
+      texture.dispose();
       texture.image = detail;
       texture.needsUpdate = true;
       stop();

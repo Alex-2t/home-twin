@@ -1,6 +1,7 @@
 // Standalone editor app: demo HA data and the demo apartment (build.ts builds them into gen/), plan in the browser.
 import './i18n/boot.ts'; // language first (D-036)
-import {boot} from './boot.ts';
+import {installIsland} from './editor/island.ts';
+import {boot, bootFailed} from './boot.ts';
 import {mockHA} from './editor/ha.ts';
 import {DEMO_NAME, DEMO, HA, DEMO_UNDERLAY} from './gen/demo.gen.js';
 import {EXAMPLES} from './gen/examples.gen.js';
@@ -58,8 +59,11 @@ const ed = await boot({
   router,
   gallery: galleryIndex,
   dev: true,
-  onApp: ed => ha._lightsFrom(() => ed.plan.lights),
-});
+  onApp: ed => {
+    ha._lightsFrom(() => ed.plan.lights);
+    installIsland(ed);
+  },
+}).catch(bootFailed);
 // A page that shows this home twice (a desktop window and a phone, ?link=<id>) gets one home in both (D-118).
 linkWindows(ha, ed);
 // The AI build (D-072, D-073, D-074): offered on the start screen where its service answers (locally: the harness's build server

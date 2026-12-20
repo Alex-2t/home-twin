@@ -537,6 +537,7 @@ input[type='checkbox'] {
     [data-mode='lights'],
     [data-mode='devices'],
     [data-mode='sensors'],
+    [data-mode='outside'],
     #look-btn
   ):not(.on):not(:hover) {
   opacity: 0.42;
@@ -705,6 +706,486 @@ body:not([data-mode='rooms']) #rotate-plan {
 }
 .topr .menu {
   right: 0;
+}
+.environment-settings {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4px 2px 11px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.environment-settings .menu-row {
+  padding: 0;
+  gap: 4px;
+}
+.dash-heading,
+.dash-actions,
+#dash-form > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.dash-heading {
+  justify-content: space-between;
+}
+.dash-heading b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.dash-heading button {
+  white-space: normal;
+  color: var(--acc);
+  padding: 0 3px;
+  gap: 3px;
+  font-size: 12px;
+  height: auto;
+  min-height: 24px;
+}
+.dash-manager {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+#dash-list {
+  position: relative;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 256px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.dash-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  background: var(--chip);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding-right: 3px;
+}
+.dash-row + .dash-row {
+  margin-top: 4px;
+}
+.dash-row:has([aria-pressed='true']) {
+  background: color-mix(in srgb, var(--acc) 8%, transparent);
+  border-color: color-mix(in srgb, var(--acc) 42%, transparent);
+}
+.dash-row button:focus-visible {
+  outline-offset: -2px;
+}
+.dash-pick {
+  min-width: 0;
+  justify-content: start;
+  gap: 7px;
+  padding: 6px 1px 6px 8px;
+  height: auto;
+  min-height: 46px;
+}
+.dash-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--mut);
+  color: transparent;
+}
+.dash-pick[aria-pressed='true'] .dash-mark {
+  background: var(--acc);
+  color: var(--acc-tx);
+  border-color: var(--acc);
+}
+.dash-mark svg {
+  stroke-width: 2.6;
+}
+.dash-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+  display: grid;
+  gap: 2px;
+}
+.dash-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash-text b {
+  font-weight: 550;
+}
+.dash-text span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--mut);
+}
+.dash-more {
+  padding: 0;
+  color: var(--mut);
+}
+.dash-more[aria-expanded='true'],
+.dash-more:hover {
+  background: var(--acc2);
+  color: var(--acc);
+}
+.dash-pick:hover,
+#dash-tools button:hover,
+.dash-heading button:hover,
+.env-section > summary:hover,
+.sky-preview > summary:hover {
+  background: var(--hov);
+}
+.env-section > summary,
+.sky-preview > summary {
+  border-radius: 8px;
+}
+.dash-actions button:first-child:hover,
+.weather-preview button[aria-pressed='false']:hover,
+.roof-forms button:not(.on, :disabled):hover,
+.roof-coverings button:not(.on, :disabled):hover,
+.dash-modes button[aria-pressed='false']:hover {
+  background: var(--line2);
+}
+.dash-modes button[aria-pressed='false']:hover {
+  border-color: color-mix(in srgb, var(--acc) 55%, transparent);
+}
+#dash-tools {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  margin: 0 4px 0 7px;
+  padding: 3px 0;
+}
+#dash-tools button {
+  padding: 0 4px;
+  width: 100%;
+  justify-content: start;
+  font-size: 12px;
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
+}
+#dash-tools small {
+  padding: 4px 10px;
+}
+#dash-delete {
+  color: var(--bad);
+}
+#dash-form small {
+  overflow-wrap: anywhere;
+}
+.env-section > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  cursor: pointer;
+  font-size: 13.5px;
+}
+.env-section > summary::-webkit-details-marker {
+  display: none;
+}
+.env-section > summary b {
+  font-weight: 600;
+}
+.env-section > summary svg {
+  color: var(--mut);
+}
+.env-section:not([open]) > summary svg {
+  transform: rotate(-90deg);
+}
+.env-section > summary span {
+  color: var(--mut);
+  font-size: 12px;
+  margin-left: auto;
+  text-align: right;
+}
+#display-section[open] > summary span {
+  display: none;
+}
+#display-section {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+.display-content {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 4px;
+}
+.sky-preview {
+  margin-top: 4px;
+  padding: 0 9px;
+  border-radius: 10px;
+  background: var(--chip);
+}
+.sky-preview summary,
+.sky-current,
+.sky-condition,
+.weather-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sky-preview summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 36px;
+  padding: 6px 0;
+}
+.sky-preview summary::-webkit-details-marker {
+  display: none;
+}
+.sky-preview summary > svg {
+  flex: none;
+  color: var(--mut);
+}
+.sky-preview:not([open]) summary > svg {
+  transform: rotate(-90deg);
+}
+.sky-preview summary b,
+.weather-caption b {
+  font-weight: 500;
+}
+.sky-current,
+#preview-note,
+.weather-caption span {
+  margin-inline-start: auto;
+  color: var(--mut);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sky-condition svg {
+  width: 16px;
+  height: 16px;
+}
+#preview-note {
+  text-align: end;
+  color: var(--acc);
+}
+.sky-preview:not([open]) #preview-note,
+.sky-preview[open] .sky-current {
+  display: none;
+}
+.preview-controls {
+  border-top: 1px solid var(--line);
+  padding: 5px 0 10px;
+}
+.weather-caption {
+  margin: 10px 0 5px;
+}
+.weather-preview [role='group'] {
+  display: grid;
+  grid-template-columns: auto repeat(5, minmax(0, 1fr));
+  gap: 3px;
+}
+.weather-preview button {
+  min-width: 0;
+  padding: 0 5px;
+  background: var(--chip);
+  height: 32px;
+  font-size: 12px;
+}
+.weather-preview svg {
+  width: 18px;
+  height: 18px;
+}
+.weather-preview button[aria-pressed='true'] {
+  color: var(--acc-tx);
+  background: var(--acc);
+}
+.day-caption,
+.day-caption output,
+.day-ticks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.day-caption {
+  flex-wrap: wrap;
+  min-height: 26px;
+  gap: 4px;
+}
+.day-caption output {
+  justify-content: start;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.day-caption output b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.day-caption output span {
+  color: var(--mut);
+  font-size: 12px;
+}
+.day-caption output svg {
+  color: var(--acc);
+}
+#day-now {
+  font-size: 12px;
+  gap: 4px;
+  padding: 0 6px;
+  color: var(--acc);
+  height: 26px;
+}
+.day-track {
+  position: relative;
+}
+.day-track::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  height: 10px;
+  inset-inline: 0;
+  border-radius: 8px;
+  background: var(--day-sky);
+  pointer-events: none;
+}
+#day-slider {
+  display: block;
+  position: relative;
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  cursor: ew-resize;
+  background: transparent;
+  touch-action: pan-y;
+}
+#day-slider:focus-visible {
+  outline: 2px solid var(--acc);
+}
+#day-slider::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  background: var(--acc);
+  border: 3px solid white;
+  box-shadow: 0 1px 5px #16122c66;
+  border-radius: 50%;
+}
+#day-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--acc);
+  border: 3px solid white;
+  box-shadow: 0 1px 5px #16122c66;
+  border-radius: 50%;
+}
+.day-ticks {
+  padding: 0 2px;
+  margin-top: -3px;
+  color: var(--mut);
+  font-size: 11px;
+}
+.day-ticks span {
+  text-align: center;
+  width: 14px;
+}
+.dash-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.dash-modes button {
+  display: flex;
+  height: auto;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 2px;
+  min-width: 0;
+  text-align: center;
+  justify-content: start;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+  background: var(--chip);
+  border: 1.5px solid transparent;
+  font-size: 12px;
+  line-height: 1.22;
+  white-space: normal;
+}
+.dash-modes button > svg:first-child {
+  width: 100%;
+  max-width: 84px;
+  height: 41px;
+}
+.dash-modes button span {
+  margin-block: auto;
+  max-width: 100%;
+}
+.dash-modes .dash-soon {
+  border: 1.5px dashed color-mix(in srgb, var(--mut) 45%, transparent);
+  background: transparent;
+  color: var(--mut);
+  cursor: default;
+}
+.dash-modes .dash-soon svg {
+  color: var(--acc);
+}
+.dash-modes button > svg:last-child {
+  display: none;
+}
+.dash-modes button[aria-pressed='true'] {
+  border-color: var(--acc);
+  color: var(--acc);
+  background: color-mix(in srgb, var(--acc) 10%, var(--chip));
+}
+.dash-modes button[aria-pressed='true'] > svg:last-child {
+  display: block;
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--acc);
+  color: var(--acc-tx);
+  border-radius: 50%;
+}
+.dash-actions {
+  align-items: stretch;
+}
+.dash-actions button {
+  flex: auto;
+  font-size: 12px;
+  min-height: 32px;
+  height: auto;
+  padding: 6px;
+  white-space: normal;
+}
+.dash-actions button:first-child {
+  background: var(--chip);
+}
+#dash-form input {
+  width: 100%;
+}
+#dash-form > div {
+  margin-top: 6px;
+  justify-content: end;
+}
+.environment-settings :is(small:empty, [hidden]) {
+  display: none;
+}
+.roof-shared,
+.environment-settings small {
+  display: block;
+  font-size: 12px;
+  padding: 2px 0 6px;
+  line-height: 1.4;
+  color: var(--mut);
 }
 /* an open menu is above the step card (.banner, 23) and the dimmed spot: its bar is lifted while the menu is open */
 .brand:has(> .menu:not([hidden])),
@@ -2484,6 +2965,49 @@ html[data-theme='dark'] .ul-thumb {
    the home drawn small and its own floor filled (icons.ts floorGlyph); app.ts placeFloorStack sets its height on the screen.
    Every button keeps room for the menu's mark, so the stack keeps its width whichever floor is shown. On a phone only the
    drawings. */
+.storey-wait {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  cursor: progress;
+  background: rgb(10 16 27 / 22%);
+}
+.storey-wait > span {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 18px;
+  max-width: 90%;
+  border-radius: 16px;
+  background: var(--panel-solid);
+  box-shadow: var(--sh);
+}
+.storey-wait b {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.storey-wait i {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 3px solid var(--line);
+  border-top-color: var(--acc);
+  border-radius: 50%;
+  animation: storey-turn .85s linear infinite;
+  will-change: transform;
+}
+@keyframes storey-turn {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storey-wait i {
+    animation: none;
+  }
+}
 .storeys {
   right: 12px;
   top: 50%;
@@ -2547,7 +3071,10 @@ html[data-theme='dark'] .ul-thumb {
   opacity: 0.8;
 }
 .storeys [role='tab']:hover {
-  background: var(--chip);
+  background: var(--hov);
+}
+.storeys [data-a='outside'][aria-selected='true'] {
+  cursor: default;
 }
 .storeys [role='tab']:hover .floor-glyph {
   color: var(--tx);
@@ -2653,14 +3180,6 @@ html[data-theme='dark'] .ul-thumb {
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
-/* a flat or a house, over the floors: two choices in a row, each its picture and its name, picked as a floor is */
-.area-dwelling {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.area-dwelling button,
 .storey-count button {
   display: grid;
   justify-items: center;
@@ -2680,37 +3199,22 @@ html[data-theme='dark'] .ul-thumb {
     color 0.15s,
     transform 0.15s;
 }
-.area-dwelling button:hover,
 .storey-count button:hover {
   border-color: color-mix(in srgb, var(--acc) 60%, transparent);
   color: var(--tx);
 }
-.area-dwelling button:active,
 .storey-count button:active {
   transform: scale(0.97);
 }
-.area-dwelling button[aria-pressed='true'],
 .storey-count button[aria-pressed='true'] {
   border-color: var(--acc);
   background: color-mix(in srgb, var(--acc) 12%, var(--panel-solid, var(--chip)));
   box-shadow: 0 0 0 1px var(--acc);
   color: var(--acc);
 }
-.area-dwelling button:focus-visible,
 .storey-count button:focus-visible {
   outline: 2px solid var(--acc);
   outline-offset: 2px;
-}
-/* after the tiles' look: a row, not a column */
-.area-dwelling button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 10px;
-  font-size: 14px;
-  font-weight: 500;
 }
 .storey-n {
   color: var(--tx);
@@ -3733,14 +4237,28 @@ a.gcard:focus-visible {
   opacity: 0;
   pointer-events: none;
 }
-.loading[data-boot] {
-  animation: loading-giveup 0s 15s forwards;
+.loading-message {
+  display: block;
+  margin-top: 14px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
 }
-@keyframes loading-giveup {
-  to {
-    visibility: hidden;
-  }
-} /* the editor failed to start: give way */
+.loading-reload, .loading[data-ex] .loading-message, .loading[data-error] .loading-bar {
+  display: none;
+}
+.loading[data-boot] .loading-reload, .loading[data-error] .loading-reload {
+  display: flex;
+  margin: 12px auto 0;
+  color: var(--acc);
+}
+.loading[data-boot]:not([data-error]) .loading-reload {
+  visibility: hidden;
+  animation: loading-retry 0s 15s forwards;
+}
+@keyframes loading-retry {
+  to { visibility: visible; }
+}
 .loading-card {
   width: 132px;
 }
@@ -3840,7 +4358,8 @@ a.gcard:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   .loading-bar::after {
-    animation-duration: 2.6s;
+    animation: none;
+    width: 100%;
   }
   .loading {
     transition: none;
@@ -5683,6 +6202,7 @@ button.chip.kind.unknown {
   color: inherit;
 }
 .magic-pic {
+  align-self: stretch;
   display: grid;
   place-items: center;
   min-height: 236px;
@@ -5926,7 +6446,7 @@ button.chip.kind.unknown {
 /* the card while a build is on its way: its stage, time left and a bar; ready — the home's picture */
 /* how long a build takes, beside its name; on a return the card steps back: your plan is the accent (#start[data-back]) */
 .start[data-back] .choice.magic:not(:hover) {
-  border: 1px solid var(--line);
+  border-color: var(--line);
   background: var(--panel);
 }
 .choice.magic.aib-following {
@@ -9580,19 +10100,6 @@ button.pic-reload-btn {
   flex-direction: column;
   gap: 8px;
   padding: 4px 2px 6px;
-}
-.roof-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 13.5px;
-}
-.roof-title b {
-  font-weight: 600;
-}
-.roof-title span {
-  color: var(--mut);
-  font-size: 12.5px;
 }
 .roof-forms {
   display: grid;

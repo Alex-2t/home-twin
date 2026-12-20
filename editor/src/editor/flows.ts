@@ -23,6 +23,7 @@ import {t, num, getLang} from '../i18n/i18n.ts';
 import {localizePublishedPlan} from '../i18n/demo-names.ts';
 import {emptyPlan, migrate, movePlan, rotatePlan, scalePlan} from '../core/plan.ts';
 import {$, el, esc, find} from './ui.ts';
+import {firstFrame} from './view-switch.ts';
 import {floorGlyph} from './floor-glyph.ts';
 import {icon} from './icons.ts';
 import {pointIn, area, offset, OUTER, WALL} from '../core/geometry.ts';
@@ -47,7 +48,7 @@ import {openRepo, starAskOnce} from './star-ask.ts';
 import type {ExampleInfo} from './example-info.ts';
 import type {GalleryHome, GalleryView} from './gallery.ts';
 import type {HeldFocus} from './keyboard.ts';
-import type {Dwelling, Outline, Plan, PlanInput, Point, Room, UnderlayPlace, Vector} from '../core/types.ts';
+import type {Outline, Plan, PlanInput, Point, Room, UnderlayPlace, Vector} from '../core/types.ts';
 import type {Underlay} from './underlay.ts';
 import type {AiPage, Route, RoutePage, Router} from './route.ts';
 import type {
@@ -198,8 +199,8 @@ export function createFlows(
     await frame(); // the 3D is built in the next frame (ed.update)
     await Promise.race([ed.view.warm?.().catch(() => {}), new Promise(r => setTimeout(r, 4000))]);
     ed.view.resume?.();
-    await frame();
-    await frame(); // drawn
+    if ($('start').hidden && !ed.bare()) await firstFrame(ed);
+    else await frame();
     cover.classList.add('out');
     setTimeout(() => {
       cover.hidden = true;
@@ -1295,10 +1296,6 @@ export function createFlows(
     const asksFloors = floors && !has && !hasStoreys(ed.plan);
     const suggested = suggestedFloors(ed);
     const pick: FloorPick = {count: suggested.count, basement: suggested.basement};
-    // A flat or a house (plan.dwelling), asked with the floors: a house has the "Outside" step, its roof. Until it is
-    // picked it follows the floors: a house from two floors on or with a basement, else a flat, as most homes drawn are.
-    let dwelling: Dwelling = suggested.count > 1 || suggested.basement ? 'house' : 'flat';
-    let dwellingPicked = false;
     // a home of several floors: the area of the floor being drawn, not the whole home's
     const severalNow = (): boolean => (asksFloors ? pick.count > 1 || pick.basement : hasStoreys(ed.plan));
     // the floor drawn first is the ground one: the last but the basement in the names, which go from the top down
@@ -1330,16 +1327,9 @@ export function createFlows(
       const basement = pick.basement ? 1 : 0;
       return `${floorGlyph(count + basement, count - 1, basement, 36)}<span class="storey-n">${count}</span>`;
     };
-    // A basement can be ticked for a house (picked as one, or of two floors or more), and is ticked already when Home
-    // Assistant has a floor under the ground; a flat of one floor is not asked about one.
-    const basementOffered = (): boolean =>
-      !!suggested.haBasement || pick.count > 1 || pick.basement || dwelling === 'house';
-    const basementRow = `<label class="area-balc area-basement"${basementOffered() ? '' : ' hidden'}><input type="checkbox"${pick.basement ? ' checked' : ''}>${esc(suggested.haBasement ? basementLabel(suggested.haBasement) : t('Basement'))}</label>`;
-    const dwellingButton = (kind: Dwelling, glyph: 'building' | 'house', label: string): string =>
-      `<button type="button" data-dw="${kind}" aria-pressed="${dwelling === kind}">${icon(glyph, 18)}<span>${esc(label)}</span></button>`;
+    const basementRow = `<label class="area-balc area-basement"><input type="checkbox"${pick.basement ? ' checked' : ''}>${esc(suggested.haBasement ? basementLabel(suggested.haBasement) : t('Basement'))}</label>`;
     const floorsRow = asksFloors
-      ? `<div class="area-floors"><b class="area-title">${esc(t('Flat or house?'))}</b>
-      <div class="area-dwelling" role="group" aria-label="${esc(t('Flat or house?'))}">${dwellingButton('flat', 'building', t('Flat|home'))}${dwellingButton('house', 'house', t('House'))}</div>
+      ? `<div class="area-floors">
       <b class="area-title">${esc(t('How many floors?'))}</b>
       <div class="storey-count" role="group" aria-label="${esc(t('Floors'))}">${[1, 2, 3, 4]
         .map(
@@ -1358,18 +1348,13 @@ export function createFlows(
     const inp = find<HTMLInputElement>(box, '.area-in input');
     const bal = find<HTMLInputElement>(box, '.area-balc:not(.area-basement) input');
     // another count of floors: the area asked is the ground floor's from two floors on, and says so at once; the tiles drawn
-    // again (the basement is in every one of them), the basement offered from two floors on
-    const basementBox = box.querySelector<HTMLElement>('.area-basement');
+    // again with the basement in every tile.
     const floorsPicked = (): void => {
       for (const button of box.querySelectorAll<HTMLButtonElement>('.storey-count [data-n]')) {
         const count = Number(button.dataset.n);
         button.setAttribute('aria-pressed', String(count === pick.count));
         button.innerHTML = tile(count);
       }
-      if (basementBox) basementBox.hidden = !basementOffered();
-      if (!dwellingPicked) dwelling = pick.count > 1 || pick.basement ? 'house' : 'flat';
-      for (const button of box.querySelectorAll<HTMLButtonElement>('.area-dwelling [data-dw]'))
-        button.setAttribute('aria-pressed', String(button.dataset.dw === dwelling));
       balconyShown();
       find(box, '.area-main').textContent = title();
       find(box, '.area-lead').textContent = lead();
@@ -1380,13 +1365,6 @@ export function createFlows(
         pick.count = Number(button.dataset.n);
         floorsPicked();
         inp.focus();
-      };
-    }
-    for (const button of box.querySelectorAll<HTMLButtonElement>('.area-dwelling [data-dw]')) {
-      button.onclick = () => {
-        dwelling = button.dataset.dw === 'house' ? 'house' : 'flat';
-        dwellingPicked = true;
-        floorsPicked();
       };
     }
     const basement = box.querySelector<HTMLInputElement>('.area-basement input');
@@ -1409,9 +1387,7 @@ export function createFlows(
     // a balcony is a flat's: a house (two floors or more, or a floor added to a home) is not asked about one (the walks of
     // 12.12: "Balcony is included", ticked, on a house's ground floor and on a basement), and its area never takes one off
     const house = (): boolean =>
-      hasStoreys(ed.plan) ||
-      pick.count > 1 ||
-      (asksFloors ? dwelling === 'house' : dwellingOf(ed.plan) === 'house');
+      asksFloors ? pick.count > 1 || pick.basement : hasStoreys(ed.plan) || dwellingOf(ed.plan) === 'house';
     const balconyLabel = find(box, '.area-balc:not(.area-basement)');
     const balconyShown = (): void => {
       balconyLabel.hidden = house();
@@ -1427,7 +1403,6 @@ export function createFlows(
     const goOn = (): void => {
       closeBox();
       if (!asksFloors) return;
-      ed.plan.dwelling = dwelling;
       makeFloors(ed, pick);
     };
     setTimeout(() => {
@@ -2294,10 +2269,12 @@ export function createFlows(
   const boardTop = $('board-btn');
   const syncBoard = (): void => {
     const b = ed.ha.board;
+    const id = ed.environment?.selected()?.id;
+    ed.environment?.syncBoard();
     boardBtn.hidden = !b;
-    boardTop.hidden = !b || b.exists();
+    boardTop.hidden = !b || b.exists(id);
     // the item's label is its last child
-    if (b) boardBtn.lastChild!.textContent = b.exists() ? t('Open dashboard') : t('Add to dashboard');
+    if (b) boardBtn.lastChild!.textContent = b.exists(id) ? t('Open dashboard') : t('Add to dashboard');
   };
   f.syncBoard = syncBoard;
   // The statistics hear where the visitor's own home stands in the builder (visits.ts 'builder'): not an example's or a
@@ -2314,18 +2291,20 @@ export function createFlows(
   f.addBoard = async () => {
     const b = ed.ha.board;
     if (!b) return;
-    if (b.exists()) {
-      b.open();
+    const selected = ed.environment?.selected();
+    const id = selected?.id;
+    if (b.exists(id)) {
+      b.open(id);
       return;
     }
-    const name = ed.plan.name || t('My home');
+    const name = selected?.name || ed.plan.name || t('My home');
     // after the message — the summary again, if it was open: now without “Add to dashboard”
     const done = (): void => {
       if (ed.stepNow()?.o?.id === 'fin') ed.path.finale();
       else ed.banner();
     };
     try {
-      await b.add(name);
+      await b.add(name, id);
       syncBoard();
       // the setup's last step done, the home in 3D: the moment to ask for a GitHub star, once (star-ask.ts)
       const star = starAskOnce();
@@ -2341,7 +2320,7 @@ export function createFlows(
             t('Open|verb'),
             () => {
               done();
-              b.open();
+              b.open(id);
             },
             true,
           ],
@@ -2376,31 +2355,6 @@ export function createFlows(
       return;
     }
     await f.takePlan(plan, 'file');
-  };
-  // A home of one floor built by the AI (ai-build.ts): whether it is a flat or a house its plan does not tell, and the build
-  // does not ask, so it is asked as the home opens, as the start asks it (askArea). A house has the "Outside" step, its roof;
-  // Esc keeps it a flat. Either answer is the plan's, so it is not asked again; Settings changes it.
-  f.askDwelling = () => {
-    const button = (kind: Dwelling, glyph: 'building' | 'house', label: string): string =>
-      `<button type="button" data-dw="${kind}">${icon(glyph, 18)}<span>${esc(label)}</span></button>`;
-    const box =
-      el(`<div class="keys area-ask"><div class="keys-box glass area-box" role="dialog" aria-label="${esc(t('Flat or house?'))}">
-      <b class="area-title">${esc(t('Flat or house?'))}</b>
-      <div class="area-dwelling" role="group">${button('flat', 'building', t('Flat|home'))}${button('house', 'house', t('House'))}</div>
-      </div></div>`);
-    document.body.append(box);
-    const picked = (kind: Dwelling): void => {
-      held.release();
-      box.remove();
-      ed.plan.dwelling = kind;
-      ed.commit();
-    };
-    const held = holdFocus(box, {
-      first: find<HTMLButtonElement>(box, '[data-dw=flat]'),
-      onEscape: () => picked('flat'),
-    });
-    for (const choice of box.querySelectorAll<HTMLButtonElement>('[data-dw]'))
-      choice.onclick = () => picked(choice.dataset.dw === 'house' ? 'house' : 'flat');
   };
   f.takePlan = async (plan, why) => {
     ed.versions.mark('before', why);

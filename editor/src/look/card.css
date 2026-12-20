@@ -3022,26 +3022,21 @@ div.tile:not(.wide) {
     width: var(--panel-w);
     z-index: 6;
     padding: 0 16px 17px 18px;
+  }
+  /* One backdrop anchored to the same box as the sidebar. A separate fade inside
+     the map stopped a pixel short at its transparent border. */
+  .panel-glass {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: calc(var(--panel-w) + 64px);
+    z-index: 1;
+    pointer-events: none;
     background: color-mix(in srgb, var(--paper) 62%, transparent);
     backdrop-filter: blur(26px) saturate(1.25);
     -webkit-backdrop-filter: blur(26px) saturate(1.25);
-  }
-  /* The panel's left edge has no line: a strip just outside it carries the same tint and blur and
-     fades them in, so the model dissolves into the panel instead of meeting a border. */
-  .map-card::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: var(--panel-w);
-    width: 56px;
-    z-index: 5;
-    pointer-events: none;
-    background: linear-gradient(to right, transparent, color-mix(in srgb, var(--paper) 62%, transparent));
-    backdrop-filter: blur(26px) saturate(1.25);
-    -webkit-backdrop-filter: blur(26px) saturate(1.25);
-    -webkit-mask-image: linear-gradient(to right, transparent, #000);
-    mask-image: linear-gradient(to right, transparent, #000);
+    --fade: linear-gradient(to right, transparent, #0002 16px, #000e 48px, #000 64px);
+    -webkit-mask-image: var(--fade);
+    mask-image: var(--fade);
   }
   .room-strip {
     padding-right: calc(var(--panel-w) + 17px);
@@ -3160,6 +3155,9 @@ div.tile:not(.wide) {
    expanded to the whole card with the corner button (see toggleModel), and then
    the room strip comes back too. */
 @container twin (aspect-ratio<=1/1) or (width<540px) {
+  .panel-glass {
+    display: none;
+  }
   .main {
     padding: 12px 12px 0;
   }
@@ -6110,4 +6108,116 @@ button.mini-tile:hover:not(:disabled) {
 .model-expanded .pic-settings {
   top: 60px;
   bottom: auto;
+}
+
+/* Sky island uses the same sun and cloud cover as the scene. Keep solid
+   surfaces for menus and dialogs. Only the controls over the sky are glass. */
+.island-view {
+  --paper: color-mix(in srgb, #d1e5f5 var(--sky-light), #8197af);
+  --card: color-mix(in srgb, #cde3f5 var(--sky-light), #a2b9d2);
+  --ink: #10263c;
+  --muted: #334d67;
+  --line: #23456a29;
+  --tile-accent: #845111;
+  --warn: #754600;
+  --heat: #863c15;
+  --glass: color-mix(in srgb, var(--card) 65%, transparent);
+  --glass-edge: #f6fcff63;
+  --sky-wash: linear-gradient(#c6dff769, transparent 35%);
+  --sky-filter: blur(6px);
+  --floor-selection: #36536fe6;
+  --color-blue: 24, 80, 146;
+  --color-red: 166, 49, 37;
+  --green: #21664a;
+  color: var(--ink);
+}
+.island-view.dim-sky {
+  --paper: color-mix(in srgb, #536183 var(--sky-light), #192440);
+  --card: color-mix(in srgb, #4d5b7e var(--sky-light), #1c2846);
+  --ink: #eef3ff;
+  --muted: #c2cfe7;
+  --line: #dae6ff29;
+  --tile-accent: #ffda87;
+  --warn: #ffce67;
+  --heat: #ffb48d;
+  --glass: color-mix(in srgb, var(--card) 55%, transparent);
+  --glass-edge: var(--line);
+  /* Clouds can already be bright near sunrise while the labels are still light. */
+  --sky-wash: color-mix(in srgb, #0b1736 min(48%, calc(var(--sky-light) * 4)), transparent);
+  --sky-filter: blur(5px);
+  --floor-selection: #a7c4ff42;
+  --color-blue: 154, 203, 255;
+  --color-red: 255, 156, 142;
+  --green: #94dbb3;
+}
+.island-view .main {
+  --fill: color-mix(in srgb, var(--ink) 6%, var(--card));
+  --fill-hi: color-mix(in srgb, var(--ink) 13%, var(--card));
+  --fill-sunk: color-mix(in srgb, var(--ink) 5%, var(--paper));
+}
+.island-view .panel-glass {
+  top: -22px;
+  background: var(--sky-wash);
+  -webkit-backdrop-filter: var(--sky-filter);
+  backdrop-filter: var(--sky-filter);
+}
+@container twin (height<600px) {
+  .island-view .panel-glass {
+    top: -10px;
+  }
+}
+.island-view :is(.forecast, .scene-choices, .room-list) {
+  --card: var(--glass);
+}
+.island-view :is(.forecast, .scene-choices button, .room-list) {
+  border-color: var(--glass-edge);
+  box-shadow: 0 4px 14px #0b153510;
+}
+.island-view :is(.note-gear, .view-controls, .floor-float, .room-chip) {
+  --card: color-mix(in srgb, var(--paper) 82%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.island-view .floor-float :is(.floor-tab, .layout-tab).on {
+  background: var(--floor-selection);
+  color: #f0f6ff;
+  box-shadow: inset 0 0 0 1px #d4e4ff36;
+}
+.island-view .sidebar > section > .section-head,
+.island-view .overview-heading :is(.home-line, .weather-label, .layout-open) {
+  color: var(--ink);
+}
+.island-view.dim-sky .sidebar > section > .section-head,
+.island-view.dim-sky .overview-heading :is(.home-line, .weather-label, .layout-open) {
+  color: #d0dcf5;
+  text-shadow: 0 1px 3px #07122f66;
+}
+.island-view .now-chip i {
+  opacity: 0.9;
+}
+.island-view .now-chip.warn {
+  --k: var(--warn);
+}
+.island-view .now-chip.mode-heat {
+  --m: var(--heat);
+}
+.island-view .room-row-sub .tone-stuffy {
+  color: var(--warn);
+}
+.island-view .room-row.lit::before {
+  background: #ffcb63;
+}
+.island-view:not(.dim-sky) .now-chip.warn {
+  --card: #ffe8b9;
+}
+.island-view:not(.dim-sky) .now-chip.light {
+  --card: #fff0cf;
+}
+.island-view:not(.dim-sky) .now-chip.mode-heat {
+  --card: #ffdece;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .island-view :is(.forecast, .scene-choices button, .room-list, .floor-float, .view-controls, .note-gear) {
+    transition: background-color 0.45s ease, border-color 0.45s ease, color 0.45s ease;
+  }
 }

@@ -88,6 +88,9 @@ export function controlPicture(
   // The GPU gave up the view (its process crashed or ran out of memory, as on a weak computer with a heavy home): under Auto the
   // next start is economy. The page cannot draw any more as it is; the note says so and Undo keeps the level it had.
   view.renderer.domElement.addEventListener('webglcontextlost', () => {
+    // Removing a dashboard card deliberately releases its context. That is
+    // not a GPU failure and must not lower every other view on this device.
+    if (!view.renderer.domElement.isConnected) return;
     if (settings.choice !== 'auto' || settings.autoLevel === 'economy') return;
     const from = settings.autoLevel;
     apply({...settings, autoLevel: 'economy'});

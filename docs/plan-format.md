@@ -134,3 +134,12 @@ Additions within version 1, no step needed (an older plan reads as it did):
   ceiling as it opens, into the side its `swing` opens to (`out`: beyond its wall); its hinge side means nothing to it.
   Without it, a door is drawn as before; an editor that does not know it draws the door as a usual door or, wide and
   with no swing, as an opening.
+- **Dashboard views (2026-12-20).** The main dashboard's optional `environment` is `standard` (the default), `island`
+  (night creatures) or `island-stars` (stars only). On an island, `islandWeather` defaults to true and `islandSleigh` to
+  false. The optional `dashboards` list holds additional views. Each has a unique, stable `id` (1–64 lowercase ASCII
+  letters, digits or hyphens), a nonblank `name`, an `environment` and its own optional weather and sleigh flags. The
+  card's `dashboard` setting selects a view by id. A missing view falls back to the main dashboard. All views share
+  the same home, roof, scenes and panel layout. The editor still preserves `dwelling` for older readers.
+  Optional `north` gives the clockwise angle from the top of the plan to north in degrees, from 0 inclusive to 360
+  exclusive. It defaults to 0. Home coordinates, preview time and preview weather stay out of the file. Older readers
+  display the ordinary home and keep the extra fields.

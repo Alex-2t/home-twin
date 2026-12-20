@@ -7,9 +7,10 @@
 // Compact (card.js decides: an ordinary dashboard while the Home Twin dashboard exists) — the 3D as a still live picture, the room strip
 // and “Now”; a tap on the model, a room or ⤢ opens the whole home there, a room (its chip, or the room tapped on the model) —
 // with ?room=, which the whole card opens.
+import {firstFrame} from './editor/view-switch.ts';
+import {cardShell, sizeCard} from './card-loading.ts';
 import {
   cardFloor,
-  dwellingOf,
   floorNamed,
   hasStoreys,
   shownStorey,
@@ -17,7 +18,9 @@ import {
   storeysOf,
   withStoreyShown,
 } from './core/storeys.ts';
+import {bindIsland} from './editor/island.ts';
 import {createView} from './core/scene.ts';
+import {dashboardPath} from './core/dashboards.ts';
 import {roofIn3d, roofKey, roofShapes} from './core/roof.ts';
 import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from './core/roof-skeleton.ts';
 import {migrate} from './core/plan.ts';
@@ -54,7 +57,7 @@ import {createLook} from './editor/look.ts';
 import {NOT_ADMIN_CSS} from './look/roles.ts';
 import {t} from './i18n/i18n.ts';
 import {readMode, saveMode, nextMode, isNight, onModeChange} from './core/daynight.ts';
-import type {SceneView} from './core/scene.ts';
+import type {SceneView, SkyLight} from './core/scene.ts';
 import type {RoomView} from './core/sensors.ts';
 import type {Hass, HassMessage, Plan, PlanInput} from './core/types.ts';
 import type {LookEditor} from './editor/editor-types.ts';
@@ -67,6 +70,8 @@ export interface CardConfig {
   compact?: boolean;
   height?: number | string;
   floor?: string;
+  /** A named view from Environment. Absent on the original dashboard. */
+  dashboard?: string;
 }
 
 /** The <home-twin-card> element (card.ts) as the card's 3D and panel use it. */
@@ -103,7 +108,10 @@ type SubscribePlan = (
 
 /** What a drawn part of the scene was last drawn from (JSON): the home view, the lights, the walls, the room mask. */
 type DrawnKeys = Partial<
-  Record<'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit' | 'roof' | 'presence', string>
+  Record<
+    'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit' | 'roof' | 'presence' | 'devices',
+    string
+  >
 >;
 
 let models: Promise<void> | null = null; // furniture models: loaded once per page for every card
@@ -117,10 +125,7 @@ const esc = (s: unknown): string => {
   };
   return String(s ?? '').replace(/[&<>"']/g, c => entities[c]);
 };
-const BOARD = 'home-twin-3d'; // the Home Twin dashboard (card.js, editor/ha-live.ts)
-const CSS = `:host{display:block;height:var(--home-twin-height,600px)}:host([compact]){height:var(--home-twin-height,360px)}:host([panel]),:host([grid]){height:100%}
-ha-card{position:relative;display:block;height:100%;overflow:hidden;isolation:isolate}
-.view{position:absolute;inset:0}
+const CSS = `.view{position:absolute;inset:0}
 .empty{position:absolute;inset:0;z-index:6;display:grid;place-content:center;justify-items:center;gap:6px;padding:24px;text-align:center;color:var(--secondary-text-color);background:var(--card-background-color,#1c1c1c)}
 .empty[hidden]{display:none}.empty b{font-size:16px;font-weight:600;color:var(--primary-text-color)}
 .empty button{margin-top:8px;padding:8px 16px;border:0;border-radius:18px;font:inherit;font-weight:500;cursor:pointer;color:var(--text-primary-color,#fff);background:var(--primary-color,#03a9f4)}
@@ -151,12 +156,15 @@ const PICTURE_NOTE_MS = 12000;
 export async function createCard(card: CardHost, hass0: Hass, config0: CardConfig): Promise<CardApp> {
   let hass = hass0;
   let config = config0;
-  const root = card.shadowRoot || card.attachShadow({mode: 'open'});
-  root.innerHTML = `<style>${CSS}</style><ha-card><div class="view"></div><div class="empty" hidden></div>
+  let loading = cardShell(card, hass.language);
+  const box = loading.box;
+  const root = card.shadowRoot!;
+  box.insertAdjacentHTML(
+    'beforeend',
+    `<style>${CSS}</style><div class="view"></div><div class="empty" hidden></div>
     <button class="open" type="button" title="${esc(t('Open|verb'))}" aria-label="${esc(t('Open|verb'))}">${EXPAND}</button>
-    <div class="pic-note" role="status" hidden><span></span><button type="button"></button></div></ha-card>`;
-  // the markup just above has them all
-  const box = root.querySelector<HTMLElement>('ha-card')!;
+    <div class="pic-note" role="status" hidden><span></span><button type="button"></button></div>`,
+  );
   const emptyEl = root.querySelector<HTMLElement>('.empty')!;
   const viewEl = root.querySelector<HTMLElement>('.view')!;
   const ha = liveHA(hass);
@@ -201,11 +209,14 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   let dayMode = readMode();
   let night = isNight(dayMode, sunDown());
   let themeDark = dark();
+  let previousLight: SkyLight | undefined;
   const showNight = (): boolean => {
-    const n = isNight(dayMode, sunDown());
-    if (n === night) return false;
+    const sky = ed.island?.enabled ? ed.island.syncTime() : undefined;
+    const n = sky?.night ?? isNight(dayMode, sunDown());
+    if (n === night && previousLight === sky?.light) return false;
     night = n;
-    view.setNight(n);
+    previousLight = sky?.light;
+    view.setNight(n, previousLight);
     return true;
   };
   view.setTheme(themeDark);
@@ -213,6 +224,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
 
   // Preview's room screen: the room the view was flown to, its readings on a wall seen from there (sensors.ts RoomView)
   let roomView: RoomView | null = null;
+  let batching = false;
   // what look.ts expects from the editor
   const ed: LookEditor = {
     plan: migrate({}),
@@ -222,8 +234,9 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     sensorCtx: () => ({sensors: ha.sensors?.() || [], areas: ha.areas(), state: e => ha.state?.(e) ?? null}),
     history: {save: p => save(p)},
     setRoomView: view => {
+      if (roomView === view) return;
       roomView = view;
-      live();
+      if (!batching) live();
     },
     roomReadings: (room, cam) => roomReadings(ed.plan, ed.sensorCtx(), room, view.homeCam?.(), cam),
     night: () => night,
@@ -236,6 +249,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     themeName: () => (themeDark ? 'dark' : 'light'),
     picture,
   };
+  const disposeIsland = bindIsland(ed, undefined, () => config.dashboard);
   const look = createLook(ed, box);
   const lookRoot = box.querySelector('#look')?.shadowRoot;
   const adminCss = document.createElement('style');
@@ -261,7 +275,11 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   // ---------- compact, and the way to the whole home ----------
   let compact = false;
   const go = (room?: string): void => {
-    history.pushState(null, '', `/${BOARD}/home` + (room ? '?room=' + encodeURIComponent(room) : ''));
+    history.pushState(
+      null,
+      '',
+      `/${dashboardPath(config.dashboard)}/home` + (room ? '?room=' + encodeURIComponent(room) : ''),
+    );
     window.dispatchEvent(new CustomEvent('location-changed'));
   };
   function setCompact(c: boolean): void {
@@ -328,11 +346,33 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   // as the editor loads it: HA lamps reconciled with the plan's (editor/app.ts: setPlan)
   // The floor the card shows of a home of several (D-145): its owner's pick, kept as the plan comes again.
   let shownFloor: string | null = null;
+  // A single tap can lift the roof, unstack the floors and change the
+  // selected storey. Do not build the two intermediate houses.
+  let pendingView = false;
+  function refreshView() {
+    if (batching) {
+      pendingView = true;
+      return;
+    }
+    view.reframe();
+    setPlan(ed.plan);
+  }
+  ed.batchView = change => {
+    batching = true;
+    try {
+      change();
+    } finally {
+      batching = false;
+      if (pendingView) {
+        pendingView = false;
+        refreshView();
+      }
+    }
+  };
   ed.showStorey = id => {
     shownFloor = id;
     // another floor is seen whole, from its own fit
-    view.reframe();
-    setPlan(ed.plan);
+    refreshView();
   };
   // The whole home at once, its floors side by side (look.ts "Side by side"), as in the editor's Preview (the walks of 12.12:
   // the card had no such choice). On: the top floor shown, every floor under it laid beside it; off: the floor shown before.
@@ -345,10 +385,9 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   ed.setWholeLayout = layout => {
     if (layout === wholeLayout) return;
     wholeLayout = layout;
-    view.reframe();
-    setPlan(ed.plan);
+    refreshView();
   };
-  ed.setWholeHome = on => {
+  ed.setWholeHome = (on, floor) => {
     if (on === wholeHome) return;
     if (on && !hasStoreys(ed.plan)) return;
     const floors = storeysOf(ed.plan);
@@ -356,10 +395,12 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       wholeFrom = shownStorey(ed.plan).id;
       // the top floor with rooms: one added and not drawn yet would show an empty home
       shownFloor = (floors.find(floor => storeyRooms(ed.plan, floor.id).length > 0) ?? floors[0]).id;
-    } else if (wholeFrom && floors.some(floor => floor.id === wholeFrom)) shownFloor = wholeFrom;
+    } else {
+      const target = floor ?? wholeFrom;
+      if (target && floors.some(f => f.id === target)) shownFloor = target;
+    }
     wholeHome = on;
-    view.reframe();
-    setPlan(ed.plan);
+    refreshView();
   };
   // The home from outside, its facades whole and its roof on, as the editor's Preview shows it (editor/app.ts): look.ts offers
   // it where the home is a house with a roof. A home of several floors stands whole for it, as built (look.ts).
@@ -368,14 +409,15 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   ed.setOutsideLook = on => {
     if (on === outsideLook) return;
     outsideLook = on;
-    view.setOutsideView(on);
+    if (ed.island?.enabled) ed.island.set(true, !on);
+    view.setOutsideView(on && (!ed.island?.active || !!ed.plan.roof));
     // zoomed in, its roof lifts off: a closer look is a look inside
     view.setRoofLid(on);
-    view.reframe();
-    setPlan(ed.plan);
+    refreshView();
     // fitted once the roof is built (the plan draws on the next frame): the home with its roof, or the floor again
-    requestAnimationFrame(() => requestAnimationFrame(() => view.home()));
+    if (!ed.island?.active) requestAnimationFrame(() => requestAnimationFrame(() => view.home()));
   };
+  let islandEnabled = false;
   function setPlan(p: PlanInput | null): void {
     const read = migrate(p || {});
     // the viewer's pick, else the floor the card is set to, else the entrance floor (or the nearest one with rooms): never the
@@ -388,6 +430,32 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       haBacklights(ha),
     );
     keys = {};
+    showNight();
+    // Apply a project change once. Live updates must preserve the viewer's room or floor.
+    const enabled = !!ed.island?.enabled;
+    if (enabled !== islandEnabled) {
+      islandEnabled = enabled;
+      if (enabled) {
+        if (!outsideLook && !config.floor)
+          return ed.batchView?.(() => {
+            if (hasStoreys(ed.plan)) ed.setWholeHome?.(true);
+            ed.setOutsideLook?.(true);
+          });
+        ed.island?.set(true, !outsideLook);
+      } else if (ed.island?.active) {
+        ed.island.set(false);
+        if (outsideLook) {
+          wholeHome = false;
+          wholeFrom = shownFloor = null;
+          return ed.setOutsideLook?.(false);
+        }
+      }
+    }
+    const showRoof = outsideLook && !!ed.plan.roof;
+    if (ed.island?.active && view.outsideViewOn() !== showRoof) {
+      view.setOutsideView(showRoof);
+      view.reframe();
+    }
     if (!framed) view.reframe();
     sync();
     look.refresh();
@@ -414,10 +482,10 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     const lk = JSON.stringify([placed, plan.rooms, ceiling]);
     if (lk !== keys.lights) {
       keys.lights = lk;
-      view.setLights(placed, plan.rooms, ceiling);
+      view.setLights(placed, plan.rooms, ceiling, ed.island?.active ? plan.storeys : undefined);
     }
     // the floors under the one shown (D-145), before its walls: they fit the whole house
-    const whole = ed.wholeHome?.() ? wholeLayout : null;
+    const whole = ed.wholeHome?.() ? (ed.island?.active && outsideLook ? 'stacked' : wholeLayout) : null;
     const bk = lowerStoreysKey(plan, whole);
     if (bk !== keys.below) {
       keys.below = bk;
@@ -443,7 +511,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   // worked out in the background: the roof shown stays until it comes, then it is built again. A home made a flat in the
   // editor since is seen inside again.
   function syncRoof(plan: Plan): void {
-    if (outsideLook && (!plan.roof || dwellingOf(plan) !== 'house')) {
+    if (outsideLook && !ed.island?.active && !plan.roof) {
       ed.setOutsideLook?.(false);
       return;
     }
@@ -498,13 +566,23 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     const l = liveScene(plan, ha);
     // the switches (D-147): an appliance on or off, a switch of nothing the catalog has as its icon
     const switchesNow = switchScene(plan, ha.switches?.() ?? [], entity => ha.entity?.(entity));
-    view.setFurniture(planFurniture(plan, {...l, power: switchesNow.power}));
-    view.setSensors(planSpots(plan, ed.sensorCtx(), {cam: view.homeCam?.(), roomView}));
-    view.setClimate?.(l.climate);
-    view.setSwitchMarks?.(switchesNow.marks);
-    view.setContacts?.(l.contacts);
-    view.setGarageDoors?.(l.garages);
-    view.setVacuums?.(l.vacuums);
+    const spots = planSpots(plan, ed.sensorCtx(), {cam: view.homeCam?.(), roomView});
+    // A meter elsewhere can report several times per second. Skip all seven
+    // setters when the island would draw exactly the same devices. A plan
+    // update always resets keys, including changes to static furniture.
+    const devices = ed.island?.active
+      ? JSON.stringify([l, [...l.open], [...l.heading], switchesNow.marks, [...switchesNow.power], spots])
+      : undefined;
+    if (devices === undefined || devices !== keys.devices) {
+      keys.devices = devices;
+      view.setFurniture(planFurniture(plan, {...l, power: switchesNow.power}));
+      view.setSensors(spots);
+      view.setClimate?.(l.climate);
+      view.setSwitchMarks?.(switchesNow.marks);
+      view.setContacts?.(l.contacts);
+      view.setGarageDoors?.(l.garages);
+      view.setVacuums?.(l.vacuums);
+    }
     // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
     const present = roomsWithSomeoneNow(plan.rooms, ha);
     const presentKey = present.join('|');
@@ -549,23 +627,56 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   const connection = hass.connection!;
   const subscribePlan: SubscribePlan = (onMessage, message) =>
     (connection.subscribeMessage as SubscribePlan).call(connection, onMessage, message);
+  let received = false;
+  let destroyed = false;
+  let opening = 0;
+  function openPlan(plan: PlanInput | null) {
+    const token = ++opening;
+    try {
+      if (!emptyEl.hidden && plan) loading = cardShell(card, hass.language);
+      setPlan(plan);
+      if (!box.hasAttribute('data-loading')) return;
+      if (!emptyEl.hidden) return loading.ready();
+      // A subscription may deliver a newer plan while the island is loading.
+      void firstFrame(ed).then(() => {
+        if (!destroyed && token === opening) loading.ready();
+      });
+    } catch (error) {
+      console.error('Home Twin plan:', error);
+      if (box.hasAttribute('data-loading')) loading.fail();
+    }
+  }
   const onPlan = (m: PlanMessage): void => {
+    if (destroyed) return;
     const previous = !!m.previous;
-    if (m.rev === mine && m.rev === rev && previous === showingPrevious) return;
+    if (received && m.rev === mine && m.rev === rev && previous === showingPrevious) return;
+    received = true;
     rev = m.rev;
     showingPrevious = previous;
-    setPlan(m.plan);
+    openPlan(m.plan);
   };
-  const unsubPlan = subscribePlan(onPlan, {type: 'home_twin/plan/subscribe', dashboard: true}).catch(() =>
-    subscribePlan(onPlan, {type: 'home_twin/plan/subscribe'}),
-  );
+  const unsubPlan = subscribePlan(onPlan, {type: 'home_twin/plan/subscribe', dashboard: true})
+    .catch(() => subscribePlan(onPlan, {type: 'home_twin/plan/subscribe'}))
+    .catch(error => {
+      console.error('Home Twin subscription:', error);
+      if (!destroyed && !received) loading.fail();
+      return () => {};
+    });
 
-  ha.onState(() => {
+  // Apply only the latest device states when a hidden card becomes visible again.
+  let pendingState = false;
+  function updateState() {
+    if (!received || !visible()) {
+      pendingState = true;
+      return;
+    }
+    pendingState = false;
     live();
     if (ed.wholeHome?.()) litBelow();
     if (showNight()) look.refresh();
-  });
-  onModeChange(m => {
+  }
+  ha.onState(updateState);
+  const stopMode = onModeChange(m => {
     dayMode = m;
     showNight();
     look.refresh();
@@ -585,22 +696,25 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   // drawing only while it can be seen
   let shown = true;
   let attached = true;
-  const run = (): void => (shown && attached ? view.resume() : view.pause());
+  const visible = () => shown && attached && !document.hidden;
+  const sun = () => {
+    if (visible() && ed.island?.enabled && showNight()) look.refresh();
+  };
+  const run = (): void => {
+    if (!visible()) return view.pause();
+    if (pendingState) updateState();
+    else sun();
+    view.resume();
+  };
+  const solarTimer = window.setInterval(sun, 60000);
+  document.addEventListener('visibilitychange', run);
+  run();
   const io = new IntersectionObserver(es => {
     shown = es.at(-1)!.isIntersecting; // the observer always hands at least one entry
     run();
   });
   io.observe(box);
-  applyConfig();
-  function applyConfig(): void {
-    if (config.height)
-      card.style.setProperty(
-        '--home-twin-height',
-        // a number that is not all digits (12.5) goes in as its text
-        /^\d+$/.test(String(config.height)) ? config.height + 'px' : (config.height as string),
-      );
-    else card.style.removeProperty('--home-twin-height');
-  }
+  sizeCard(card, config);
 
   return {
     view,
@@ -621,14 +735,16 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     },
     config(c) {
       const floorBefore = config.floor;
+      const before = config.dashboard;
       config = c || {};
       // the card set to another floor shows it at once
-      if (config.floor !== floorBefore && ed.plan) {
+      if (received && (config.floor !== floorBefore || config.dashboard !== before)) {
         shownFloor = null;
         view.reframe();
-        setPlan(ed.plan);
+        loading = cardShell(card, hass.language);
+        openPlan(ed.plan);
       }
-      applyConfig();
+      sizeCard(card, config);
       setCompact(!!card.compact);
     },
     pause() {
@@ -644,7 +760,12 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     },
     // gone for good (card.js: removed and not back within a minute — HA never says so itself): let everything go
     destroy() {
+      destroyed = true;
       clearTimeout(saveT);
+      clearInterval(solarTimer);
+      document.removeEventListener('visibilitychange', run);
+      stopMode();
+      disposeIsland();
       window.removeEventListener('location-changed', deepLink);
       io.disconnect();
       ro.disconnect();

@@ -143,8 +143,7 @@ may also put its own questions on the home as pins: answer them, or delete them 
 
 On twin.sync.md a line says **Your home is ready. Change anything you like.** In Home Assistant the setup goes on at the
 first step left: the rooms not linked, the lights not placed, devices, sensors. The steps the build did are marked done.
-A home of one floor then asks **Flat or house?** (also a plan read free): **Flat** or **House** (Esc keeps a flat). A
-house gets the Outside step and a roof; see [The roof](roof.md).
+Open **Environment** to choose a [roof](roof.md) or a [dashboard view](dashboard.md).
 
 **Fix with AI** on the top bar (in **Plan**, **Furniture** and **Preview**) opens the pins again on a home taken from a
 finished build of your account. Only the furniture and the rooms' finishes come back into your home; what you changed

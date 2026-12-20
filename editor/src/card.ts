@@ -12,6 +12,8 @@ import {
   watchBuild,
 } from './frontend-build.ts';
 import {UPDATE_NOTICE} from './gen/update-notice.gen.js';
+import {cardShell, sizeCard} from './card-loading.ts';
+import {dashboardPath} from './core/dashboards.ts';
 import type {CardConfig, CardHost} from './card-main.ts';
 import type {MountedCard} from './card-app.ts';
 import type {Hass} from './core/types.ts';
@@ -33,7 +35,6 @@ declare global {
 }
 
 const APP = new URL('./card-app.js', import.meta.url).href; // beside this file: the same build's folder (serve.py)
-const BOARD = 'home-twin-3d'; // the Home Twin dashboard the editor creates (editor/ha-live.ts: board)
 const OURS = buildOf(import.meta.url);
 // the notice over the card (over the 3D's top edge), or in its place when the 3D could not load
 const NOTICE_PLACE = `.ht-updated{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:9}
@@ -65,6 +66,7 @@ class HomeTwinCard extends HTMLElement implements CardHost {
   setConfig(config: CardConfig | null | undefined): void {
     this._config = config || {};
     this._app?.config(this._config);
+    if (!this._app && this.isConnected) sizeCard(this, this._config);
   }
   set hass(h: Hass) {
     this._hass = h;
@@ -85,7 +87,11 @@ class HomeTwinCard extends HTMLElement implements CardHost {
   // Compact — the 3D, the room strip and “Now”; a tap opens the whole home on the Home Twin dashboard. So it is on an ordinary
   // dashboard once that dashboard exists; in a panel view, or without it, the card is the whole home itself. compact: false in YAML — never.
   get compact(): boolean {
-    return this._config?.compact !== false && !this.hasAttribute('panel') && !!this._hass?.panels?.[BOARD];
+    return (
+      this._config?.compact !== false &&
+      !this.hasAttribute('panel') &&
+      !!this._hass?.panels?.[dashboardPath(this._config?.dashboard)]
+    );
   }
   getCardSize(): number {
     return this.compact ? 7 : 12;
@@ -101,7 +107,11 @@ class HomeTwinCard extends HTMLElement implements CardHost {
     shownCards.add(this);
     clearTimeout(this._bye);
     if (this._app) this._app.resume();
-    else this._load();
+    else if (this._hass) this._load();
+    else {
+      sizeCard(this, this._config);
+      cardShell(this);
+    }
   }
   disconnectedCallback(): void {
     shownCards.delete(this);
@@ -117,17 +127,20 @@ class HomeTwinCard extends HTMLElement implements CardHost {
   async _load(): Promise<void> {
     if (this._loading || !this._hass || !this.isConnected) return;
     this._loading = true;
+    sizeCard(this, this._config);
+    const cover = cardShell(this, this._hass.language);
     try {
       // APP is card-app.js, built from card-app.ts
       const {mount}: typeof import('./card-app.ts') = await import(APP);
       this._app = await mount(this, this._hass, this._config || {});
       if (!this.isConnected) this._app.pause();
-      // the mount drew the card anew: the notice goes back over it
+      // A replacement card (such as the old-browser note) also needs the update notice.
       if (newerBuild) this._showUpdated();
     } catch (e) {
       // after an update without a restart this build's card-app.js is gone: the notice says so once HA has told which build it serves
       console.error('Home Twin card:', e);
-      this._loading = false;
+      // A new hass state is not a retry. Leave the reload action in place.
+      cover.fail();
       if (newerBuild) this._showUpdated();
     }
   }

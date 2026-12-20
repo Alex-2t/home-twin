@@ -71,7 +71,7 @@ R does not turn built-in wardrobes and kitchen cabinets: they follow their walls
 | **Sensors** | ← ↑ → ↓             | Slide the selected reading along its room's walls                                         |
 | all three   | Esc                 | Deselect, or stop placing                                                                 |
 
-A wall light moves only along its wall. **Outside** has no keys of its own. See [Lights](lights.md),
+A wall light moves only along its wall. **Environment** has no keys of its own. See [Lights](lights.md),
 [Devices](devices.md) and [Sensors](sensors.md).
 
 ## Preview and the dashboard

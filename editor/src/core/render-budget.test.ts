@@ -7,6 +7,7 @@ import {
   MOTION_RESOLUTION,
   MotionResolution,
   ShadowSchedule,
+  SceneryClock,
   SlowFrameWatch,
   sharpRatioFor,
 } from './render-budget.ts';
@@ -183,4 +184,42 @@ test('slow frames: a device drawing a frame a second is judged after a few secon
   // a fast device turning for long: its windows are its 90 frames, never slow
   const fast = new SlowFrameWatch();
   assert.ok(!Array.from({length: 400}, () => fast.add(16)).some(Boolean));
+});
+
+test('ambient frames keep a steady cadence on rounded 60 Hz and 120 Hz display timestamps', () => {
+  for (const display of [60, 120]) {
+    for (const fps of [60, 30, 20]) {
+      const clock = new SceneryClock();
+      for (let i = 0; i < display * 125; i++) {
+        const t = Math.round((i * 10000) / display) / 10;
+        assert.equal(clock.ready(t), i % (display / fps) === 0);
+        if (clock.ready(t)) assert.ok(Math.abs(clock.draw(t, fps) - t / 1000) < 1e-6);
+      }
+    }
+  }
+});
+
+test('scenery follows immediate draws, skips stalls and freezes its clock while hidden', () => {
+  const clock = new SceneryClock();
+  assert.equal(clock.draw(1000, 60), 0);
+  assert.equal(clock.ready(1008), false);
+  assert.equal(clock.draw(1008, 60), 0.008);
+  assert.equal(clock.ready(1017), false);
+  assert.equal(clock.ready(1400), true);
+  assert.equal(clock.draw(1400, 60), 0.108);
+  assert.equal(clock.ready(1408), false);
+  clock.pause();
+  assert.equal(clock.ready(90000), true);
+  assert.equal(clock.draw(90000, 30), 0.108);
+  assert.equal(clock.ready(90016), false);
+  assert.equal(clock.ready(90033), true);
+});
+
+test('small variations in the display clock do not alternate short and long frames', () => {
+  const clock = new SceneryClock();
+  for (let i = 0; i < 120; i++) {
+    const t = 500 + (i * 1000) / 120 + (i % 4 === 2 ? -1.6 : 0);
+    assert.equal(clock.ready(t), i % 2 === 0);
+    if (clock.ready(t)) clock.draw(t, 60);
+  }
 });

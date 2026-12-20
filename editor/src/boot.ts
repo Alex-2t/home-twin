@@ -84,6 +84,11 @@ export async function boot({
   dev = false,
 }: BootOptions): Promise<Editor> {
   const haLights = (): PlanLight[] => haPlanLights(ha);
+  const cover = document.getElementById('loading')!;
+  cover.querySelector('.loading-message')!.textContent = t('Loading…');
+  const reload = cover.querySelector<HTMLButtonElement>('.loading-reload')!;
+  reload.textContent = t('Reload');
+  reload.onclick = () => (window.top ?? window).location.reload();
   translateDom(document.body); // static markup — in the user's language
   // the 3D picture's settings: real materials are set, smoothing goes into the 3D view as createApp makes it
   const picture = startPicture();
@@ -136,6 +141,14 @@ export async function boot({
   window.editor = {ed, flows};
   document.body.dataset.ready = 'true';
   return ed;
+}
+
+export function bootFailed(error: unknown): never {
+  const cover = document.getElementById('loading')!;
+  delete cover.dataset.ex;
+  cover.dataset.error = '';
+  cover.querySelector('.loading-message')!.textContent = t('Could not load Home Twin');
+  throw error;
 }
 
 // A plan of a newer format than this editor writes (D-121) — this tab is older than the plan: HA's plan was saved by a newer

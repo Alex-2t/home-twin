@@ -237,3 +237,45 @@ test('room light mask: a program with a lamp shadow or picture keeps three.js un
   );
   assert.ok(pointLoopStart > 0, 'unrolled as before when the counts are not known to be zero');
 });
+
+test('storey changes reuse a shader and update the room edges of the cached program', () => {
+  const scene = new THREE.Scene();
+  const material = new THREE.MeshStandardMaterial();
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const install = (polygons: Outline[]) =>
+    installRoomLightMask(
+      scene,
+      polygons.map(polygon => ({room: {polygon}, lights: [new THREE.PointLight()]})),
+      scene,
+      true,
+    );
+  install([ROOM]);
+  const key = material.customProgramCacheKey();
+  const shader = {
+    uniforms: {},
+    vertexShader: '',
+    fragmentShader: '#include <lights_fragment_begin>',
+  } as unknown as THREE.WebGLProgramParametersWithUniforms;
+  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+  const u = shader.uniforms;
+  assert.match(shader.fragmentShader, /confinedFloorMask/);
+  assert.equal(u.confinedCount.value, 1);
+  assert.deepEqual([...u.confinedRanges.value.slice(0, 2)], [0, 4]);
+  install([
+    [
+      [2, 1],
+      [6, 1],
+      [2, 3],
+    ],
+    ROOM,
+  ]);
+  assert.equal(material.customProgramCacheKey(), key);
+  assert.equal(u.confinedCount.value, 2);
+  assert.deepEqual([...u.confinedRanges.value.slice(0, 4)], [0, 3, 3, 7]);
+  assert.deepEqual([...u.confinedEdges.value.slice(0, 4)], [2, -1, 6, -1]);
+  assert.deepEqual([...u.confinedEdges.value.slice(8, 12)], [2, -3, 2, -1]);
+  assert.deepEqual(u.confinedBounds.value.slice(0, 4), new Float32Array([1.975, -3.025, 6.025, -0.975]));
+  install(Array(13).fill(ROOM));
+  assert.notEqual(material.customProgramCacheKey(), key);
+  assert.match(compiledFragment(material), /confinedRoomMask12/);
+});

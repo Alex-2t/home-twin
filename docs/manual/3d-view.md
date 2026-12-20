@@ -115,9 +115,16 @@ again. A level you pick by hand is never changed by Auto.
 
 ## Day and night
 
-In the editor's steps the light follows the step: **Plan**, **Furniture** and **Outside** show the home by day;
-**Lights**, **Devices** and **Sensors** show it at night, so that the lamps show. The steps have no day and night
-switch.
+**Plan**, **Furniture** and the standard view in **Environment** show the home by day. **Lights**, **Devices** and
+**Sensors** show it at night so you can see the lamps. In **Environment**, choose **Sky island**. Home Assistant
+supplies your home's location and time zone automatically. If coordinates are unavailable, the island uses sunrise and
+sunset times. The standalone editor uses the device clock and the example's schedule. North is at the top of the plan
+unless the project already has a saved orientation.
+
+Expand **Time and weather** (**Time of day** if weather effects are off) and drag the slider to see a full day from
+midnight to midnight. The sun, shadows, birds and night sky change as you drag. Turn **Night creatures** on to see the
+herd after sunset. Click **Now** to return to the current time. Closing the section, switching dashboards or leaving
+**Environment** ends the preview. The dashboard keeps its own day and night setting.
 
 In **Preview** and on the dashboard card, the sun or moon button (**Day / night**) switches between three modes. Each
 click goes to the next:
@@ -137,7 +144,7 @@ home view), the sun or moon, and the picture button. In Preview the editor's key
 for example from a room to the whole home. Click a step in the top bar to go back to editing. What the panel shows is in
 [The dashboard and the card](dashboard.md).
 
-A house with a roof has an **Outside** tab in Preview, and the **Outside** step shows the house from outside: see
+A house with a roof has an **Outside** tab in Preview, and **Environment** shows the house from outside. See
 [the roof in 3D](roof.md#in-3d-and-on-the-dashboard). A home of several floors can be shown whole: see
 [Floors and stairs](floors-and-stairs.md).
 

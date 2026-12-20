@@ -1,5 +1,6 @@
 // Validate a file before it replaces the current project. Geometry errors can be fixed in the editor;
 // an invalid structure must not turn into an empty saved plan, and a file of a newer format is refused (NewerPlanError, D-121).
+import {isDashboards, isEnvironment} from './dashboards.ts';
 import {migrate} from './plan.ts';
 import {NewerPlanError, PLAN_VERSION} from './plan-format.ts';
 import {checkItem} from './parts.ts';
@@ -178,6 +179,11 @@ export function readPlan(text: string): Plan {
         ),
     );
   }
+  optional(p, 'environment', isEnvironment);
+  optional(p, 'islandWeather', x => typeof x === 'boolean');
+  optional(p, 'islandSleigh', x => typeof x === 'boolean');
+  optional(p, 'north', x => isNumber(x) && x >= 0 && x < 360);
+  optional(p, 'dashboards', isDashboards);
   optional(p, 'panel', isPanelLayout); // the overview layout
   // the AI build a home came from (D-129): its id and a round number
   optional(p, 'source', s => obj(s) && str(s.build) && Number.isInteger(s.round) && Number(s.round) >= 0);

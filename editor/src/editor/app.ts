@@ -1,7 +1,7 @@
 // Editor: state, history, the 2D–3D link, screen layout, mouse and keyboard.
 import {t, num} from '../i18n/i18n.ts';
 import {setCeiling} from '../core/ceiling.ts';
-import {createView} from '../core/scene.ts';
+import {createView, type SkyLight} from '../core/scene.ts';
 import {
   validate,
   wallsAt,
@@ -28,7 +28,6 @@ import {openVersions} from './versions-panel.ts';
 import {haBacklights, mergePlanLights} from './ha.ts';
 import {
   anyRooms,
-  dwellingOf,
   hasStoreys,
   lightOnStorey,
   areaOnStorey,
@@ -74,6 +73,7 @@ import type {NudgeBurst, ScreenAxes} from './nudge.ts';
 import {createCoach} from './coach.ts';
 import {createViewDemo} from './view-demo.ts';
 import {createLook} from './look.ts';
+import {switchWithFeedback} from './view-switch.ts';
 import {SHOWCASE} from './showcase.ts';
 import {eveningRooms, shownByDay} from '../core/evening.ts';
 import {homeFacts} from './gallery.ts';
@@ -117,7 +117,7 @@ import type {RoomView} from '../core/sensors.ts';
 import {noteAutoStep, setUpPictureButton} from './picture-panel.ts';
 import {dayNightTip} from './daynight-tip.ts';
 import {settleStairs} from './stairs-ui.ts';
-import type {DayNightMode, Dwelling, HaLayer, Lang, Plan, PlanLight, Point, UiState} from '../core/types.ts';
+import type {DayNightMode, HaLayer, Lang, Plan, PlanLight, Point, UiState} from '../core/types.ts';
 
 /** Safari's trackpad gesture: the two fingers' rotation in degrees and the pinch's scale. */
 interface GestureEvent extends UIEvent {
@@ -165,7 +165,16 @@ const UI = 'home-twin-editor:ui';
 // How far the pointer may go between pressing the right button and letting it go for a right-click, not a pan, px.
 const RIGHT_CLICK_PX = 5;
 // the scene settings and the dashboard layout are not plan edits: a restored or undone plan keeps the ones there are now
-const carryOver = <Key extends 'scenes' | 'panel'>(key: Key, from: Plan, to: Plan): void => {
+const previewSettings = [
+  'scenes',
+  'panel',
+  'environment',
+  'islandWeather',
+  'islandSleigh',
+  'north',
+  'dashboards',
+] as const;
+const carryOver = <Key extends (typeof previewSettings)[number]>(key: Key, from: Plan, to: Plan): void => {
   if (from[key]) to[key] = from[key];
   else delete to[key];
 };
@@ -617,7 +626,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.capture = null;
     const p = migrate(structuredClone(input));
     p.id = ed.plan.id;
-    for (const k of ['scenes', 'panel'] as const) carryOver(k, ed.plan, p);
+    for (const k of previewSettings) carryOver(k, ed.plan, p);
     p.lights = mergeLights(p.lights, p);
     ed.plan = p;
     ed.sel = {};
@@ -683,7 +692,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   const restore = (p: Plan | null): void => {
     if (!p) return;
     const was = ed.sel.light;
-    for (const k of ['scenes', 'panel'] as const) carryOver(k, ed.plan, p);
+    for (const k of previewSettings) carryOver(k, ed.plan, p);
     // undo or redo across a change of floor (D-145) shows the floor that step was on, with its plan photo
     const floorChanged = shownStorey(p).id !== shownStorey(ed.plan).id;
     const placed = photoBack;
@@ -718,12 +727,31 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   };
   // the 3D's day or night follows the mode in the editor (set below, with day / night: showNight)
   let syncNight = (): void => {};
-  ed.setMode = given => {
-    // a flat has no "Outside" step (an address or a step left open from when it was a house): its plan instead
-    const id = given === 'outside' && dwellingOf(ed.plan) !== 'house' ? 'rooms' : given;
+  const waitForView = () => {
+    const wait = document.querySelector<HTMLElement>('.storey-wait');
+    if (wait && $('loading').hidden) void switchWithFeedback(ed, wait, '');
+  };
+  ed.syncEnvironment = () => {
+    if (look || ed.mode.id !== 'outside') return;
+    const switching = ed.island && ed.island.active !== ed.island.enabled;
+    ed.island?.set(ed.island.enabled);
+    if (switching) waitForView();
+    const roof = !!ed.plan.roof;
+    if (ed.view.outsideViewOn() !== roof) {
+      ed.view.setOutsideView(roof);
+      ed.view.reframe();
+      ed.update();
+    } else if (!roof) {
+      // Without a roof, changing dashboards can add or remove the Outside tab.
+      ed.floors?.render();
+    }
+    syncNight();
+  };
+  ed.setMode = id => {
     ed.cancelDrag?.();
     if (ed.mode.id !== id && ed.modes.lights.guardLeave?.(() => ed.setMode(id))) return;
     if (ed.tool !== 'select' && ed.mode.id !== id) ed.setTool('select');
+    const switchingEnvironment = (ed.mode.id === 'outside') !== (id === 'outside');
     ed.mode.leave?.();
     ed.mode = ed.modes[id];
     ed.sel = {};
@@ -733,6 +761,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       .querySelectorAll<HTMLElement>('.modes [data-mode]')
       .forEach(b => b.classList.toggle('on', b.dataset.mode === id));
     document.body.dataset.mode = id;
+    if (switchingEnvironment) layout();
     syncNight();
     ed.mode.enter?.();
     ed.mode.refresh?.();
@@ -853,7 +882,6 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     badge.textContent = `${done}/${L.length}`;
     badge.classList.toggle('done', done === L.length);
     syncEarlyStage();
-    syncOutsideStep();
     // the 3D window waits for the first room (D-111): it comes and goes with the rooms
     if (floatsReady && pipWaits() !== pipWaited) layout();
     ed.draw();
@@ -899,11 +927,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       const lk = JSON.stringify([placed, plan.rooms, ceiling, plan.openings]);
       if (lk !== keys.lights) {
         keys.lights = lk;
-        ed.view.setLights(placed, plan.rooms, ceiling);
+        ed.view.setLights(placed, plan.rooms, ceiling, ed.island?.active ? plan.storeys : undefined);
       }
       // the floors under the one shown (D-145), before its walls: they fit the whole house
       {
-        const whole = wholeShown() ? wholeLayout : null;
+        const whole = wholeShown() ? (ed.island?.active && outsideLook ? 'stacked' : wholeLayout) : null;
         const bk = lowerStoreysKey(plan, whole);
         if (bk !== keys.below) {
           keys.below = bk;
@@ -962,22 +990,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.status();
     });
   };
-  // A house has the "Outside" step, its roof; a flat has not: its button is hidden, and a home made a flat while the step is
-  // open goes to its plan.
-  let outsideStepShown: boolean | null = null;
-  function syncOutsideStep(): void {
-    const shown = dwellingOf(ed.plan) === 'house';
-    if (shown === outsideStepShown) return;
-    outsideStepShown = shown;
-    find($('modes'), '[data-mode=outside]').hidden = !shown;
-    if (!shown && ed.mode.id === 'outside') ed.setMode('rooms');
-    // and Preview's "Outside" goes inside
-    if (!shown && ed.outsideLook?.()) ed.setOutsideLook?.(false);
-    // the steps are one fewer or one more: their row is laid out again
-    if (floatsReady) placeFloats();
-  }
   // ---------- the roof (core/roof.ts) ----------
-  // Built while it can be seen: in the "Outside" step and while the home is seen from outside (Preview's "Outside"). The
+  // Built while it can be seen: in the "Environment" step and while the home is seen from outside (Preview's "Outside"). The
   // skeleton's module is fetched the first time; the roof comes once it is there. A new outline's skeleton is worked out in
   // the background (core/roof-skeleton.ts): the roof shown stays until it comes, then it is built again.
   let roofBuilt = '';
@@ -1567,9 +1581,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     keys.below = '';
     ed.view.reframe();
     ed.update();
-    requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
+    if (!ed.island?.active) requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
   };
-  ed.setWholeHome = on => {
+  ed.setWholeHome = (on, floor) => {
     if (on === wholeHome) return;
     if (on) {
       if (!hasStoreys(ed.plan)) return;
@@ -1581,19 +1595,15 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       if (top.id !== wholeFrom) ed.showStorey(top.id);
     } else {
       wholeHome = false;
-      // the floor shown before the whole home, again
-      if (
-        wholeFrom &&
-        wholeFrom !== shownStorey(ed.plan).id &&
-        storeysOf(ed.plan).some(s => s.id === wholeFrom)
-      )
-        ed.showStorey(wholeFrom);
+      const target = floor ?? wholeFrom;
+      if (target && target !== shownStorey(ed.plan).id && storeysOf(ed.plan).some(s => s.id === target))
+        ed.showStorey(target);
     }
     keys.below = '';
     ed.view.reframe();
     ed.update();
     // fitted once the floors are built (the update draws on the next frame): the whole home, or the floor alone again
-    requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
+    if (!ed.island?.active) requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
   };
   // Preview's "Outside": the home seen from outside, its facades whole and its roof on; a home of several floors stands whole,
   // as built (look.ts). Preview opens inside, on a floor: as planners do, a floor is seen open from above and the roof only
@@ -1604,14 +1614,19 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   ed.outsideLook = () => outsideLook;
   ed.setOutsideLook = on => {
     if (on === outsideLook) return;
+    if (ed.island?.enabled) {
+      ed.island.set(true, !on);
+      // A one-storey home has the same walls when its roof comes off.
+      keys.walls = '';
+    }
     outsideLook = on;
-    ed.view.setOutsideView(on);
+    ed.view.setOutsideView(on && (!ed.island?.active || !!ed.plan.roof));
     // zoomed in, its roof lifts off: a closer look is a look inside
     ed.view.setRoofLid(on);
     ed.view.reframe();
     ed.update();
     // fitted once the roof is built (the update draws on the next frame): the home with its roof, or the floor again
-    requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
+    if (!ed.island?.active) requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
   };
   const lookUI = createLook(ed, work);
   // the showcase (?show): the home panel offers nothing that changes the plan, and the editor's tools are hidden (styles.css)
@@ -1628,7 +1643,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   let bareBottom = 0;
   // While the plan has no rooms the 3D window is not shown (D-111): it would only say that rooms appear there. A 3D view chosen
   // as the main one stays.
-  const pipWaits = (): boolean => !look && !bare && ui.main === 'plan' && !ed.plan.rooms.length;
+  // Keep the plan editor's layout preference when inspecting the environment in 3D.
+  let environmentPane: Pane = '3d';
+  const mainPane = () => (ed.mode.id === 'outside' ? environmentPane : ui.main);
+  const pipWaits = (): boolean => !look && !bare && mainPane() === 'plan' && !ed.plan.rooms.length;
   let pipWaited = false;
   const pipMode = (): PaneRole =>
     look || bare || pipWaits()
@@ -1645,7 +1663,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         ? id === '3d'
           ? 'main'
           : 'off'
-        : id === ui.main
+        : id === mainPane()
           ? 'main'
           : pipMode();
   const big = (r: PaneRole): boolean => r === 'main' || r === 'dock';
@@ -1671,14 +1689,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const pm = pipMode();
     work.classList.toggle('docked', pm === 'dock');
     work.classList.toggle('narrow', W < 1100);
-    document.body.dataset.main = ui.main;
+    document.body.dataset.main = mainPane();
     root.setProperty('--view', ui.view + '%');
     root.setProperty('--pip-w', pw + 'px');
     root.setProperty('--pip-h', ph + 'px');
     pipWaited = pipWaits();
     const show = $('pip-show');
     show.hidden = pm !== 'off' || pipWaited;
-    show.innerHTML = ui.main === 'plan' ? icon('window') + '3D' : icon('plan') + t('Plan');
+    show.innerHTML = mainPane() === 'plan' ? icon('window') + '3D' : icon('plan') + t('Plan');
     show.title = t('Show as a small window');
     // The plan goes into the small window — fit it whole; it comes back — the same zoom and center as before.
     const pr = ed.role('plan');
@@ -1769,13 +1787,16 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   $('view3d').addEventListener('pointerdown', () => noteVisit('3d'), {capture: true});
   $('view3d').addEventListener('wheel', () => noteVisit('3d'), {capture: true, passive: true});
   ed.setMain = id => {
-    if (ui.main === id) return;
+    if (mainPane() === id) return;
     if (id === '3d') noteVisit('3d');
-    ui.main = id;
-    saveUI();
+    if (ed.mode.id === 'outside') environmentPane = id;
+    else {
+      ui.main = id;
+      saveUI();
+    }
     layout();
   };
-  ed.swap = () => ed.setMain(ui.main === 'plan' ? '3d' : 'plan');
+  ed.swap = () => ed.setMain(mainPane() === 'plan' ? '3d' : 'plan');
   const setPip = (p: UiState['pip']): void => {
     ui.pip = p;
     saveUI();
@@ -1973,7 +1994,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const H = work.clientHeight;
     const top = Math.max(...['modes', 'topr'].map(id => $(id).offsetTop + $(id).offsetHeight)) + 12;
     const workTop = work.getBoundingClientRect().top;
-    const pipPane = pipMode() === 'win' ? panes[ui.main === '3d' ? 'plan' : '3d'] : null;
+    const pipPane = pipMode() === 'win' ? panes[mainPane() === '3d' ? 'plan' : '3d'] : null;
     const pipTop = pipPane && !pipPane.hidden ? pipPane.getBoundingClientRect().top - workTop : H;
     const bottom = Math.min(pipTop, H) - 12;
     const height = stack.offsetHeight;
@@ -2046,7 +2067,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       const win = pipMode() === 'win';
       const floatL = open ? side.offsetLeft + side.offsetWidth + 12 : 12;
       const pipL = win ? W - 12 - pw - 10 : W;
-      const pip = win ? panes[ui.main === '3d' ? 'plan' : '3d'].getBoundingClientRect() : null;
+      const pip = win ? panes[mainPane() === '3d' ? 'plan' : '3d'].getBoundingClientRect() : null;
       return {
         W,
         R,
@@ -2095,7 +2116,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
             ? null
             : e.getBoundingClientRect();
         }),
-        pipMode() === 'win' && ui.main !== '3d'
+        pipMode() === 'win' && mainPane() !== '3d'
           ? panes['3d'].getBoundingClientRect()
           : pipMode() === 'win'
             ? panes.plan.getBoundingClientRect()
@@ -2240,6 +2261,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     work.classList.toggle('pinned', !!ui.pinned);
     const pin = $('side-pin');
     pin.classList.toggle('on', !!ui.pinned);
+    if (ed.mode.id === 'outside') insets3d();
     pin.title = ui.pinned ? t('Unpin: panel over the plan') : t('Pin left: plan next to the panel');
     placeFloats();
   };
@@ -2329,7 +2351,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.view.setInsets(0, i.right, i.bottom);
       return;
     }
-    ed.view.setInsets(ui.main === '3d' && floatingOpen() ? side.offsetWidth + 24 : 0, 0);
+    ed.view.setInsets(mainPane() === '3d' && floatingOpen() ? side.offsetWidth + 24 : 0, 0);
   }
   ed.insets3d = insets3d;
   // Whether something covers the plan: it reaches past the canvas or under the top or bottom bar, or one of the panels over
@@ -2986,7 +3008,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       return;
     }
     if (e.key === 'Home' || (e.shiftKey && e.code === 'Digit1')) {
-      ui.main === '3d' ? $('view-reset').click() : ed.fit();
+      mainPane() === '3d' ? $('view-reset').click() : ed.fit();
       return;
     }
     ed.mode.key?.(e);
@@ -2996,7 +3018,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   function nudgeByKey(e: KeyboardEvent, target: Element): void {
     if (!nudgeKeyAllowed(keyTargetOf(target), target, e.defaultPrevented)) return;
     if (look || ed.drag || ed.capture) return; // no edits in “Preview”; a drag or a tool has the plan
-    const step = nudgeStep(e, ui.main === '3d' ? cameraAxes() : PLAN_AXES);
+    const step = nudgeStep(e, mainPane() === '3d' ? cameraAxes() : PLAN_AXES);
     if (!step) return;
     nudgePressedAt = e.timeStamp;
     if (ed.mode.nudge?.(step)) e.preventDefault();
@@ -3087,6 +3109,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       )
         ed.showStorey(wholeFrom);
     }
+    ed.island?.set(false);
     // Preview opens inside (ed.setOutsideLook); leaving it gives back the outside view the step had
     if (v) {
       outsideViewBeforeLook = ed.view.outsideViewOn();
@@ -3103,8 +3126,17 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       .querySelectorAll<HTMLElement>('.modes [data-mode]')
       .forEach(b => b.classList.toggle('on', !v && b.dataset.mode === ed.mode.id));
     $('look-btn').classList.toggle('on', v);
-    if (v) lookUI.open();
-    else lookUI.close();
+    if (v && ed.island?.enabled) {
+      if (hasStoreys(ed.plan)) ed.setWholeHome?.(true);
+      ed.setOutsideLook?.(true);
+    }
+    if (v) {
+      lookUI.open();
+      waitForView();
+    } else {
+      lookUI.close();
+      if (ed.mode.id === 'outside') ed.mode.refresh?.();
+    }
     // the dashboard may have been made or deleted in HA since: “Add to dashboard” is shown only while there is none
     ed.flows?.syncBoard?.();
     // the button that led here (“See the result”) is gone: a keyboard user's focus goes to “Preview” itself, between the
@@ -3289,29 +3321,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ? t('For this floor: ceiling lights, curtains and tall cabinets follow it')
       : t('For the whole home: ceiling lights, curtains and tall cabinets follow it');
     ($('wall-each') as HTMLInputElement).checked = !!ui.wallEach;
-    const dwelling = dwellingOf(ed.plan);
-    for (const button of document.querySelectorAll<HTMLElement>('#dwelling-seg [data-dw]'))
-      button.classList.toggle('on', button.dataset.dw === dwelling);
   };
-  // A flat or a house (plan.dwelling, asked as the home is started): a house has the "Outside" step, its roof. The home's own,
-  // so it is changed through the history, as the walls' thicknesses are. Made here, not in shell.html: "Flat" is a roof's form
-  // there too, so the word needs its own key.
-  {
-    const row = el(`<div class="menu-row"><span>${esc(t('Home type'))}</span>
-      <div id="dwelling-seg" class="seg" title="${esc(t('A house has the Outside step: its roof'))}">
-        <button data-dw="flat">${esc(t('Flat|home'))}</button><button data-dw="house">${esc(t('House|short'))}</button>
-      </div></div>`);
-    find($('menu'), '#wall-outer').closest('.menu-row')!.before(row);
-    for (const button of row.querySelectorAll<HTMLElement>('[data-dw]')) {
-      button.onclick = () => {
-        const picked: Dwelling = button.dataset.dw === 'house' ? 'house' : 'flat';
-        if (picked === dwellingOf(ed.plan)) return;
-        ed.plan.dwelling = picked;
-        ed.commit();
-        ed.syncSettings();
-      };
-    }
-  }
   // Per-wall thickness is off: two shared thicknesses are enough 99% of the time. When on, it shows the thickness in the wall menu and a handle.
   // This is a user setting (not a plan one): thicknesses from the plan (for example, from an AI draft) are always visible in 3D.
   ed.prefs = {
@@ -3428,11 +3438,21 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
   };
   const NIGHT_MODES: ReadonlySet<ModeId> = new Set(['lights', 'devices', 'sensors']);
+  let previousLight: SkyLight | undefined;
   const showNight = (force = false): void => {
-    const n = look ? isNight(dayMode, ha.sunDown?.()) : NIGHT_MODES.has(ed.mode.id);
-    if (n === night && !force) return;
+    // The island's light also reaches a floor or a room opened from its overview.
+    const sky = (look || ed.mode.id === 'outside') && ed.island?.enabled ? ed.island.syncTime() : undefined;
+    const n = sky?.night ?? (look ? isNight(dayMode, ha.sunDown?.()) : NIGHT_MODES.has(ed.mode.id));
+    const changed = n !== night || force;
+    if (!changed && previousLight === sky?.light) return;
     night = n;
-    ed.view.setNight(n);
+    previousLight = sky?.light;
+    ed.view.setNight(n, previousLight);
+    if (!changed) {
+      // At twilight the sky and the panel change every minute, even with the same sun icon.
+      if (look) lookUI.refreshSky();
+      return;
+    }
     dnButtons();
     if (look) lookUI.refresh();
   };
@@ -3497,6 +3517,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   showNight(true);
   ha.onState?.(() => showNight());
   setInterval(() => showNight(), 60e3);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (look || ed.mode.id === 'outside')) showNight(ed.island?.enabled);
+  });
   onModeChange(m => {
     dayMode = m;
     showNight(true);

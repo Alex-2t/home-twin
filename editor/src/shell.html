@@ -42,7 +42,9 @@
               /></svg
           ></span>
         </div>
+        <span class="loading-message" role="status">Loading…</span>
         <i class="loading-bar"></i>
+        <button class="loading-reload" type="button">Reload</button>
       </div>
     </div>
     <script>
@@ -152,9 +154,8 @@
         <button data-mode="sensors" title="Home Assistant sensor readings on walls">
           <i data-ic="thermo"></i>Sensors
         </button>
-        <!-- a house only (app.ts syncOutsideStep): hidden until the plan is known to be one -->
-        <button data-mode="outside" title="The roof of the house" hidden>
-          <i data-ic="trees"></i>Outside
+        <button data-mode="outside" title="Environment">
+          <i data-ic="trees"></i>Environment
         </button>
         <span class="sep"></span
         ><button id="look-btn" title="How your home will look on the Home Assistant dashboard">

@@ -751,7 +751,7 @@ function withoutLonePosts(bands: WallBand[]): WallBand[] {
   return bands.map(band => ({...band, mp: band.mp.filter(piece => !inAPost(piece))}));
 }
 // Where a face points: the nearest of the four cardinal directions (x is east, y is north).
-const sideOf = ([x, y]: Vector): FacadeSideId =>
+export const sideOf = ([x, y]: Vector): FacadeSideId =>
   Math.abs(x) > Math.abs(y) + 1e-9 ? (x > 0 ? 'E' : 'W') : y > 0 ? 'N' : 'S';
 // One face of the building outline: its ends, length, direction and outward normal, how thick the wall behind it is (D), and
 // which side of the building it is on (set once all faces are known).

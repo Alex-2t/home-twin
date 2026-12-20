@@ -228,12 +228,13 @@ const opts = {
   // Safari lacks at run time (container queries, color-mix) is checked as the panel and the card start (look/old-browser.ts).
   target: ['es2022', 'safari15.4'],
   logLevel: 'warning',
-  loader: {'.css': 'text'},
+  loader: {'.css': 'text', '.webp': 'dataurl'},
   charset: 'utf8',
 } satisfies esbuild.BuildOptions;
+const solarLicense = '/*! SunCalc\n' + fs.readFileSync('node_modules/suncalc/LICENSE', 'utf8') + '*/\n';
 const write = (result: esbuild.BuildResult): void => {
   // opts has write: false, so esbuild hands the bundle back instead of writing it
-  const out = html(result.outputFiles![0].text);
+  const out = html(solarLicense + result.outputFiles![0].text);
   fs.writeFileSync('dist/index.html', out);
   console.log('dist/index.html', (out.length / 1024).toFixed(0), 'KB');
 };
@@ -263,9 +264,14 @@ shellGen();
 
 // The words of the “Home Twin was updated · Reload” notice in every language, for the card's small loader (card.ts), which cannot
 // carry the dictionaries. The panel says the same through t(), so the translation check covers these words too.
-const UPDATE_NOTICE_KEYS = {text: 'Home Twin was updated', reload: 'Reload'};
+const UPDATE_NOTICE_KEYS = {
+  text: 'Home Twin was updated',
+  reload: 'Reload',
+  loading: 'Loading…',
+  failed: 'Could not load Home Twin',
+};
 function updateNoticeGen(): void {
-  const notice: Record<string, {text: string; reload: string}> = {en: UPDATE_NOTICE_KEYS};
+  const notice: Record<string, typeof UPDATE_NOTICE_KEYS> = {en: UPDATE_NOTICE_KEYS};
   for (const file of fs.readdirSync('src/i18n')) {
     if (!/^[a-z]{2}\.json$/.test(file)) continue;
     // a language file: the English text → its translation
@@ -273,13 +279,15 @@ function updateNoticeGen(): void {
     notice[file.slice(0, 2)] = {
       text: dictionary[UPDATE_NOTICE_KEYS.text] || UPDATE_NOTICE_KEYS.text,
       reload: dictionary[UPDATE_NOTICE_KEYS.reload] || UPDATE_NOTICE_KEYS.reload,
+      loading: dictionary[UPDATE_NOTICE_KEYS.loading] || UPDATE_NOTICE_KEYS.loading,
+      failed: dictionary[UPDATE_NOTICE_KEYS.failed] || UPDATE_NOTICE_KEYS.failed,
     };
   }
   fs.writeFileSync('src/gen/update-notice.gen.js', `export const UPDATE_NOTICE=${JSON.stringify(notice)};\n`);
   writeGenTypes(
     'update-notice',
     '/** The update notice in every language: language → its text and the reload button. */\n' +
-      'export declare const UPDATE_NOTICE: Record<string, {text: string; reload: string}>;\n',
+      'export declare const UPDATE_NOTICE: Record<string, {text: string; reload: string; loading: string; failed: string}>;\n',
   );
 }
 updateNoticeGen();
@@ -298,8 +306,14 @@ function releaseGen(): void {
 releaseGen();
 
 fs.mkdirSync('../custom_components/home_twin/frontend', {recursive: true});
-const panelOpts = {
+// Standalone remains self-contained. The panel and card share one optional texture file.
+const haOpts = {
   ...opts,
+  banner: {js: solarLicense},
+  external: ['./island-textures.js'],
+};
+const panelOpts = {
+  ...haOpts,
   entryPoints: ['src/ha-panel.ts'],
   outfile: PANEL,
   write: true,
@@ -345,9 +359,9 @@ function writeBuildManifest(): void {
   fs.writeFileSync(FRONT + 'build.json', JSON.stringify({build, files}, null, 1) + '\n');
   console.log('build.json', build);
 }
-const cardOpts = ['card', 'card-app'].map((n): esbuild.BuildOptions => ({
-  ...opts,
-  entryPoints: [`src/${n}.ts`],
+const cardOpts = ['card', 'card-app', 'island-textures'].map((n): esbuild.BuildOptions => ({
+  ...(n === 'card-app' ? haOpts : opts),
+  entryPoints: [n === 'island-textures' ? 'island/island-textures.js' : `src/${n}.ts`],
   outfile: FRONT + n + '.js',
   write: true,
   plugins: [

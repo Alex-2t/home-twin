@@ -7,6 +7,44 @@ places: the Home Twin dashboard in Home Assistant's sidebar, the Home Twin card 
 
 <!-- picture: the Home Twin dashboard on a wide screen, the 3D on the left, the panel on the right with Now, Scenes and Rooms -->
 
+The loading indicator stays up until the home is drawn. If the plan is empty, administrators can open
+the editor from the card. If loading fails or takes longer than 15 seconds, **Reload** refreshes the page.
+
+## Choose a view for each dashboard
+
+1. Open **Environment** after **Sensors**. Select **Main dashboard** or click **New dashboard**, enter a name and click
+   **Save**.
+2. Expand **Display mode** and choose **Standard view** or **Sky island**. Turn **Night creatures** on for **Dreams** or
+   off for **Starry sky**.
+3. Click **Preview** to check the selected dashboard. In Home Assistant, click **Add to dashboard** to give it its own
+   sidebar entry.
+
+For example, keep the main dashboard in **Standard view** and put **Sky island** on a hall tablet. Both show the same
+rooms, [roof](roof.md), devices, scenes and panel layout. Each keeps its own view and night scene. The **Dashboards**
+list shows each name, display mode and night scene. Select a row to edit its view. Click **⋯** beside any name to open
+its menu. The current preview stays in place. Choose **Duplicate** to copy that dashboard's settings under a new name. A
+copy starts as a draft. You can **Rename** or **Delete** a draft from the same menu. The main dashboard always stays in
+the list. To rename or remove a published sidebar entry, use Home Assistant.
+
+Enable **Santa’s sleigh** to see reindeer fly over the island. The first flight starts as you enable it. The sleigh
+returns from the opposite side about every two minutes while the island is visible. The effect defaults to off.
+New dashboards inherit the selected dashboard's settings. Reduced motion keeps the sleigh out of view.
+
+On **Sky island**, selecting a floor opens the house from above. Selecting a room moves the camera closer.
+The house stays on the island throughout. Select **Outside** to see the whole house again. The island's wall
+finishes and trim only affect this view. Switch to **Standard view** to see your original finishes.
+
+**Weather effects** is on by default for each island dashboard. It follows the current conditions in Home Assistant. If
+weather is unavailable, the island keeps its usual day and night sky. Open **Time and weather** to try clear skies,
+clouds, rain, snow or fog. These previews are temporary. Click **Now** in that row to go back to live conditions. The
+slider previews the time of day. Collapse the section to restore both the time and the weather.
+
+In **Sky island**, the panel follows the light in the scene. Its translucent cards turn pale blue by day and deep blue
+at night. Clouds soften the daytime colors. **Standard view** keeps the colors of your theme.
+
+The island animates while visible and respects reduced motion. Hidden tabs and offscreen cards pause. Configure screen
+sleep and wake on the device or dashboard.
+
 ## Put your home on its own dashboard
 
 The "Home Twin" item in Home Assistant's sidebar is the editor; only administrators see it ("Configure" on Home Twin
@@ -16,24 +54,25 @@ under Devices & services opens it too). To give everyone the home:
 2. Open the menu behind the house button at the top left and click **Add to dashboard**. Until the dashboard exists,
    **Preview** also has an **Add to dashboard** button at the top.
 
-The editor makes a Home Assistant dashboard named after your home, with a house icon, in every user's sidebar, one view
-filled by the card. A note says **Your home is on the dashboard “My home” in the sidebar.** (with your home's name), and
-the menu item then reads **Open dashboard**. It is an ordinary dashboard: rename or hide it in Home Assistant's
-settings.
+The editor makes a Home Assistant dashboard named after your home or the selected dashboard, with a house icon, in every
+user's sidebar, one view filled by the card. A note says **Your home is on the dashboard “My home” in the sidebar.**
+(with your home's name), and the menu item then reads **Open dashboard**. It is an ordinary dashboard: rename or hide it
+in Home Assistant's settings.
 
 ## Add the card to any dashboard
 
 1. Open a dashboard in Home Assistant and start editing it.
 2. Add a card and pick "Home Twin", or add a manual card with `type: custom:home-twin-card`.
 
-The integration loads the card itself: there is no resource to add. In the card's code you can add three options, for
+The integration loads the card itself: there is no resource to add. In the card's code you can add four options, for
 example `floor: Upstairs` or `height: 70vh`:
 
-| Option    | What it does                                                                                                                                                                                    |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `floor`   | The floor it opens on, by the floor's name, its Home Assistant floor or its id, in any letter case. Without it: a floor whose view was saved, else the entrance floor or the one nearest to it. |
-| `height`  | A number is pixels. Without it: 600 px, a compact card 360 px. In a panel view and in a sections view the card fills the space Home Assistant gives it instead.                                 |
-| `compact` | `false` keeps the card whole on any dashboard.                                                                                                                                                  |
+| Option      | What it does                                                                                                                                                                                    |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dashboard` | The ID after `home-twin-3d-` in a published dashboard’s address. Omit it for the main dashboard.                                                                                                |
+| `floor`     | Floor name, Home Assistant floor or ID, in any letter case. By default, **Sky island** opens **Outside** and **Standard view** opens on the saved floor or the nearest entrance floor.          |
+| `height`    | A number is pixels. Without it: 600 px, a compact card 360 px. In a panel view and in a sections view the card fills the space Home Assistant gives it instead.                                 |
+| `compact`   | `false` keeps the card whole on any dashboard.                                                                                                                                                  |
 
 **The compact card.** Once the Home Twin dashboard exists, the card on any other dashboard (not in a panel view) is
 compact: the 3D as a live picture that does not turn (the page scrolls over it), **Now** over its top and the room chips

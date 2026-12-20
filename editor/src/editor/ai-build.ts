@@ -66,7 +66,6 @@ import {
 import type {FloorPlace, SheetFloorBuild} from '../core/floor-build.ts';
 import {sheetFloorNaming, sheetLabel} from './storeys-ui.ts';
 import {
-  hasStoreys,
   lightOnStorey,
   shownStorey,
   storeyAreas,
@@ -1837,15 +1836,13 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     if (!buildId || ed.plan.source?.build !== buildId) return plan;
     const kept: Plan = {...plan};
     if (!kept.dwelling && ed.plan.dwelling) kept.dwelling = ed.plan.dwelling;
+    kept.environment ??= ed.plan.environment;
+    kept.islandWeather ??= ed.plan.islandWeather;
+    kept.islandSleigh ??= ed.plan.islandSleigh;
+    kept.north ??= ed.plan.north;
+    kept.dashboards ??= ed.plan.dashboards;
     if (!kept.roof && ed.plan.roof) kept.roof = ed.plan.roof;
     return kept;
-  }
-
-  // A home of one floor opens with "Flat or house?" (flows.ts askDwelling), once: its plan does not tell, and a house has
-  // the "Outside" step, its roof. A home of floors is a house.
-  function askDwelling(): void {
-    if (ed.plan.dwelling || hasStoreys(ed.plan)) return;
-    flows?.askDwelling();
   }
 
   // ---------- the address and the editor underneath ----------
@@ -4744,17 +4741,14 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     ed.amend();
     ed.setMain('plan');
     ed.view.home();
-    // asked last: over whatever the setup opens, which waits under it
     if (inHa) {
       ed.path.resume();
-      askDwelling();
       return;
     }
     ed.banner(
       t('Your plan is in the editor. Add furniture from the catalog, or a video for the AI to put in yours.'),
       [[t('Got it'), () => ed.banner(), true]],
     );
-    askDwelling();
   }
 
   // ---------- the end ----------
@@ -4885,15 +4879,12 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     // the rooms not linked, each lit and asked about with HA's areas above it, then the lights not placed, the devices, the
     // sensors and the summary. The steps the build did are done already (markBuiltSteps, D-136–D-138), and the setup's place
     // is kept with the plan, so a reload comes back to it.
-    // "Flat or house?" is asked last: over whatever the setup opens, which waits under it
     if (inHa) {
       ed.setMain('plan');
       ed.path.resume();
-      askDwelling();
       return;
     }
     ed.banner(t('Your home is ready. Change anything you like.'), [[t('Got it'), () => ed.banner(), true]]);
-    askDwelling();
   }
 
   // Back to the page it was opened from, as the browser's Back; opened by its address, to the start screen. A build that goes on

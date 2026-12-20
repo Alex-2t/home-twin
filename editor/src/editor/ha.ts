@@ -386,6 +386,7 @@ export function mockHA({
       out[35] = v;
       return out;
     },
+    currentCondition: () => (weather ? weather.hours[new Date().getHours()] || 'cloudy' : undefined),
     weather: () => (weather ? demoWeather(weather) : null),
     sunDown: (now = Date.now()) => {
       if (!weather) return false;

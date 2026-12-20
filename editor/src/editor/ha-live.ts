@@ -14,18 +14,17 @@ import type {
   HaSwitch,
   HaWeatherHour,
   Hass,
-  HassAttributes,
   HassEntityEntry,
   HassDeviceEntry,
   HassMessage,
 } from '../core/types.ts';
+import {dashboardPath, isDashboardId} from '../core/dashboards.ts';
 import {isSwitchBacklight} from '../core/switch-light.ts';
 import type {PhotoStore} from './underlay.ts';
 import type {PreviousHome, PreviousStore, RemoteSaveState} from './editor-types.ts';
 import {rememberOwnCall, holdOwnLamp} from './own-changes.ts';
 
 const HOUR = 3600e3;
-const BOARD = 'home-twin-3d'; // the Home Twin dashboard (D-059); card.js and card-main.ts know it too
 // A device with one of these is a thing of its own: its switches are its options (an air conditioner's "Sleep", a camera's
 // "Privacy", a TV's "Picture mode"), not things a switch powers (D-147).
 const RICHER_DOMAINS = new Set([
@@ -114,7 +113,11 @@ const FLASH_BACK_MS = 3000;
 export function liveHA(initial: Hass): LiveHaLayer {
   let hass = initial;
   let raf = 0;
-  let boardMade = false;
+  // HA refreshes its sidebar asynchronously. Remember a new entry until it appears,
+  // and allow retrying the card save if only the first of the two writes succeeded.
+  const created = new Set<string>();
+  const needsCard = new Set<string>();
+  const creating = new Map<string, Promise<void>>();
   const subs = new Set<() => void>();
   const ssubs = new Set<() => void>();
   const hist = new Map<string, HistoryCache>();
@@ -309,7 +312,7 @@ export function liveHA(initial: Hass): LiveHaLayer {
       .then(unsubscribe => fsubs.set(entity, unsubscribe))
       .catch(() => {});
   }
-  const weatherEntity = (): string | null => {
+  const chooseWeather = (): string | null => {
     const all = ofDomain('weather').filter(shown);
     if (!all.length) return null;
     const home = hass.config?.location_name?.toLowerCase().replace(/[^a-z0-9]+/g, '_');
@@ -320,6 +323,28 @@ export function liveHA(initial: Hass): LiveHaLayer {
     );
   };
 
+  // HA sends new states for unrelated devices constantly. Resolve the source once,
+  // then read its live state directly until the registry or the minute changes.
+  let source: string | null = null;
+  let refreshAt = 0;
+  function weatherEntity() {
+    const now = Date.now();
+    if (now >= refreshAt || (source && !hass.states[source])) {
+      source = chooseWeather();
+      refreshAt = now + 60000;
+    }
+    return source;
+  }
+
+  // sun.sun can be present without a weather entity.
+  const sunEvents = () => {
+    const sun = hass.states['sun.sun']?.attributes;
+    return {
+      sunrise: Date.parse(sun?.next_rising ?? '') || null,
+      sunset: Date.parse(sun?.next_setting ?? '') || null,
+    };
+  };
+
   const ha: LiveHaLayer = {
     demo: false,
     // registries are loaded: before that an empty area list does not mean “areas were deleted” (app.ts: syncAreas)
@@ -327,6 +352,10 @@ export function liveHA(initial: Hass): LiveHaLayer {
     update(next) {
       const previous = hass;
       hass = next;
+      if (next.entities !== previous.entities || next.config !== previous.config) refreshAt = 0;
+      if (next.panels !== previous.panels) {
+        for (const path of created) if (next.panels?.[path]) created.delete(path);
+      }
       if (
         next.areas !== previous.areas ||
         next.floors !== previous.floors ||
@@ -334,7 +363,7 @@ export function liveHA(initial: Hass): LiveHaLayer {
         next.devices !== previous.devices
       )
         subs.forEach(f => f());
-      if (next.states !== previous.states) pulse();
+      if (next.states !== previous.states || next.config !== previous.config) pulse();
     },
     areas: () =>
       Object.values(hass.areas || {})
@@ -424,23 +453,26 @@ export function liveHA(initial: Hass): LiveHaLayer {
       if (!cache.busy && Date.now() - cache.at > 5 * 60e3) loadHistory(e, cache);
       return cache.data;
     },
+    homeConfig: () => hass.config,
+    sunEvents,
     sunDown: () => hass.states['sun.sun']?.state === 'below_horizon',
+    currentCondition: () => {
+      const entity = weatherEntity();
+      return entity ? hass.states[entity]?.state : undefined;
+    },
     weather: () => {
       const e = weatherEntity();
       if (!e) return null;
       watchForecast(e);
       const entityState = hass.states[e];
       const attributes = entityState.attributes;
-      const sun: HassAttributes = hass.states['sun.sun']?.attributes || {};
-      // Date.parse of a missing time is NaN, as Date.parse(undefined) was: then null
       return {
         entity: e,
         condition: entityState.state,
         temperature: attributes.temperature ?? null,
         feels: attributes.apparent_temperature ?? null,
         hourly: forecast.get(e) || [],
-        sunrise: Date.parse(sun.next_rising ?? '') || null,
-        sunset: Date.parse(sun.next_setting ?? '') || null,
+        ...sunEvents(),
       };
     },
     statistics: (ids, {start, end, period, types}) =>
@@ -600,32 +632,47 @@ export function liveHA(initial: Hass): LiveHaLayer {
     },
     deviceOf: deviceText,
     url: path => (hass.hassUrl ? hass.hassUrl(path) : path),
-    // The Home Twin dashboard (D-059): the whole home on the screen, in everyone's sidebar. add(title) — create it (an administrator)
-    // with one panel view holding the card; one that exists is not touched. open() — go there.
+    // Each published view has its own sidebar entry. Never overwrite an existing HA dashboard.
     board: {
-      exists: () => boardMade || !!hass.panels?.[BOARD],
-      async add(title) {
-        if (ha.board.exists()) return;
-        await ws({
-          type: 'lovelace/dashboards/create',
-          url_path: BOARD,
-          title,
-          icon: 'mdi:home-modern',
-          show_in_sidebar: true,
-          require_admin: false,
-          mode: 'storage',
-        });
-        await ws({
-          type: 'lovelace/config/save',
-          url_path: BOARD,
-          config: {
-            title,
-            views: [{title, path: 'home', type: 'panel', cards: [{type: 'custom:home-twin-card'}]}],
-          },
-        });
-        boardMade = true;
+      exists(id) {
+        const path = dashboardPath(id);
+        return !needsCard.has(path) && (created.has(path) || !!hass.panels?.[path]);
       },
-      open: () => navigate(`/${BOARD}/home`),
+      async add(title, id) {
+        if (id !== undefined && !isDashboardId(id)) throw new Error('Invalid dashboard id');
+        const path = dashboardPath(id);
+        if (creating.has(path)) return creating.get(path);
+        if (ha.board.exists(id)) return;
+        const publish = async () => {
+          if (!needsCard.has(path)) {
+            await ws({
+              type: 'lovelace/dashboards/create',
+              url_path: path,
+              title,
+              icon: 'mdi:home-modern',
+              show_in_sidebar: true,
+              require_admin: false,
+              mode: 'storage',
+            });
+            needsCard.add(path);
+          }
+          const card = {type: 'custom:home-twin-card', ...(id ? {dashboard: id, compact: false} : {})};
+          await ws({
+            type: 'lovelace/config/save',
+            url_path: path,
+            config: {title, views: [{title, path: 'home', type: 'panel', cards: [card]}]},
+          });
+          needsCard.delete(path);
+          if (!hass.panels?.[path]) created.add(path);
+        };
+        creating.set(path, publish());
+        try {
+          await creating.get(path);
+        } finally {
+          creating.delete(path);
+        }
+      },
+      open: id => navigate(`/${dashboardPath(id)}/home`),
     },
     areasUrl: '/config/areas/dashboard',
     devicesUrl: '/config/devices/dashboard',

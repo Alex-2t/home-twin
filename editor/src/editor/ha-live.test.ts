@@ -1,6 +1,8 @@
 // HA layer on a real hass (the Home Twin panel): the same answers as the demo, from HA registries and states.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {assistantSunLocation} from './solar.ts';
+import {emptyPlan} from '../core/plan.ts';
 import {liveHA, hassPlans, hassPhotos, hassPrevious} from './ha-live.ts';
 import type {LocalPhotos, PhotoTodo, PlanUnsent, UnsentMark} from './ha-live.ts';
 import type {Hass, HassAttributes, HassEntityState, HassMessage, UnderlayPlace} from '../core/types.ts';
@@ -175,6 +177,11 @@ test('weather with an hourly forecast, sunrise and sunset from sun.sun', async (
   assert.deepEqual([w.entity, w.condition, w.temperature, w.feels], ['weather.home', 'cloudy', 12, 10]);
   assert.deepEqual(w.hourly, [{at: Date.parse('2026-11-08T13:00:00Z'), condition: 'rainy', temperature: 11}]);
   assert.equal(w.sunset, Date.parse('2026-11-08T14:40:00Z'));
+  assert.equal(ha.currentCondition?.(), 'cloudy');
+  ha.update({...h, states: {...h.states, 'weather.home': st('snowy')}});
+  assert.equal(ha.currentCondition?.(), 'snowy');
+  ha.update({...h, states: {}});
+  assert.equal(ha.currentCondition?.(), undefined);
 });
 
 test('history for 3 hours — 36 points 5 minutes apart; statistics and “Energy” in the demo format', async () => {
@@ -618,4 +625,85 @@ test('the home kept before, in HA: kept and swapped after what waits is sent; an
   } finally {
     console.warn = warn;
   }
+});
+
+test('each dashboard publishes its own card once, including concurrent requests', async () => {
+  const {h, ws} = fakeHass();
+  const board = liveHA(h).board;
+  await board.add('Home');
+  assert.ok(board.exists());
+  assert.ok(!board.exists('hall'));
+  await Promise.all([board.add('Hall', 'hall'), board.add('Hall', 'hall')]);
+  await board.add('Hall', 'hall');
+  assert.ok(board.exists('hall'));
+  assert.deepEqual(
+    ws.filter(m => m.type === 'lovelace/dashboards/create').map(m => m.url_path),
+    ['home-twin-3d', 'home-twin-3d-hall'],
+  );
+  assert.deepEqual(
+    ws.filter(m => m.type === 'lovelace/config/save').map(m => m.config),
+    ['Home', 'Hall'].map((title, i) => ({
+      title,
+      views: [
+        {
+          title,
+          path: 'home',
+          type: 'panel',
+          cards: [{type: 'custom:home-twin-card', ...(i ? {dashboard: 'hall', compact: false} : {})}],
+        },
+      ],
+    })),
+  );
+});
+
+test('publishing leaves existing HA dashboards alone and rejects invalid IDs', async () => {
+  const {h, ws} = fakeHass({hass: {panels: {'home-twin-3d-hall': {}}}});
+  const board = liveHA(h).board;
+  await board.add('Hall', 'hall');
+  await assert.rejects(board.add('Home', '../bad'));
+  assert.ok(!ws.some(m => m.type.startsWith('lovelace/')));
+});
+
+test('retry a failed card save without creating another HA sidebar entry', async () => {
+  let failed = false;
+  const {h, ws} = fakeHass({
+    ws: message => {
+      if (!failed && message.type === 'lovelace/config/save') {
+        failed = true;
+        return new Error('Offline');
+      }
+      return {};
+    },
+  });
+  const ha = liveHA(h);
+  await assert.rejects(ha.board.add('Hall', 'hall'), /Offline/);
+  ha.update({...h, panels: {'home-twin-3d-hall': {}}});
+  assert.equal(ha.board.exists('hall'), false);
+  await ha.board.add('Hall', 'hall');
+  assert.equal(ha.board.exists('hall'), true);
+  assert.equal(ws.filter(m => m.type === 'lovelace/dashboards/create').length, 1);
+  ha.update({...h, panels: {}});
+  assert.equal(ha.board.exists('hall'), false);
+});
+
+test('the island uses the HA home first, then its home zone, without any weather entity', () => {
+  const {h} = fakeHass();
+  h.config = {latitude: 0, longitude: 0, time_zone: 'UTC'};
+  h.states = {'zone.home': st('1', {latitude: 47.01, longitude: 28.86}), 'sun.sun': h.states['sun.sun']};
+  const ha = liveHA(h);
+  assert.deepEqual(assistantSunLocation({ha, plan: {}}), {lat: 0, lng: 0, north: 0});
+  const ed = {ha, plan: {...emptyPlan(), north: 93}};
+  assert.deepEqual(assistantSunLocation(ed), {lat: 0, lng: 0, north: 93});
+  ha.update({...h, config: {latitude: 100, longitude: 15}});
+  assert.deepEqual(assistantSunLocation(ed), {lat: 47.01, lng: 28.86, north: 93});
+  ha.update({...h, config: undefined, states: {'sun.sun': h.states['sun.sun']}});
+  assert.equal(assistantSunLocation(ed), null);
+  assert.equal(ha.weather(), null);
+  assert.deepEqual(ha.sunEvents?.(), {
+    sunrise: Date.parse('2026-11-09T05:05:00Z'),
+    sunset: Date.parse('2026-11-08T14:40:00Z'),
+  });
+  ha.update({...h, config: {latitude: -33.865, longitude: 151.21, time_zone: 'Australia/Sydney'}});
+  assert.equal(ha.homeConfig?.()?.time_zone, 'Australia/Sydney');
+  assert.equal(assistantSunLocation(ed)?.lng, 151.21);
 });

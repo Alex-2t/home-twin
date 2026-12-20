@@ -23,6 +23,35 @@ export class ShadowSchedule {
   }
 }
 
+/** Schedule scenery on the display clock. Carry small timing errors forward so
+ * rounding a 16.67 ms interval cannot regularly skip an extra display refresh. */
+export class SceneryClock {
+  // The Mac display clock can vary by over 1 ms even on consecutive refreshes.
+  private readonly toleranceMs = 2.5;
+  private due = 0;
+  private last: number | null = null;
+  private elapsed = 0;
+
+  pause(): void {
+    this.last = null;
+    this.due = 0;
+  }
+
+  ready(timestamp: number): boolean {
+    return timestamp + this.toleranceMs >= this.due;
+  }
+
+  /** Also called for immediate draws during interaction. Never replay missed frames. */
+  draw(timestamp: number, fps: number): number {
+    const interval = 1000 / fps;
+    const late = timestamp - this.due;
+    this.due = (late >= -this.toleranceMs && late < interval / 2 ? this.due : timestamp) + interval;
+    if (this.last !== null) this.elapsed += Math.max(0, Math.min(100, timestamp - this.last));
+    this.last = timestamp;
+    return this.elapsed / 1000;
+  }
+}
+
 /** How sharp the frames are: the renderer's pixel ratio at rest, and the lower ones used while the camera moves. */
 export interface MotionResolutionOptions {
   fullRatio: number;

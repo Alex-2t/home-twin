@@ -1,7 +1,8 @@
 // The editor in the Home Assistant panel: real HA (editor/ha-live.ts), the plan and its photo stored in HA (the home_twin integration), no demo apartment.
 // Loaded from ha-panel.ts after the HA user's language is set.
 import './i18n/boot.ts';
-import {boot} from './boot.ts';
+import {installIsland} from './editor/island.ts';
+import {boot, bootFailed} from './boot.ts';
 import {liveHA, hassPlans, hassPhotos, hassPrevious} from './editor/ha-live.ts';
 import {browserPhotos, browserPhotosFor, storeyPhotos} from './editor/underlay.ts';
 import {t, setFormats} from './i18n/i18n.ts';
@@ -78,7 +79,15 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
   });
   // the page in the panel's path (/home-twin/lights …, D-066): HA sets route on the panel, ha-panel.ts passes it on
   const router = haRouter(panel);
-  ed = await boot({ha, plans, photos, previous, router, onNewerPlan: showUpdated});
+  ed = await boot({
+    ha,
+    plans,
+    photos,
+    previous,
+    router,
+    onApp: installIsland,
+    onNewerPlan: showUpdated,
+  }).catch(bootFailed);
   // the “Saved” mark at the top: whether HA has everything. While HA is unreachable its frontend holds requests until it is back,
   // so “no connection” comes from hass.connected
   // the shell has it

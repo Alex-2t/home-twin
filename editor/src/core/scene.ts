@@ -8,6 +8,7 @@ import {STOREY_SLAB, WALL, openingOut, pointIn, underStairs} from './geometry.ts
 import {outline as itemOutline} from './layout.ts';
 import {trimBoxes} from './trim.ts';
 import {OPENING} from './plan.ts';
+import {CONE, CONE_MAX, MIN_LIT_SEGMENT, floorLightReserve} from './light-reserve.ts';
 import {formFor, lineForm, shadeOf, housingOf, lampStyleOf} from './fixtures.ts';
 import {isHex, hexNum, shadeHex} from './color.ts';
 import {FurnitureModels, furnitureKey} from './furniture-models.ts';
@@ -65,6 +66,7 @@ import {floorPieces} from './pieces.ts';
 import {
   MOTION_RESOLUTION,
   MotionResolution,
+  SceneryClock,
   ShadowSchedule,
   SlowFrameWatch,
   sharpRatioFor,
@@ -83,6 +85,7 @@ import type {
   PlanLight,
   Point,
   Room,
+  Storey,
   Vec3,
   Vector,
   WallBand,
@@ -154,8 +157,49 @@ export interface PickHit {
   item: string | null;
 }
 
+/** Direction to the sun or moon in world space and normalized intensities. */
+export interface SkyLight {
+  direction: [number, number, number];
+  brightness: number;
+  direct: number;
+  daylight: number;
+}
+
+/** A landscape sits under the live model. Its view uses the same controls, insets and picking as a floor. */
+export interface Landscape {
+  /** Resolves after the scenery textures have settled. */
+  ready?: Promise<unknown>;
+  effects?: THREE.Group;
+  cache?: {
+    render(lift: number, settled: boolean, running: ReadonlySet<THREE.Object3D>): void;
+    release(): void;
+  };
+  group: THREE.Group;
+  /** Optional decoration follows the same cutaway as the actual walls. */
+  facades?: Partial<Record<FacadeSideId, THREE.Group>>;
+  /** Temporary finishes for the renderer only. */
+  finishes?: {
+    walls(room: Room, height: number): Room;
+    colors: typeof buildingColors;
+    dressRoof(roof: THREE.Object3D): () => void;
+  };
+  fit(bounds: THREE.Box3, ground: number, apart: boolean): HomeView;
+  /** Cap ambient draws only. Navigation and explicit updates still draw immediately. */
+  readonly ambientFps: number;
+  draw(
+    seconds: number,
+    night: boolean,
+    width: number,
+    height: number,
+    insetBottom: number,
+    lift: number,
+    interior: boolean,
+  ): void;
+}
+
 /** The 3D view (createView): what the editor's screens and the dashboard card do with it. */
 export interface SceneView {
+  setLandscape(layer: Landscape | null, interior?: boolean): void;
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.OrthographicCamera;
@@ -171,6 +215,8 @@ export interface SceneView {
   dispose(): void;
   /** Compiles the scene's shaders off the page's thread. */
   warm(): Promise<unknown>;
+  /** A real draw, including when an offscreen view resumes. */
+  nextFrame(): Promise<void>;
   /** Draws the next frames. */
   redraw(): void;
   /** Panels cover l pixels on the left, r on the right and b at the bottom: the model fits into the rest. */
@@ -232,7 +278,7 @@ export interface SceneView {
   set(plan2d: WallPlan, rooms: Room[], openings: PlacedOpening[], selected?: string | null): void;
   setFurniture(items: Item3d[], selected?: string | null): void;
   /** The plan's lights; ceiling: how high its ceiling is (pendants hang from it), none: the usual walls. */
-  setLights(list: PlanLight[], rooms: Room[], ceiling?: number): void;
+  setLights(list: PlanLight[], rooms: Room[], ceiling?: number, otherFloors?: Storey[]): void;
   /** Keeps each lamp's light inside its room; the time it took, ms. */
   applyMask(rooms: Room[]): number;
   setLightOn(id: string, on: boolean | undefined): void;
@@ -244,7 +290,7 @@ export interface SceneView {
   shine(id: string, t0?: number): void;
   /** Light only in this room (null: everywhere); with ids, only these lamps, in a darkened scene. */
   setSolo(roomId: string | null | undefined, ids?: string[] | null): void;
-  setNight(night: boolean): void;
+  setNight(night: boolean, light?: SkyLight): void;
   lightCount(): number;
   /** How long the last shading map took, ms. */
   aoMs(): number;
@@ -424,6 +470,7 @@ interface CameraPose {
 /** A camera flight: when it started, how long it takes, how far it turns, from and to. */
 interface Tween {
   t0: number;
+  last?: number;
   dur: number;
   turn: number;
   from: CameraPose;
@@ -445,15 +492,14 @@ const glowShareOf = (material: THREE.Material | THREE.Material[]): number | null
 const AOU = aoUniforms();
 // The 3D frame is this much larger than what it fits: a margin round the model.
 const FRAME_MARGIN = 1.08;
-// walls are warm white; the inner side of exterior walls has the same color as partitions
-const wallMat = withAO(new THREE.MeshStandardMaterial({color: 0xf0ece5, roughness: 0.92}), AOU, true);
-// skirting boards and door and window trim: white satin paint (D-080)
-const trimMat = new THREE.MeshStandardMaterial({color: 0xf3f1ec, roughness: 0.5});
-const facadeMat = withAO(new THREE.MeshStandardMaterial({color: 0xece8e0, roughness: 0.95}), AOU, true);
-const capMat = new THREE.MeshStandardMaterial({color: 0x4a4f57, roughness: 0.8});
-const slabMat = new THREE.MeshStandardMaterial({color: 0xb7b1a7, roughness: 0.9});
-// The floors under the one shown (D-145): plain outer walls a shade quieter than the floor shown, windows as dark panes.
-const belowWallMat = new THREE.MeshStandardMaterial({color: 0xdcd7ce, roughness: 0.95});
+const buildingColors = {
+  wall: 0xf0ece5,
+  trim: 0xf3f1ec,
+  facade: 0xece8e0,
+  cap: 0x4a4f57,
+  slab: 0xb7b1a7,
+  belowWall: 0xdcd7ce,
+};
 const belowGlassMat = new THREE.MeshStandardMaterial({
   color: 0x56626e,
   roughness: 0.25,
@@ -519,12 +565,6 @@ export const shadeFalloff = (): boolean => THREE.ShaderChunk.lights_pars_begin.i
 const LAMP_TINT = 0.5;
 const STRIP_POWER = 75;
 const WHITE = new THREE.Color(0xffffff);
-// a cone per spot, up to CONE_MAX; a fixture with more — one wide cone in the middle (each source costs every pixel: a wall tablet with the card)
-const CONE: Partial<Record<LightForm, {power: number; angle: number}>> = {
-  pendant: {power: 72, angle: 0.8},
-  spots: {power: 60, angle: 0.62},
-};
-const CONE_MAX = 2;
 const NEAR: Partial<Record<LightForm, number>> = {lamp: 2.6, wall: 2.6, ceiling: 4.5};
 // Which facade a strip or a sconce hides with is probed at its height, but under the ceiling by this: the top band is the wall's last.
 const PROBE_UNDER_CEILING = 0.1;
@@ -778,6 +818,20 @@ export interface ViewOptions {
 
 export function createView(host: HTMLElement, options: ViewOptions = {}): SceneView {
   let dirty = 2;
+  let drawn: (() => void) | undefined;
+  let pendingFrame: Promise<void> | undefined;
+  function nextFrame(): Promise<void> {
+    if (gone) return Promise.resolve();
+    dirty = Math.max(dirty, 1);
+    return (pendingFrame ??= new Promise(resolve => {
+      drawn = resolve;
+    }));
+  }
+  function finishFrame() {
+    drawn?.();
+    drawn = undefined;
+    pendingFrame = undefined;
+  }
   // The sun's shadow map is drawn only after a change, not for a frame that only moves the camera (D-115).
   const shadows = new ShadowSchedule();
   // frames on demand (see loop): 2 — this frame and the next; a change through the view also redraws the shadow map
@@ -1024,8 +1078,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     },
     {passive: false, capture: true},
   );
+  const sceneryClock = new SceneryClock();
   const onMotion = () => {
     controls.enableDamping = !reducedMotion();
+    sceneryClock.pause();
+    redraw();
   };
   onMotion();
   motion?.addEventListener('change', onMotion);
@@ -1048,7 +1105,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   scene.add(sun, sun.target);
   // real materials (D-143): their pictures are sharp at a slant, and the view draws again as each surface is decoded
   setSurfaceAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
-  onSurfaceLoad(redraw);
+  const stopSurfaces = onSurfaceLoad(redraw);
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = DAY.e;
@@ -1124,6 +1181,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let presentRooms = new Set<string>();
   let occluders: THREE.Mesh[] = [];
   // the windows' daylight panels by room (the realistic quality): made with the walls, kept to their rooms by the mask
+  let reserve: ReturnType<typeof floorLightReserve> | undefined;
   const windowLights = new Map<string, THREE.RectAreaLight[]>();
   const windowLightGroup = new THREE.Group();
   scene.add(windowLightGroup);
@@ -1137,6 +1195,68 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // the home seen from outside (its facades whole, its roof on) and its roof
   let outsideView = false;
   let homeRoof: THREE.Object3D | null = null;
+  // Each view owns its tinted materials. The preview never recolors a shared roof material.
+  const wallMat = withAO(
+    new THREE.MeshStandardMaterial({color: buildingColors.wall, roughness: 0.92}),
+    AOU,
+    true,
+  );
+  // Skirting boards and door and window trim (D-080).
+  const trimMat = new THREE.MeshStandardMaterial({color: buildingColors.trim, roughness: 0.5});
+  const facadeMat = withAO(
+    new THREE.MeshStandardMaterial({color: buildingColors.facade, roughness: 0.95}),
+    AOU,
+    true,
+  );
+  const capMat = new THREE.MeshStandardMaterial({color: buildingColors.cap, roughness: 0.8});
+  const slabMat = new THREE.MeshStandardMaterial({color: buildingColors.slab, roughness: 0.9});
+  // The floors under the one shown (D-145): plain outer walls a shade quieter than the floor shown, windows as dark panes.
+  const belowWallMat = new THREE.MeshStandardMaterial({color: buildingColors.belowWall, roughness: 0.95});
+  let landscape: Landscape | null = null;
+  let skyLight: SkyLight | undefined;
+  let undoRoofFinish: (() => void) | undefined;
+  function finishRoof(): void {
+    undoRoofFinish?.();
+    undoRoofFinish = homeRoof ? landscape?.finishes?.dressRoof(homeRoof) : undefined;
+  }
+  let landscapeView: HomeView | null = null;
+  let landscapeInterior = false;
+  let floorsApart = false;
+  function fitLandscape(box: THREE.Box3): void {
+    landscapeView = landscape?.fit(box, ground.position.y, floorsApart) ?? null;
+  }
+  function setLandscape(layer: Landscape | null, interior = false): void {
+    // Entering a floor changes the camera destination, not the scenery or its clock.
+    landscapeInterior = interior;
+    if (landscape === layer) return;
+    landscape?.cache?.release();
+    if (landscape) scene.remove(landscape.group);
+    (layer?.effects ?? scene).add(airGrp);
+    landscape = layer;
+    sceneryClock.pause();
+    landscapeView = null;
+    if (layer) scene.add(layer.group);
+    const colors = layer?.finishes?.colors ?? buildingColors;
+    wallMat.color.setHex(colors.wall);
+    trimMat.color.setHex(colors.trim);
+    facadeMat.color.setHex(colors.facade);
+    capMat.color.setHex(colors.cap);
+    slabMat.color.setHex(colors.slab);
+    belowWallMat.color.setHex(colors.belowWall);
+    finishRoof();
+    if (model) bakeWalls(roomsNow);
+    backdrop.visible = stage.visible = ground.visible = !layer;
+    camera.near = layer ? -250 : 0.1;
+    camera.far = layer ? 350 : 100;
+    camera.updateProjectionMatrix();
+    tween = null;
+    if (model) {
+      setMoved(false);
+      if (!layer && saved && !outsideView && !wholeBelow) applyView(saved);
+      else frame(modelBox(model));
+    }
+    redraw();
+  }
   // Zoomed into the home seen from outside, its roof lifts off like a dollhouse's lid: the top floor's rooms show over its
   // whole facades. Zoomed back out, the roof is put back (setRoofLid: Preview's and the card's "Outside").
   let roofLid = false;
@@ -1198,7 +1318,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   function placeSunForLight(): void {
     const through = windowSun();
     if (sunShell) sunShell.visible = through;
-    if (through) {
+    if (skyLight) {
+      sun.position.fromArray(skyLight.direction).multiplyScalar(WINDOW_SUN.off).add(sunAt);
+      sun.target.position.copy(sunAt);
+    } else if (through) {
       sun.position.copy(sunAt).addScaledVector(windowSunWay, WINDOW_SUN.off);
       sun.target.position.copy(sunAt);
     } else {
@@ -1208,7 +1331,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     shadows.markChanged();
   }
   function sunToward(d: THREE.Vector3): boolean {
-    if (windowSun()) return false;
+    if (skyLight || windowSun()) return false;
     const k = sunDir.dot(d);
     if (sunDir.lengthSq() < 0.5 || k > 0.995 || k < -0.3) {
       placeSun(d);
@@ -1232,8 +1355,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   });
   const dir = new THREE.Vector3();
   // Wall finishes: the side map (which finish each side of a room has), rebuilt with the rooms, ~ms.
-  function bakeWalls(rooms: Room[] | undefined): void {
-    const f = bakeFinish(rooms || []);
+  function bakeWalls(rooms: Room[]): void {
+    const finishes = landscape?.finishes;
+    const height = plan2dNow?.height ?? WALL.height;
+    const f = bakeFinish(finishes ? rooms.map(room => finishes.walls(room, height)) : rooms);
     const old = [AOU.htFin.value, AOU.htFinTab.value, AOU.htFinStk.value];
     if (f) {
       AOU.htFin.value = f.tex;
@@ -1280,10 +1405,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   /** Each window's daylight panel, facing into its room, in the realistic quality; none in the light one. */
   function placeWindowLights(roomList: Room[], openingList: PlacedOpening[]): void {
-    for (const light of windowLightGroup.children) (light as THREE.RectAreaLight).dispose();
+    const previous = windowLightGroup.children.slice() as THREE.RectAreaLight[];
     windowLightGroup.clear();
     windowLights.clear();
-    if (!realMaterials()) return;
+    if (!realMaterials()) {
+      for (const light of previous) light.dispose();
+      return;
+    }
     for (const opening of openingList) {
       if (opening.kind !== 'window') continue;
       const room = roomList.find(each => each.id === opening.at?.room);
@@ -1303,18 +1431,34 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         middle[0] + inward[0] * WINDOW_LIGHT_INSET_METRES,
         middle[1] + inward[1] * WINDOW_LIGHT_INSET_METRES,
       ];
-      const light = new THREE.RectAreaLight(WINDOW_DAYLIGHT_COLOR, 0, width, top - bottom);
+      const light = previous.pop() ?? new THREE.RectAreaLight(WINDOW_DAYLIGHT_COLOR, 0);
+      light.width = width;
+      light.height = top - bottom;
       light.position.set(at[0], (bottom + top) / 2, -at[1]);
       light.lookAt(at[0] + inward[0], (bottom + top) / 2, -(at[1] + inward[1]));
       windowLightGroup.add(light);
       windowLights.set(room.id, [...(windowLights.get(room.id) ?? []), light]);
     }
+    // A change in light count recompiles every lit shader. Keep a small number
+    // of unused window lights dark when revisiting floors on the same island.
+    if (reserve) {
+      const extra = Math.min(
+        4,
+        Math.max(previous.length, reserve.windows - windowLightGroup.children.length),
+      );
+      for (let i = 0; i < extra; i++) {
+        const light = previous.pop() ?? new THREE.RectAreaLight(WINDOW_DAYLIGHT_COLOR, 0);
+        light.intensity = 0;
+        windowLightGroup.add(light);
+      }
+    }
+    for (const light of previous) light.dispose();
     setWindowDaylight();
   }
   /** The windows' daylight as the light is now: by day in the realistic quality, darkened with the scene for a lamp. */
   function setWindowDaylight(): void {
-    const strength = night ? 0 : WINDOW_DAYLIGHT * amb;
-    for (const light of windowLightGroup.children) (light as THREE.RectAreaLight).intensity = strength;
+    const strength = WINDOW_DAYLIGHT * amb * (skyLight?.brightness ?? (night ? 0 : 1));
+    for (const lights of windowLights.values()) for (const light of lights) light.intensity = strength;
   }
   // The floors under the one shown (D-145): quiet blocks, never picked, lit but casting and taking no shadow (the sun's shadow
   // camera covers the floor shown). The ground goes down under the lowest.
@@ -1400,7 +1544,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   /** The floors drawn whole under the shown one (LowerStorey.whole), by id: their group and rooms, for a room's glow. */
   const wholeFloors = new Map<string, {group: THREE.Group; rooms: Room[]; covered: boolean}>();
-  const furnitureModels = new FurnitureModels();
+  const furnitureModels = new FurnitureModels(8 * 1024 * 1024);
   const lowerModels: THREE.Group[] = [];
   function lowerModel(item: Item3d): THREE.Group {
     const object = furnitureModels.acquire(item);
@@ -1437,6 +1581,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     belowItems = [];
     belowFloors.clear();
     wholeBelow = list.some(storey => storey.whole);
+    floorsApart = list.some(storey => storey.whole?.apart);
     let lowest = 0;
     for (const storey of list) {
       const group = new THREE.Group();
@@ -1526,6 +1671,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       });
       below.add(group);
       lowest = Math.min(lowest, storey.y);
+    }
+    // The selected floor always has y=0. Rebase the camera by the same amount as
+    // the ground so the island stays at the same pixel when floors are swapped.
+    if (landscapeView) {
+      const dy = GROUND_Y + lowest - ground.position.y;
+      controls.target.y += dy;
+      camera.position.y += dy;
     }
     ground.position.y = GROUND_Y + lowest;
     stage.position.y = STAGE_Y + lowest;
@@ -1855,11 +2007,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     stage.scale.setScalar(rad);
     stage.material.uniforms.ctr.value.set(c.x, c.z);
     stage.material.uniforms.rad.value = rad;
+    if (landscape && framed && userMoved) fitLandscape(box);
     // Until the camera has been moved by hand, the view fits the whole plan.
     if (!framed || !userMoved) {
       framed = true;
       // the view saved is one floor's from inside: the whole home, or the home from outside, is fitted whole
-      if (saved && !wholeBelow && !outsideView) applyView(saved);
+      if (saved && !wholeBelow && !outsideView && !landscape) applyView(saved);
       else frame(box);
     }
   }
@@ -2695,8 +2848,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     list.forEach(({fresh}, i) => {
       if (!out[i] && !take(i, pool[fresh.type], () => true)) need[fresh.type] = (need[fresh.type] || 0) + 1;
     });
-    for (const [type, n] of Object.entries(need))
-      for (let k = 0; k < n + SPARE[type]; k++) {
+    // The shader key includes the light counts. Allow up to twice the usual
+    // spare capacity on an island so the first floor change can reuse it.
+    for (const type of Object.keys(pool)) {
+      const n = need[type] ?? 0;
+      const wanted = reserve?.lamps[type as keyof typeof reserve.lamps] ?? 0;
+      const extra = Math.min(n + 2 * SPARE[type], wanted - pool[type].length);
+      const grow = Math.max(n ? n + SPARE[type] : 0, extra);
+      for (let k = 0; k < grow; k++) {
         const l: PoolLight =
           type === 'PointLight'
             ? new THREE.PointLight(0xffffff, 0)
@@ -2708,6 +2867,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         scene.add(l);
         if (isSpotLight(l)) scene.add(l.target);
       }
+    }
     list.forEach(({fresh}, i) => {
       if (!out[i]) take(i, pool[fresh.type], () => true);
     });
@@ -2809,7 +2969,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     fixtures.add(m);
     return m;
   }
-  function setLights(list: PlanLight[], rooms: Room[], ceiling = WALL.height): void {
+  function setLights(list: PlanLight[], rooms: Room[], ceiling = WALL.height, otherFloors?: Storey[]): void {
+    reserve = otherFloors?.length ? floorLightReserve(otherFloors) : undefined;
     lightsCeiling = ceiling;
     lightsNow = list;
     floorChanged('lights', JSON.stringify(list.map(light => [light.form, light.opt, light.points])));
@@ -2892,7 +3053,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       ? glow
       : (() => {
           // a strip's pieces are boxes
-          const g = glow.filter(m => ((m.geometry as THREE.BoxGeometry).parameters?.width ?? 1) >= 0.3);
+          const g = glow.filter(
+            m => ((m.geometry as THREE.BoxGeometry).parameters?.width ?? 1) >= MIN_LIT_SEGMENT,
+          );
           return g.length ? g : glow.slice(0, 1);
         })();
     const table = form === 'lamp' && (L.opt ? L.opt !== 'floor' : L.h < 1.1);
@@ -2967,6 +3130,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         ],
       })),
       scene,
+      !!reserve && renderer.capabilities.maxFragmentUniforms >= 512,
     );
     return performance.now() - t;
   }
@@ -3006,7 +3170,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const b = (soloIds?.includes(d.L.id) ? 1 + 0.6 * (1 - amb) : 1) * (sh && lit ? sh.m : 1);
     // by day a lamp is weaker (DAY_LAMPS, 42%): on top of the sun full brightness burns the room into peach; with a lamp selected (the scene
     // darkens, amb → 0) it is back to full strength
-    const day = night ? 1 : DAY_LAMPS + (1 - DAY_LAMPS) * (1 - amb);
+    const day = 1 - (1 - DAY_LAMPS) * amb * (skyLight?.brightness ?? (night ? 0 : 1));
     if (b * day !== 1) for (const l of d.lights) l.intensity *= b * day;
     if (b !== 1)
       for (const m of new Set(d.glow.map(g => g.material))) if (m.emissive) m.emissiveIntensity *= b;
@@ -3286,6 +3450,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     S.aC.value = a.ac + (b.ac - a.ac) * t;
   }
   bg();
+  const warmSun = new THREE.Color(0xff953b);
+  const noonSun = new THREE.Color(0xfff5e1);
+  const skyBlue = new THREE.Color(0xddeeff);
+  const bounce = new THREE.Color(0xe2b594);
   function applyAmb() {
     lightedRealistic = realMaterials();
     AOU.htReal.value = lightedRealistic ? 1 : 0;
@@ -3293,7 +3461,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // the lamps' full light
     renderer.toneMappingExposure = lightedRealistic && !night ? REALISTIC_EXPOSURE : 1;
     const b = night ? NIGHT : lightedRealistic ? DAY_REALISTIC : DAY;
-    const x = (f: typeof DAY, k: keyof typeof DAY): number => FOCUS[k] + (b[k] - FOCUS[k]) * amb;
+    const x = (f: typeof DAY, k: keyof typeof DAY): number => FOCUS[k] + (f[k] - FOCUS[k]) * amb;
     hemi.intensity = x(b, 'h');
     sun.intensity = x(b, 's');
     scene.environmentIntensity = x(b, 'e');
@@ -3301,16 +3469,29 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     hemi.color.setHex(sky);
     hemi.groundColor.setHex(ground);
     sun.color.setHex(windowSun() ? WINDOW_SUN_COLOR : sunC);
+    if (skyLight) {
+      const {brightness, direct, daylight} = skyLight;
+      const full = lightedRealistic ? DAY_REALISTIC : DAY;
+      renderer.toneMappingExposure = lightedRealistic ? 1 + (REALISTIC_EXPOSURE - 1) * brightness : 1;
+      hemi.intensity = x(NIGHT, 'h') + (full.h - NIGHT.h + 0.12) * brightness * amb;
+      scene.environmentIntensity = x(NIGHT, 'e') + (full.e - NIGHT.e) * brightness * amb;
+      sun.intensity = x(full, 's') * direct;
+      hemi.color.setHex(SKY.night[0]).lerp(skyBlue, brightness);
+      hemi.groundColor.setHex(SKY.night[1]).lerp(bounce, brightness);
+      if (!night) sun.color.lerpColors(warmSun, noonSun, daylight);
+    }
     placeSunForLight();
     bg();
     for (const d of devs) applyLevel(d);
     setWindowDaylight();
     inkSens();
   }
-  function setNight(n: boolean): void {
+  function setNight(n: boolean, light?: SkyLight): void {
+    skyLight = light;
     night = n;
     applyAmb();
     applyBelowGlow();
+    redraw();
     // the open doors' paint: light at night, as the readings' in a dark room
     for (const o of opens.values()) paintContact(o);
   }
@@ -3549,7 +3730,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   function goHome(): void {
     // the whole home at once, or the home from outside with its roof, is fitted whole, not taken to the home view saved for
     // one floor
-    if (!saved || wholeBelow || outsideView) {
+    if (!saved || wholeBelow || outsideView || landscape) {
       focus(null);
       return;
     }
@@ -3584,6 +3765,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let lastBox: THREE.Box3 | null = null;
   function frame(box: THREE.Box3): void {
     lastBox = box.clone();
+    const alreadyOnIsland = !!landscapeView;
+    fitLandscape(box);
+    if (landscapeView) {
+      if (landscapeInterior) focus(null);
+      else if (alreadyOnIsland) flyTo(landscapeView);
+      else applyView(landscapeView);
+      return;
+    }
     const c = box.getCenter(new THREE.Vector3());
     c.y = 0.8;
     const tilt = home.phi;
@@ -3811,6 +4000,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   ): ViewAngle | undefined {
     if (!model) return;
     const whole = modelBox(model);
+    if (!poly?.length && landscape && !landscapeInterior) {
+      fitLandscape(whole);
+      if (landscapeView) {
+        flyTo(landscapeView);
+        setMoved(false);
+        return {theta: landscapeView.theta, phi: landscapeView.phi, score: 1};
+      }
+    }
     let box = whole;
     if (poly?.length) {
       box = new THREE.Box3();
@@ -3823,7 +4020,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     c.y = poly ? 0.6 : 0.8;
     const view: ViewAngle = poly?.length
       ? bestView(poly, readings)
-      : {theta: home.theta, phi: home.phi, score: 1};
+      : landscapeInterior && landscapeView
+        ? {theta: floorsApart ? 0.1 : landscapeView.theta, phi: 0.68, score: 1}
+        : {theta: home.theta, phi: home.phi, score: 1};
     const {theta, phi} = view;
     const cam = camera.clone();
     const tgt = c.clone();
@@ -3871,7 +4070,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // lifts the camera slightly above the apartment; duration 0.7 s + 0.1 s per radian of rotation.
   function stepTween(): boolean {
     if (!tween) return false;
-    const q = reducedMotion() ? 1 : Math.min(1, (performance.now() - tween.t0) / tween.dur);
+    const now = performance.now();
+    // A cold shader compilation must not consume the flight before its first few frames.
+    if (landscape) {
+      tween.t0 += Math.max(0, now - (tween.last ?? now) - 50);
+      if (tween.last === undefined) tween.t0 = now;
+      tween.last = now;
+    }
+    const q = reducedMotion() ? 1 : Math.min(1, (now - tween.t0) / tween.dur);
     const e = q * q * q * (q * (q * 6 - 15) + 10);
     const {from: a, to: b} = tween;
     const L = (x: number, y: number): number => x + (y - x) * e;
@@ -3882,7 +4088,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       .add(controls.target);
     camera.lookAt(controls.target);
     camera.userData.fit = [L(a.fit[0], b.fit[0]), L(a.fit[1], b.fit[1])];
-    resize();
+    // Only the frustum changes in flight. Resizing the WebGL drawing buffer
+    // and invalidating every shadow on every camera step stalls slower GPUs.
+    updateProjection(host.clientWidth || 1, host.clientHeight || 1);
     if (q >= 1) tween = null;
     return true;
   }
@@ -4469,7 +4677,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let lastT = performance.now();
   function tickDevices(): boolean {
     const now = performance.now();
-    const dt = (now - lastT) / 1000;
+    const elapsed = (now - lastT) / 1000;
+    const dt = landscape ? Math.min(0.1, elapsed) : elapsed;
     lastT = now;
     let moving = false;
     for (const a of airs.values())
@@ -4481,39 +4690,38 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       (o.userData.tickPower as (seconds: number) => void)(dt);
       moving = true;
     }
-    // an open door's label hides with its facade
-    for (const o of opens.values())
-      for (const plane of o.planes) {
-        const sd = plane.userData.side;
-        plane.visible = !sd || sides.find(s => s.id === sd)?.grp.visible !== false;
-      }
     return moving;
   } // airflow is an animation: frames while it lasts
   // A panel can float over the 3D view: the model fits into the free part and sits in its center (camera frame offset).
   let insetL = 0;
   let insetR = 0;
   let insetB = 0;
-  function resize(): void {
-    const w = host.clientWidth || 1;
-    const h = host.clientHeight || 1;
+  function updateProjection(w: number, h: number): void {
     const aspect = w / h;
     const [fw, fh] = camera.userData.fit || [8, 5];
     const m = FRAME_MARGIN;
     const L = Math.min(insetL, w * 0.5);
     const R = Math.min(insetR, w * 0.5);
     const free = (w - L - R) / w;
-    const B = Math.min(insetB, h * 0.6);
-    const freeV = (h - B) / h;
+    // In portrait Preview the toolbar occupies the top of the small map above the panel.
+    const T = landscape && insetB ? Math.min(116, h * 0.15) : 0;
+    const B = Math.min(insetB, h * (T ? 0.66 : 0.6));
+    const freeV = (h - B - T) / h;
     const hw = Math.max((fw * m) / free, (fh * m * aspect) / freeV);
     const hh = hw / aspect;
     const off = ((L - R) * hw) / w;
-    const offY = (B * hh) / h;
+    const offY = ((B - T) * hh) / h;
     Object.assign(camera, {left: -hw - off, right: hw - off, top: hh - offY, bottom: -hh - offY, zoom: 1});
     camera.updateProjectionMatrix();
+  }
+  function resize(): void {
+    const w = host.clientWidth || 1;
+    const h = host.clientHeight || 1;
+    updateProjection(w, h);
     fitSharpRatio(w, h);
     renderer.setSize(w, h);
     redraw();
-    backdrop.material.uniforms.asp.value = aspect;
+    backdrop.material.uniforms.asp.value = w / h;
     // read mid-change (the panes swap twice in one go: leave Preview, then 3D large again) the size can be a passing one, and the observer
     // sees no change by the next frame: look once more then
     if (!sizeCheck)
@@ -4550,6 +4758,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let gone = false;
   const pause = (): void => {
     paused = true;
+    furnitureModels.clearIdle();
+    landscape?.cache?.release();
+    sceneryClock.pause();
     cancelAnimationFrame(raf);
     raf = 0;
   };
@@ -4583,20 +4794,29 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // shaders of the current scene compiled in parallel, off the page's thread (KHR_parallel_shader_compile): the first frame does not freeze the page
   const warm = (): Promise<unknown> =>
     renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve();
+  const restored = (): void => {
+    landscape?.cache?.release();
+    redraw();
+  };
+  renderer.domElement.addEventListener('webglcontextrestored', restored);
   const dispose = (): void => {
     if (gone) return;
     gone = true;
+    finishFrame();
     pause();
     sizes.disconnect();
+    stopSurfaces();
     motion?.removeEventListener('change', onMotion);
+    renderer.domElement.removeEventListener('webglcontextrestored', restored);
     releaseLowerModels();
     for (const object of objs.values()) removeItem(object);
     objs.clear();
+    furnitureModels.clearIdle();
     controls.dispose();
     occlusion.dispose();
     renderer.dispose();
-    renderer.forceContextLoss();
     renderer.domElement.remove();
+    renderer.forceContextLoss();
   };
   // A shadow caster shown or hidden for the view (a facade, a fixture on it, tall furniture with its back to the camera): the sun's
   // shadow map no longer matches and is drawn again.
@@ -4640,41 +4860,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     setPixelRatio(ratio);
     return true;
   }
-  function loop(): void {
-    if (paused) {
-      raf = 0;
-      return;
-    }
-    // all of them step every frame; slow ambient motion (airflow, an open window breathing) is drawn at ~24 fps — smooth for it, and the
-    // whole scene is not redrawn at the display's 60–120 Hz just for that
-    const now = performance.now();
-    const tweening = stepTween();
-    const damping = controls.update();
-    const glowing = stepGlow();
-    const camChanged = camMoved();
-    const calm = tickDevices();
-    const covering = stepCovers();
-    const lifting = stepGarageDoors();
-    const driving = stepRovers();
-    const fast = tweening || damping || glowing || camChanged || covering || lifting || driving;
-    // the sun stays while the view moves (by hand, damping out or flying) and comes after it once it is still
-    camera.getWorldDirection(dir);
-    dir.y = 0;
-    dir.normalize();
-    if (!(grab || tweening || damping || camChanged) && sunToward(dir)) dirty = Math.max(dirty, 1);
-    if (fast || (calm && now - drawnAt >= 41)) dirty = Math.max(dirty, 1);
-    if (fitPixelRatio(now)) dirty = Math.max(dirty, 1);
-    if (liftRoofByZoom()) dirty = Math.max(dirty, 1);
-    lastLoopAt = now;
-    drewLastLoop = dirty > 0;
-    if (dirty <= 0) {
-      raf = requestAnimationFrame(loop);
-      return;
-    }
-    dirty--;
-    drawnAt = now;
+  function syncVisibility() {
     for (const s of sides) {
       showForView(s.grp, outsideView || s.out.dot(dir) > -0.25);
+      const decoration = landscape?.facades?.[s.id];
+      if (decoration) showForView(decoration, s.grp.visible);
       AOU.htAoVis.value.setComponent(SIDE_AO[s.id], s.grp.visible ? 1 : 0);
     }
     for (const o of labels.values())
@@ -4684,16 +4874,77 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         showForView(m, sides.find(s => s.id === m.userData.side)?.grp.visible !== false);
     // Tall furniture with its back to the camera hides like a facade: otherwise a wardrobe by an exterior wall blocks the room.
     const faces = (t: number): boolean => -(Math.sin(t) * dir.x + Math.cos(t) * dir.z) > -0.5;
-    for (const o of [...furn.children, ...belowItems]) {
-      if (o.userData.tall) showForView(o, faces(o.rotation.y));
-      for (const q of o.userData.parts || []) showForView(q, faces(q.userData.ry));
-    }
+    for (const items of [furn.children, belowItems])
+      for (const o of items) {
+        if (o.userData.tall) showForView(o, faces(o.rotation.y));
+        for (const q of o.userData.parts || []) showForView(q, faces(q.userData.ry));
+      }
     for (const s of belowSides) showForView(s.grp, outsideView || s.out.dot(dir) > -0.25);
+    // an open door's label hides with its facade
+    for (const o of opens.values())
+      for (const plane of o.planes) {
+        const sd = plane.userData.side;
+        plane.visible = !sd || sides.find(s => s.id === sd)?.grp.visible !== false;
+      }
+  }
+  function loop(timestamp = performance.now()): void {
+    if (paused) {
+      raf = 0;
+      return;
+    }
+    // all of them step every frame; slow ambient motion (airflow, an open window breathing) is drawn at ~24 fps — smooth for it, and the
+    // whole scene is not redrawn at the display's 60–120 Hz just for that
+    const now = performance.now();
+    const tweening = stepTween();
+    const damping = controls.update();
+    if (landscape && lightedRealistic !== realMaterials()) applyAmb();
+    const glowing = stepGlow();
+    const camChanged = camMoved();
+    const animateIsland = !!landscape && !reducedMotion();
+    const ambient = animateIsland ? sceneryClock.ready(timestamp) : tickDevices() && now - drawnAt >= 41;
+    const covering = stepCovers();
+    const lifting = stepGarageDoors();
+    const driving = stepRovers();
+    const fast = tweening || damping || glowing || camChanged || covering || lifting || driving;
+    // the sun stays while the view moves (by hand, damping out or flying) and comes after it once it is still
+    camera.getWorldDirection(dir);
+    dir.y = 0;
+    dir.normalize();
+    if (!(grab || tweening || damping || camChanged) && sunToward(dir)) dirty = Math.max(dirty, 1);
+    const unchanged = !dirty && !fast;
+    if (fast || ambient) dirty = Math.max(dirty, 1);
+    const resized = fitPixelRatio(now);
+    const roofChanged = liftRoofByZoom();
+    if (resized || roofChanged) dirty = Math.max(dirty, 1);
+    lastLoopAt = now;
+    drewLastLoop = dirty > 0;
+    if (dirty <= 0) {
+      raf = requestAnimationFrame(loop);
+      return;
+    }
+    dirty--;
+    drawnAt = now;
+    if (animateIsland) tickDevices();
+    // A floating projection leaves all facade and furniture cutaways unchanged.
+    if (!landscape || !unchanged || resized || roofChanged) syncVisibility();
     renderer.shadowMap.needsUpdate = shadows.takeUpdate();
     // a robot vacuum on its way moves a solid thing: the still frames' occlusion no longer fits
     if (driving) sceneVersion += 1;
     const viewMoving = now - lastVisibleMoveAt < OCCLUSION_SETTLE_MS;
-    drawScene(camera, viewMoving);
+    if (landscape) {
+      const seconds = reducedMotion() ? 0 : sceneryClock.draw(timestamp, landscape.ambientFps);
+      // Float the island independently of its sky. Keep the inverse in sync for pointer picking.
+      const lift = (0.018 * Math.sin(0.83 * seconds)) / Math.max(1, camera.zoom);
+      landscape.draw(seconds, night, host.clientWidth, host.clientHeight, insetB, lift, landscapeInterior);
+      camera.updateProjectionMatrix();
+      camera.projectionMatrix.elements[13] += lift;
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      // Moving water and transparent sky layers do not participate in indoor occlusion.
+      const settled = unchanged && !viewMoving && !resized && !roofChanged && !renderer.shadowMap.needsUpdate;
+      if (landscape.cache) landscape.cache.render(lift, settled, running);
+      else renderer.render(scene, camera);
+    } else drawScene(camera, viewMoving);
+    if (drawn) finishFrame();
     // the frame after the settling draws the occlusion
     if (viewMoving) dirty = Math.max(dirty, 1);
     raf = requestAnimationFrame(loop);
@@ -4829,6 +5080,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       });
     }
     homeRoof = roof;
+    finishRoof();
     if (roof) {
       roof.visible = outsideView && !roofLifted;
       scene.add(roof);
@@ -4842,6 +5094,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     redraw();
   }
   const api = {
+    setLandscape,
     setOutsideView,
     outsideViewOn: () => outsideView,
     onOutsideView: (listener: (on: boolean) => void) => {
@@ -4855,6 +5108,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     resume,
     dispose,
     warm,
+    nextFrame,
     redraw,
     setInsets,
     setTheme,
@@ -4919,6 +5173,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     'resume',
     'dispose',
     'warm',
+    'nextFrame',
     'redraw',
     'homeCam',
     'getView',

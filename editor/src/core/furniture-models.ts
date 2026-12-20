@@ -32,11 +32,50 @@ export function furnitureKey(it: Item3d): string {
   ]);
 }
 
+function disposeGeometry(model: Group): void {
+  model.traverse(part => {
+    if (part instanceof Mesh) part.geometry.dispose();
+  });
+}
+
+function geometryBytes(model: Group): number {
+  let bytes = 0;
+  model.traverse(part => {
+    if (!(part instanceof Mesh)) return;
+    const geometry = part.geometry;
+    bytes += geometry.index?.array.byteLength ?? 0;
+    for (const name in geometry.attributes) bytes += geometry.attributes[name].array.byteLength;
+  });
+  return bytes;
+}
+
 // One per view. Each item keeps its own transform, visibility and picking id.
 // Only a plain, baked group can serve as a template. Moving parts have callbacks
 // bound to their own meshes, and a built-in run hides each of its sides separately.
 export class FurnitureModels {
   private shared = new Map<string, {model: Group; users: number}>();
+  // A floor can be revisited or drawn underneath the next one. Keep only the
+  // most recently released immutable templates, never the scene instances.
+  private idle = new Map<string, number>();
+  private idleBytes = 0;
+
+  private readonly budget: number;
+
+  constructor(budget = 0) {
+    this.budget = budget;
+  }
+
+  private evictOldest(): void {
+    const [key, bytes] = this.idle.entries().next().value!;
+    this.idle.delete(key);
+    this.idleBytes -= bytes;
+    disposeGeometry(this.shared.get(key)!.model);
+    this.shared.delete(key);
+  }
+
+  clearIdle(): void {
+    while (this.idle.size) this.evictOldest();
+  }
 
   acquire(item: Item3d, key = furnitureKey(item)): Group {
     let cached = this.shared.get(key);
@@ -58,6 +97,9 @@ export class FurnitureModels {
       }
       cached = {model, users: 0};
       this.shared.set(key, cached);
+    } else if (!cached.users) {
+      this.idleBytes -= this.idle.get(key)!;
+      this.idle.delete(key);
     }
     // Keep the template out of the scene. Three clones the nodes, sharing their buffers.
     const instance = cached.model.clone();
@@ -73,10 +115,17 @@ export class FurnitureModels {
       const key = object.userData.key;
       const cached = this.shared.get(key);
       if (!cached || --cached.users > 0) return;
+      if (this.budget) {
+        const bytes = geometryBytes(cached.model);
+        if (bytes <= this.budget) {
+          this.idle.set(key, bytes);
+          this.idleBytes += bytes;
+          while (this.idleBytes > this.budget || this.idle.size > 96) this.evictOldest();
+          return;
+        }
+      }
       this.shared.delete(key);
     }
-    object.traverse(part => {
-      if (part instanceof Mesh) part.geometry.dispose();
-    });
+    disposeGeometry(object);
   }
 }

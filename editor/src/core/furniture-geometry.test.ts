@@ -91,6 +91,49 @@ test('copies share only the model, until the last chair is removed or rebuilt', 
   models.release(fresh);
 });
 
+test('returning to a floor reuses buffers within budget and frees them when hidden', () => {
+  const models = new FurnitureModels(1024 * 1024);
+  const a = models.acquire(chair);
+  const geometry = firstMesh(a).geometry;
+  let disposed = 0;
+  geometry.addEventListener('dispose', () => disposed++);
+  models.release(a);
+  const b = models.acquire(chair);
+  assert.notEqual(a, b);
+  assert.equal(firstMesh(b).geometry, geometry);
+  models.clearIdle();
+  assert.equal(disposed, 0);
+  models.release(b);
+  assert.equal(disposed, 0);
+  models.clearIdle();
+  assert.equal(disposed, 1);
+  const tiny = new FurnitureModels(1);
+  const large = tiny.acquire(chair);
+  firstMesh(large).geometry.addEventListener('dispose', () => disposed++);
+  tiny.release(large);
+  assert.equal(disposed, 2);
+});
+
+test('the floor cache evicts the least recently used template and leaves live meshes alone', () => {
+  const models = new FurnitureModels(64 * 1024 * 1024);
+  const keep = models.acquire(chair);
+  const recent = models.acquire({...chair, w: 0.65});
+  const oldest = models.acquire({...chair, w: 0.7});
+  const disposed: string[] = [];
+  for (const [key, item] of Object.entries({keep, recent, oldest}))
+    firstMesh(item).geometry.addEventListener('dispose', () => disposed.push(key));
+  models.release(recent);
+  models.release(oldest);
+  models.release(models.acquire({...chair, w: 0.65}));
+  for (let i = 0; i < 95; i++) models.release(models.acquire({...chair, w: 1 + i / 100}));
+  assert.deepEqual(disposed, ['oldest']);
+  models.clearIdle();
+  assert.deepEqual(disposed, ['oldest', 'recent']);
+  models.release(keep);
+  models.clearIdle();
+  assert.deepEqual(disposed, ['oldest', 'recent', 'keep']);
+});
+
 test('moving furniture and appliances keep their own controls and meshes', () => {
   const models = new FurnitureModels();
   const powered = {...chair, model: 'fan', power: {on: true, ok: true, icon: 'power'}};

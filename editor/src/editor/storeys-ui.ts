@@ -28,6 +28,7 @@ import {
 import type {FloorNaming} from '../core/floor-build.ts';
 import type {HaFloor, Plan, StoreyFacts, WizardProgress} from '../core/types.ts';
 import type {BannerButton, Editor} from './editor-types.ts';
+import {switchWithFeedback} from './view-switch.ts';
 import {floorGlyph} from './floor-glyph.ts';
 import {icon} from './icons.ts';
 import {holdFocus} from './keyboard.ts';
@@ -155,7 +156,9 @@ export function storeySwitcher(ed: Editor): StoreyUi {
   const stack = el(
     `<div id="storeys" class="fl storeys glass" role="tablist" aria-label="${esc(t('Floors'))}" hidden></div>`,
   );
-  find(document, '#work').append(stack);
+  const wait = el('<div class="storey-wait" role="status" hidden><span><i></i><b></b></span></div>');
+  find(document, '#work').append(stack, wait);
+  let interior: Editor['mode']['id'] = 'rooms';
   let menu: HTMLElement | null = null;
 
   const closeMenu = (): void => {
@@ -163,6 +166,7 @@ export function storeySwitcher(ed: Editor): StoreyUi {
     menu = null;
   };
 
+  let lastMarkup = '';
   function render(): void {
     const several = hasStoreys(ed.plan);
     const wasHidden = stack.hidden;
@@ -172,6 +176,9 @@ export function storeySwitcher(ed: Editor): StoreyUi {
       closeMenu();
       return;
     }
+    const exterior = !!ed.plan.roof || !!ed.island?.enabled;
+    const outside = exterior && ed.mode.id === 'outside';
+    if (ed.mode.id !== 'outside') interior = ed.mode.id;
     const shown = shownStorey(ed.plan).id;
     const floors = storeysOf(ed.plan);
     // On top, an empty dashed place where a new floor goes (a basement is one of the dialog's choices). Every floor's button
@@ -180,9 +187,13 @@ export function storeySwitcher(ed: Editor): StoreyUi {
       floors.length < MOST_STOREYS
         ? `<button type="button" class="storey-add" data-a="add" title="${esc(t('Add a floor'))}" aria-label="${esc(t('Add a floor'))}">${icon('plus', 14)}</button>`
         : '';
+    const label = esc(t('Outside'));
+    const outsideTab = exterior
+      ? `<button type="button" role="tab" data-a="outside" aria-selected="${outside}" aria-label="${label}" title="${label}">${floorGlyph(floors.length, 'outside', floors.filter(f => f.level < 0).length, 18)}<span class="storey-name" data-name="${label}">${label}</span></button>`
+      : '';
     const buttons = floors.map(floor => {
       const place = floorPlace(ed.plan, floor.id);
-      const isShown = floor.id === shown;
+      const isShown = !outside && floor.id === shown;
       const title = isShown ? t('Rename, move or remove this floor') : floor.name;
       return (
         `<button type="button" role="tab" data-storey="${esc(floor.id)}" aria-selected="${isShown}" aria-label="${esc(floor.name)}" title="${esc(title)}">` +
@@ -191,26 +202,46 @@ export function storeySwitcher(ed: Editor): StoreyUi {
         `<span class="storey-more">${icon('more', 14)}</span></button>`
       );
     });
-    stack.innerHTML = addSlot + buttons.join('');
+    const markup = addSlot + outsideTab + buttons.join('');
+    if (markup !== lastMarkup) {
+      stack.innerHTML = markup;
+      lastMarkup = markup;
+    }
+    const rows = String(floors.length + Number(exterior) + Number(!!addSlot));
     // the stack's height changed (a floor added or taken away), or it has just appeared: it is placed again
-    if (wasHidden || stack.dataset.count !== String(floors.length)) {
-      stack.dataset.count = String(floors.length);
+    if (wasHidden || stack.dataset.count !== rows) {
+      stack.dataset.count = rows;
       ed.placeFloats?.();
     }
   }
 
   stack.addEventListener('click', e => {
     const button = (e.target as Element).closest<HTMLButtonElement>('button');
-    if (!button) return;
+    if (!button || !wait.hidden) return;
     if (button.dataset.a === 'add') return askAdd();
+    const outside = button.dataset.a === 'outside';
     const id = button.dataset.storey;
-    if (!id) return;
-    if (id === shownStorey(ed.plan).id) return openMenu(button, id);
+    if (!id && !outside) return;
+    if (button.getAttribute('aria-selected') === 'true') {
+      if (id) openMenu(button, id);
+      return;
+    }
     closeMenu();
-    const setupBefore = ed.wizard.get(ed.plan.id);
-    ed.showStorey(id);
-    offerNext();
-    goOnWithSetup(setupBefore);
+    const plan = ed.plan;
+    const mode = ed.mode;
+    switchWithFeedback(ed, wait, button.getAttribute('aria-label') ?? '', () => {
+      if (ed.plan !== plan || ed.mode !== mode || ed.look()) return;
+      if (outside) {
+        ed.setMode('outside');
+        if (ed.mode.id === 'outside') ed.setMain('3d');
+      } else if (id) {
+        const setupBefore = ed.wizard.get(ed.plan.id);
+        if (ed.mode.id === 'outside') ed.setMode(interior);
+        if (id !== shownStorey(ed.plan).id) ed.showStorey(id);
+        offerNext();
+        goOnWithSetup(setupBefore);
+      }
+    });
   });
 
   /**

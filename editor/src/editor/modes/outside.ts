@@ -1,5 +1,5 @@
-// "Outside": a house from outside, a step of its own after the sensors (a flat has none). The 3D turns to the home seen from
-// outside; the side panel sets its roof. A form picked puts a roof over the home at
+// Environment: dashboard presentation and the optional roof of the shared model.
+// The 3D previews the selected environment. A form picked puts a roof over the home at
 // once, following its walls (core/roof.ts: the top floor and every part no floor covers, an outdoor room with walls all round
 // covered, one with a railing or a garden left open); the plan shows it as a roof plan (its eaves, ridges and hips, valleys
 // dashed, the ends' kinds marked) and the panel sets its slope, whether it is broken (steep below, gentle above: a gambrel or
@@ -41,6 +41,7 @@ import {hexNum, isHex, snapColor} from '../../core/color.ts';
 import {shownStorey, storeysOf} from '../../core/storeys.ts';
 import {pointIn} from '../../core/geometry.ts';
 import {$, closePop, el, esc, panelPop} from '../ui.ts';
+import {icon} from '../icons.ts';
 import {FONT, pal} from '../draw.ts';
 import type {Point, RoofCovering, RoofDeck, RoofEndKind, RoofForm, RoofPlan} from '../../core/types.ts';
 import type {Editor, OutsideMode} from '../editor-types.ts';
@@ -157,6 +158,8 @@ export function outsideMode(ed: Editor): OutsideMode {
   let hovered: RoofEdge | null = null;
   let hoveredPart: string | null = null;
   let outsideBefore = false;
+  // The roof controls are rebuilt after a change. Keep their disclosure and its open state.
+  const roofSection = el<HTMLDetailsElement>(`<details class="env-section" id="roof-section"></details>`);
 
   const roof = (): RoofPlan | null => ed.plan.roof ?? null;
 
@@ -371,6 +374,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     hovered = null;
     hoveredPart = null;
     ed.v.cv.style.cursor = '';
+    ed.island?.set(false);
     ed.view.setOutsideView(outsideBefore);
   };
   m.enter = () => {
@@ -378,7 +382,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     const top = topFloor(ed);
     if (top && top !== shownStorey(ed.plan).id) ed.showStorey(top);
     outsideBefore = ed.view.outsideViewOn();
-    ed.view.setOutsideView(true);
+    ed.syncEnvironment();
     fetchSkeleton();
   };
 
@@ -530,14 +534,22 @@ export function outsideMode(ed: Editor): OutsideMode {
     $('tools').innerHTML = '';
     const side = $('side-body');
     side.innerHTML = '';
-    ed.sideHead(t('Outside'));
+    ed.sideHead(t('Environment'));
+    if (ed.environment) {
+      side.append(ed.environment.panel);
+      ed.environment.sync();
+    }
+    ed.syncEnvironment();
     const box = el(`<div class="roof-panel"></div>`);
     const formLabel = plan ? roofName(plan) : undefined;
-    box.append(
+    roofSection.replaceChildren(
       el(
-        `<div class="roof-title"><b>${esc(t('Roof'))}</b>${formLabel ? `<span>${esc(t(formLabel))}</span>` : ''}</div>`,
+        `<summary>${icon('down', 15)}<b>${esc(t('Roof'))}</b>${formLabel ? `<span>${esc(t(formLabel))}</span>` : ''}</summary>`,
       ),
+      box,
     );
+    side.append(roofSection);
+    box.append(el(`<small class="roof-shared">${esc(t('The roof is shared by all dashboards.'))}</small>`));
     // the form, each with its picture; with no roof yet, picking one puts it on
     const forms = el(`<div class="roof-forms"></div>`);
     for (const [form, label, picture] of FORMS) {
@@ -569,7 +581,6 @@ export function outsideMode(ed: Editor): OutsideMode {
     }
     if (!plan) {
       box.append(el(`<p class="roof-hint">${esc(t('Pick a form: the roof follows the walls.'))}</p>`));
-      side.append(box);
       return;
     }
     const settings = roofSettings(plan);
@@ -692,7 +703,6 @@ export function outsideMode(ed: Editor): OutsideMode {
       m.refresh();
     };
     box.append(remove);
-    side.append(box);
   };
   return m;
 }

@@ -11,12 +11,9 @@ it. In 3D and on the dashboard a floor switch shows each floor, or all floors si
 
 When you start a new home, over a plan photo or from scratch, the first dialog asks about the floors with the area:
 
-1. Under **Flat or house?**, pick **Flat** or **House**.
-2. Under **How many floors?**, pick 1, 2, 3 or 4. Two floors or more, or a basement, make it a house, unless you picked
-   **Flat**.
-3. Tick **Basement** for a floor under the ground. It is offered for a house, from two floors on, or when Home Assistant
-   has a floor under the ground.
-4. Type the area of the ground floor alone (the title reads **Floor area: Downstairs**, with the floor's name) and click
+1. Under **How many floors?**, pick 1, 2, 3 or 4.
+2. Tick **Basement** for a floor under the ground.
+3. Type the area of the ground floor alone (the title reads **Floor area: Downstairs**, with the floor's name) and click
    **Next**.
 
 The ground floor is set up first. Its setup ends with a button such as **Next: Upstairs**: click it to start the next
@@ -32,6 +29,9 @@ With more than one floor, a stack of floor buttons stands at the right of the pl
 button shows the home drawn small with its floor filled in, and the floor's name; on a phone, only the drawings. Click
 or tap a floor to show it: the plan, its photo and the 3D window change to it, and the guided setup goes on where that
 floor's own setup is. Click or tap the floor shown to open its menu (below).
+
+If the home has a roof or the selected dashboard uses **Sky island**, choose **Outside** above the floors to open
+**Environment** and see the whole home. Choose a floor to return to editing it.
 
 ## Add a floor
 
@@ -158,7 +158,7 @@ In **Preview** and on the dashboard (the Home Twin panel and the card), the floo
   (its tooltip ends in **Lights on**);
 - **Side by side** (**All floors side by side**): every floor on the ground, 2.5 m apart, each open from above with its
   name on the ground in front of it. Tap it again to go back to one floor;
-- **Outside**, on a house with a roof: the floors stacked as built, under the roof. See [The roof](roof.md).
+- **Outside** shows the home with its [roof](roof.md) or on its [sky island](dashboard.md).
 
 The overview's heading is the floor's name, or **Whole home** while the floors are side by side; its rooms are that
 floor's, or every floor's. A room opened from side by side opens on its own floor. On a wide screen the switch is a
@@ -173,8 +173,9 @@ type: custom:home-twin-card
 floor: Upstairs
 ```
 
-Without it, the card opens on the floor whose view was saved with **Save view**, else on the ground floor (or the floor
-with rooms nearest to it). A floor picked in the switch stays while the card is open. See
+Without `floor`, **Sky island** opens **Outside**. In **Standard view**, the card opens on the floor whose view was
+saved with **Save view**. If there is no saved view, it opens on the ground floor or the nearest floor with rooms.
+A floor picked in the switch stays while the card is open. See
 [The dashboard and the card](dashboard.md).
 
 <!-- picture: Preview of a two-storey house with Side by side on, the floor column at the right -->

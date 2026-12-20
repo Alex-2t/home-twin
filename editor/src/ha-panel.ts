@@ -11,11 +11,13 @@ class HomeTwinPanel extends HTMLElement implements PanelHost {
   declare _hass: Hass | undefined;
   declare _app: PanelApp | undefined;
   declare _starting: boolean | undefined;
+  declare _registries: (() => void) | undefined;
   declare _route: PanelRoute | undefined;
   set hass(h: Hass) {
     this._hass = h;
     if (this._app) this._app.update(h);
-    else if (!this._starting && h?.areas && h?.entities) this._start();
+    else if (!this._starting && h) void this._start();
+    else if (h?.areas && h?.entities) this._registries?.();
   }
   get hass(): Hass | undefined {
     return this._hass;
@@ -61,7 +63,15 @@ class HomeTwinPanel extends HTMLElement implements PanelHost {
       return;
     }
     document.body.insertAdjacentHTML('beforeend', SHELL);
+    const reload = document.querySelector<HTMLButtonElement>('#loading .loading-reload')!;
+    reload.onclick = () => (window.top ?? window).location.reload();
     const {start} = await import('./ha-app.ts');
+    if (!this._hass?.areas || !this._hass.entities) {
+      await new Promise<void>(resolve => {
+        this._registries = resolve;
+      });
+      this._registries = undefined;
+    }
     this._app = await start(this);
     this._app.update(this._hass!); // set before the start
   }

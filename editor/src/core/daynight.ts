@@ -33,7 +33,10 @@ export const tipOff = (): void => {
   globalThis.dispatchEvent?.(new Event('daynight-tip-off'));
 }; // every button puts its title back
 // the mode changed in another tab or window (the editor ↔ the card): cb(mode)
-export const onModeChange = (cb: (mode: DayNightMode) => void): void =>
-  globalThis.addEventListener?.('storage', e => {
+export function onModeChange(cb: (mode: DayNightMode) => void): () => void {
+  const changed = (e: StorageEvent) => {
     if (e.key === KEY) cb(readMode());
-  });
+  };
+  globalThis.addEventListener?.('storage', changed);
+  return () => globalThis.removeEventListener?.('storage', changed);
+}

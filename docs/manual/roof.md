@@ -1,39 +1,17 @@
 # A house and its roof
 
-A home in Home Twin is either a flat in a building or a house of its own. A house gets one more step in the editor,
-**Outside**, where you put a roof on it: its form, slope, eaves, covering and colour. The roof is built from your walls
-each time, so it follows them when you move a wall. A flat has no Outside step and no roof. Preview and the dashboard
-card can then show the house from outside.
+Every home has an **Environment** step after **Sensors**. Open it to choose a
+[dashboard view](dashboard.md#choose-a-view-for-each-dashboard) and an optional roof. The roof follows your walls as you
+move them. All dashboards for the same home share it.
 
-<!-- picture: the Outside step, a two-storey house in 3D with a gable roof, the roof panel at the side -->
-
-## Tell Home Twin it is a house
-
-When you start a new home (from a photo of the plan or from scratch), the dialog that asks for the floor area also asks
-**Flat or house?** and **How many floors?**.
-
-1. Tap **House** (or **Flat**).
-2. Pick the number of floors, enter the floor area and press **Next**.
-
-Until you tap one, the answer follows the floors: two or more floors, or a basement, picks **House**; one floor picks
-**Flat**.
-
-To change it later:
-
-1. Open **Settings** (the **⋯** button at the top right).
-2. In **Home type**, tap **House** or **Flat**.
-
-A home switched to **Flat** loses the Outside step, but its roof is kept: switch back to **House** and it is there
-again. A plan from before this question was asked counts as a house when it has a roof or more than one floor.
-
-An [AI build](ai-build.md) of one floor asks **Flat or house?** when it finishes. Press Esc to keep it a flat. A build
-of several floors is a house without asking.
+<!-- picture: Environment, a two-storey house in 3D with a gable roof, the roof panel at the side -->
 
 ## Put a roof on
 
-1. Open the **Outside** step in the row of steps at the top, after **Sensors**. On a narrow screen the steps show only
-   their icons: Outside has trees.
-2. In the side panel, under **Roof**, pick a form: **Gable roof**, **Hip roof**, **Shed roof** or **Flat roof**.
+1. Open **Environment** in the row of steps at the top, after **Sensors**. On a narrow screen the steps show only their
+   icons. Look for the trees.
+2. Expand **Roof** in the side panel and pick a form. The options are **Gable roof**, **Hip roof**, **Shed roof** or
+   **Flat roof**.
 
 The roof appears at once, over the top floor and every lower part that no floor covers. The plan shows it from above:
 the slopes in the roof's colour, ridges and hips as solid lines, valleys dashed. The step opens on the top floor.
@@ -72,7 +50,7 @@ At first every end follows the form: gables on a gable roof, hips on a hip roof.
 bold with their name. An end you gave another shape than the form's keeps it when you switch between gable and hip. On a
 gambrel or mansard roof only **Gable end** and **Hip end** are offered.
 
-<!-- picture: the plan in the Outside step, an L-shaped house, one end marked "Gable end", the end popup open -->
+<!-- picture: the plan in **Environment**, an L-shaped house, one end marked "Gable end", the end popup open -->
 
 ## Choose where a shed roof slopes down
 
@@ -109,7 +87,7 @@ Tap it again to turn it back.
 
 ## Remove the roof
 
-1. In the Outside step, tap **Remove the roof** at the bottom of the panel.
+1. In **Environment**, tap **Remove the roof** at the bottom of the panel.
 
 The home stays a house; pick a form to put a roof on again. Every roof change can be undone. Putting a roof on and
 removing it also keep a copy of the plan in the version history, named **Before changing the roof** (see
@@ -147,12 +125,12 @@ A flat roof's deck: **Bitumen** (the default), **Membrane**, **Gravel** or **Gre
 
 ## In 3D and on the dashboard
 
-- **In the Outside step** the 3D turns to the whole house seen from outside: every facade and the roof. The roof stays
-  on when you zoom in, so you can look at the covering up close. Leaving the step puts the 3D back as it was.
+- **In Environment** the 3D turns to the whole house seen from outside: every facade and the roof. The roof stays on
+  when you zoom in, so you can look at the covering up close. Leaving the step puts the 3D back as it was.
 - **In the other steps** the 3D shows the home open from above, without the roof.
-- **Preview** opens inside. A house with a roof has an **Outside** tab in the floor switch: beside **Inside** for a
-  one-floor house, beside the floor names for a house of several floors. Outside shows the house from outside, its
-  floors stacked as built, under its roof.
+- **Preview** opens inside in **Standard view**. **Sky island** opens on the island. A house with a roof has an
+  **Outside** tab in the floor switch: beside **Inside** for a one-floor house, beside the floor names for a house of
+  several floors. Outside shows the house from outside, its floors stacked as built, under its roof.
 - **Zoom in** (mouse wheel, or pinch) to 1.5 times the view that fits the whole house, and the roof lifts off like a
   dollhouse lid to show the top floor's rooms. Zoom back out below 1.3 times and it comes back.
 - Opening a room from the panel leaves the outside view and flies to the room.
@@ -186,11 +164,8 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet are in the wa
 
 ## Questions
 
-**I don't see the Outside step.** Your home is set as a flat. Open **Settings** (**⋯**), and in **Home type** tap
-**House**.
-
-**My house has no Outside tab in Preview.** It has no roof yet. Open the **Outside** step and pick a form. Preview opens
-inside; tap **Outside** to see the roof.
+**My house has no Outside tab in Preview.** In **Standard view**, the house needs a roof for **Outside** to appear.
+Open **Environment** and pick a roof form. **Sky island** also offers **Outside** for homes without a roof.
 
 **I moved a wall. Do I have to redo the roof?** No. The roof is built from the walls each time and follows them.
 
@@ -200,6 +175,6 @@ garage gets its own piece at its own height, and you can change its ends on the 
 **How do I see the rooms upstairs from outside?** Zoom in past 1.5 times: the roof lifts off. Or tap a room, or a floor
 in the floor switch, to go inside.
 
-**Does the AI build my roof?** No. It asks **Flat or house?** at the end. Then pick the roof in the **Outside** step.
+**Does the AI build my roof?** No. Open **Environment** after the build and pick a roof form.
 
 _Checked against Home Twin 0.7.0 and later changes (20 December 2026)._

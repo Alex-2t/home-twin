@@ -6,7 +6,7 @@
 // built (optional here, but for the three boot.ts sets before any screen can use them). A member made by another module
 // (the 2D and 3D views, the plan photo, the history, the guided path) has that module's own type.
 import type {WholeHomeLayout} from '../core/plan-scene.ts';
-import type {SceneView} from '../core/scene.ts';
+import type {SceneView, SkyLight} from '../core/scene.ts';
 import type {PictureControl} from '../core/picture.ts';
 import type {PlacedSensor, RoomView} from '../core/sensors.ts';
 import type {PlanView2d} from './view2d.ts';
@@ -21,6 +21,7 @@ import type {
   HaDevice,
   HaArea,
   HaLayer,
+  HaWeather,
   MultiPolygon,
   OnboardingStatus,
   OnboardingStepId,
@@ -378,7 +379,7 @@ export interface SensorsMode extends EditorMode {
 }
 
 /** The modes by id (ed.modes). */
-/** "Outside" (modes/outside.ts): a house's roof, a step of its own after the sensors; a flat has none. */
+/** "Environment" (modes/outside.ts): the environment and optional roof, after the sensors. */
 export interface OutsideMode extends EditorMode {
   id: 'outside';
 }
@@ -465,8 +466,6 @@ export interface EditorFlows {
    * many floors it has is asked in it too (D-145); after: what follows once the area is taken for a plan with rooms.
    */
   askArea(o?: {fromBack?: boolean; floors?: boolean; after?: () => void}): void;
-  /** "Flat or house?" for a home that came with no answer (one floor built by the AI): the answer is the plan's dwelling. */
-  askDwelling(): void;
   /** Scale from a wall: two clicks on the photo and a length; step: as a guided step. */
   calibrate(o?: {step?: boolean}): void;
   rotatePlan(): void;
@@ -523,6 +522,23 @@ export interface EditorWizardStore {
 
 /** The editor (app.ts createApp): the plan, its views, the modes and everything they share. */
 export interface Editor {
+  /** The selected dashboard is local to the editor. The card gets its id from its own configuration. */
+  environment?: {
+    panel: HTMLElement;
+    selected(): import('../core/types.ts').Dashboard | undefined;
+    sync(): void;
+    syncBoard(): void;
+  };
+  syncEnvironment(): void;
+  island?: {
+    readonly active: boolean;
+    readonly enabled: boolean;
+    readonly brightness: number;
+    readonly ready: Promise<unknown> | undefined;
+    set(on: boolean, interior?: boolean): void;
+    syncTime(): {night: boolean; light: SkyLight};
+    sunTimes(now: number): Pick<HaWeather, 'sunrise' | 'sunset'> | null;
+  };
   // ---------- the plan ----------
   plan: Plan;
   sel: Selection;
@@ -541,7 +557,7 @@ export interface Editor {
    * Preview ends it, leaving brings back the floor shown before.
    */
   wholeHome?(): boolean;
-  setWholeHome?(on: boolean): void;
+  setWholeHome?(on: boolean, floor?: string): void;
   /** How the whole home stands, stacked or side by side (plan-scene.ts WholeHomeLayout): the viewer's choice, kept in the browser. */
   wholeLayout?(): WholeHomeLayout;
   setWholeLayout?(layout: WholeHomeLayout): void;
@@ -818,6 +834,7 @@ export type LookEditor = Pick<
   | 'areaName'
   | 'sensorCtx'
   | 'night'
+  | 'island'
   | 'dayMode'
   | 'toggleNight'
   | 'themeName'
@@ -827,11 +844,13 @@ export type LookEditor = Pick<
 > & {
   /** Saves the plan after Preview changed its scenes or its dashboard layout. */
   history: {save(plan: Plan): void};
+  /** Apply the layout, floor and exterior together before the card rebuilds its model. */
+  batchView?(change: () => void): void;
   /** Another floor of a home of several shown (D-145): the editor's own floor, or the card's choice. */
   showStorey?(id: string): void;
   /** The whole home seen at once (Editor.wholeHome): the editor's Preview and the card have it; where none, the view's corner has floor buttons. */
   wholeHome?(): boolean;
-  setWholeHome?(on: boolean): void;
+  setWholeHome?(on: boolean, floor?: string): void;
   wholeLayout?(): WholeHomeLayout;
   setWholeLayout?(layout: WholeHomeLayout): void;
   /** The home seen from outside with its roof (Editor.outsideLook): the editor's Preview and the card have it. */
@@ -853,6 +872,7 @@ export interface LookPanel {
   /** Where the buttons at the top right of the 3D begin, from the screen's left edge, px; hidden — null. */
   topRight(): number | null;
   refresh(): void;
+  refreshSky(): void;
   /** A room's screen, as a click on its chip. */
   room(id: string): void;
   /** The room the panel lists under a spot of the 3D (clientX, clientY); null: none there. */
