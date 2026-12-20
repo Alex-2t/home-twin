@@ -1,0 +1,216 @@
+# Furniture
+
+Furniture makes the 3D look like your home: sofas, beds, kitchen units, built-in wardrobes, rugs, plants and the rest of
+a catalog of about 270 pieces. You place it in **Furniture**, the second step in the row at the top of the editor. The
+guided setup (**Run setup**) has a **Furniture** step after **Link rooms**. It needs nothing from Home Assistant.
+
+<!-- picture: Furniture with the catalog on the left, a sofa selected on the plan, its panel with Color and Material, dashed distances to the walls -->
+
+## Find a piece in the catalog
+
+The tabs at the top of the catalog are rooms: **All**, **Bedroom**, **Living room**, **Kitchen**, **Storage**,
+**Office**, **Hallway**, **Bathroom**, **Kids' room**, **Climate**, **Decor** and **Garage & outdoor**.
+
+- **All** starts with **Popular** (the bed, the sofa, the wardrobe, kitchen units, the toilet, curtains, a rug…), then
+  every group by what things are: **Sofas**, **Beds**, **Wardrobes**, **Kitchen units**, **Appliances**, **Baths &
+  showers**, **Plants & vases**, **Heating & air** and more. Last: **Not in the catalog**, with the **Custom item**.
+- A room's tab shows that room's groups only; groups of one card go under **Other**. A click on a group's heading folds
+  it, and the catalog remembers that in this browser.
+- Each card shows the piece, its name and the size it comes in (width × depth, cm).
+
+Many pieces come in several looks, each a card of its own. Sofas, corner and U-shaped sofas and armchairs come in
+Modern, Scandinavian and Low styles, and also Chesterfield, Cloud, Curved, Channel-tufted and more; beds with six kinds
+of headboard, as a platform bed or a canopy bed; plants as a monstera, a fiddle-leaf fig, an olive tree and others. Once
+placed, the look is the piece's **Type** and can be changed there.
+
+To search, type in **Search furniture**. It searches the whole catalog, whatever tab is open, in the language the editor
+is shown in: "couch" finds the sofas, "oven" the cooktop, the tall cabinet, the stove and the microwave. Words that find
+nothing together are tried one by one: "single bed" finds the beds. When nothing is found, it says **Not found — add a
+custom item; the name is filled in.** and offers a **Custom item** named with what you typed.
+
+## Place a piece
+
+1. Open **Furniture**.
+2. Find the piece in the catalog.
+3. With a mouse, drag its card onto the plan and let go. Or click the card, then click the plan. On a touch screen, tap
+   the card, then tap the plan.
+
+The new piece is selected and its panel opens over it. Escape puts back a card you clicked. With the keyboard, focus a
+card and press Enter or Space: the piece goes to the middle of the plan in view.
+
+Where you drop it:
+
+- Near a wall (its back within about 50 cm), a piece turns its back to the wall and stands against it. Chairs, stools,
+  tables, the kitchen island, poufs, rugs and garden furniture do so only when dropped almost touching the wall.
+- Along the wall it snaps to a corner, the middle of the wall, the middle of a window, or the edge of a piece beside it.
+  A line on the plan shows what it snapped to.
+- Curtains dropped at a window centre on it and take its width plus 40 cm; a roller blind, plus 10 cm.
+- Hold Shift for no snapping. Away from walls the piece goes on a 5 cm grid.
+
+## Move, turn and mirror
+
+- **Move:** drag the piece. It snaps as when you place it; hold Shift for no snapping.
+- **Nudge:** with it selected, an arrow key moves it 1 cm, Shift+arrow 10 cm.
+- **Exact distance:** the selected piece shows dashed lines from its sides to the walls, in cm. Click a number, type the
+  distance (**Distance to wall, cm**) and press Enter. The piece never goes past the opposite wall.
+- **Turn:** press R (90°) or Shift+R (15°), or click **Rotate 90°** in the panel. After you turn a piece by hand,
+  dragging it keeps its turn and slides it along the walls, until the editor is opened again.
+- **Mirror:** corner pieces (a corner sofa, a chaise longue, a corner desk, the kitchen's corner cabinet, a shower, a
+  staircase) have **Mirror: left or right** in the panel.
+
+## Resize a piece
+
+- **Drag:** select it. Drag the white dot at its end for the width, the one in the middle of its front for the depth (a
+  corner sofa has them at the ends of its arms). The opposite side stays put. Steps of 5 cm; hold Shift for none.
+- **Type:** click **⋯** (**Exact size**) and type **W**, **D** and **H** in centimetres.
+
+The selected piece shows its width × depth under it. Each piece has its own limits, and a size past one stops there: a
+sofa is 130–400 cm wide and 80–150 cm deep, a bed 80–220 cm wide and 190–230 cm long, a rug 50–500 cm each way, a
+built-in wardrobe 160–270 cm high. With a ceiling height of your own (see
+[Walls and rooms](walls-and-rooms.md#wall-thickness)), pieces made to go floor to ceiling (wardrobes, tall units,
+shelves, curtains) can reach that ceiling, and nothing goes above it.
+
+## Set the height off the floor
+
+Pieces that can hang on a wall or stand on other furniture have **Above floor** under **⋯** (**Exact size**): the height
+of their bottom edge, in cm. They come at their usual height: wall cabinets at 145 cm, a picture at 120 cm, a TV at 80
+cm, a microwave, coffee machine or kettle at 90 cm (on a kitchen counter), a monitor, a printer or tabletop decor at 75
+cm (on a desk or table), an air conditioner at 215 cm. A piece does not rise onto what you put it on: set **Above
+floor** to the top of the piece under it. The highest it goes is the ceiling less its own height. On the plan, a piece
+off the floor is drawn dashed and paler.
+
+## Choose colour, material and look
+
+Select a piece. Its panel has a line for each choice it has:
+
+- **Color:** the piece's swatches (most wooden pieces: oak, walnut, white, graphite; sofas: linen, sand, grey and more),
+  and **Custom color** for any colour. A custom colour very close to a swatch becomes that swatch.
+- **Material:** what the colour is drawn in; **Auto** picks it from the kind of piece and its colour. Pieces in fabric
+  colours (sofas, armchairs, beds, curtains, rugs) offer fabrics (linen, bouclé, velvet, knit, teddy…) and leathers;
+  others offer woods (oak, walnut, teak, rattan…), brushed metal, leathers and stones (marbles, granites, travertine,
+  terrazzo, concrete). A wood or a stone sets its own colour; a colour picked after it tints it.
+- A second colour: a bed's **Bedding**, a chair's or bar stool's **Upholstery**, garden seats' **Cushions**, a rug's
+  border (with a pattern, **Second color**). Its first swatch, split in two, lets it follow the main colour.
+- **Pattern** (rugs): **Plain**, **Squares**, **Stripes**, **Mottled**, **Oriental**, **Lattice**, **Chevron**,
+  **Dots**, **Rings** or **Plaid**, in the rug's two colours.
+- **Type:** the looks of the piece's cards, or how it is (a sofa bed **Folded** or **Extended**, curtains **Open** or
+  **Closed**, a dresser's fronts). A type with a size of its own changes the size; the back stays where it was.
+- **Style:** a sofa bed's style (**Modern**, **Scandinavian**, **Low**, **Chesterfield**); for a plant, **Pot**
+  (**Ceramic**, **Fluted**, **Basket**, **On a stand**, **Urn**, **Concrete**).
+- **Fronts:** **Plain**, **Fluted**, **Panelled** or **Handleless**; a built-in wardrobe also **Mirrored**. One style
+  goes to all the kitchen units, all the built-in wardrobes, or all the sink cabinets and tall bathroom cabinets in the
+  room, and to a unit added there later.
+- **Worktop** and **Worktop material** (kitchen units with a worktop): grey stone, white quartz, oak, walnut, black
+  stone or any colour, and a stone or wood. One worktop goes to every unit with a worktop in the room.
+
+## Kitchens and built-in wardrobes
+
+**Base cabinets**, **Wall cabinets** and the **Built-in wardrobe** run along the walls and round corners.
+
+1. Drag or click the card onto the plan within 1.2 m of a wall.
+2. The run fills the free stretch of that wall: up to a corner, a door, a window at its height, or a piece standing at
+   the wall such as a fridge or a tall cabinet. Dropped on a door or window, it takes the longer free stretch beside it.
+   Where less than 60 cm is free, it comes 240 cm long.
+
+Select it to change it. It has a dot at each end and one in the middle of its front:
+
+- Drag an end: the run follows the walls round corners and snaps to corners and to the edges of doors and windows
+  (Shift: no snapping). It is at least 40 cm long. **W** under **⋯** is its length along the walls.
+- Drag the front dot for its depth. Drag the run itself to slide it along the walls, or into another room.
+
+A run does not turn and the arrow keys do not move it. It keeps its room and where its two ends are; its shape comes
+from the walls, so it follows them when you move a wall in **Plan**. The sink, cooktop, dishwasher and tall cabinet
+units are 60 cm wide, with the plinth and worktop of **Base cabinets**: side by side they read as one kitchen.
+
+## Add something not in the catalog
+
+1. Place the **Custom item** from **Not in the catalog**, or the one a search offers.
+2. Type its name in the field at the start of its panel (**Name it**) and press Enter. The name shows on the plan.
+3. Pick **Box** or **Cylinder** under **Type**, then its size, colour and **Above floor**.
+
+## Pieces on one another
+
+A click selects the piece on top, such as a fridge over the rug under it. Click it again without moving it for the one
+under it. Or right-click, or hold a finger still for half a second: a menu lists every piece there (a mouse over such a
+spot shows **Also here: … · right-click**). Pieces one above another (wall cabinets over base cabinets, a TV over its
+bench) show their names at the start of the panel: tap one to edit it.
+
+## Remove a piece
+
+1. Select it.
+2. Click the bin (**Remove**), or press Delete or Backspace.
+
+The list **Placed** at the foot of the catalog (folded at first) has every piece, its size and a ✕ (**Delete**); a piece
+with a warning is red there. Click a row to select its piece. To bring a piece back, press ⌘Z / Ctrl+Z.
+
+## Warnings: blocks a door, overlaps
+
+In **Furniture**, a piece drawn red has one of these:
+
+- **goes into a wall:** part of it is outside its room.
+- **blocks a door:** it stands where a door's leaf swings (as deep as the door is wide, up to 1 m, plus 5 cm), or within
+  30 cm of the doorway on the other side. An opening with no door and a garage door keep 30 cm clear on each side. A
+  piece hung above the top of the door does not block it.
+- **overlaps “…”:** it stands in another piece at the same height.
+
+Rugs, curtains, blinds and a parasol overlap nothing. Pieces one above the other do not overlap. A chair, a stool or an
+office chair may stand partly under a table or desk, as a real one does.
+
+The bar at the bottom of the plan names the first, for example “Sofa” blocks a door · 2 more: click it to select the
+piece or list them all. The selected piece's panel says what is wrong, and a door it blocks has its swing area drawn
+red. The warnings stop nothing: the plan is saved and drawn as it is.
+
+## In the setup
+
+In the guided setup, **Furniture** comes after **Link rooms** and before **Lights**. Its card says **Place furniture
+from the catalog.** Place what you like, then click **Done** (with nothing placed, **For later**).
+
+## In 3D and on the dashboard
+
+Every piece shows in the editor's 3D view, in **Preview** and on the dashboard (the Home Twin panel and the card), in
+its size, colour, type and pattern. On the plan, pieces are bright in **Furniture** and paler in other steps.
+
+- Materials (wood grain, a fabric's weave, marble) show when the 3D picture is **Realistic**, or with **Real materials
+  and shade** on. **Light** and **Economy** draw flat colours. See [The 3D view](3d-view.md).
+- A piece whose top is higher than 150 cm hides while its back is to the camera, as the wall behind it does, so a
+  wardrobe does not block the room. A built-in wardrobe or wall cabinets hide wall by wall. A staircase and a car do
+  not.
+
+## With Home Assistant
+
+Furniture is not linked to any entity by itself. Through other steps:
+
+- A switch or smart plug can be put on the piece it powers (a towel rail, a TV, a kettle): the 3D shows it on or off.
+  See [Switches and smart plugs](switches.md).
+- **Devices** can link curtains and blinds you placed here to a Home Assistant `cover`, and places air conditioners from
+  Home Assistant as pieces of furniture. See [Devices](devices.md).
+
+## Good to know
+
+- Each floor of a home has its own furniture. A staircase is placed from the **Stairs** group; see
+  [Floors and stairs](floors-and-stairs.md).
+- An [AI build](ai-build.md) places furniture from your video. Where nothing in the catalog matched, it makes a named
+  piece of its own from parts: you can rename, move, turn, resize or remove it, but it has no colours or types. A rug it
+  made may have a pattern of its own, **Custom** under **Pattern**; another drops it (⌘Z / Ctrl+Z brings it back).
+- **Unknown model “…”: drawn as a box** usually means the plan was made in a newer version of Home Twin: update Home
+  Twin. You can still move, turn and remove that piece.
+- If you change the ceiling height, pieces that reach the ceiling follow it, and anything above it comes under it.
+- In the plan file, furniture is the `furniture` list: each piece has its `model`, `x`, `y`, `w`, `d`, `h`, `rot`, and
+  as set `z`, `color`, `color2`, `tex`, `v`, `style`, `fronts`, `top`, `topTex`, `pat`, `patSpec`, `mx`, `name`; a
+  built-in run also its `room` and ends `a`, `b`. See the [plan format](../plan-format.md).
+
+## Questions
+
+**Why is my wardrobe red?** It goes into a wall, blocks a door or overlaps another piece. Select it: its panel says
+which, and a door it blocks shows red. It is only a warning.
+
+**How do I hang the TV higher?** Select it, click **⋯** and type the height of its bottom edge in **Above floor**.
+
+**My kitchen cabinets do not appear.** Base and wall cabinets need a wall: drop them within 1.2 m of one.
+
+**Can I copy a piece?** No, there is no copy. Place another from the catalog and set it the same way.
+
+**The search finds nothing.** It reads the names in the editor's language. Try another word, or place the **Custom
+item** it offers, already named.
+
+_Checked against Home Twin 0.7.0 and later changes (20 December 2026)._

@@ -1,0 +1,220 @@
+# The dashboard and the card
+
+The dashboard is where your home lives every day: the 3D model with a panel beside it that tells what is on and open,
+runs scenes and opens each room's page with its lights, climate, curtains and devices. It is the same view in three
+places: the Home Twin dashboard in Home Assistant's sidebar, the Home Twin card on any dashboard of yours, and
+**Preview** in the editor (at the end of the row of steps at the top), which shows how the dashboard will look.
+
+<!-- picture: the Home Twin dashboard on a wide screen, the 3D on the left, the panel on the right with Now, Scenes and Rooms -->
+
+## Put your home on its own dashboard
+
+The "Home Twin" item in Home Assistant's sidebar is the editor; only administrators see it ("Configure" on Home Twin
+under Devices & services opens it too). To give everyone the home:
+
+1. Open the editor ("Home Twin" in the sidebar).
+2. Open the menu behind the house button at the top left and click **Add to dashboard**. Until the dashboard exists,
+   **Preview** also has an **Add to dashboard** button at the top.
+
+The editor makes a Home Assistant dashboard named after your home, with a house icon, in every user's sidebar, one view
+filled by the card. A note says **Your home is on the dashboard “My home” in the sidebar.** (with your home's name), and
+the menu item then reads **Open dashboard**. It is an ordinary dashboard: rename or hide it in Home Assistant's
+settings.
+
+## Add the card to any dashboard
+
+1. Open a dashboard in Home Assistant and start editing it.
+2. Add a card and pick "Home Twin", or add a manual card with `type: custom:home-twin-card`.
+
+The integration loads the card itself: there is no resource to add. In the card's code you can add three options, for
+example `floor: Upstairs` or `height: 70vh`:
+
+| Option    | What it does                                                                                                                                                                                    |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `floor`   | The floor it opens on, by the floor's name, its Home Assistant floor or its id, in any letter case. Without it: a floor whose view was saved, else the entrance floor or the one nearest to it. |
+| `height`  | A number is pixels. Without it: 600 px, a compact card 360 px. In a panel view and in a sections view the card fills the space Home Assistant gives it instead.                                 |
+| `compact` | `false` keeps the card whole on any dashboard.                                                                                                                                                  |
+
+**The compact card.** Once the Home Twin dashboard exists, the card on any other dashboard (not in a panel view) is
+compact: the 3D as a live picture that does not turn (the page scrolls over it), **Now** over its top and the room chips
+along its bottom. A tap on the 3D, or on the ⤢ button (**Open**), opens the Home Twin dashboard; a tap on a room or its
+chip opens that room's page there.
+
+## The home's overview
+
+The panel opens on the overview. At its top are **Whole home** (in a home of several floors, the floor's name), the
+date, the range of the rooms' temperatures (balconies, terraces and saunas left out), the weather and a forecast strip:
+**Now**, then every 2 hours, with sunrise or sunset between. Under them come the sections, each only when it has
+something:
+
+- **Now**: a chip for each thing on or open: a leak and water shut off first, then **Open:** with a door or window
+  sensor's name, **Air out the bedroom** (CO₂ at 1000 ppm or more), **Lights**, **Air conditioner**, **Curtains open**,
+  **Cleaning**, with a count when there are several. A tap on a chip opens its room, or makes its rooms glow in 3D.
+  **Turn lights off** turns off every light that is on. Nothing on: **Everything is off**.
+- **Scenes**: **Home**, **Away** and **Night** (see below).
+- **Rooms**: a row per room with its temperature and a small line of its last hours, humidity and CO₂ (or **Lights on**
+  / **Lights off**), and badges for someone in the room, lights on and running climate. A tap opens the room. A room is
+  listed when it is linked to a Home Assistant area or has a light, a reading or a device.
+- **Lights & climate**: a tile per room with a round button for each light, curtain and air conditioner. When they do
+  not fit, the lights become one button (off turns off what is on, on turns on the main lights), then the curtains one,
+  and **+N** opens the room. A running air conditioner adds its target temperature, with − and +.
+- **Security**: a camera's picture (renewed every 10 seconds), the water valve and **Leaks**. The valve asks first:
+  **Tap again to shut off** or **Tap again to open**; a second tap within 4 seconds sends it.
+- **Cleaning**: robot vacuums, with a start button and **Return to dock** (see [Devices](devices.md)).
+- **Statistics**: what Home Assistant records, by **Climate**, **Energy** and **Connectivity**, over a **Week**,
+  **Month** or **Year**.
+
+**Notifications.** When the dashboard is at least 600 px wide and 500 px high, the home's events stack at the top right
+of the 3D; point at them or tap to open the list. Their gear turns **By hand**, **Automations**, **Hints** and
+**Connection** on or off for this browser (Automations and Connection start off). **Alerts** (a leak, the water valve,
+smoke, a vacuum's error) always show.
+
+## Open a room
+
+1. Tap the room in the 3D, its row in **Rooms**, its name in **Lights & climate**, or its chip in the strip under the
+   3D. With a mouse, pointing at a row or a chip makes the room's floor glow.
+2. The camera flies to the room, its floor is outlined, and the panel shows the room's page.
+3. To go back, tap the arrow (**Back**) at the top of the panel: the camera returns to where it was. The house button
+   (**Whole home**) at the bottom left of the 3D goes back to the overview from anywhere.
+
+**Switch a lamp in 3D.** In a room you opened, tap a lamp in the 3D (within about 22 px of it) to switch it, as its tile
+does. With a mouse the pointer turns into a hand over a lamp, with its name and state beside it; after a tap they show
+for a moment. A drag that starts on a lamp turns the view. In the overview, a tap opens the room instead.
+
+<!-- picture: a bedroom opened, the tip "Ceiling light / On" over the lamp that was tapped -->
+
+## A room's page
+
+At the top: **Back**, the room's name and a gear (**Customize panel**). The sections, in this order unless you change
+it, each only when the room has something for it:
+
+1. **Lighting**: a tile per lamp; tap to switch it. A lamp with a dimmer glows as far as its brightness and shows its
+   percent: drag sideways, or use ← →, to set it. With two lamps or more, a switch in the heading turns off all that are
+   on, or turns on the main lights. A slow lamp shows **Turning on…**; one that does not answer in 8 seconds shows **No
+   response**. See [Lights](lights.md).
+2. **Climate**: temperature, humidity and CO₂, each with a graph of the last hours (see [Sensors](sensors.md)).
+3. **Air conditioners**: the remote of each air conditioner or thermostat (see [Devices](devices.md)).
+4. **Curtains**: open, stop, close and a slider for each curtain or blind.
+5. **Devices**: a garage door opener's tile (see [Doors, windows and garage doors](doors-and-windows.md)) and a tile for
+   each switch that is not a light (see [Switches and smart plugs](switches.md)).
+6. **More in the room**: presence sensors, door and window sensors (**Open** or **Closed**) and the area's other
+   readings. Current, voltage, power, signal strength and the like are folded under **Technical readings · N**.
+
+Then any **Favorites** card you added. A room with none of these says **No lights or devices in this room**.
+
+**Someone in the room.** A motion, occupancy or presence sensor that sees someone gives the room a person badge in
+**Rooms**, a faint violet floor in 3D, and a line under **More in the room**: **Motion**, or when it last saw anyone.
+See [Sensors](sensors.md).
+
+## Run a scene
+
+Tap **Home**, **Away** or **Night** under **Scenes**; pointing at one tells what it does. Out of the box:
+
+| Scene     | Lights                                                                         | Curtains and blinds | Air conditioners |
+| --------- | ------------------------------------------------------------------------------ | ------------------- | ---------------- |
+| **Home**  | the hallway's and the kitchen's main lights on (all their lights without them) | open                | no change        |
+| **Away**  | all off                                                                        | no change           | off              |
+| **Night** | all off, except the hallway's other lights (strips, wall lights, lamps)        | closed              | no change        |
+
+The main lights are ceiling lights, pendants, spots and coves. The hallway and the kitchen are found by the room's name
+(a hallway, corridor, entrance, kitchen or kitchen-living room) in any of the editor's languages. Only what is not
+already as wanted gets a command; what Home Assistant cannot reach is skipped. The line under the buttons tells how it
+went, for example **Completed** · Commands sent: 3 · Already set: 2.
+
+## Change what a scene does
+
+1. Under **Scenes**, tap **Customize**, then the scene's tab: **Home**, **Away** or **Night**.
+2. For each device, listed by room, pick **Turn on** or **Turn off** (an air conditioner: **Turn on (last mode)**),
+   **Open** or **Close**, or **No change**.
+3. Tap **Save**. **Cancel** drops the changes; **Restore default actions** puts the defaults back in the lists. The
+   scene's button then says **Custom scene · actions: N** when you point at it.
+
+## Customize the panel
+
+1. In the overview, tap the gear beside **Whole home**. For a room, open it and tap the gear at the top of its page.
+2. The panel turns into a list of its cards, and **Add to panel** slides out beside it.
+3. Reorder: drag a card up or down; with a finger, hold it a moment first. From the keyboard: its handle and ↑ ↓.
+4. Remove: tap × on a card, or drag it onto **Add to panel**. A card with nothing in it now says **Empty now — hidden in
+   the panel**.
+5. Add: drag a card from **Cards**, or tap its +. **Favorites** can be added as often as you like: type its name over
+   **Favorites** and drag into it any devices, scenes and scripts from **Devices and scenes** (by room; **Search: name
+   or room** finds one). A device's + puts it into the last Favorites card.
+6. Tap **Done**, or **Cancel**. **Restore default** puts back the usual cards in their usual order.
+
+The overview's cards are **Now**, **Scenes**, **Rooms**, **Lights & climate**, **Security**, **Cleaning** and
+**Statistics**; a room's are **Lighting**, **Climate**, **Air conditioners**, **Curtains**, **Devices** and **More in
+the room**. A Favorites tile switches a light, switch, fan, siren, humidifier or toggle helper, runs a scene or script,
+presses a button, and opens or closes a cover. Anything else (a lock, a valve, a sensor, a camera…) opens its window in
+Home Assistant, so a stray tap never unlocks a door.
+
+## Cameras and the doorbell
+
+**All cameras.** The camera in **Security** is the one at the entrance (in a hallway, or named for a door, an entrance
+or a porch), else the first. With more than one, its tile says how many, and a tap opens **Cameras**: every camera of
+Home Assistant on one screen, each a still picture renewed every 2 seconds. Tap a camera to open Home Assistant's window
+for it, with its live stream; × or a tap outside closes the screen. With one camera, a tap opens its window at once.
+
+**The doorbell.** When a doorbell rings while the dashboard is open, a window **Someone is at the door** opens over it
+with the doorbell's name, the time and a camera's picture renewed every second: the doorbell's own camera (of the same
+Home Assistant device), else one in its room, else the entrance camera. **Open camera** opens the live stream; **Close**
+closes. The window closes by itself after 3 minutes; another ring keeps it open and sets the time anew.
+
+<!-- picture: the doorbell window over the dashboard, the porch camera's picture, Open camera and Close -->
+
+## Who can change what
+
+- **Everyone** who can open the dashboard sees the home and uses its controls; Home Assistant's own permissions decide
+  what a command may do.
+- **Administrators** also see **Customize panel** and the scenes' **Customize**. What they change is saved in the plan
+  in Home Assistant, so every dashboard and card shows it.
+- A card with no home yet says **Your home is not drawn yet**, with **Open the editor** for an administrator.
+
+## With Home Assistant
+
+| Entity                                                                                                                                           | On the dashboard                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `weather`                                                                                                                                        | the weather: `weather.home`, one named after the home's location, one from Met.no, else the first |
+| `camera`                                                                                                                                         | **Security**, **Cameras**, the doorbell window                                                    |
+| `event`, device class `doorbell`; a `binary_sensor` named for a doorbell ("doorbell", "ding", "visitor", and the word in the editor's languages) | the doorbell window                                                                               |
+| `binary_sensor`, device class `motion`, `occupancy` or `presence`                                                                                | someone in the room                                                                               |
+| `binary_sensor`, device class `moisture`                                                                                                         | **Leaks**, with the battery of its device                                                         |
+| `valve` of device class `water` or none                                                                                                          | the water valve in **Security**                                                                   |
+
+Hidden entities and those with an entity category are left out. The controls call Home Assistant's usual services, such
+as `light.turn_on`, `cover.set_cover_position` or `climate.set_temperature`.
+
+In the plan file, the overview's cards are in `panel` and a room's in the room's `panel`: `cards` in order (a built-in
+card by its `id`; a Favorites card with `type: 'entities'`, `title` and `entities`) and `removed`. Changed scenes are in
+`scenes`, an `action` for each device. See the [plan format](../plan-format.md).
+
+## Good to know
+
+- The card follows the plan: a save in the editor shows on every card at once.
+- On a phone or an upright tablet the 3D sits on top, the panel under it, and the room strip is hidden. Picture quality,
+  day and night and slow tablets: see [The 3D view](3d-view.md).
+- While the plan has no room (you started a new one), the dashboard shows the home kept before, and changes to its panel
+  are not saved.
+- A layout the same as the usual one is not stored; a card a later version of Home Twin adds takes its usual place even
+  in a layout you changed.
+- A device added after you changed a scene is in it only once you pick an action for it. A `climate` entity that only
+  heats (a boiler, a radiator thermostat) is in no scene.
+- A doorbell ring from before the dashboard opened, or one older than a minute when it hears of it (a tablet that
+  slept), opens no window. The examples at twin.sync.md have no doorbell.
+- After an update of Home Twin, an open card says **Home Twin was updated** with **Reload**.
+
+## Questions
+
+**How do I get the 3D home on my wall tablet?** In the editor, click **Add to dashboard**, then open that dashboard on
+the tablet. Or add the Home Twin card to the tablet's own dashboard.
+
+**Can my family change the panel or the scenes?** Only Home Assistant administrators can. Everyone uses the controls.
+
+**The Home scene does nothing.** It finds the hallway and the kitchen by their names. Tap **Customize** under **Scenes**
+and pick the lights it turns on.
+
+**How do I make the card show the upper floor?** Add `floor: Upstairs` (the floor's name) to the card.
+
+**Tapping a lamp in 3D opens the room instead.** Lamps take taps only in a room you opened: tap once to open the room,
+then tap the lamp.
+
+_Checked against Home Twin 0.7.0 and later changes (20 December 2026)._

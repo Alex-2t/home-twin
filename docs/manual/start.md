@@ -1,0 +1,220 @@
+# Start a home
+
+Every home in Home Twin begins on the start screen. You trace your plan over a photo of it, draw it from scratch, let
+the AI build it, or open an example to look around. A new home then asks a few questions (flat or house, how many
+floors, the floor area), and the guided setup takes you through the steps one at a time. The editor works the same in
+Home Assistant (the Home Twin panel in the sidebar) and in a browser at [twin.sync.md](https://twin.sync.md); what
+differs is at the end of this page.
+
+<!-- picture: the start screen on a return, with the Continue card, Build with AI, Draw it yourself and the examples row -->
+
+## The start screen
+
+It shows when you open the editor, and when you choose **New plan…** in the menu behind the house button at the top
+left.
+
+- **Your plan.** On a first visit the screen says **Your home in 3D**. Once you have worked on a plan, it says **Welcome
+  back** and shows your plan as a card: its drawing, name, area, rooms and when it was last changed. Click **Continue**
+  to open it. In Home Assistant, once your home has its dashboard, the card is headed **On your dashboard**. Under the
+  card is **Version history** (see [Versions and backups](versions.md)).
+- **Build with AI.** The AI reads a photo of your plan into walls, rooms, doors and windows, and with a package it
+  furnishes the home from a video walk. The card says what is free for you and shows only where the AI build's service
+  answers. See [The AI build](ai-build.md).
+- **Draw it yourself.** **Over a plan photo** or **From scratch**, free and with no sign-in. On a return these sit under
+  **Start over**: your current plan is kept (see [Start over](#start-over-or-open-another-plan)).
+- **Or open an example.** On twin.sync.md, a row of five examples and **All examples**. In Home Assistant they open on
+  twin.sync.md in a new tab: from **See example homes**, or, where the AI build's service answers, from the row **Try it
+  in 3D** and its **All homes**.
+- **Restore previous plan** shows at the bottom when an earlier plan is kept.
+
+## Open an example
+
+Examples are finished homes to look around and try: flats of different sizes, designer interiors, and houses of one and
+two floors. Each has its own demo Home Assistant, so its lamps switch, its curtains and air conditioners work and its
+sensors show readings.
+
+1. On the start screen, click an example in the row, or **All examples** to see them all.
+2. The example opens in **Preview**, as it would look on a dashboard. **Plan** and the other steps at the top open it in
+   the editor.
+
+- The page may reload for the example's demo data. You change your own copy: the example itself never changes, and
+  opening it again starts it afresh.
+- If your own plan was open, it is kept. The editor says so, for example **“Loft” is open. Your plan is saved.** Click
+  **Restore my plan** to go back to yours, or **Got it** to close the note.
+- While an example is open, **Examples** beside the house button (**Back to the examples**) leads back to the start
+  screen; from a gallery home, back to the gallery.
+
+**All examples** opens the gallery, **Examples**: a large card for each home with its area and rooms, and chips to show
+**All**, **Apartments**, **Houses** or **Designer**. It can also list homes made with the AI build, marked **Built by
+AI**. A gallery home opens in **Preview** as an example does, as your own copy.
+
+## Trace your plan over a photo
+
+1. On the start screen, under **Draw it yourself**, click **Over a plan photo**.
+2. Pick a picture of your floor plan: a photo or a scan, as an image file.
+3. Answer the questions of the new home (below) and click **Next**.
+4. Draw the outline over your home's outer corners ([Walls and rooms](walls-and-rooms.md#draw-the-outline)).
+
+The photo lies under the plan. If it is a little tilted, up to about 20°, it is turned straight at once, along the
+plan's lines. The round **Rotate photo** handle above it turns it back or further; the step card says **Photo at an
+angle? Turn it by the circle above the photo.**
+
+Not sure of the floor area? **Don't know — use a wall** takes the scale from a wall instead: click its two inner
+corners, type its length in **Length, cm** and press Enter, or click **Skip**. **Set scale from a wall** on the step
+card does it later ([Walls and rooms](walls-and-rooms.md#trace-over-a-plan-photo)).
+
+## Draw from scratch
+
+1. On the start screen, under **Draw it yourself**, click **From scratch**.
+2. Answer the questions of the new home (below) and click **Next**. Or click **Don't know — draw by eye** and draw at
+   any size, reading the sizes beside the pointer.
+3. The **Outline** step opens with the rectangle tool on and about 10 × 7 m of plan in view. Draw your home's outline.
+
+## The questions of a new home
+
+<!-- picture: the new home dialog with Flat or house?, How many floors? with four tiles, Basement, Floor area and the balcony box -->
+
+Both ways open one dialog:
+
+- **Flat or house?** Tap **Flat** or **House**. A house gets the **Outside** step for its roof; a flat has none. Until
+  you tap one, it follows the floors: two floors or more, or a basement, make it a house. You can change it later in
+  **Settings**, **Home type** (see [The roof](roof.md)).
+- **How many floors?** 1, 2, 3 or 4. When Home Assistant has floors, the count starts at how many of them are not below
+  ground, and the floors take their names. Otherwise two floors are **Downstairs** and **Upstairs**; other homes get
+  **Ground floor**, **Floor 2** and so on, and **Basement**. You draw the ground floor first. More floors come later
+  with **Add a floor**; see [Floors and stairs](floors-and-stairs.md).
+- **Basement**: a box offered for a house or a home of two floors or more. It is ticked already when Home Assistant has
+  a floor below ground, and then shows that floor's name.
+- **Floor area**: the area from your documents, in m², from 5 to 5000 (a comma or a point for decimals). With several
+  floors it is the ground floor's only, and the title names it, for example **Floor area: Downstairs**. The other floors
+  come later, one at a time.
+- **Balcony is included in the area**: shown for a flat of one floor. Tick it when the area in your documents counts the
+  balcony or loggia. It is ticked at first, and this browser remembers your last answer.
+
+Click **Next** to go on. **Don't know — use a wall** or **Don't know — draw by eye**, or Esc, goes on without an area.
+To change the area before you draw the outline, click **Back** on the **Outline** step: the dialog opens again.
+
+The area sets the plan's scale. The outline you draw is sized so that about 90% of it is the area you gave; the rest is
+walls. After **Link rooms**, when the rooms have their names, the sizes are fitted again to the rooms themselves: their
+total, less their walls and any shaft or column. Rooms named balcony, loggia or terrace count only when **Balcony is
+included in the area** was ticked. A scale set from a wall takes over from the area.
+
+## The guided setup
+
+A new home starts the setup by itself. Its card shows a line of dots for the steps, what to do now, and the step's
+buttons. On a computer the card is a panel on the left with a short clip of the step; on a phone or an upright tablet it
+sits at the bottom, and **Watch how** plays the clip.
+
+| Step                  | What you do                                                               | To go on                                                                       |
+| --------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1 **Outline**         | Draw the outer rectangle of your home                                     | goes on by itself once it is drawn                                             |
+| 2 **Rooms**           | Split it into rooms ([Walls and rooms](walls-and-rooms.md))               | **Done**; **One room** while nothing is split                                  |
+| 3 **Windows & doors** | Add them ([Doors and windows](doors-and-windows.md))                      | **Done**; **For later** while none is added                                    |
+| 4 **Link rooms**      | Pick each room's Home Assistant area ([Rooms and areas](areas.md))        | **Done**; **Continue** with some skipped; **Finish later** while some are left |
+| 5 **Furniture**       | Place furniture ([Furniture](furniture.md))                               | **Done**; **For later** while none is placed                                   |
+| 6 **Lights**          | Check each light and where it stands ([Lights](lights.md))                | **Finish placing lights**; **Finish later** while some are left                |
+| **Devices**           | Check devices and switches ([Devices](devices.md))                        | **Done**                                                                       |
+| **Sensors on walls**  | Save the 3D view, then keep the readings you want ([Sensors](sensors.md)) | **Save view** or **For later**, then **Done**                                  |
+
+The last two are optional: where Home Assistant has something for them, the setup first asks, for example **Show sensor
+readings on the walls — temperature, humidity, CO₂?** Click **Show** or **Skip**; a skipped one is not asked again.
+
+At the end a summary says **The basics are done — your home is in 3D.**, or **You can return to deferred steps at any
+time.** with each step left and its state; click one to go to it. **See the result** opens **Preview**; in Home
+Assistant, **Add to dashboard** there makes the home's dashboard (see [The dashboard](dashboard.md)). **Continue
+later**, shown while steps are left, closes the summary. In a home of several floors, a floor still to set up is offered
+instead: **Downstairs is ready.** and **Next: Upstairs**.
+
+### Move through the steps
+
+- **The dots:** one numbered dot for each main step, with a tick when it is done and an orange ring when it is put off,
+  then dashed dots for **Devices** and **Sensors on walls**. Hover a dot for its name and state (**Done**, **For
+  later**, **In progress** or **Not started**). Click or tap a dot to go to that step, where it can be done now.
+- **Back** goes to the step before. On **Outline** it opens the floor area again. On **Rooms** it takes the outline away
+  to draw it again; if you added walls, windows or doors, it asks first. ⌘Z / Ctrl+Z brings them back.
+- **Exit setup** (top right of the card, a cross on a narrow screen) closes the setup: **Setup closed — carry on in the
+  modes at the top.** **Undo** there reopens the step.
+- **Run setup**, in the menu behind the house button, comes back: it opens the first main step that is not done,
+  including one put off. When all six are done, it goes on to **Devices** and **Sensors on walls** (unless you skipped
+  them or Home Assistant has nothing for them), then the summary.
+
+Which steps are done and which are put off is saved with the plan. A step counts as done only while the plan still has
+what it made: remove every door and window, and **Windows & doors** is in progress again. Leave in the middle of the
+setup, and when you come back in the same browser, it opens on the step you left.
+
+## The home's name
+
+Your own home is called **My home**: that name shows at the top of the menu behind the house button and on the
+**Continue** card. An example, a gallery home or a plan file keeps the name it has; the editor has no field to rename a
+home. In Home Assistant the dashboard that **Add to dashboard** makes takes the name.
+
+## Where your plan is saved
+
+- **In Home Assistant:** the plan and its photos are saved in Home Assistant, as you work. Every browser that opens the
+  Home Twin panel, and every dashboard card, sees the same plan. **Saved** at the top right says so. Without a
+  connection it reads **Not saved**; your changes are kept in this browser and sent when Home Assistant is back.
+- **On twin.sync.md:** in this browser, as you work (**The plan saves automatically in this browser**). Another browser
+  or device does not see it. While you are signed in to the AI build's account, your own plan is also kept on that
+  account; the plan photo stays in the browser.
+
+To bring it into Home Assistant, sign in there with the same account, open **Version history**, pick **Drawn on
+twin.sync.md** under **In your account** and click **Take this plan**; lights, sensors and devices your Home Assistant
+lacks are left out. Or use **Save to file** on the site and **Open from file…** in Home Assistant.
+
+## Start over or open another plan
+
+All of these are in the menu behind the house button:
+
+- **New plan…** opens the start screen. Pick **Over a plan photo** or **From scratch** there.
+- **Open from file…** opens a plan file (`.json`). One that is not a plan gives **This isn't a plan file.**
+- **Save to file** downloads the plan as `plan.json`. The plan photo is not in it.
+- **Restore previous plan** swaps the plan open now with the one kept before.
+
+Starting a new home, opening an example or a gallery home, opening another plan's file or taking a home built with AI
+keeps the plan you had as the previous plan, with its photo. One is kept: the next replaces it. An empty plan, or an
+example you have not changed, is not kept. **Restore previous plan** (also on the start screen and in **Version
+history**) brings it back, and the plan you leave becomes the previous one, so you can swap back. In Home Assistant the
+previous plan is kept in Home Assistant, and the dashboard shows it while a new plan has no rooms.
+
+## In Home Assistant and on twin.sync.md
+
+|                      | In Home Assistant                                     | On twin.sync.md                                         |
+| -------------------- | ----------------------------------------------------- | ------------------------------------------------------- |
+| Who opens it         | administrators: Home Twin in the sidebar              | anyone, with no account                                 |
+| Home Assistant       | yours: its areas, floors, lights, sensors and devices | the demo data of an example                             |
+| The plan             | saved in Home Assistant                               | saved in this browser, and on your account if signed in |
+| Examples and gallery | open on twin.sync.md, in a new tab                    | in the editor                                           |
+| Dashboard            | **Add to dashboard** in **Preview**                   | **Preview** only                                        |
+
+## Good to know
+
+- During **Outline** and **Rooms**, and while the home has no rooms, the steps after **Plan** in the top bar and
+  **Preview** are dimmed. They still open.
+- Each floor of a home of several goes through the setup on its own ([Floors and stairs](floors-and-stairs.md)).
+- An [AI build](ai-build.md) of one floor asks **Flat or house?** when it finishes.
+- For a house, or a home of several floors, the balcony box is not shown, and rooms named balcony or terrace never count
+  in its area.
+- An example or a gallery home counts as your own plan once you change its rooms (not only its furniture or lights).
+  Starting another home then keeps it as the previous plan, in place of the one kept before.
+
+## Questions
+
+**I started a new plan by mistake. How do I get my old one back?** Open the menu behind the house button and choose
+**Restore previous plan**. The new plan becomes the previous one, so you can swap back.
+
+**Can I move the plan I drew on twin.sync.md into Home Assistant?** Yes. Signed in, take it from **Version history** in
+Home Assistant, or move it with **Save to file** and **Open from file…**.
+
+**How do I rename my home?** The editor has no field for it: your own home is called **My home**.
+
+**I skipped a step. How do I get back to it?** Choose **Run setup** in the menu behind the house button, or click the
+step's dot on the setup card. Every step also works from the top bar.
+
+**Should I tick the balcony box?** Tick it when the area in your documents counts the balcony or loggia. It only changes
+which rooms count when the sizes are fitted to the area.
+
+In the plan file, the home's name is `name`, the area you gave `docArea` with `docBalcony` for the balcony box, flat or
+house `dwelling`, and the setup's steps `onboarding.steps` (each `in_progress`, `confirmed` or `deferred`). See the
+[plan format](../plan-format.md).
+
+_Checked against Home Twin 0.7.0 and later changes (20 December 2026)._
