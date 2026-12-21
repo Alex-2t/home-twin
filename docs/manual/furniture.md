@@ -30,7 +30,8 @@ Under **Smart home**, place a model and choose its **Status entity**. For exampl
 to **Home battery**, a charging switch to **EV charger**, or an operating signal to **Heat pump**. The indicator
 fills to a percentage. A positive number or an active state lights the full strip. Off, unknown and unavailable
 states leave it dark. An unlocked lock lights the strip. A thermostat or heat pump's `climate` entity counts as
-active while it is heating, cooling, drying or running its fan, not merely while it is set to a mode. The fans on the
+active while it says it is heating, cooling, drying or running its fan (its `hvac_action`), not merely while it is set
+to a mode; one that does not say what it is doing counts as active in any mode but off. The fans on the
 outdoor unit and heat pump turn while active. A **Robot mower** reporting `mowing` makes a short pass in the
 direction it faces on a **Lawn** with room ahead; parked by the lawn's edge or by a piece of furniture, it drives
 away from it if it faces the lawn. The animation illustrates activity. Its position on the plan stays fixed and is independent
