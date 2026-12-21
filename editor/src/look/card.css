@@ -3038,8 +3038,13 @@ div.tile:not(.wide) {
     -webkit-mask-image: var(--fade);
     mask-image: var(--fade);
   }
+  /* The strip ends where the panel begins: a padding there let the chips that do not fit scroll on under the panel,
+     drawn over its glass, which lies below the strip. Its last 17 px fade out, so its tint meets the glass without an
+     edge and a chip scrolled there fades rather than being cut. */
   .room-strip {
-    padding-right: calc(var(--panel-w) + 17px);
+    right: var(--panel-w);
+    -webkit-mask-image: linear-gradient(to left, transparent, #000 17px);
+    mask-image: linear-gradient(to left, transparent, #000 17px);
   }
   .note-gear {
     right: calc(var(--panel-w) + 20px);
@@ -6218,6 +6223,9 @@ button.mini-tile:hover:not(:disabled) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .island-view :is(.forecast, .scene-choices button, .room-list, .floor-float, .view-controls, .note-gear) {
-    transition: background-color 0.45s ease, border-color 0.45s ease, color 0.45s ease;
+    transition:
+      background-color 0.45s ease,
+      border-color 0.45s ease,
+      color 0.45s ease;
   }
 }

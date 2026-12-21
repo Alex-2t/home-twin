@@ -57,8 +57,15 @@ function openWindow(search: string, roomIds = ['living', 'bed']): FakeWindow {
   return {ha, ed, plan};
 }
 
-// a message crosses the channel on a later turn of the event loop
-const delivered = (): Promise<void> => new Promise(done => setTimeout(done, 20));
+// a message crosses the channel on a later turn of the event loop: a few milliseconds, more on a busy machine (the whole
+// suite running at once), so what should arrive is waited for until it has, and only what should not for a fixed while
+const CHANNEL_TURN_MS = 20;
+const LONGEST_DELIVERY_MS = 2000;
+const delivered = (): Promise<void> => new Promise(done => setTimeout(done, CHANNEL_TURN_MS));
+async function deliveredWhen(arrived: () => boolean): Promise<void> {
+  const giveUpAt = Date.now() + LONGEST_DELIVERY_MS;
+  while (!arrived() && Date.now() < giveUpAt) await delivered();
+}
 
 test('the link id is taken from the address only when it is a plain name', () => {
   assert.equal(linkId('?show&link=ab12cd'), 'ab12cd');
@@ -79,7 +86,12 @@ test('a command and day / night in one window happen in the other', async () => 
   await desk.ha.call('light', 'turn_on', {entity_id: 'light.living'});
   await desk.ha.call('cover', 'open_cover', {entity_id: 'cover.curtain'});
   phone.ed.toggleNight();
-  await delivered();
+  await deliveredWhen(
+    () =>
+      phone.plan.lights[0].on === true &&
+      phone.ha.entity('cover.curtain')!.state === 'opening' &&
+      desk.ed.dayMode() === 'auto',
+  );
   assert.equal(phone.plan.lights[0].on, true, 'the lamp is on in the phone');
   assert.equal(phone.ha.entity('cover.curtain')!.state, 'opening', 'the curtain is opening in the phone');
   assert.equal(desk.ed.dayMode(), 'auto', 'day / night stepped in the phone is stepped on the desktop');
@@ -93,7 +105,9 @@ test('a window that joins later takes what the first one shows', async () => {
   desk.plan.lights[2].on = true;
   const phone = openWindow('?show&link=t2');
   phone.ed.showcaseLight();
-  await delivered();
+  await deliveredWhen(
+    () => phone.plan.lights[2].on === true && phone.ha.entity('cover.curtain')!.state === 'opening',
+  );
   assert.deepEqual(
     phone.plan.lights.map(lamp => lamp.on),
     [false, true, true],

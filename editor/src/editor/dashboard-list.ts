@@ -27,7 +27,7 @@ export function dashboardList(
       <small hidden>${esc(t('Rename or delete published dashboards in Home Assistant.'))}</small>
     </div>
     <form id="dash-form" hidden>
-      <input maxlength="64" required placeholder="${esc(t('Dashboard name'))}" aria-label="${esc(t('Dashboard name'))}">
+      <input maxlength="64" placeholder="${esc(t('Dashboard name'))}" aria-label="${esc(t('Dashboard name'))}">
       <small role="alert"></small>
       <div><button type="button">${esc(t('Cancel'))}</button><button type="submit" class="primary"></button></div>
     </form>

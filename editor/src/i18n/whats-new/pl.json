@@ -1,8 +1,8 @@
 {
  "0.8.0": [
-  "Otoczenie zastępuje Na zewnątrz i pozwala ustawić dach oraz utworzyć kilka pulpitów z różnymi widokami każdego domu. Konfiguracja nie pyta już, czy to mieszkanie, czy dom. Na latającej wyspie każdy pulpit może śledzić lokalny czas i pogodę z Home Assistant lub zachować twoje ustawienia. Nocą pojawiają się fantastyczne stworzenia. Wybierz daty dla lampek i sań Mikołaja.",
-  "Wypróbuj nowe style wnętrz, meble ogrodowe i modele pokazujące stan inteligentnych urządzeń. W katalogu mebli karta Wszystkie pokazuje teraz grupy jako kafelki z obrazkami zamiast wszystkich mebli naraz. Dotknij lampy w 3D, aby ją włączyć lub wyłączyć. Pokoje, w których ktoś jest, lekko się podświetlają, wszystkie kamery otwierają się na jednym ekranie, a dzwonek do drzwi otwiera własne okno.",
-  "Sceny działają na wszystkich piętrach, a brama garażowa w Ulubionych otwiera się dopiero po drugim dotknięciu. Na końcu konfiguracji edytor raz prosi o gwiazdkę na GitHubie; kliknięcie jest liczone tylko wtedy, gdy udostępniasz statystyki użycia."
+  "Otoczenie zastępuje Na zewnątrz: dach i kilka pulpitów, każdy z własnym widokiem. Nowy dom nie pyta już, czy to mieszkanie, czy dom. Latająca wyspa śledzi lokalny czas i pogodę z Home Assistant lub twój wybór; nocą fantastyczne stworzenia, lampki w wybrane daty.",
+  "Nowe style wnętrz, meble ogrodowe i modele urządzeń pokazujące ich stan; karta Wszystkie w katalogu pokazuje grupy jako kafelki. Dotknij lampy w 3D, aby ją przełączyć. Pokoje, w których ktoś jest, świecą, wszystkie kamery na jednym ekranie, dzwonek otwiera własne okno.",
+  "Sceny działają na wszystkich piętrach, a brama garażowa w Ulubionych otwiera się po drugim dotknięciu. Otwarty pulpit sam wraca po restarcie Home Assistant. Konfiguracja raz prosi o gwiazdkę na GitHubie; kliknięcie liczy się tylko, gdy udostępniasz statystyki użycia."
  ],
  "0.7.0": [
   "Domy mają dach: wybierz go w nowym kroku Na zewnątrz, a podgląd i karta pokażą dom z zewnątrz. Nowy dom zaczyna się od pytania: mieszkanie czy dom.",

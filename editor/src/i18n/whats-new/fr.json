@@ -1,8 +1,8 @@
 {
  "0.8.0": [
-  "Environnement remplace Extérieur et permet de régler le toit et de créer plusieurs tableaux de bord avec des vues différentes pour chaque logement. La configuration ne demande plus de choisir entre maison et appartement. Sur l’île flottante, chaque tableau de bord suit l’heure locale et la météo de Home Assistant ou garde vos choix. Des créatures apparaissent la nuit. Choisissez les dates des guirlandes et du traîneau du Père Noël.",
-  "Découvrez les nouveaux styles d’intérieur, le mobilier de jardin et les modèles qui affichent l’état des appareils connectés. Dans le catalogue de mobilier, l’onglet Tout présente désormais les groupes en vignettes illustrées au lieu de tous les meubles d’un coup. Touchez une lampe dans la 3D pour l’allumer ou l’éteindre. Les pièces où quelqu’un se trouve s’éclairent légèrement, toutes les caméras s’ouvrent sur un seul écran, et une sonnette qui sonne ouvre sa propre fenêtre.",
-  "Les scènes agissent sur tous les étages, et une porte de garage dans les Favoris demande d’appuyer une seconde fois avant de s’ouvrir. À la fin de la configuration, l’éditeur demande une fois une étoile sur GitHub ; un clic n’est compté que si vous partagez les statistiques d’utilisation."
+  "Environnement remplace Extérieur : le toit et plusieurs tableaux de bord, chacun sa vue. Un nouveau logement ne demande plus maison ou appartement. L’île flottante suit l’heure locale et la météo de Home Assistant ou votre choix ; créatures la nuit, guirlandes aux dates choisies.",
+  "Nouveaux styles d’intérieur, mobilier de jardin et modèles qui montrent l’état des appareils ; l’onglet Tout du catalogue montre les groupes en vignettes. Touchez une lampe en 3D pour l’allumer ou l’éteindre. Les pièces occupées s’éclairent, les caméras sur un écran, la sonnette ouvre une fenêtre.",
+  "Les scènes agissent sur tous les étages, une porte de garage dans les Favoris demande un second appui. Un tableau de bord ouvert revient seul après un redémarrage de Home Assistant. Une étoile sur GitHub est demandée une fois ; un clic ne compte qu’avec les statistiques."
  ],
  "0.7.0": [
   "Les maisons ont un toit : choisissez-le dans la nouvelle étape Extérieur, et l’aperçu et la carte montrent la maison de l’extérieur. Un nouveau logement demande d’abord : appartement ou maison.",

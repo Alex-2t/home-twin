@@ -1,8 +1,8 @@
 {
  "0.8.0": [
-  "Entorno sustituye a Exterior e incluye el tejado y varios paneles con vistas distintas para cada vivienda. Ya no se pregunta si es un piso o una casa. En la isla flotante, cada panel puede seguir la hora local y el tiempo de Home Assistant o mantener los que elijas. De noche aparecen criaturas fantásticas. Elige las fechas de las guirnaldas de luces y el trineo de Papá Noel.",
-  "Hay nuevos estilos de interior, muebles de jardín y modelos de dispositivos inteligentes que muestran su estado. En el catálogo de muebles, la pestaña Todos muestra ahora los grupos como mosaicos con imágenes en lugar de todas las piezas a la vez. Toca una lámpara en el 3D para encenderla o apagarla. Las habitaciones donde hay alguien brillan levemente, todas las cámaras se abren en una sola pantalla y, cuando suena el timbre, se abre su propia ventana.",
-  "Las escenas actúan en todas las plantas, y una puerta de garaje en Favoritos pide un segundo toque antes de abrirse. Al final de la configuración, el editor pide una vez una estrella en GitHub; un clic solo se cuenta si compartes las estadísticas de uso."
+  "Entorno sustituye a Exterior: el tejado y varios paneles, cada uno con su vista. Una vivienda nueva ya no pregunta si es piso o casa. La isla flotante sigue la hora local y el tiempo de Home Assistant o lo que elijas; criaturas de noche y guirnaldas en las fechas elegidas.",
+  "Nuevos estilos de interior, muebles de jardín y modelos inteligentes con su estado; la pestaña Todos del catálogo muestra los grupos en mosaicos. Toca una lámpara en el 3D para encenderla o apagarla. Las habitaciones con alguien brillan, las cámaras en una pantalla, el timbre abre una ventana.",
+  "Las escenas actúan en todas las plantas, y una puerta de garaje en Favoritos pide un segundo toque. Un panel abierto vuelve solo tras reiniciar Home Assistant. La configuración pide una vez una estrella en GitHub; un clic solo cuenta si compartes las estadísticas de uso."
  ],
  "0.7.0": [
   "Las casas tienen tejado: lo eliges en el nuevo paso Exterior, y la vista previa y la tarjeta muestran la casa desde fuera. Una vivienda nueva pregunta primero: piso o casa.",

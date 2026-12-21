@@ -156,7 +156,7 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet are in the wa
   message is shown.
 - A gable or hip roof needs a small extra file the first time it is shown; a flat or shed roof does not. If the file
   cannot be loaded (for example offline), the roof's panel says **Could not load the roof: check the connection and try
-  again**, with **Try again**.
+  again**, with **Try again**, which asks for the file again at once.
 - An AI build does not make the roof. Later rounds of the same build keep your roof.
 - Not there yet: chimneys, dormers and roof windows, a choice of facade colour, and the garden or plot around the house.
 - In the plan file the roof is `roof` (see [the plan format](../plan-format.md)).

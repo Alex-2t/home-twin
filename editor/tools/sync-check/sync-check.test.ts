@@ -224,6 +224,20 @@ test('sync check: a release needs its notes in every language', () => {
   ]);
 });
 
+test('sync check: a release line the popup would cut is found', () => {
+  const root = makeRepository(repository => {
+    fs.writeFileSync(
+      path.join(repository, 'editor/src/i18n/whats-new/ru.json'),
+      JSON.stringify({'0.8.0': ['Short.', 'x'.repeat(301), 'Three.', 'Four.']}),
+    );
+  });
+  const found = texts(checkReleaseNotes({root, release: '0.8.0'}));
+  assert.deepEqual(found, [
+    'wrong editor/src/i18n/whats-new/ru.json:1 0.8.0: 4 lines: the popup shows 3.',
+    'wrong editor/src/i18n/whats-new/ru.json:1 0.8.0: line 2 has 301 characters: the popup cuts it at 300.',
+  ]);
+});
+
 test('sync check: every check reads this repository without failing', () => {
   const root = path.resolve(import.meta.dirname, '..', '..', '..');
   const failed = runChecks({root}).filter(finding => finding.text.startsWith('Checking '));

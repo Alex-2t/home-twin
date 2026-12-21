@@ -1,8 +1,8 @@
 {
  "0.8.0": [
-  "Ambiente sostituisce Esterno e permette di configurare il tetto e creare più dashboard con viste diverse per ogni abitazione. Non viene più chiesto se è un appartamento o una casa. Sull’isola volante ogni dashboard può seguire l’ora locale e il meteo di Home Assistant o mantenere le tue scelte. Di notte compaiono creature fantastiche. Scegli le date delle luminarie e della slitta di Babbo Natale.",
-  "Prova i nuovi stili di interni, i mobili da giardino e i modelli che mostrano lo stato dei dispositivi intelligenti. Nel catalogo degli arredi, la scheda Tutti mostra ora i gruppi come riquadri con immagini invece di tutti i pezzi insieme. Tocca una lampada nel 3D per accenderla o spegnerla. Le stanze in cui c’è qualcuno si illuminano appena, tutte le videocamere si aprono in un’unica schermata e un campanello che suona apre la sua finestra.",
-  "Le scene agiscono su tutti i piani e una porta del garage nei Preferiti chiede un secondo tocco prima di aprirsi. Alla fine della configurazione l’editor chiede una volta una stella su GitHub; un clic viene contato solo se condividi le statistiche d’uso."
+  "Ambiente sostituisce Esterno: il tetto e più dashboard, ognuna con la sua vista. Una nuova abitazione non chiede più se è un appartamento o una casa. L’isola volante segue l’ora locale e il meteo di Home Assistant o la tua scelta; creature di notte, luminarie nelle date scelte.",
+  "Nuovi stili di interni, mobili da giardino e modelli smart che mostrano il loro stato; la scheda Tutti del catalogo mostra i gruppi a riquadri. Tocca una lampada nel 3D per accenderla o spegnerla. Le stanze occupate si illuminano, le videocamere in una schermata, il campanello apre una finestra.",
+  "Le scene agiscono su tutti i piani e una porta del garage nei Preferiti chiede un secondo tocco. Una dashboard aperta torna da sola dopo il riavvio di Home Assistant. La configurazione chiede una volta una stella su GitHub; un clic conta solo se condividi le statistiche d’uso."
  ],
  "0.7.0": [
   "Le case hanno un tetto: lo scegli nel nuovo passo Esterno, e l’anteprima e la scheda mostrano la casa da fuori. Una nuova abitazione chiede prima: appartamento o casa.",

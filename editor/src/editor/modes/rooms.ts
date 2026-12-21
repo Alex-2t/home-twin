@@ -469,7 +469,8 @@ export function roomsMode(ed: Editor): RoomsMode {
   function openStep(): void {
     const has = plan().openings.length > 0;
     const W = selWall();
-    const choose = W && !W.open && (['window', 'door'] as const).some(k => ops.can(W, k));
+    // a railing takes no window or door (its buttons are the glass and the wall back): the card does not ask for one
+    const choose = W && !W.open && !W.rail && (['window', 'door'] as const).some(k => ops.can(W, k));
     const state = sel().opening ? 'edit' : choose ? 'choose' : 'wall';
     // the staircase asked about too, until the floor has one
     const key = has + '|' + state + '|' + asksForStairs(plan());

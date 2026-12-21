@@ -29,9 +29,11 @@ the copy from that frame and shows its catalog print again. Older saved versions
 Under **Smart home**, place a model and choose its **Status entity**. For example, link a battery percentage
 to **Home battery**, a charging switch to **EV charger**, or an operating signal to **Heat pump**. The indicator
 fills to a percentage. A positive number or an active state lights the full strip. Off, unknown and unavailable
-states leave it dark. An unlocked lock lights the strip. The fans on the outdoor unit and heat pump turn while
-active. A **Robot mower** reporting `mowing` makes a short pass in the direction it faces on a **Lawn**
-with room ahead. The animation illustrates activity. Its position on the plan stays fixed and is independent
+states leave it dark. An unlocked lock lights the strip. A thermostat or heat pump's `climate` entity counts as
+active while it is heating, cooling, drying or running its fan, not merely while it is set to a mode. The fans on the
+outdoor unit and heat pump turn while active. A **Robot mower** reporting `mowing` makes a short pass in the
+direction it faces on a **Lawn** with room ahead; parked by the lawn's edge or by a piece of furniture, it drives
+away from it if it faces the lawn. The animation illustrates activity. Its position on the plan stays fixed and is independent
 of GPS. These indicators are read-only and show on the current floor. A camera or tablet model does not stream
 video or mirror a dashboard. Use the dashboard's own controls for that.
 

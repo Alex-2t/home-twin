@@ -46,6 +46,7 @@ import {roomsMode, drawRect} from './modes/rooms.ts';
 import {outsideMode} from './modes/outside.ts';
 import {roofIn3d, roofKey, roofShapes} from '../core/roof.ts';
 import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from '../core/roof-skeleton.ts';
+import {reloadEditor} from '../frontend-build.ts';
 import {furnitureMode} from './modes/furniture.ts';
 import {lightsMode} from './modes/lights.ts';
 import {$, el, esc, ask, banner, find, popover, setHintMarkup, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
@@ -2206,7 +2207,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     sel.onchange = () => {
       ui.lang = (sel as HTMLSelectElement).value as Lang; // the language list offers LANGS
       saveUI();
-      location.reload();
+      reloadEditor();
     };
   }
   mq.addEventListener('change', () => {

@@ -3,6 +3,7 @@
 // and by the picture button of Preview and the dashboard card (look.ts): its content has its own classes (pic-*), styled in
 // styles.css for the editor and in look/card.css for the panel's shadow root. Also the editor's note when Auto has stepped down.
 import {t} from '../i18n/i18n.ts';
+import {reloadEditor} from '../frontend-build.ts';
 import {el, esc, panelPop} from './ui.ts';
 import {icon} from './icons.ts';
 import type {AutoStep, PictureControl} from '../core/picture.ts';
@@ -92,7 +93,7 @@ export function pictureContent(control: PictureControl, moreOpen: {value: boolea
     const reload = el(
       `<div class="pic-reload"><span>${esc(t('Smooth edges change after a reload'))}</span><button type="button" class="pic-reload-btn">${esc(t('Reload'))}</button></div>`,
     );
-    reload.querySelector('button')!.onclick = () => location.reload(); // in the markup just above
+    reload.querySelector('button')!.onclick = reloadEditor; // in the markup just above
     more.appendChild(reload);
   }
   box.appendChild(more);

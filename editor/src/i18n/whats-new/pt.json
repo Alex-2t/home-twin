@@ -1,8 +1,8 @@
 {
  "0.8.0": [
-  "Ambiente substitui Fora e permite configurar o telhado e criar vários painéis com vistas diferentes para cada residência. A configuração não pergunta mais se é casa ou apartamento. Na ilha flutuante, cada painel pode seguir a hora local e o clima do Home Assistant ou manter suas escolhas. À noite aparecem criaturas fantásticas. Escolha as datas para as luzes de Natal e o trenó do Papai Noel.",
-  "Conheça os novos estilos de interiores, móveis de jardim e modelos que mostram o estado dos dispositivos inteligentes. No catálogo de móveis, a aba Todos agora mostra os grupos como blocos com imagens em vez de todas as peças de uma vez. Toque numa luminária no 3D para ligá-la ou desligá-la. Cômodos onde há alguém brilham de leve, todas as câmeras abrem numa só tela, e a campainha tocando abre sua própria janela.",
-  "As cenas atuam em todos os andares, e um portão da garagem nos Favoritos pede um segundo toque antes de abrir. No fim da configuração, o editor pede uma vez uma estrela no GitHub; um clique só é contado se você compartilhar estatísticas de uso."
+  "Ambiente substitui Fora: o telhado e vários painéis, cada um com sua vista. Uma residência nova não pergunta mais se é casa ou apartamento. A ilha flutuante segue a hora local e o clima do Home Assistant ou sua escolha; criaturas à noite, luzes de Natal nas datas escolhidas.",
+  "Novos estilos de interiores, móveis de jardim e modelos inteligentes que mostram seu estado; a aba Todos do catálogo mostra os grupos em blocos. Toque numa luminária no 3D para ligá-la ou desligá-la. Cômodos com alguém brilham, câmeras numa só tela, a campainha abre uma janela.",
+  "As cenas atuam em todos os andares, e um portão da garagem nos Favoritos pede um segundo toque. Um painel aberto volta sozinho após reiniciar o Home Assistant. A configuração pede uma vez uma estrela no GitHub; um clique só conta se você compartilhar estatísticas de uso."
  ],
  "0.7.0": [
   "As casas ganham telhado: escolha-o no novo passo Fora, e a pré-visualização e o cartão mostram a casa por fora. Uma moradia nova pergunta primeiro: apartamento ou casa.",

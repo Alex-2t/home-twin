@@ -50,6 +50,10 @@ test('whats-new: the releases since this one up to the newest, newest first, a f
   assert.deepEqual(releasesSince(answer, '0.6.2'), []);
 });
 
+// The service cuts a longer line (the ai-build repository's tools/whats-new.ts, MOST_LINE_CHARS): the popup then showed the
+// 0.8.0 notes broken off mid-word ("Creatures appea").
+const SERVICE_LINE_CHARS = 300;
+
 test('whats-new: the notes say the same releases in every language, a line or two each', () => {
   const read = (lang: string): Record<string, string[]> =>
     JSON.parse(fs.readFileSync(new URL(`../i18n/whats-new/${lang}.json`, import.meta.url), 'utf8'));
@@ -61,7 +65,15 @@ test('whats-new: the notes say the same releases in every language, a line or tw
   for (const [lang] of LANGS) {
     const notes = read(lang);
     assert.deepEqual(Object.keys(notes), Object.keys(english), `${lang}: the same releases as English`);
-    for (const version of Object.keys(english))
+    for (const version of Object.keys(english)) {
       assert.equal(notes[version].length, english[version].length, `${lang} ${version}: as many lines`);
+      for (const line of notes[version]) {
+        const length = line.trim().length;
+        assert.ok(
+          length <= SERVICE_LINE_CHARS,
+          `${lang} ${version}: a line of ${length} characters is cut at 300`,
+        );
+      }
+    }
   }
 });

@@ -39,6 +39,13 @@ let loading: Promise<SkeletonOf> | null = null;
 let ready: SkeletonOf | null = null;
 /** The module could not be loaded the last time it was asked for (offline, an old build's folder gone after an update). */
 let failed = false;
+/** The loading that failed last, until it is let go: asked for again by hand (retrySkeleton), it is started anew at once. */
+let lastFailed: Promise<SkeletonOf> | null = null;
+/**
+ * How many times the module was asked for again by hand: each time from an address of its own (?attempt=), since a browser
+ * may keep a failed import's answer for the page's lifetime and give it again without asking.
+ */
+let attempts = 0;
 
 /** The skeletons worked out, by the outlines offered; null where none has one or it took too long. The latest used last. */
 const skeletons = new Map<string, ChosenSkeleton | null>();
@@ -202,6 +209,7 @@ async function onThePage(url: URL): Promise<SkeletonOf> {
 export function loadSkeleton(): Promise<SkeletonOf> {
   loading ??= (async () => {
     const url = new URL(SKELETON_FILE, import.meta.url);
+    if (attempts) url.searchParams.set('attempt', String(attempts));
     try {
       await startWorker(url);
       workerUrl = url;
@@ -216,11 +224,24 @@ export function loadSkeleton(): Promise<SkeletonOf> {
   const tried = loading;
   tried.catch(() => {
     failed = true;
+    lastFailed = tried;
     setTimeout(() => {
       if (loading === tried) loading = null;
     }, RETRY_AFTER);
   });
   return loading;
+}
+
+/**
+ * Asks for the module again now, after it could not load (the roof panel's Try again): at once, not RETRY_AFTER later, when
+ * the connection is back; a loading still under way is waited for, not started twice.
+ */
+export function retrySkeleton(): Promise<SkeletonOf> {
+  if (loading && loading === lastFailed) {
+    attempts += 1;
+    loading = null;
+  }
+  return loadSkeleton();
 }
 
 /** The builder if it has loaded already; null until then. */

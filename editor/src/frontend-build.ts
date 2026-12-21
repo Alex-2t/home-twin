@@ -55,6 +55,16 @@ export function reloadPage(): void {
   (window.top ?? window).location.reload();
 }
 
+/**
+ * Reloads the editor (a language chosen, smooth edges changed). Served by the integration it runs in the panel's iframe,
+ * whose document the panel writes: that iframe reloaded alone comes back blank, so the whole HA page is reloaded. The
+ * standalone app reloads its own page.
+ */
+export function reloadEditor(): void {
+  if (buildOf(import.meta.url)) reloadPage();
+  else location.reload();
+}
+
 /** The editor's “Reload”: the panel is moved to the newest build first (it stays where it is while an editor is open), then the
  * page reloads. An integration without the command: the page reloads all the same. */
 export async function reloadPanel(hass: Hass): Promise<void> {

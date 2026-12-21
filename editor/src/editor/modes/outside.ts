@@ -22,6 +22,7 @@ import {
   loadSkeleton,
   needsSkeleton,
   onSkeletonsCome,
+  retrySkeleton,
   skeletonFailed,
   skeletonFor,
   skeletonNow,
@@ -157,6 +158,8 @@ export function outsideMode(ed: Editor): OutsideMode {
   let shapesKey = '';
   let hovered: RoofEdge | null = null;
   let hoveredPart: string | null = null;
+  /** The panel says the roof could not load (m.refresh): once the file has come, the panel is drawn again (m.draw). */
+  let saidFailed = false;
   // The roof controls are rebuilt after a change. Keep their disclosure and its open state.
   const roofSection = el<HTMLDetailsElement>(
     `<details class="env-section" id="roof-section" name="home-twin-finishes"></details>`,
@@ -246,12 +249,17 @@ export function outsideMode(ed: Editor): OutsideMode {
    * (offline, an old build's file gone after an update) the panel says so, where a gable or a hip roof never came and nothing
    * was said.
    */
-  function fetchSkeleton(): void {
-    if (skeletonNow()) return;
+  function fetchSkeleton(byHand = false): void {
     const panelAgain = (): void => {
       if (ed.mode.id === 'outside') m.refresh();
     };
-    loadSkeleton().then(() => {
+    if (skeletonNow()) {
+      // it came meanwhile, asked for again by the 3D (app.ts syncRoof): Try again takes the panel's old message away
+      if (byHand) panelAgain();
+      return;
+    }
+    const load = byHand ? retrySkeleton : loadSkeleton;
+    load().then(() => {
       ed.update();
       panelAgain();
     }, panelAgain);
@@ -391,6 +399,12 @@ export function outsideMode(ed: Editor): OutsideMode {
 
   // ---------- the roof plan over the plan ----------
   m.draw = () => {
+    // The file the panel said could not load has come: the 3D asks for it again a while later (app.ts syncRoof) and draws
+    // the plan once it is there. The panel is drawn again after this drawing, not within it.
+    if (saidFailed && !skeletonFailed()) {
+      saidFailed = false;
+      queueMicrotask(m.refresh);
+    }
     const g = ed.v.ctx;
     const plan = roof();
     if (!plan) return;
@@ -569,12 +583,13 @@ export function outsideMode(ed: Editor): OutsideMode {
     }
     box.append(forms);
     // a gable or a hip roof is not built while the skeleton's module cannot load (fetchSkeleton): said, with a way to try again
-    if (plan && needsSkeleton(plan) && skeletonFailed()) {
+    saidFailed = !!plan && needsSkeleton(plan) && skeletonFailed();
+    if (saidFailed) {
       const failed = el(
         `<p class="roof-hint roof-failed">${esc(t('Could not load the roof: check the connection and try again'))}</p>`,
       );
       const again = el(`<button class="soft roof-retry">${esc(t('Try again'))}</button>`);
-      again.onclick = fetchSkeleton;
+      again.onclick = () => fetchSkeleton(true);
       box.append(failed, again);
     }
     if (plan && (plan.form === 'gable' || plan.form === 'hip')) {
