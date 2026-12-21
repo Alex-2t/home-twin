@@ -1466,9 +1466,9 @@ export function createFlows(
   };
   ed.askArea = o => f.askArea(o);
   ed.showStart = () => f.showStart({canContinue: true});
-  // balcony, loggia, terrace (in ten languages) — not included in the area unless “included” is checked (plan.docBalcony)
+  // balcony, loggia, terrace (in eleven languages) — not included in the area unless “included” is checked (plan.docBalcony)
   const OUT =
-    /балкон|лодж|террас|balcon|balkon|loggia|terras|balcón|terraza|terrazzo|taras|varanda|sacada|terraço|阳台|露台/i;
+    /балкон|лодж|террас|balcon|balkon|loggia|terras|balcón|terraza|terrazzo|taras|varanda|sacada|terraço|altan(?!a)|阳台|露台/i;
   // room area without its share of walls: inner walls take WALL.inner off each side of the outline
   const net = (r: Room): number => {
     const p = r.polygon;

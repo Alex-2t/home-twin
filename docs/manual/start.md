@@ -202,7 +202,7 @@ previous plan is kept in Home Assistant, and the dashboard shows it while a new 
 **Settings** is the **⋯** button at the top right.
 
 - **Theme**: follow the system, or always light or dark.
-- **Language**: the language of the interface, one of ten.
+- **Language**: the language of the interface, one of eleven.
 - **Share usage statistics**, in Home Assistant only: anonymous counts of the steps you take, the catalog furniture you
   place, how many rooms, lights and devices your plan has, how long the editor is open and a click on **Star on
   GitHub**; never names, places or photos. The first time the editor opens in a browser, it asks **Share anonymous

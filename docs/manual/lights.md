@@ -50,7 +50,7 @@ pick (one not linked yet, or linked to an empty area) is linked to that area. Fo
 Ceiling lights, pendants, spots and linear lights keep away from wardrobes and other tall furniture. Lamps placed by
 guess stand at least 50 cm apart. A bedside lamp in a room with no nightstand becomes a floor lamp beside the bed.
 
-The type is guessed from words in the light's name and entity id, in the editor's ten languages: "track" or "rail" make
+The type is guessed from words in the light's name and entity id, in the editor's eleven languages: "track" or "rail" make
 **Linear**; "spot", "downlight", "GU10" or "recessed" **Spots**; "pendant" **Pendant**; "sconce", "wall", "mirror" or
 "picture" **Wall lamp** (with "bed", "pair" or "double": two); "floor lamp" a floor lamp; "table lamp", "desk",
 "bedside" or "night light" a table lamp; "strip", "cove", "niche", "curtain" or "under-cabinet" **Strip**. Anything else

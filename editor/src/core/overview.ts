@@ -23,50 +23,58 @@ import type {
 // What a room outdoors is named by (OUTDOOR below).
 export type OutdoorKind = 'loggia' | 'terrace' | 'patio' | 'garden' | 'porch';
 
-// The room kind from its name, for the icon; in the ten UI languages (D-036). Order matters: a “kids bedroom” is a kids' room,
+// The room kind from its name, for the icon; in the eleven UI languages (D-036). Order matters: a “kids bedroom” is a kids' room,
 // a “kitchen-living room” is a kitchen, a “dining terrace” is outdoors.
-// (A German Waschküche and a Dutch bijkeuken are a utility room, not a kitchen; an Italian “sala da pranzo” and a Portuguese
-// “sala de jantar” a dining room, not a living room; a “quarto de vestir” a dressing room, not a bedroom: LATER_KINDS below.)
+// (A German Waschküche, a Dutch bijkeuken and a Danish grovkøkken are a utility room, not a kitchen; an Italian “sala da
+// pranzo” and a Portuguese “sala de jantar” a dining room, not a living room; a “quarto de vestir” a dressing room, not a
+// bedroom: LATER_KINDS below.)
 // No word is matched with a lookbehind, (?<!…): a Safari before 16.4 cannot read one, and the panel would not start at all
 // (old-browser.test.ts). "(?:^.{0,4}|(?!wasch).{5})küche" is küche with no "wasch" just before it; a Russian word after
-// "(?:^|[^" + the Russian letters + "])" begins a word.
+// "(?:^|[^" + the Russian letters + "])" begins a word, a Danish one after "(?:^|[^a-zæøå])".
+// Danish short words are matched only where they cannot be another language's: the living room's “stue” only at a word's
+// start (a “spisestue” is a dining room, a “forstue” a hallway, a “badstue” a sauna), a garden's “have” only at the name's
+// start or in a few Danish compounds (“forhave”, “baghave”: an English “have” is a verb, as in “Have a look”), a balcony's
+// “altan” not as the Italian roof terrace “altana”. The Danish hallway “gang” is the German one, already a word of its own.
 const KINDS: Array<[RoomKind, RegExp]> = [
   ['bath', BATH],
-  ['kids', /детск|kid|child|nursery|kinder|enfant|niñ|infantil|bambin|cameretta|dziec|criança|infantil|儿童/],
+  [
+    'kids',
+    /детск|kid|child|nursery|kinder|enfant|niñ|infantil|bambin|cameretta|dziec|criança|infantil|børn|drengeværelse|pigeværelse|儿童/,
+  ],
   [
     'bed',
-    /спальн|bedroom|schlaf|chambre|dormitorio|camera da letto|slaapkamer|sypialn|quarto(?! de vestir)|卧室/,
+    /спальн|bedroom|schlaf|chambre|dormitorio|camera da letto|slaapkamer|sypialn|quarto(?! de vestir)|soveværelse|sovekammer|卧室/,
   ],
   [
     'kitchen',
-    /кухн|kitchen|(?:^.{0,4}|(?!wasch).{5})küche|cuisine|cocina|cucina|(?:^.{0,2}|(?!bij).{3})keuken|kuchni|cozinha|厨房/,
+    /кухн|kitchen|(?:^.{0,4}|(?!wasch).{5})küche|cuisine|cocina|cucina|(?:^.{0,2}|(?!bij).{3})keuken|kuchni|cozinha|(?:^.{0,3}|(?!grov).{4})køkken(?!have)|厨房/,
   ],
   [
     'living',
-    /гостин|living|зал|wohnzimmer|salon|séjour|woonkamer|sala(?! d[aeo] (jantar|pranzo))|soggiorno|salotto|pokój dzienny|客厅|客餐厅/,
+    /гостин|living|зал|wohnzimmer|salon|séjour|woonkamer|sala(?! d[aeo] (jantar|pranzo))|soggiorno|salotto|pokój dzienny|(?:^|[^a-zæøå])stue(?!etage)|dagligstue|opholdsstue|storstue|havestue|alrum|opholdsrum|客厅|客餐厅/,
   ],
   [
     'hall',
-    /коридор|прихож|холл|hall|corridor|flur|diele|entrée|couloir|pasillo|recibidor|corridoio|ingresso|\bgang\b|\bhal\b|entrada|korytarz|przedpok|corredor|走廊|玄关/,
+    /коридор|прихож|холл|hall|corridor|flur|diele|entrée|couloir|pasillo|recibidor|corridoio|ingresso|\bgang\b|\bhal\b|entrada|korytarz|przedpok|corredor|entré|indgang|vindfang|forstue|\bgangen\b|走廊|玄关/,
   ],
   // a balcony and the like outdoors: a terrace, patio, garden, porch (the icon; devices.ts: which door a contact is on)
   // (a British plan's "side return" is the strip of yard along a back extension, a courtyard a yard closed round: outdoors)
   [
     'balcony',
-    /балкон|лодж|террас|веранд|патио|(?:^|[^а-яё])сад(?![а-яё])|двори|balcon|balkon|loggia|terra[scz]|patio|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|\bdeck\b|porch|veranda|varanda|sacada|panorama|side return|courtyard|logia|taras|weranda|alpendre|阳台|露台|花园|凉廊|庭院|门廊/,
+    /балкон|лодж|террас|веранд|патио|(?:^|[^а-яё])сад(?![а-яё])|двори|balcon|balkon|loggia|terra[scz]|patio|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|\bdeck\b|porch|veranda|varanda|sacada|panorama|side return|courtyard|logia|taras|weranda|alpendre|altan(?!a)|gård|^haven?(?![^\s\d-])|(?:^|[^a-zæøå])(?:for|bag|køkken|urte|pryd|tag)haven?(?![a-zæøå])|udestue|vinterhave|阳台|露台|花园|凉廊|庭院|门廊/,
   ],
   [
     'office',
-    /кабинет|office|study|büro|arbeitszimmer|bureau|despacho|oficina|studio|kantoor|werkkamer|gabinet|escritório|escritorio|书房/,
+    /кабинет|office|study|büro|arbeitszimmer|bureau|despacho|oficina|studio|kantoor|werkkamer|gabinet|escritório|escritorio|kontor|arbejdsværelse|书房/,
   ],
   // a dressing room before a storage room: a walk-in closet is one, a closet alone (an American cupboard) is not
   [
     'dressing',
-    /гардероб|dressing|walk-?in[ -]?(closet|wardrobe|robe)|ankleide|vestidor|cabina armadio|inloopkast|garderob|quarto de vestir|衣帽间/,
+    /гардероб|dressing|walk-?in[ -]?(closet|wardrobe|robe)|ankleide|vestidor|cabina armadio|inloopkast|garderob|quarto de vestir|påklædning|衣帽间/,
   ],
   [
     'storage',
-    /кладов|storage|pantry|closet|abstell|cellier|despensa|ripostiglio|berging|spiżarn|debarras|trastero|schowek|arrecada|储藏/,
+    /кладов|storage|pantry|closet|abstell|cellier|despensa|ripostiglio|berging|spiżarn|debarras|trastero|schowek|arrecada|depotrum|pulterkammer|spisekammer|viktualierum|储藏/,
   ],
 ];
 // The kinds added later (a dining room, a utility room, a boiler room, a garage) and a plan's English words for the kinds above,
@@ -80,23 +88,24 @@ const LATER_KINDS: Array<[RoomKind, RegExp]> = [
   ],
   [
     'dining',
-    /столов|dining|esszimmer|essbereich|salle à manger|comedor|sala da pranzo|eetkamer|jadalni|sala de jantar|餐厅/,
+    /столов|dining|esszimmer|essbereich|salle à manger|comedor|sala da pranzo|eetkamer|jadalni|sala de jantar|spisestue|spiserum|spiseplads|餐厅/,
   ],
-  // a utility room and a laundry are one kind: in most of the ten languages one word names both
+  // a utility room and a laundry are one kind: in most of the eleven languages one word names both
   [
     'utility',
-    /постироч|прачечн|хозяйствен|подсоб|хозблок|utility|\butil\b|laundry|scullery|hauswirtschaft|\bhwr\b|waschküche|waschraum|buanderie|lavadero|cuarto de lavado|lavanderia|lavandaria|bijkeuken|washok|wasruimte|pralni|pomieszczenie gospodarcze|área de serviço|洗衣/,
+    /постироч|прачечн|хозяйствен|подсоб|хозблок|utility|\butil\b|laundry|scullery|hauswirtschaft|\bhwr\b|waschküche|waschraum|buanderie|lavadero|cuarto de lavado|lavanderia|lavandaria|bijkeuken|washok|wasruimte|pralni|pomieszczenie gospodarcze|área de serviço|bryggers|grovkøkken|vaskerum|vaskeri|洗衣/,
   ],
   [
     'boiler',
-    /котельн|boiler|plant room|heizungsraum|heizraum|chaufferie|calderas|caldaia|ketelruimte|stookruimte|kotłowni|caldeira|锅炉/,
+    /котельн|boiler|plant room|heizungsraum|heizraum|chaufferie|calderas|caldaia|ketelruimte|stookruimte|kotłowni|caldeira|fyrrum|fyrkælder|teknikrum|锅炉/,
   ],
   ['garage', /гараж|garag|garaj|garaż|车库/],
-  ['storage', /cupboard|\bstore\b|store ?room|larder|airing|cellar/],
-  ['bed', /box ?room|guest room|spare room|master suite/],
-  ['kids', /play ?room/],
-  ['office', /library|work ?room|hobby room|craft room/],
-  ['hall', /landing|lobby|foyer|vestibul|\bentry\b|entrance|passage|stair/],
+  // (a Danish “store værelse” is a big room, not a store)
+  ['storage', /cupboard|\bstore\b(?! værelse)|store ?room|larder|airing|cellar/],
+  ['bed', /box ?room|guest room|spare room|master suite|gæsteværelse/],
+  ['kids', /play ?room|legeværelse|legerum/],
+  ['office', /library|work ?room|hobby room|craft room|hobbyrum/],
+  ['hall', /landing|lobby|foyer|vestibul|\bentry\b|entrance|passage|stair|opgang|trapperum/],
   ['kitchen', /galley/],
 ];
 // A plan's letters for a small room, when they are the whole name: a British plan's cupboards ("C", "Cpd", "Cupd", "AC" an
@@ -163,16 +172,18 @@ export function localRoomName(name: string | null | undefined, tr: (s: string) =
 }
 
 // What a room outdoors is: one kind ('balcony') for its icon and its devices, but named by what it is — a garden and a terrace
-// are not two balconies. The first that matches; none — a balcony.
+// are not two balconies. The first that matches; none — a balcony. A Danish porch is a “covered terrace” (overdækket
+// terrasse): before the terrace. A Danish “gårdhave” (a yard's garden) is a patio: before the garden.
 const OUTDOOR: Array<[OutdoorKind, RegExp]> = [
+  ['porch', /overdæk/],
   ['loggia', /лодж|loggi|logia/],
   ['terrace', /террас|terra[scz]|\bdeck\b|露台/],
-  ['patio', /патио|patio|pátio|side return|courtyard|двори|庭院/],
+  ['patio', /патио|patio|pátio|side return|courtyard|двори|gård|庭院/],
   [
     'garden',
-    /(?:^|[^а-яё])сад(?![а-яё])|палисад|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|花园/,
+    /(?:^|[^а-яё])сад(?![а-яё])|палисад|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|^haven?(?![^\s\d-])|(?:^|[^a-zæøå])(?:for|bag|køkken|urte|pryd|tag)haven?(?![a-zæøå])|花园/,
   ],
-  ['porch', /веранд|крыльц|porch|veranda|varanda|véranda|weranda|porche|alpendre|门廊/],
+  ['porch', /веранд|крыльц|porch|veranda|varanda|véranda|weranda|porche|alpendre|udestue|vinterhave|门廊/],
 ];
 const OUTDOOR_NAME: Record<OutdoorKind, string> = {
   loggia: N('Loggia'),
@@ -328,9 +339,9 @@ function hasSomethingToShow(room: OverviewRoom & {linked: boolean}): boolean {
   return room.lamps.length > 0 || Object.keys(room.climate).length > 0 || devices > 0;
 }
 
-// A sauna or a steam room, in the ten languages: its reading is far off the home's.
+// A sauna or a steam room, in the eleven languages: its reading is far off the home's.
 const SAUNA =
-  /сауна|баня|парилк|sauna|steam room|dampfbad|hammam|bain de vapeur|baño de vapor|bagno turco|stoomcabine|łaźni|桑拿|汗蒸/;
+  /сауна|баня|парилк|sauna|steam room|dampfbad|hammam|bain de vapeur|baño de vapor|bagno turco|stoomcabine|łaźni|badstue|dampbad|桑拿|汗蒸/;
 /**
  * Whether a room's temperature is the home's: not outdoors (a balcony, a terrace, a garden) and not a sauna. The walks of
  * 13.12: the dashboard said "home 11–73°" with a roof terrace and a sauna among the rooms.

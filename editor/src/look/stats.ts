@@ -432,7 +432,7 @@ export function buildClimate(
 // A device without a name in the dashboard gets the sensor name without a trailing “Energy”: for a device entity HA writes “<device> <sensor>”
 // (“Refrigerator Energy”), and in the device list the word “energy” is redundant
 const ENERGY_WORD =
-  /\s+(энергия|потребление|расход|energy|consumption|energie|verbrauch|énergie|consommation|energía|consumo|energia|zużycie|verbruik)$/i;
+  /\s+(энергия|потребление|расход|energy|consumption|energie|verbrauch|énergie|consommation|energía|consumo|energia|zużycie|verbruik|energi|forbrug|energiforbrug)$/i;
 export const deviceLabel = (n: unknown): string => {
   const s = String(n || '')
     .replace(ENERGY_WORD, '')

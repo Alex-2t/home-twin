@@ -409,6 +409,24 @@ test('a sheet of two floors makes a home of one floor a home of two, each floor 
   );
 });
 
+test('a Danish basement (kælder) the sheet starts with goes below the ground', () => {
+  const home = withSheetFloors(
+    emptyPlan(),
+    [
+      {id: 'da-f1', label: 'Kælder'},
+      {id: 'da-f2', label: 'Stueetage'},
+    ],
+    (level, label) => ({name: label}),
+  );
+  const levels = storeysOf(home)
+    .map(floor => [floor.name, floor.level])
+    .sort((one, other) => Number(one[1]) - Number(other[1]));
+  assert.deepEqual(levels, [
+    ['Kælder', -1],
+    ['Stueetage', 0],
+  ]);
+});
+
 test('a basement the sheet starts with goes below the ground; floors the home has already are those floors', () => {
   const twoFloors = addStorey(emptyPlan(), {name: 'Upstairs', level: 1, haFloor: 'up'}).plan;
   const home = withSheetFloors(

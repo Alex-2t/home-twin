@@ -62,6 +62,12 @@ test('languages and translations are looked up by their own keys, not ones every
   setLang('en');
 });
 
+test('Home Assistant’s Danish, with or without its region, is Danish', () => {
+  assert.equal(pickLang(['da']), 'da');
+  assert.equal(pickLang(['da-DK']), 'da');
+  assert.equal(pickLang(['da_DK']), 'da');
+});
+
 test('formats: number and time formats from the HA profile override the language', () => {
   const at = new Date(2026, 0, 1, 14, 5);
   const sp = (s: string): string => s.replace(/\s/g, ' ');

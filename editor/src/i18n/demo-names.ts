@@ -13,6 +13,7 @@ import it from './demo/it.json' with {type: 'json'};
 import pl from './demo/pl.json' with {type: 'json'};
 import pt from './demo/pt.json' with {type: 'json'};
 import ru from './demo/ru.json' with {type: 'json'};
+import da from './demo/da.json' with {type: 'json'};
 
 /** A language's names: the English name → its translation. */
 type NameDictionary = Partial<Record<string, string>>;
@@ -27,6 +28,7 @@ export const DEMO_NAME_DICTIONARIES: Record<Exclude<Lang, 'en'>, NameDictionary>
   pl,
   pt,
   ru,
+  da,
 };
 
 /** An example's own data: what its HA shows and its plan. */

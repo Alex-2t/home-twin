@@ -12,7 +12,7 @@ export const RING_FRESH_MS = 60_000;
 
 /** A binary sensor's name or id that tells a doorbell's button. */
 const DOORBELL_NAME =
-  /doorbell|door bell|\bding\b|visitor|klingel|sonnette|timbre|campanello|campainha|deurbel|dzwonek|звонок|门铃/i;
+  /doorbell|door bell|\bding\b|visitor|klingel|sonnette|timbre|campanello|campainha|deurbel|dzwonek|dørklokke|ringeklokke|звонок|门铃/i;
 
 /** A doorbell of Home Assistant: its entity, name, area and device (a doorbell's camera is of the same device). */
 export interface Doorbell {

@@ -23,7 +23,7 @@ import {
 } from './switches.ts';
 import {migrate} from './plan.ts';
 import {readPlan} from './plan-file.ts';
-import type {FurnitureItem, HaSwitch, HassEntityState, Plan, Room} from './types.ts';
+import type {FurnitureItem, HaSwitch, HassEntityState, Plan, Room, SwitchKind} from './types.ts';
 
 const named = (name: string, more: Partial<HaSwitch> = {}): HaSwitch => ({
   entity: 'switch.' + name.toLowerCase().replace(/\W+/g, '_'),
@@ -106,6 +106,52 @@ test('what a switch powers: its icon first, then its name, then its device; a re
   assert.equal(guessKind(named('Lilac lamp')), 'light', 'no "ac" inside a word');
   assert.equal(guessKind(named('Balcony')), null);
   assert.equal(guessKind(named('Relay 2')), null);
+});
+
+// Danish joins words as German does: "Garagefryser", "Gulvvarme", "Havevanding" are read inside the word too.
+test('what a switch powers by a Danish name, joined words too', () => {
+  const kinds: Array<[string, SwitchKind | null]> = [
+    ['Vaskemaskine', 'laundry'],
+    ['Opvaskemaskine', 'laundry'],
+    ['Tørretumbler', 'laundry'],
+    ['Køleskab', 'cold'],
+    ['Garagefryser', 'cold'],
+    ['Elkedel', 'kitchen'],
+    ['Kaffemaskine', 'kitchen'],
+    ['Emhætte', 'vent'],
+    ['Loftsventilator', 'vent'],
+    ['Varmepumpe', 'heat'],
+    ['Håndklædetørrer', 'heat'],
+    ['Gulvvarme bad', 'heat'],
+    ['Vandvarmer', 'boiler'],
+    ['Gasfyr', 'boiler'],
+    ['Havepumpe', 'water'],
+    ['Havevanding', 'water'],
+    ['Fjernsyn stue', 'media'],
+    ['Luftrenser', 'air'],
+    ['Akvarium', 'aquarium'],
+    ['Router', 'network'],
+    ['Juletræ', 'light'],
+    ['Lys stue', 'light'],
+    ['Altan', null],
+    ['Jules room', null],
+  ];
+  for (const [name, kind] of kinds) assert.equal(guessKind(named(name)), kind, name);
+  const models: Array<[string, string | null]> = [
+    ['Elkedel', 'kettle'],
+    ['Kaffemaskine', 'coffee'],
+    ['Ovn', 'stove'],
+    ['Fjernsyn', 'tv'],
+    ['Vaskemaskine', 'washer'],
+    ['Opvaskemaskine', 'dishwasher'],
+    ['Tørretumbler', 'dryer'],
+    ['Køleskab', 'fridge'],
+    ['Fryser', 'freezer'],
+    ['Håndklædetørrer', 'towelRail'],
+    ['Blæser soveværelse', 'fan'],
+    ['Blæser badeværelse', null],
+  ];
+  for (const [name, model] of models) assert.equal(switchModel(named(name)), model, name);
 });
 
 test('where a switch is set up: a light in Lights, any other kind in Devices, one not known in both', () => {

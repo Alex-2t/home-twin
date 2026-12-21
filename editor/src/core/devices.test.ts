@@ -67,6 +67,33 @@ test('device kind and cover model', () => {
   assert.equal(coverModel({name: 'Bedroom curtains'}), 'curtains');
 });
 
+test('a Danish cover, valve and heating by name', () => {
+  assert.equal(coverModel({name: 'Rullegardin soveværelse'}), 'blind');
+  assert.equal(coverModel({name: 'Persienne stue'}), 'blind');
+  assert.equal(coverModel({name: 'Persienner køkken'}), 'blind');
+  assert.equal(coverModel({name: 'Gardin stue'}), 'curtains');
+  assert.equal(
+    coverModel({name: 'Gardin store vindue'}),
+    'curtains',
+    'the Danish "store" is "big", no blind',
+  );
+  assert.equal(coverModel({name: 'Store salon'}), 'blind', 'the French store is a blind still');
+  assert.equal(coverModel({name: 'Markise terrasse'}), null);
+  assert.equal(coverModel({name: 'Indkørselsport'}), null);
+  assert.equal(coverModel({name: 'Havelåge'}), null);
+  assert.equal(coverModel({name: 'Porten'}), null);
+  assert.equal(isWaterValve({domain: 'cover', name: 'Hovedhane'}), true);
+  assert.equal(isWaterValve({domain: 'valve', name: 'Gashane'}), false);
+  assert.equal(
+    deviceKind({domain: 'cover', cls: 'door', name: 'Garageport'}),
+    'contact',
+    "a garage door's opener",
+  );
+  // no state: by the name; a heat pump cools, so it is left to the air conditioner as in English
+  assert.equal(deviceKind({domain: 'climate', name: 'Gulvvarme bad'}), 'heat');
+  assert.equal(deviceKind({domain: 'climate', name: 'Varmepumpe stue'}), 'ac');
+});
+
 // the owner's live HA (2026-11-08): a motorized valve is a cover without a class; the boiler holds a range (heat_cool) but is not an air conditioner
 test('a valve is not a curtain; a boiler with heat_cool is not an air conditioner', () => {
   const tap = {

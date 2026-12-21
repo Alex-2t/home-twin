@@ -1,0 +1,16 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Home Twin",
+        "description": "Tegn dit hjem, placér lamper, enheder og sensorer, og se det live i 3D."
+      }
+    },
+    "create_entry": {
+      "default": "[Tegn dit hjem](/home-twin). Senere åbner du **Home Twin** i sidepanelet."
+    },
+    "abort": {
+      "single_instance_allowed": "Home Twin er allerede konfigureret."
+    }
+  }
+}

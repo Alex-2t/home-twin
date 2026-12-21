@@ -170,7 +170,7 @@ The kind is guessed in this order, and the first that answers wins:
 4. season lights: garland, fairy, Christmas;
 5. the words of its device's name ("Plug 3" on a device named "Coffee machine" is a kitchen appliance).
 
-Words are read in the ten languages of the editor. Some examples:
+Words are read in the eleven languages of the editor. Some examples:
 
 | Kind              | Icons (`mdi:`)                                                      | Words                                           |
 | ----------------- | ------------------------------------------------------------------- | ----------------------------------------------- |

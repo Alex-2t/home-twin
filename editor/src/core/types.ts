@@ -1724,7 +1724,7 @@ export interface SensorContext {
 // ---------- the UI's saved state ----------
 
 /** A UI language (i18n.ts LANGS). */
-export type Lang = 'en' | 'de' | 'fr' | 'nl' | 'es' | 'zh' | 'it' | 'pl' | 'pt' | 'ru';
+export type Lang = 'en' | 'de' | 'fr' | 'nl' | 'es' | 'zh' | 'it' | 'pl' | 'pt' | 'ru' | 'da';
 
 /** Day and night in 3D (daynight.ts, D-068), kept under 'home-twin:daynight'. */
 export type DayNightMode = 'auto' | 'day' | 'night';

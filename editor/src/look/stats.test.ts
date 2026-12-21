@@ -169,6 +169,8 @@ test('energy: sources — the “Energy” dashboard; a nested device is not add
   assert.equal(deviceLabel('Fridge Energy'), 'Fridge');
   assert.equal(deviceLabel('Energie'), 'Energie', 'a single word — left alone');
   assert.equal(deviceLabel('Water meter'), 'Water meter');
+  assert.equal(deviceLabel('Køleskab energi'), 'Køleskab');
+  assert.equal(deviceLabel('Vaskemaskine forbrug'), 'Vaskemaskine');
 });
 
 test('energy: the bar is from the grid, parts are device rooms, “Other” is the remainder; no grid — the sum of devices', () => {

@@ -96,6 +96,32 @@ test('form is guessed from the name and HA hints', () => {
   assert.equal(g('Собрание').form, 'ceiling', '“sconce” inside a word does not count'); // allow-cyrillic: the Russian "sconce" stem inside a word must not match
   assert.equal(g('light.0x00158d0001').form, 'ceiling');
 });
+// Danish joins words ("Køkkenspots", "Standerlampe"); its short words are read only where no English one is meant.
+test('form is guessed from a Danish name, joined words too; the shade and the housing too', () => {
+  const g = (name: string, x: Partial<PlanLight> = {}) => guessForm({name, ...x});
+  assert.equal(g('Loftlampe stue').form, 'ceiling');
+  assert.equal(g('Lysekrone').form, 'ceiling', 'a chandelier is never guessed');
+  assert.equal(g('Køkken spots').form, 'spots');
+  assert.equal(g('Køkkenspots').form, 'spots');
+  assert.equal(g('Indbygningsspots gang').form, 'spots');
+  assert.equal(g('Lysskinne').form, 'line');
+  assert.equal(g('Pendel over spisebordet').form, 'pendant');
+  assert.deepEqual(g('Standerlampe'), {form: 'lamp', opt: 'floor'});
+  assert.deepEqual(g('Gulvlampe stue'), {form: 'lamp', opt: 'floor'});
+  assert.deepEqual(g('Bordlampe'), {form: 'lamp', opt: 'table'});
+  assert.deepEqual(g('Sengelampe'), {form: 'lamp', opt: 'table'});
+  assert.deepEqual(g('Væglamper ved sengen'), {form: 'wall', opt: 'pair'});
+  assert.equal(g('Spejllampe badeværelse').form, 'wall');
+  assert.deepEqual(g('LED-strip under sengen'), {form: 'strip', opt: 'floor'});
+  assert.deepEqual(g('Lysbånd under skab'), {form: 'strip', opt: 'top'});
+  assert.equal(shadeOf({name: 'Sort pendel'}), 'metal');
+  assert.equal(shadeOf({name: 'Pendel i papir'}), 'woven');
+  assert.equal(housingOf({name: 'Sort lysskinne'}), 'black');
+  // an English word is not read as a Danish one: "sort" inside a word is no black, an English loft no ceiling word
+  assert.equal(shadeOf({name: 'Resort pendant'}), 'dome');
+  assert.equal(g('Loft light').form, 'ceiling');
+});
+
 test('a light’s cell is the room of its area or a part of a room', () => {
   const p = flat();
   assert.equal(lampCell(p, {area: 'kitchen'})!.room.id, 'k');

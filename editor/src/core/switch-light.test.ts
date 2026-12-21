@@ -42,6 +42,34 @@ test('switch names: an air conditioner, a socket or a sensor is folded, even wit
   for (const name of others) assert.equal(switchLightScore(name), -1, name);
 });
 
+// Danish joins words as German does ("Stuelys", "Havebelysning"); the words joined to "lys" at a word's end are lights, an
+// English name with a possessive "s" and no apostrophe is not.
+test('switch names in Danish: a light, joined words too; something else is folded', () => {
+  const lights = [
+    'Loftlampe stue',
+    'Lys køkken',
+    'Stuelys',
+    'Havebelysning',
+    'Køkken spots',
+    'Lysekrone',
+    'LED-strip',
+    'Julelys',
+  ];
+  for (const name of lights) assert.equal(switchLightScore(name), 1, name);
+  const others = [
+    'Stikkontakt',
+    'Varmepumpe',
+    'Håndklædetørrer',
+    'Emhætte lys',
+    'Lysføler',
+    'Kaffemaskine',
+    'Gardiner stue',
+  ];
+  for (const name of others) assert.equal(switchLightScore(name), -1, name);
+  for (const name of ['Hollys switch', 'Lilys room', 'Ulysses'])
+    assert.equal(switchLightScore(name), 0, name);
+});
+
 test('switch names: a relay named by its make or channel is neither', () => {
   const neither = [
     'Реле 4-канальное', // allow-cyrillic

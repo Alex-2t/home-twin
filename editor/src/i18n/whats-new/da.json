@@ -1,0 +1,29 @@
+{
+ "0.8.0": [
+  "Omgivelser afløser Udenfor i alle hjem: taget og flere betjeningspaneler, hver med sin egen visning. Et nyt hjem spørger ikke længere om lejlighed eller hus. På Svævende ø følger hvert betjeningspanel lokal tid og Home Assistants vejr eller dit valg, med væsner om natten og festlys på dine datoer.",
+  "Nye indretningsstile, havemøbler og smart home-modeller, der viser en enheds status; katalogets fane Alle viser grupperne som fliser. Tryk på en lampe i 3D for at tænde eller slukke den. Rum med nogen i lyser op, alle kameraer åbner på én skærm, og dørklokken åbner sit eget vindue.",
+  "Scener virker på alle etager, og en garageport i Favoritter kræver et ekstra tryk. Et åbent betjeningspanel vender selv tilbage, når Home Assistant genstarter. Opsætningen beder én gang om en stjerne på GitHub; et klik tælles kun med brugsstatistik slået til."
+ ],
+ "0.7.0": [
+  "Huse får et tag: vælg det i det nye trin Udenfor, og Forhåndsvisning og kortet viser huset udefra. Et nyt hjem spørger først: lejlighed eller hus.",
+  "Kontakter følger det, de forsyner: en elkedel, et TV eller en vaskemaskine sættes op under Enheder og har sin egen 3D-model, der viser, når den er tændt.",
+  "En dør kan være en garageport, der løfter sig i 3D med din portåbner, og garagens side åbner og lukker den. Også nye møbelstile: Cloud-sofaer, himmelsenge, havemøbler og parasoller."
+ ],
+ "0.6.3": [
+  "Brugsstatistik er slået fra, indtil du siger ja: editoren spørger én gang, og under Indstillinger (⋯) slår du den til eller fra."
+ ],
+ "0.6.2": [
+  "Editoren fortæller dig, når en nyere Home Twin er udkommet, med hvad der er ændret og en knap til Indstillinger → Opdateringer."
+ ],
+ "0.6.1": [
+  "Møbelkataloget viser hver stil som sit eget kort, grupperet efter type, og søgningen finder en stil ud fra dens navn."
+ ],
+ "0.6.0": [
+  "Møbler i stilarter: Chesterfield-, skandinaviske og lave sofaer, nye senge, skriveborde, badekar, lamper og planter.",
+  "Køkkenelementer og indbyggede garderobeskabe får én frontstil for hele rummet."
+ ],
+ "0.5.7": [
+  "AI-nåle kan tilføje, flytte og vende døre og vinduer og omdøbe et rum.",
+  "En vægs panel har knapperne Dør og Vindue."
+ ]
+}

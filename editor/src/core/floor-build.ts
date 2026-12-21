@@ -413,7 +413,7 @@ export type FloorNaming = (level: number, label: string) => {name: string; haFlo
 
 /** A floor below the ground, as plans write it in the languages the editor speaks. */
 const BELOW_GROUND =
-  /basement|cellar|lower ground|souterrain|sous-sol|cave|keller|untergeschoss|sótano|semisótano|seminterrato|cantina|piwnica|suterena|kelder|подвал|цокол/i;
+  /basement|cellar|lower ground|souterrain|sous-sol|cave|keller|untergeschoss|sótano|semisótano|seminterrato|cantina|piwnica|suterena|kelder|kælder|подвал|цокол/i;
 
 /**
  * The home with a floor for each floor of a sheet, each floor's source naming its build (floorOfBuild then finds it). The

@@ -14,8 +14,9 @@ test('the build is the folder of the address the integration serves a file at', 
 });
 
 test('the notice is in HA’s language, its base, or English', () => {
-  const languages = ['en', 'de', 'pt', 'zh'];
+  const languages = ['en', 'de', 'pt', 'zh', 'da'];
   assert.equal(noticeLang('de', languages), 'de');
+  assert.equal(noticeLang('da-DK', languages), 'da');
   assert.equal(noticeLang('pt-BR', languages), 'pt');
   assert.equal(noticeLang('zh-Hans', languages), 'zh');
   assert.equal(noticeLang('sv', languages), 'en');

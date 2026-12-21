@@ -112,7 +112,7 @@ const CONTACT = new Set<string | null | undefined>(['door', 'window', 'garage_do
 const COOLS = ['cool', 'dry', 'fan_only'];
 const AC_NAME = /кондиц|сплит|air ?con|a\/c|\bac\b|klima|climatis|aire acond|condizion|airco|klimatyz|空调/i;
 const HEAT_NAME =
-  /термостат|кот[её]л|батаре|радиатор|отоплен|т[её]пл\S* пол|thermostat|boiler|radiator|heating|heater|floor heat|heizung|heizkörper|fußboden|chaudière|radiateur|chauffage|caldera|calefacc|radiador|caldaia|termosifone|riscaldamento|ketel|verwarming|kocioł|grzejnik|ogrzewanie|caldeira|aquecimento|暖气|锅炉|地暖|温控/i;
+  /термостат|кот[её]л|батаре|радиатор|отоплен|т[её]пл\S* пол|thermostat|boiler|radiator|heating|heater|floor heat|heizung|heizkörper|fußboden|chaudière|radiateur|chauffage|caldera|calefacc|radiador|caldaia|termosifone|riscaldamento|ketel|verwarming|kocioł|grzejnik|ogrzewanie|caldeira|aquecimento|varme(?!pumpe)|kedel|gasfyr|oliefyr|pillefyr|暖气|锅炉|地暖|温控/i;
 export function deviceKind(d: DeviceInfo, x?: EntityState | null): DeviceKind | null {
   if (d.domain === 'climate') {
     const m = x?.attributes?.hvac_modes;
@@ -133,16 +133,17 @@ export const isCentral = (d: DeviceInfo): boolean =>
   d.domain === 'climate' && THERMO.test(d.name || '') && !AC_NAME.test(d.name || '');
 // The cover model: roller blinds, venetian blinds, shutters are “Roller blind”; curtains are “Curtains”. Gates, a wicket gate, a garage door, a damper,
 // a window motor and an awning are not window covers: null. No class: go by the name.
+// (The French “store” is a blind; the Danish “store” before a window or a room is “big”: “Gardin store vindue” is a curtain.)
 const BLINDS =
-  /рулон|жалюз|ставн|blind|venetian|roller|shade|shutter|jalousie|rollo|store|volet|persiana|estor|tapparella|veneziana|rolgordijn|jaloezie|rolet|żaluzj|卷帘|百叶/i;
+  /рулон|жалюз|ставн|blind|venetian|roller|shade|shutter|jalousie|rollo|store(?! (?:vindue|stue|soveværelse|værelse))|volet|persiana|estor|tapparella|veneziana|rolgordijn|jaloezie|rolet|żaluzj|rullegardin|rulleskodde|skodde|persienne(?!s)|lamelgardin|plisségardin|卷帘|百叶/i;
 const NOT_WINDOW =
-  /ворот|гараж|калитк|шлагбаум|заслонк|маркиз|garage|gate|damper|awning|\btor\b|einfahrt|markise|portail|store banne|portón|toldo|cancello|tenda da sole|poort|brama|markiz|车库|大门|遮阳篷/i;
+  /ворот|гараж|калитк|шлагбаум|заслонк|маркиз|garage|gate|damper|awning|\btor\b|einfahrt|markise|portail|store banne|portón|toldo|cancello|tenda da sole|poort|brama|markiz|(?:^|[^a-zà-öø-ÿ])porten(?![a-zà-öø-ÿ])|låge|indkørsel|spjæld|车库|大门|遮阳篷/i;
 // A motorized valve often arrives in HA as a cover without a class (the owner's live HA: cover.sonoff_… “Water shutoff valve”, open / closed).
 // It must not count as a curtain: the “Curtains” button and the “Night” scene would shut off the water. It belongs in “Security” (isWaterValve).
 // the letter before it (or none) keeps the Russian word for “tap” from matching inside the word for “screen” (a projector screen is also a cover); the Russian “valve” is spelled so that “ventilation” does not match
 const VALVE =
-  /(?:^|[^а-яё])кран|вентиль|клапан|задвижк|valve|faucet|\btap\b|wasserhahn|absperr|robinet|vanne|válvula|llave de paso|rubinetto|valvola|waterkraan|afsluiter|zawór|kurek|阀/i;
-const GAS = /газ|\bgas\b|\bgaz\b|燃气/i;
+  /(?:^|[^а-яё])кран|вентиль|клапан|задвижк|valve|faucet|\btap\b|wasserhahn|absperr|robinet|vanne|válvula|llave de paso|rubinetto|valvola|waterkraan|afsluiter|zawór|kurek|vandventil|hovedventil|stophane|vandhane|hovedhane|阀/i;
+const GAS = /газ|\bgas\b|\bgaz\b|gashane|燃气/i;
 const GARAGE = /гараж|garag|garaż|车库/i;
 // A garage door's opener (D-148): a cover of class garage, or one of no class or class door named for a garage in any of the UI
 // languages ("Garage door"), not a blind in the garage. A gate is not one: it has no door on the plan.
@@ -396,7 +397,7 @@ const glassDoorsOf = (plan: DevicePlan, r: Room): OpeningSide[] =>
 export const coverSpotsIn = (plan: DevicePlan, r: Room): boolean =>
   windowsOf(plan, r).length > 0 || glassDoorsOf(plan, r).length > 0;
 // A device named for a door or a balcony (“Balcony door blind”): the cover on a glazed door is its.
-const DOOR_WORD = /двер|door|tür|porte|puerta|porta|deur|drzwi|门/i;
+const DOOR_WORD = /двер|door|tür|porte|puerta|porta|deur|drzwi|dør|门/i;
 const namedForDoor = (d: HaDevice): boolean => roomKind(d.name) === 'balcony' || DOOR_WORD.test(d.name || '');
 const rightOf = (W: OpeningSide): number => {
   const m = [(W.c.a[0] + W.c.b[0]) / 2, (W.c.a[1] + W.c.b[1]) / 2];
@@ -489,7 +490,7 @@ export function shareStackedCovers(plan: DevicePlan): number {
 }
 
 const ENTRY =
-  /входн|парадн|front|entrance|entry|main door|haustür|eingang|entrée|porte d'entrée|entrada|puerta principal|ingresso|porta d'ingresso|voordeur|wejści|入户|大门|前门|正门/i;
+  /входн|парадн|front|entrance|entry|main door|haustür|eingang|entrée|porte d'entrée|entrada|puerta principal|ingresso|porta d'ingresso|voordeur|wejści|hoveddør|fordør|indgang|entré|入户|大门|前门|正门/i;
 // A contact sensor: an opening of the right kind in the room of its area. If there are several, go by the name: “front/entrance” means the exterior door,
 // “balcony” means the balcony door; otherwise only when there is just one.
 function contactOpening(

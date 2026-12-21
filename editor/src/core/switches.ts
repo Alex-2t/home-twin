@@ -1,6 +1,6 @@
 // Home Assistant's switches (D-147). A switch is only on and off; what matters is what it powers: a light, a towel rail, a
 // hood, a kettle, a router. So every switch has a kind: the one the owner chose, or else one guessed from the icon Home
-// Assistant shows for it, then from the words of its name and its device's name (in the ten UI languages, D-036); with none
+// Assistant shows for it, then from the words of its name and its device's name (in the eleven UI languages, D-036); with none
 // of them it is not known. The kind decides the rest:
 //   where it is set up — a light in "Lights" (a relay with a lamp behind it, "It's a light"), anything else in "Devices", one
 //     not known in both until the owner says;
@@ -185,91 +185,93 @@ const KINDS_BY_ID = new Map(SWITCH_KINDS.map(kind => [kind.id, kind]));
 export const kindInfo = (kind: SwitchKind | null | undefined): SwitchKindInfo | undefined =>
   kind ? KINDS_BY_ID.get(kind) : undefined;
 
-// The words of each kind, at the start of a word (fixtures.ts re), and some inside a word too (German and Dutch join words:
-// "Badlüfter", "zwembadpomp"). The order matters, the first kind found wins: a water heater before heating ("water heater"),
+// The words of each kind, at the start of a word (fixtures.ts re), and some inside a word too (German, Dutch and Danish join
+// words: "Badlüfter", "zwembadpomp", "Garagefryser"). The order matters, the first kind found wins: a water heater before heating ("water heater"),
 // heating before laundry ("towel dryer") and before pumps ("heat pump"), a gas water heater before a speaker (in Russian a
 // speaker and a gas water heater share a word).
 const KIND_WORDS: Array<[SwitchKind, RegExp, RegExp | null]> = [
   [
     'cold',
     re(
-      'холодильник|морозил|винный шкаф|fridge|refrigerator|freezer|wine cooler|kühlschrank|gefrier|réfrigérateur|refrigerateur|frigo|congélateur|congelateur|nevera|refrigerador|frigorífico|frigorifico|congelador|frigorifero|congelatore|koelkast|vriezer|diepvries|lodówk|zamrażark|chłodziark|geladeira|冰箱|冰柜',
+      'холодильник|морозил|винный шкаф|fridge|refrigerator|freezer|wine cooler|kühlschrank|gefrier|réfrigérateur|refrigerateur|frigo|congélateur|congelateur|nevera|refrigerador|frigorífico|frigorifico|congelador|frigorifero|congelatore|koelkast|vriezer|diepvries|lodówk|zamrażark|chłodziark|geladeira|køleskab|kølefryseskab|vinkøleskab|fryser|fryseskab|fryseboks|冰箱|冰柜',
     ),
-    /kühl|gefrier|koelkast|vriezer|diepvries/i,
+    /kühl|gefrier|koelkast|vriezer|diepvries|køleskab|fryse(?:r|skab|boks)/i,
   ],
   [
     'network',
     re(
-      'роутер|маршрутизатор|модем|сервер|router|modem|wi-?fi|access point|server|nas(?![a-z])|homelab|network|fritz|keenetic|mikrotik|unifi|synology|routeur|serveur|réseau|enrutador|módem|servidor|serwer|roteador|路由|服务器|调制解调器|网络',
+      'роутер|маршрутизатор|модем|сервер|router|modem|wi-?fi|access point|server|nas(?![a-z])|homelab|network|fritz|keenetic|mikrotik|unifi|synology|routeur|serveur|réseau|enrutador|módem|servidor|serwer|roteador|netværk|路由|服务器|调制解调器|网络',
     ),
     /router|fritz/i,
   ],
   [
     'aquarium',
-    re('аквариум|террариум|aquarium|terrarium|aquário|aquario|acuario|acquario|akwarium|terrario|鱼缸|水族'),
-    /aquarium/i,
+    re(
+      'аквариум|террариум|aquarium|terrarium|aquário|aquario|acuario|acquario|akwarium|terrario|akvari|terrari|鱼缸|水族',
+    ),
+    /aquarium|akvari/i,
   ],
   [
     'boiler',
     re(
-      'бойлер|водонагрев|кот[её]л|газов\\S* колонк|boiler|water heater|hot water|geyser|immersion|warmwasser|durchlauferhitzer|therme|kessel|chaudière|chaudiere|chauffe-eau|cumulus|caldera|calentador|termo(?!st)|calefón|caldaia|scaldabagno|scaldacqua|geiser|ketel|bojler|kocioł|podgrzewacz|caldeira|esquentador|termoacumulador|热水器|锅炉',
+      'бойлер|водонагрев|кот[её]л|газов\\S* колонк|boiler|water heater|hot water|geyser|immersion|warmwasser|durchlauferhitzer|therme|kessel|chaudière|chaudiere|chauffe-eau|cumulus|caldera|calentador|termo(?!st)|calefón|caldaia|scaldabagno|scaldacqua|geiser|ketel|bojler|kocioł|podgrzewacz|caldeira|esquentador|termoacumulador|vandvarmer|varmtvand|gaskedel|fyr(?:et)?(?![a-zæøå])|热水器|锅炉',
     ),
-    /boiler|warmwasser|kessel/i,
+    /boiler|warmwasser|kessel|vandvarmer|varmtvand|[a-zæøå]fyr(?:et)?(?![a-zæøå])/i,
   ],
   [
     'heat',
     re(
-      'обогрев|радиатор|конвектор|батаре|полотенцесуш|т[её]пл\\S* пол|камин|биокамин|инфракрасн|тепловой насос|heater|heating|radiator|convector|towel|underfloor|floor heat|fireplace|bio ?ethanol|heat ?pump|infrared|heizung|heizkörper|heizlüfter|heizstrahler|heizmatte|fußbodenheizung|handtuch|kamin|wärmepumpe|konvektor|infrarot|chauffage|radiateur|convecteur|sèche-serviette|seche-serviette|plancher chauffant|cheminée|cheminee|poêle|pompe à chaleur|calefac|radiador|convector|toallero|suelo radiante|chimenea|estufa|bomba de calor|riscald|termosifone|calorifero|scaldasalviette|stufa|camino|pompa di calore|termoconvettore|verwarming|kachel|handdoek|vloerverwarming|haard|warmtepomp|ogrzew|grzejnik|grzałk|kaloryfer|ręcznik|podłogówk|kominek|pompa ciepła|promiennik|aquec|toalheiro|piso radiante|lareira|暖气|地暖|加热|取暖|毛巾架|壁炉|热泵|电暖',
+      'обогрев|радиатор|конвектор|батаре|полотенцесуш|т[её]пл\\S* пол|камин|биокамин|инфракрасн|тепловой насос|heater|heating|radiator|convector|towel|underfloor|floor heat|fireplace|bio ?ethanol|heat ?pump|infrared|heizung|heizkörper|heizlüfter|heizstrahler|heizmatte|fußbodenheizung|handtuch|kamin|wärmepumpe|konvektor|infrarot|chauffage|radiateur|convecteur|sèche-serviette|seche-serviette|plancher chauffant|cheminée|cheminee|poêle|pompe à chaleur|calefac|radiador|convector|toallero|suelo radiante|chimenea|estufa|bomba de calor|riscald|termosifone|calorifero|scaldasalviette|stufa|camino|pompa di calore|termoconvettore|verwarming|kachel|handdoek|vloerverwarming|haard|warmtepomp|ogrzew|grzejnik|grzałk|kaloryfer|ręcznik|podłogówk|kominek|pompa ciepła|promiennik|aquec|toalheiro|piso radiante|lareira|varme|elradiator|håndklæde|pejs|brændeovn|infrarød|opvarmning|暖气|地暖|加热|取暖|毛巾架|壁炉|热泵|电暖',
     ),
-    /heiz|handtuch|verwarm|kachel/i,
+    /heiz|handtuch|verwarm|kachel|varme|håndklæde|pejs/i,
   ],
   [
     'water',
     re(
-      'насос|полив|бассейн|фонтан|пруд|скважин|дренаж|pump|irrigation|sprinkler|watering|pool|fountain|pond|sump|pumpe|bewässerung|beregnung|brunnen|teich|zisterne|pompe|arrosage|piscine|fontaine|bassin|forage|bomba|riego|aspersor|piscina|fuente|estanque|pozo|pompa|irrigazione|irrigatore|fontana|laghetto|pozzo|pomp|besproeiing|sproeier|zwembad|fontein|vijver|nawadnian|podlewan|zraszacz|basen|fontann|oczko|studni|rega|irriga|poço|水泵|泵|灌溉|浇水|喷灌|泳池|喷泉|水池',
+      'насос|полив|бассейн|фонтан|пруд|скважин|дренаж|pump|irrigation|sprinkler|watering|pool|fountain|pond|sump|pumpe|bewässerung|beregnung|brunnen|teich|zisterne|pompe|arrosage|piscine|fontaine|bassin|forage|bomba|riego|aspersor|piscina|fuente|estanque|pozo|pompa|irrigazione|irrigatore|fontana|laghetto|pozzo|pomp|besproeiing|sproeier|zwembad|fontein|vijver|nawadnian|podlewan|zraszacz|basen|fontann|oczko|studni|rega|irriga|poço|vanding|springvand|fontæne|havedam|brønd|dræn|水泵|泵|灌溉|浇水|喷灌|泳池|喷泉|水池',
     ),
-    /pumpe|pomp/i,
+    /pumpe|pomp|vanding/i,
   ],
   [
     'laundry',
     re(
-      'стирал|сушильн|посудомо|washer|washing|dryer|tumble|dishwasher|laundry|waschmaschine|trockner|spülmaschine|geschirrspül|lave-linge|sèche-linge|seche-linge|lave-vaisselle|lavadora|secadora|lavavajillas|lavaplatos|lavatrice|asciugatrice|lavastoviglie|wasmachine|droger|droogtrommel|vaatwas|pralk|suszark|zmywark|máquina de lavar|maquina de lavar|lava-loiça|lava-louça|lava-roupa|洗衣机|烘干|干衣机|洗碗机',
+      'стирал|сушильн|посудомо|washer|washing|dryer|tumble|dishwasher|laundry|waschmaschine|trockner|spülmaschine|geschirrspül|lave-linge|sèche-linge|seche-linge|lave-vaisselle|lavadora|secadora|lavavajillas|lavaplatos|lavatrice|asciugatrice|lavastoviglie|wasmachine|droger|droogtrommel|vaatwas|pralk|suszark|zmywark|máquina de lavar|maquina de lavar|lava-loiça|lava-louça|lava-roupa|vaskemaskine|tørretumbler|tørreskab|opvask|洗衣机|烘干|干衣机|洗碗机',
     ),
-    /waschmaschine|trockner|spüler|wasmachine|droger|vaatwas/i,
+    /waschmaschine|trockner|spüler|wasmachine|droger|vaatwas|vaskemaskine|tørretumbler|opvaskemaskine/i,
   ],
   [
     'vent',
     re(
-      'вытяжк|вентилятор|вентиляц|бризер|кондиц|сплит|hood|extractor|exhaust|ventilat|fans?(?![a-z])|lüfter|lüftung|dunstabzug|abzugshaube|hotte|extracteur|vmc|campana|ventilador|cappa|aspiratore|ventola|afzuig|okap|wyciąg|wentylat|exaustor|coifa|ventoinha|油烟机|抽油烟|排气扇|排风扇|换气扇|风扇|新风|air ?con|a/c|ac(?![a-z])|klimaanlage|klimagerät|climatiseur|clim(?![a-z])|aire acondicionado|condizionatore|airco|klimatyzac|ar condicionado|空调',
+      'вытяжк|вентилятор|вентиляц|бризер|кондиц|сплит|hood|extractor|exhaust|ventilat|fans?(?![a-z])|lüfter|lüftung|dunstabzug|abzugshaube|hotte|extracteur|vmc|campana|ventilador|cappa|aspiratore|ventola|afzuig|okap|wyciąg|wentylat|exaustor|coifa|ventoinha|油烟机|抽油烟|排气扇|排风扇|换气扇|风扇|新风|air ?con|a/c|ac(?![a-z])|klimaanlage|klimagerät|climatiseur|clim(?![a-z])|aire acondicionado|condizionatore|airco|klimatyzac|ar condicionado|emhætte|blæser|udsugning|klimaanlæg|空调',
     ),
-    /lüfter|abzug|afzuig/i,
+    /lüfter|abzug|afzuig|emhætte|blæser|udsugning|loftsventilator|gulvventilator|bordventilator|søjleventilator/i,
   ],
   [
     'air',
     re(
-      'очистител|увлажнител|осушител|ионизатор|purifier|air cleaner|humidifier|dehumidifier|diffuser|luftreiniger|befeuchter|entfeuchter|purificateur|humidificateur|déshumidificateur|deshumidificateur|purificador|humidificador|deshumidificador|purificatore|umidificatore|deumidificatore|luchtreiniger|bevochtiger|ontvochtiger|oczyszczacz|nawilżacz|osuszacz|umidificador|desumidificador|净化器|加湿器|除湿机|抽湿',
+      'очистител|увлажнител|осушител|ионизатор|purifier|air cleaner|humidifier|dehumidifier|diffuser|luftreiniger|befeuchter|entfeuchter|purificateur|humidificateur|déshumidificateur|deshumidificateur|purificador|humidificador|deshumidificador|purificatore|umidificatore|deumidificatore|luchtreiniger|bevochtiger|ontvochtiger|oczyszczacz|nawilżacz|osuszacz|umidificador|desumidificador|luftrens|luftfugter|affugter|净化器|加湿器|除湿机|抽湿',
     ),
-    /reiniger|befeuchter|entfeuchter/i,
+    /reiniger|befeuchter|entfeuchter|luftrens|luftfugter|affugter/i,
   ],
   [
     'kitchen',
     re(
-      'чайник|кофе|тостер|микроволн|духов|плит[аы]|варочн|мультивар|аэрогрил|блендер|kettle|coffee|espresso|toaster|microwave|oven|cooker|stove|hob(?![a-z])|air ?fryer|blender|wasserkocher|kaffee|mikrowelle|backofen|herd|kochfeld|heißluft|bouilloire|café|cafetière|cafetiere|grille-pain|micro-onde|hervidor|cafetera|tostadora|microondas|horno|vitro|freidora|bollitore|caffè|caffe|tostapane|microonde|forno|piano cottura|friggitrice|waterkoker|koffie|broodrooster|magnetron|kookplaat|airfryer|czajnik|kawa|ekspres|toster|mikrofal|piekarnik|frytkownic|chaleira|cafeteira|torradeira|micro-ondas|fogão|fogao|fritadeira|水壶|咖啡|烤面包|微波炉|烤箱|电饭|炉灶|空气炸锅',
+      'чайник|кофе|тостер|микроволн|духов|плит[аы]|варочн|мультивар|аэрогрил|блендер|kettle|coffee|espresso|toaster|microwave|oven|cooker|stove|hob(?![a-z])|air ?fryer|blender|wasserkocher|kaffee|mikrowelle|backofen|herd|kochfeld|heißluft|bouilloire|café|cafetière|cafetiere|grille-pain|micro-onde|hervidor|cafetera|tostadora|microondas|horno|vitro|freidora|bollitore|caffè|caffe|tostapane|microonde|forno|piano cottura|friggitrice|waterkoker|koffie|broodrooster|magnetron|kookplaat|airfryer|czajnik|kawa|ekspres|toster|mikrofal|piekarnik|frytkownic|chaleira|cafeteira|torradeira|micro-ondas|fogão|fogao|fritadeira|elkedel|vandkoger|kaffe|brødrister|mikroovn|mikrobølge|ovn(?:en)?(?![a-zæøå])|komfur|kogeplade|riskoger|水壶|咖啡|烤面包|微波炉|烤箱|电饭|炉灶|空气炸锅',
     ),
-    /kocher|kaffee|koffie/i,
+    /kocher|kaffee|koffie|kaffe|kogeplade|elkedel|mikroovn/i,
   ],
   [
     'media',
     re(
-      'телевизор|тв(?![а-яё])|проектор|приставк|ресивер|усилител|колонк|саундбар|компьютер|монитор|принтер|tv(?![a-z])|television|telly|projector|receiver|amplifier|speaker|soundbar|subwoofer|hi-?fi|stereo|media|console|playstation|xbox|nintendo|computer|pc(?![a-z])|desktop|monitor|printer|fernseher|beamer|lautsprecher|verstärker|drucker|téléviseur|televiseur|télé|projecteur|enceinte|imprimante|ordinateur|televisor|proyector|altavoz|impresora|ordenador|televisore|proiettore|altoparlant|stampante|televisie|luidspreker|telewizor|projektor|głośnik|drukark|komputer|televisão|televisao|projetor|impressora|computador|电视|投影|音响|电脑|打印机|显示器',
+      'телевизор|тв(?![а-яё])|проектор|приставк|ресивер|усилител|колонк|саундбар|компьютер|монитор|принтер|tv(?![a-z])|television|telly|projector|receiver|amplifier|speaker|soundbar|subwoofer|hi-?fi|stereo|media|console|playstation|xbox|nintendo|computer|pc(?![a-z])|desktop|monitor|printer|fernseher|beamer|lautsprecher|verstärker|drucker|téléviseur|televiseur|télé|projecteur|enceinte|imprimante|ordinateur|televisor|proyector|altavoz|impresora|ordenador|televisore|proiettore|altoparlant|stampante|televisie|luidspreker|telewizor|projektor|głośnik|drukark|komputer|televisão|televisao|projetor|impressora|computador|fjernsyn|højttaler|forstærker|skærm|spillekonsol|电视|投影|音响|电脑|打印机|显示器',
     ),
-    /fernseher|drucker|lautsprecher/i,
+    /fernseher|drucker|lautsprecher|fjernsyn|højttaler/i,
   ],
 ];
 
 // Lights hung for a season (a garland, a Christmas tree) are lights too, though their names say no "light".
 const SEASON_LIGHTS = re(
-  'гирлянд|ёлк|елк|garland|fairy|christmas|xmas|lichterkette|weihnacht|guirlande|sapin|guirnalda|navidad|ghirland|natale|lichtsnoer|kerst|girland|choink|lampki|pisca|natal|彩灯|圣诞',
+  'гирлянд|ёлк|елк|garland|fairy|christmas|xmas|lichterkette|weihnacht|guirlande|sapin|guirnalda|navidad|ghirland|natale|lichtsnoer|kerst|girland|choink|lampki|pisca|natal|jule(?:lys|træ|stjerne|belysning|pynt)|lyskæde|lysslange|彩灯|圣诞',
 );
 
 // Home Assistant's icons (Material Design Icons) that say what a switch powers. An outlet's or a plain switch's icon says nothing.
@@ -343,33 +345,40 @@ export function asksFirst(sw: Pick<HaSwitch, 'name' | 'icon' | 'device'>, note?:
   return !!kindInfo(kindOf(sw, note))?.ask;
 }
 
-// The catalog item a switch's name names (at the start of a word, fixtures.ts re), in the ten UI languages. The first found
+// The catalog item a switch's name names (at the start of a word, fixtures.ts re), in the eleven UI languages. The first found
 // of the switch's kind wins: a dishwasher before a washer, a freezer before a fridge, a gas boiler before a water heater.
 const MODEL_WORDS: Array<[string, RegExp]> = [
-  ['kettle', re('чайник|kettle|wasserkocher|bouilloire|hervidor|bollitore|waterkoker|czajnik|chaleira|水壶')],
+  [
+    'kettle',
+    re(
+      'чайник|kettle|wasserkocher|bouilloire|hervidor|bollitore|waterkoker|czajnik|chaleira|elkedel|vandkoger|水壶',
+    ),
+  ],
   [
     'coffee',
-    re('кофе|coffee|espresso|kaffee|café|cafetière|cafetera|caffè|caffe|koffie|kawa|ekspres|cafeteira|咖啡'),
+    re(
+      'кофе|coffee|espresso|kaffee|café|cafetière|cafetera|caffè|caffe|koffie|kawa|ekspres|cafeteira|kaffe|咖啡',
+    ),
   ],
   [
     'microwave',
     re(
-      'микроволн|свч|microwave|mikrowelle|micro-onde|microondas|microonde|magnetron|mikrofal|micro-ondas|微波',
+      'микроволн|свч|microwave|mikrowelle|micro-onde|microondas|microonde|magnetron|mikrofal|micro-ondas|mikroovn|mikrobølge|微波',
     ),
   ],
   [
     'stove',
     re(
-      'плит[аы]|духов|варочн|oven|stove|cooker|hob(?![a-z])|herd|backofen|kochfeld|four(?![a-z])|cuisinière|plaque|horno|vitro|forno|piano cottura|kookplaat|fornuis|piekarnik|kuchenk|fogão|fogao|烤箱|炉灶|电磁炉',
+      'плит[аы]|духов|варочн|oven|stove|cooker|hob(?![a-z])|herd|backofen|kochfeld|four(?![a-z])|cuisinière|plaque|horno|vitro|forno|piano cottura|kookplaat|fornuis|piekarnik|kuchenk|fogão|fogao|ovn(?:en)?(?![a-zæøå])|komfur|kogeplade|烤箱|炉灶|电磁炉',
     ),
   ],
   [
     'tv',
     re(
-      'телевизор|тв(?![а-яё])|tv(?![a-z])|television|telly|fernseher|téléviseur|televiseur|télé|televisor|televisore|televisie|telewizor|televisão|televisao|电视',
+      'телевизор|тв(?![а-яё])|tv(?![a-z])|television|telly|fernseher|téléviseur|televiseur|télé|televisor|televisore|televisie|telewizor|televisão|televisao|fjernsyn|电视',
     ),
   ],
-  ['monitor', re('монитор|monitor|moniteur|monitore|显示器')],
+  ['monitor', re('монитор|monitor|moniteur|monitore|skærm|显示器')],
   [
     'pcTower',
     re(
@@ -380,85 +389,93 @@ const MODEL_WORDS: Array<[string, RegExp]> = [
   ['soundbar', re('саундбар|soundbar|barre de son|barra de sonido')],
   [
     'speaker',
-    re('колонк|акустик|speaker|lautsprecher|enceinte|altavoz|altoparlant|luidspreker|głośnik|音箱|音响'),
+    re(
+      'колонк|акустик|speaker|lautsprecher|enceinte|altavoz|altoparlant|luidspreker|głośnik|højttaler|音箱|音响',
+    ),
   ],
   [
     'dishwasher',
     re(
-      'посудомо|dishwasher|geschirrspül|spülmaschine|lave-vaisselle|lavavajillas|lavaplatos|lavastoviglie|vaatwas|zmywark|lava-loiça|lava-louça|洗碗机',
+      'посудомо|dishwasher|geschirrspül|spülmaschine|lave-vaisselle|lavavajillas|lavaplatos|lavastoviglie|vaatwas|zmywark|lava-loiça|lava-louça|opvask|洗碗机',
     ),
   ],
   [
     'washer',
     re(
-      'стирал|washer|washing|waschmaschine|lave-linge|lavadora|lavatrice|wasmachine|pralk|máquina de lavar|maquina de lavar|lava-roupa|洗衣机',
+      'стирал|washer|washing|waschmaschine|lave-linge|lavadora|lavatrice|wasmachine|pralk|máquina de lavar|maquina de lavar|lava-roupa|vaskemaskine|洗衣机',
     ),
   ],
   [
     'dryer',
     re(
-      'сушильн|dryer|tumble|trockner|sèche-linge|seche-linge|secadora|asciugatrice|droger|droogtrommel|suszark|烘干|干衣机',
+      'сушильн|dryer|tumble|trockner|sèche-linge|seche-linge|secadora|asciugatrice|droger|droogtrommel|suszark|tørretumbler|tørreskab|烘干|干衣机',
     ),
   ],
   [
     'towelRail',
     re(
-      'полотенцесуш|towel|handtuch|sèche-serviette|seche-serviette|toallero|scaldasalviette|handdoek|ręcznik|toalheiro|毛巾架',
+      'полотенцесуш|towel|handtuch|sèche-serviette|seche-serviette|toallero|scaldasalviette|handdoek|ręcznik|toalheiro|håndklæde|毛巾架',
     ),
   ],
   ['convector', re('конвектор|convector|konvektor|convecteur|termoconvettore')],
   [
     'fireplace',
-    re('камин|биокамин|fireplace|kamin|cheminée|cheminee|chimenea|camino|haard|kominek|lareira|壁炉'),
+    re(
+      'камин|биокамин|fireplace|kamin|cheminée|cheminee|chimenea|camino|haard|kominek|lareira|pejs|brændeovn|壁炉',
+    ),
   ],
   [
     'radiator',
     re(
-      'радиатор|батаре|обогревател|radiator|heater|heizkörper|heizlüfter|radiateur|radiador|termosifone|calorifero|stufa|kachel|grzejnik|kaloryfer|aquecedor|暖气|电暖',
+      'радиатор|батаре|обогревател|radiator|heater|heizkörper|heizlüfter|radiateur|radiador|termosifone|calorifero|stufa|kachel|grzejnik|kaloryfer|aquecedor|elradiator|varmeovn|varmepanel|varmeblæser|暖气|电暖',
     ),
   ],
   [
     'hood',
-    re('вытяжк|hood|dunstabzug|abzugshaube|hotte|campana|cappa|afzuigkap|okap|exaustor|coifa|油烟机|抽油烟'),
+    re(
+      'вытяжк|hood|dunstabzug|abzugshaube|hotte|campana|cappa|afzuigkap|okap|exaustor|coifa|emhætte|油烟机|抽油烟',
+    ),
   ],
   [
     'fan',
-    re('вентилятор|fans?(?![a-z])|ventilator|ventilateur|ventilador|ventola|wentylator|ventoinha|风扇|电扇'),
+    re(
+      'вентилятор|fans?(?![a-z])|ventilator|ventilateur|ventilador|ventola|wentylator|ventoinha|blæser|风扇|电扇',
+    ),
   ],
   [
     'gasBoiler',
     re(
-      'кот[её]л|газов|gas boiler|kessel|therme|chaudière|chaudiere|caldera|caldaia|ketel|kocioł|caldeira|锅炉',
+      'кот[её]л|газов|gas boiler|kessel|therme|chaudière|chaudiere|caldera|caldaia|ketel|kocioł|caldeira|gasfyr|gaskedel|oliefyr|pillefyr|fyr(?:et)?(?![a-zæøå])|锅炉',
     ),
   ],
   [
     'waterHeater',
     re(
-      'бойлер|водонагрев|water heater|hot water|geyser|immersion|warmwasser|boiler|chauffe-eau|cumulus|termo(?!st)|calentador|scaldabagno|scaldacqua|podgrzewacz|bojler|esquentador|termoacumulador|热水器',
+      'бойлер|водонагрев|water heater|hot water|geyser|immersion|warmwasser|boiler|chauffe-eau|cumulus|termo(?!st)|calentador|scaldabagno|scaldacqua|podgrzewacz|bojler|esquentador|termoacumulador|vandvarmer|varmtvand|热水器',
     ),
   ],
   [
     'purifier',
     re(
-      'очистител|purifier|air cleaner|luftreiniger|purificateur|purificador|purificatore|luchtreiniger|oczyszczacz|净化器',
+      'очистител|purifier|air cleaner|luftreiniger|purificateur|purificador|purificatore|luchtreiniger|oczyszczacz|luftrens|净化器',
     ),
   ],
   [
     'humidifier',
     re(
-      'увлажнител|humidifier|befeuchter|humidificateur|humidificador|umidificatore|bevochtiger|nawilżacz|umidificador|加湿器',
+      'увлажнител|humidifier|befeuchter|humidificateur|humidificador|umidificatore|bevochtiger|nawilżacz|umidificador|luftfugter|加湿器',
     ),
   ],
   [
     'freezer',
     re(
-      'морозил|freezer|gefrier|congélateur|congelateur|congelador|congelatore|vriezer|diepvries|zamrażark|冰柜',
+      'морозил|freezer|gefrier|congélateur|congelateur|congelador|congelatore|vriezer|diepvries|zamrażark|fryser|fryseskab|fryseboks|kølefryseskab|冰柜',
     ),
   ],
   [
     'fridge',
     re(
-      'холодильник|fridge|refrigerator|kühlschrank|réfrigérateur|refrigerateur|frigo|nevera|refrigerador|frigorífico|frigorifico|frigorifero|koelkast|lodówk|geladeira|冰箱',
+      'холодильник|fridge|refrigerator|kühlschrank|réfrigérateur|refrigerateur|frigo|nevera|refrigerador|frigorífico|frigorifico|frigorifero|koelkast|lodówk|geladeira|køleskab|vinkøleskab|冰箱',
     ),
   ],
   [
@@ -468,12 +485,12 @@ const MODEL_WORDS: Array<[string, RegExp]> = [
     ),
   ],
   ['netRack', re('сервер|server|nas(?![a-z])|homelab|rack|serveur|servidor|serwer|服务器|机柜')],
-  ['aquarium', re('аквариум|aquarium|aquário|aquario|acuario|acquario|akwarium|鱼缸|水族')],
+  ['aquarium', re('аквариум|aquarium|aquário|aquario|acuario|acquario|akwarium|akvari|鱼缸|水族')],
 ];
 
 // A fan in a bathroom, a toilet or over the hob is an extractor in the wall, not a standing fan: it has its icon.
 const IN_WALL_FAN = re(
-  'ванн|туалет|санузел|вытяжн|bath|toilet|wc(?![a-z])|extract|exhaust|bad|toilette|baño|bagno|badkamer|łazienk|banheiro|卫生间|浴室',
+  'ванн|туалет|санузел|вытяжн|bath|toilet|wc(?![a-z])|extract|exhaust|bad|toilette|baño|bagno|badkamer|łazienk|banheiro|udsugning|卫生间|浴室',
 );
 
 /**

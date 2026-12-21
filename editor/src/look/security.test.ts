@@ -124,6 +124,16 @@ test('the entrance camera by name, otherwise the first; an unavailable one — n
   );
 });
 
+test('the entrance camera by a Danish name: the front door or the entrance', () => {
+  for (const name of ['Hoveddør', 'Indgang', 'Entré']) {
+    const cameras = ha([
+      {entity: 'camera.a', name: 'Børneværelse', domain: 'camera'},
+      {entity: 'camera.b', name, domain: 'camera'},
+    ]);
+    assert.equal(securityDevices(cameras).camera!.entity, 'camera.b', name);
+  }
+});
+
 test('two sensors in one room or without a room — captioned with their own name', () => {
   const s = securityDevices(
     ha([

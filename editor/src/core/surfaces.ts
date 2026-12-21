@@ -404,36 +404,40 @@ export const floorBase = (kind: string, tint?: string | null): string =>
 // Bathroom, toilet and laundry: tiles; garage, utility room, basement: concrete; kitchen, balcony, terrace, garden: porcelain stoneware,
 // but a kitchen-living room gets parquet; everything else: parquet.
 // The demo apartment's names match their ids (bathroom, kitchen, panorama), so we look at the id too.
-// by room name, in the ten UI languages (D-036): bathroom and toilet, living room, kitchen and balcony
+// by room name, in the eleven UI languages (D-036): bathroom and toilet, living room, kitchen and balcony
 export const BATH =
-  /ванн|санузел|с\/у|туалет|уборн|душ|bath|shower|en-?suite|wc|toilet|badezimmer|^bad\b|\bbad$|dusche|salle de bain|sdb|douche|badkamer|douche|baño|aseo|ducha|bagno|doccia|łazienk|toalet|prysznic|banheiro|casa de banho|lavabo|chuveiro|卫生间|浴室|厕所|洗手间/;
+  /ванн|санузел|с\/у|туалет|уборн|душ|bath|shower|en-?suite|wc|toilet|badezimmer|^bad\b|\bbad$|dusche|salle de bain|sdb|douche|badkamer|douche|baño|aseo|ducha|bagno|doccia|łazienk|toalet|prysznic|banheiro|casa de banho|lavabo|chuveiro|badeværelse|bruse|卫生间|浴室|厕所|洗手间/;
 export const floorGuess = (room: Room | null | undefined): string => {
   const s = `${room?.name || ''} ${room?.id || ''}`.toLowerCase();
   if (BATH.test(s)) return 'tile';
   // a garage, utility or boiler room, a basement, a shed: concrete; a laundry room: tiles (the homes check: these had parquet)
-  // (the garage's and the boiler room's names in all ten languages, as the room kinds name them: core/overview.ts KIND_NAME)
+  // (the garage's and the boiler room's names in all eleven languages, as the room kinds name them: core/overview.ts KIND_NAME)
   if (
-    /гараж|котельн|подвал|сарай|мастерск|garag|garaj|garaż|utility|boiler|plant room|basement|cellar|\bshed\b|workshop|keller|hauswirtschaft|heizungsraum|heizraum|schuppen|werkstatt|chaufferie|calderas|caldaia|ketelruimte|stookruimte|bijkeuken|caldeira|sótano|scantinato|piwnica|kotłownia|porão|车库|锅炉|地下室/.test(
+    /гараж|котельн|подвал|сарай|мастерск|garag|garaj|garaż|utility|boiler|plant room|basement|cellar|\bshed\b|workshop|keller|hauswirtschaft|heizungsraum|heizraum|schuppen|werkstatt|chaufferie|calderas|caldaia|ketelruimte|stookruimte|bijkeuken|caldeira|sótano|scantinato|piwnica|kotłownia|porão|fyrrum|fyrkælder|teknikrum|bryggers|grovkøkken|kælder|værksted|skur(?:et)?(?![a-zæøå])|车库|锅炉|地下室/.test(
       s,
     )
   )
     return 'concrete';
   if (
-    /прачечн|постироч|laundry|waschküche|buanderie|wasruimte|lavadero|lavanderia|pralni|lavandaria|洗衣/.test(
+    /прачечн|постироч|laundry|waschküche|buanderie|wasruimte|lavadero|lavanderia|pralni|lavandaria|vaskerum|vaskeri|洗衣/.test(
       s,
     )
   )
     return 'tile';
-  if (/гостин|living|зал|wohnzimmer|salon|séjour|woonkamer|sala|soggiorno|salotto|pokój dzienny|客厅/.test(s))
+  if (
+    /гостин|living|зал|wohnzimmer|salon|séjour|woonkamer|sala|soggiorno|salotto|pokój dzienny|(?:^|[^a-zæøå])stue(?!etage)|dagligstue|opholdsstue|alrum|客厅/.test(
+      s,
+    )
+  )
     return 'wood';
   if (
-    /газон|лужайк|(?:^|[^а-яё])двор(?![а-яё])|lawn|backyard|\byard\b|rasen|pelouse|gazon|césped|prato|trawnik|gramado|relvado|草坪/.test(
+    /газон|лужайк|(?:^|[^а-яё])двор(?![а-яё])|lawn|backyard|\byard\b|rasen|pelouse|gazon|césped|prato|trawnik|gramado|relvado|græs|plæne|草坪/.test(
       s,
     )
   )
     return 'grass';
   if (
-    /кухн|kitchen|балкон|лодж|террас|веранд|патио|(?:^|[^а-яё])сад(?![а-яё])|terrace|patio|porch|\bdeck\b|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|balcon|panorama|küche|balkon|terrasse|loggia|cuisine|keuken|terras|cocina|balcón|terraza|cucina|balcone|terrazzo|kuchni|taras|cozinha|varanda|sacada|terraço|厨房|阳台/.test(
+    /кухн|kitchen|балкон|лодж|террас|веранд|патио|(?:^|[^а-яё])сад(?![а-яё])|terrace|patio|porch|\bdeck\b|garden|garten|jardin|jardín|giardino|tuin|ogród|jardim|balcon|panorama|küche|balkon|terrasse|loggia|cuisine|keuken|terras|cocina|balcón|terraza|cucina|balcone|terrazzo|kuchni|taras|cozinha|varanda|sacada|terraço|køkken|altan(?!a)|gård|^haven?(?![^\s\d-])|(?:^|[^a-zæøå])(?:for|bag|køkken|urte|pryd|tag)haven?(?![a-zæøå])|udestue|vinterhave|厨房|阳台/.test(
       s,
     )
   )

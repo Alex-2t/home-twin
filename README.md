@@ -41,7 +41,7 @@ Draw it over a photo of your plan, or let AI read the photo, and every light, do
 - **Furnished and yours**: a furniture catalog, and the lights, curtains, climate devices and sensors you already have in Home Assistant, linked to your areas.
 - **Runs locally**: the plan lives in Home Assistant and in its backups. No account needed, and the plan goes to our server only if you build with AI or report a problem.
 - **Fast on older tablets**: the 3D picture (Auto, Realistic, Light, Economy) steps down by itself on a slow device.
-- **In your language**: English, German, French, Spanish, Italian, Dutch, Polish, Portuguese, Russian and Chinese.
+- **In your language**: English, German, French, Spanish, Italian, Dutch, Danish, Polish, Portuguese, Russian and Chinese.
 
 ## Install
 

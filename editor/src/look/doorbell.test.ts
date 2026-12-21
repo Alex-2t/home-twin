@@ -35,6 +35,18 @@ test("doorbells: an event entity of the doorbell class, or a binary sensor named
   );
 });
 
+test("doorbells: a button named as a doorbell's in Danish", () => {
+  const entities = [
+    item('binary_sensor.dorklokke', {name: 'Dørklokke'}),
+    item('binary_sensor.ringeklokke_hoveddor', {name: 'Ringeklokke hoveddør'}),
+    item('binary_sensor.hoveddor', {name: 'Hoveddør', cls: 'door'}),
+  ];
+  assert.deepEqual(
+    doorbellsOf(entities).map(doorbell => doorbell.entity),
+    ['binary_sensor.dorklokke', 'binary_sensor.ringeklokke_hoveddor'],
+  );
+});
+
 test('a ring shows once, only when heard while the dashboard is open, and only a fresh one', () => {
   const now = Date.parse('2026-12-20T12:00:00Z');
   const bell: Doorbell = {entity: 'event.front', name: 'Front door', area: 'hall', kind: 'event'};

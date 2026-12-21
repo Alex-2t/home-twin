@@ -165,12 +165,12 @@ const ownKey = (table: object, k: string | null | undefined): k is string =>
 const SHADE_RE: Array<[string, RegExp]> = [
   [
     'woven',
-    /rattan|wicker|woven|paper|bamboo|jute|ротанг|плетён|плетен|бумажн|бамбук|rotin|osier|papier|mimbre|ratán|papel|vimini|carta|wiklin|papierow|vime|藤|纸/i,
+    /rattan|wicker|woven|paper|bamboo|jute|ротанг|плетён|плетен|бумажн|бамбук|rotin|osier|papier|mimbre|ratán|papel|vimini|carta|wiklin|papierow|vime|papir|flettet|kurv|藤|纸/i,
   ],
-  ['globe', /globe|sphere|ball|orb|шар|kugel|boule|globo|bola|sfera|kula|球/i],
+  ['globe', /globe|sphere|ball|orb|шар|kugel|boule|globo|bola|sfera|kula|kugle|球/i],
   [
     'metal',
-    /black|metal|industrial|черн|чёрн|металл|лофт|schwarz|noir|métal|negr|metál|nero|metallo|czarn|metal|preto|黑|金属/i,
+    /black|metal|industrial|черн|чёрн|металл|лофт|schwarz|noir|métal|negr|metál|nero|metallo|czarn|metal|preto|(?:^|[^a-zæøå])sorte?(?![a-zæøå])|黑|金属/i,
   ],
 ];
 // A floor or a table lamp's look (L.shade on a lamp): the fabric drum it always had, a pleated empire shade (on a ginger jar or
@@ -211,49 +211,52 @@ const OPT: Partial<Record<LightForm, string>> = {
 };
 
 // ---------- guess by name ----------
-// \b in JS does not see Cyrillic or accented letters, so we check word starts ourselves. Words in the ten UI languages (D-036):
+// \b in JS does not see Cyrillic or accented letters, so we check word starts ourselves. Words in the eleven UI languages (D-036):
 // light names in HA are in the user's language (Russian, English, German, French, Dutch, Spanish, Chinese,
-// Italian, Polish, Portuguese). Chinese has no spaces between words, so each character itself serves as a word start.
+// Italian, Polish, Portuguese, Danish). Chinese has no spaces between words, so each character itself serves as a word start.
+// The class's à-ö and ø-ÿ hold the Danish æ, ø and å (and the 'i' flag their capitals), so a Danish word begins a word too.
 // allow-cyrillic below: the word-start class for RegExp holds Cyrillic letters
 const W = '(?:^|[^a-zа-яё0-9à-öø-ÿąćęłńóśźż])'; // allow-cyrillic
 export const re = (s: string): RegExp => new RegExp(W + '(?:' + s + ')', 'i');
 const K = {
   line: re(
-    'трек|track|линия|линии|линейн|light ?line|профил|schiene|lichtlinie|rail|ligne lumineuse|lichtlijn|carril|línea de luz|binario|linea luminosa|szyn|linia świetl|trilho|linha de luz|轨道|线条灯|线形灯',
+    'трек|track|линия|линии|линейн|light ?line|профил|schiene|lichtlinie|rail|ligne lumineuse|lichtlijn|carril|línea de luz|binario|linea luminosa|szyn|linia świetl|trilho|linha de luz|lysskinne|skinne|lyslinje|轨道|线条灯|线形灯',
   ),
   spots: re(
-    'спот|точечн|spot|downlight|gu10|mr16|встраив|recessed|strahler|einbau|encastr|inbouw|foco|empotr|ojo de buey|farett|incass|oczk|halogen|wpust|embutid|射灯|筒灯',
+    'спот|точечн|spot|downlight|gu10|mr16|встраив|recessed|strahler|einbau|encastr|inbouw|foco|empotr|ojo de buey|farett|incass|oczk|halogen|wpust|embutid|indbygning|(?:loft|køkken|stue|badeværelses?|entré|ude|have)spot|射灯|筒灯',
   ),
   pendant: re(
-    'подвес|pendant|над стол|над остров|pendel|hängeleuchte|hängelampe|suspension|suspendu|hanglamp|colgante|sospensione|wisząc|zwis|pendente|吊灯',
+    'подвес|pendant|над стол|над остров|pendel|hängeleuchte|hängelampe|suspension|suspendu|hanglamp|colgante|sospensione|wisząc|zwis|pendente|pendler|hængelampe|over (?:spise)?bord|over køkkenø|吊灯',
   ),
   // a sconce named so: before the table lamp — “Bedside sconces” are a pair at the headboard, not a lamp on a nightstand
   sconce: re(
-    'бра(?![а-яё])|sconce|настенн|wall ?(?:lamp|light)|wandlampe|wandleuchte|applique|wandlamp|aplique|kinkiet|lampa ścienna|arandela|壁灯',
+    'бра(?![а-яё])|sconce|настенн|wall ?(?:lamp|light)|wandlampe|wandleuchte|applique|wandlamp|aplique|kinkiet|lampa ścienna|arandela|væglampe|væglys|壁灯',
   ),
-  mirror: re('зеркал|mirror|vanity|spiegel|miroir|espejo|specchio|lustr|espelho|镜'),
-  desk: re('письмен|рабоч|desk|schreibtisch|bureau|escritorio|scrivania|biurk|secretária|书桌'),
+  mirror: re('зеркал|mirror|vanity|spiegel|miroir|espejo|specchio|lustr|espelho|spejl|镜'),
+  desk: re(
+    'письмен|рабоч|desk|schreibtisch|bureau|escritorio|scrivania|biurk|secretária|skrivebord|arbejdslampe|书桌',
+  ),
   floorLamp: re(
-    'торшер|floor ?lamp|напольн|stehlampe|stehleuchte|lampadaire|staande lamp|vloerlamp|lámpara de pie|piantana|lampada da terra|lampa podłogowa|lampa stojąca|luminária de chão|abajur de pé|落地灯',
+    'торшер|floor ?lamp|напольн|stehlampe|stehleuchte|lampadaire|staande lamp|vloerlamp|lámpara de pie|piantana|lampada da terra|lampa podłogowa|lampa stojąca|luminária de chão|abajur de pé|standerlampe|gulvlampe|落地灯',
   ),
   table: re(
-    'настольн|ночник|desk|table ?lamp|bedside|night ?light|tischlampe|tischleuchte|nachttisch|schreibtisch|nachtlicht|lampe de chevet|chevet|lampe de bureau|veilleuse|tafellamp|bureaulamp|nachtlamp|lámpara de mesa|mesita|escritorio|luz nocturna|lampada da tavolo|comodino|scrivania|abat-jour|luce notturna|lampk|biurk|nocn|abajur|luminária de mesa|cabeceira|台灯|床头灯|夜灯',
+    'настольн|ночник|desk|table ?lamp|bedside|night ?light|tischlampe|tischleuchte|nachttisch|schreibtisch|nachtlicht|lampe de chevet|chevet|lampe de bureau|veilleuse|tafellamp|bureaulamp|nachtlamp|lámpara de mesa|mesita|escritorio|luz nocturna|lampada da tavolo|comodino|scrivania|abat-jour|luce notturna|lampk|biurk|nocn|abajur|luminária de mesa|cabeceira|bordlampe|sengelampe|natlampe|natlys|natbord|skrivebord|vindueslampe|台灯|床头灯|夜灯',
   ),
   wall: re(
-    'бра(?![а-яё])|sconce|настен|wall|зеркал|mirror|картин|picture|wandlampe|wandleuchte|wand|spiegel|bild|applique|murale|miroir|tableau|wandlamp|muur|aplique|pared|espejo|cuadro|parete|specchio|quadro|kinkiet|ścien|lustr|obraz|arandela|parede|espelho|壁灯|镜前灯',
+    'бра(?![а-яё])|sconce|настен|wall|зеркал|mirror|картин|picture|wandlampe|wandleuchte|wand|spiegel|bild|applique|murale|miroir|tableau|wandlamp|muur|aplique|pared|espejo|cuadro|parete|specchio|quadro|kinkiet|ścien|lustr|obraz|arandela|parede|espelho|væg|spejl|billed|maleri|壁灯|镜前灯',
   ),
   pair: re(
-    'кроват|bed(?!room)|пара|pair|двойн|bett|paar|doppel|lit|paire|double|dubbel|cama|par|doble|letto|coppia|doppi|łóżk|para|podwójn|dupl|床|双',
+    'кроват|bed(?!room)|пара|pair|двойн|bett|paar|doppel|lit|paire|double|dubbel|cama|par|doble|letto|coppia|doppi|łóżk|para|podwójn|dupl|seng|dobbelt|床|双',
   ),
   // under the wall cabinets (“Under-cabinet lights”): a strip, put under them by furnGuess (walk of 12.12: a ceiling light)
   strip: re(
-    'под ?шкаф|подшкаф|under[- ]?cabinet|unterbau|sous[- ]meuble|bajo mueble|sottopensile|pod szafk|sob armário|лент|strip|подсветк|карниз|cove|штор|curtain|ниш|niche|backlight|streifen|led-band|lichtband|leiste|indirekt|voute|vorhang|gardine|nische|ruban|bande led|indirect|corniche|rideau|ledstrip|lichtstrip|gordijn|nis|tira|cinta|cortina|nicho|striscia|indirett|tenda|nicchia|taśm|pasek|podświetl|listw|karnisz|zasłon|wnęk|fita|indiret|sanca|灯带|灯条|氛围灯',
+    'под ?шкаф|подшкаф|under[- ]?cabinet|unterbau|sous[- ]meuble|bajo mueble|sottopensile|pod szafk|sob armário|лент|strip|подсветк|карниз|cove|штор|curtain|ниш|niche|backlight|streifen|led-band|lichtband|leiste|indirekt|voute|vorhang|gardine|nische|ruban|bande led|indirect|corniche|rideau|ledstrip|lichtstrip|gordijn|nis|tira|cinta|cortina|nicho|striscia|indirett|tenda|nicchia|taśm|pasek|podświetl|listw|karnisz|zasłon|wnęk|fita|indiret|sanca|under ?skab|lysbånd|lysslange|gardin|baggrundslys|stemningslys|灯带|灯条|氛围灯',
   ),
   floor: re(
-    'пол(?:а|у)?(?![а-яё])|плинтус|floor|plinth|skirting|кроват|bed(?!room)|ступен|stair|boden|sockel|fußleiste|stufe|treppe|bett|sol|plinthe|marche|escalier|lit|vloer|plint|trap|suelo|zócalo|escal|cama|pavimento|battiscopa|gradin|scal|letto|podłog|cokół|schod|łóżk|chão|piso|rodapé|degrau|escada|地脚|踢脚|楼梯|床底',
+    'пол(?:а|у)?(?![а-яё])|плинтус|floor|plinth|skirting|кроват|bed(?!room)|ступен|stair|boden|sockel|fußleiste|stufe|treppe|bett|sol|plinthe|marche|escalier|lit|vloer|plint|trap|suelo|zócalo|escal|cama|pavimento|battiscopa|gradin|scal|letto|podłog|cokół|schod|łóżk|chão|piso|rodapé|degrau|escada|gulv|fodliste|seng|trin(?:ene|et)?(?![a-zæøå])|trinlys|地脚|踢脚|楼梯|床底',
   ),
   win: re(
-    'штор|окн|curtain|window|карниз|vorhang|gardine|fenster|rideau|fenêtre|gordijn|raam|cortina|ventana|tenda|finestra|zasłon|okn|firan|janela|窗帘|窗',
+    'штор|окн|curtain|window|карниз|vorhang|gardine|fenster|rideau|fenêtre|gordijn|raam|cortina|ventana|tenda|finestra|zasłon|okn|firan|janela|gardin|vindue|窗帘|窗',
   ),
 };
 // Form and variant from the light's name, entity and model. HA hints (kind, h in demo data) outweigh generic words.

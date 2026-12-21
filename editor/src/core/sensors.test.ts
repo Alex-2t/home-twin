@@ -11,6 +11,7 @@ import {
   facing,
   WELL_SEEN,
   orphans,
+  fitsAuto,
 } from './sensors.ts';
 import type {PlacedSensor, WallSpotContext} from './sensors.ts';
 import {syncRuns} from './runs.ts';
@@ -166,6 +167,28 @@ test('sensors: climate is suggested; diagnostic ones and the fridge are skipped;
     )!.entity,
     'sensor.stick_temperature',
   ); // the area's own sensor in HA
+});
+
+test('sensors named in Danish: a fridge, outdoors, water, a battery are not room air; a room’s own sensor is', () => {
+  const notRoomAir = [
+    'Køleskab temperatur',
+    'Fryser',
+    'Udetemperatur',
+    'Temperatur ude',
+    'Udendørs fugtighed',
+    'Vandtemperatur',
+    'Gulvvarme temperatur',
+    'Akvarium',
+    'Batteri',
+  ];
+  for (const name of notRoomAir) assert.equal(fitsAuto({entity: 'sensor.x', name}), false, name);
+  const roomAir = ['Stue temperatur', 'Soveværelse luftfugtighed', 'Badeværelse fugtighed'];
+  for (const name of roomAir) assert.equal(fitsAuto({entity: 'sensor.x', name}), true, name);
+  assert.equal(
+    fitsAuto({entity: 'sensor.x', name: 'Temperatuur vandaag'}),
+    true,
+    'the Dutch "today" is no Danish water',
+  );
 });
 
 test('sensors: caption and number; climate has its own format, the rest come with a unit', () => {

@@ -98,7 +98,7 @@ const number = (v: unknown): number | null => {
 const lost = (x: HassEntityState | null): boolean => !x || ['unavailable', 'unknown'].includes(x.state);
 // the entrance camera — by name, if the room is not a hallway
 const ENTRY =
-  /вход|прихож|коридор|двер|front|door|entr|porch|hall|eingang|flur|haustür|entrée|porte|entrada|puerta|ingresso|porta|voordeur|hal\b|wejści|drzwi|门/i;
+  /вход|прихож|коридор|двер|front|door|entr|porch|hall|eingang|flur|haustür|entrée|porte|entrada|puerta|ingresso|porta|voordeur|hal\b|wejści|drzwi|dør|indgang|门/i;
 
 /**
  * Every camera of Home Assistant, the one at the entrance first (a hallway's, or one named so), the others in Home

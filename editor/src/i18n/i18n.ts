@@ -19,6 +19,7 @@ import it from './it.json' with {type: 'json'};
 import pl from './pl.json' with {type: 'json'};
 import pt from './pt.json' with {type: 'json'};
 import ru from './ru.json' with {type: 'json'};
+import da from './da.json' with {type: 'json'};
 
 // A language's dictionary: the English string → its translation.
 type Dictionary = Partial<Record<string, string>>;
@@ -35,8 +36,9 @@ export const LANGS: Array<[Lang, string]> = [
   ['pl', 'Polski'],
   ['pt', 'Português'],
   ['ru', 'Русский'], // allow-cyrillic: endonym
+  ['da', 'Dansk'],
 ];
-const DICT: Record<Exclude<Lang, 'en'>, Dictionary> = {de, fr, nl, es, zh, it, pl, pt, ru};
+const DICT: Record<Exclude<Lang, 'en'>, Dictionary> = {de, fr, nl, es, zh, it, pl, pt, ru, da};
 const LOCALE: Record<Lang, string> = {
   en: 'en',
   de: 'de',
@@ -48,6 +50,7 @@ const LOCALE: Record<Lang, string> = {
   pl: 'pl',
   pt: 'pt-BR',
   ru: 'ru',
+  da: 'da',
 };
 // A language the UI has: one with a locale of its own ('toString' is not one, though every object has it).
 const isLang = (code: string): code is Lang => Object.hasOwn(LOCALE, code);

@@ -11,7 +11,7 @@ custom_components/home_twin/
   config_flow.py     one-button setup
   const.py           addresses and names
   ai.py              the AI build through HA (D-132): the account's session, the proxy to our service, home_twin/ai/key
-  translations/      en, ru — texts of the setup flow and the “Done” dialog with a link to the editor
+  translations/      one per UI language (en, de, fr, nl, es, zh, it, pl, pt, ru, da) — texts of the setup flow and the “Done” dialog with a link to the editor
   brand/             icon (icon.png 256, icon@2x.png 512) — HA 2026 takes it from a third-party integration
   frontend/          the build (editor: npm run build) — not in git, goes into the release archive:
     panel.js           the editor panel

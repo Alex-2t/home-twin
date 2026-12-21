@@ -156,7 +156,7 @@ or not:
   an entity category are left out. A device's area is its own or its Home Assistant device's.
 - A `climate` entity cools when its `hvac_modes` include `cool`, `dry` or `fan_only`. Without modes, the name decides:
   "thermostat", "boiler", "radiator", "heating" and the like make it a heater.
-- A `cover` with no class is read by its name, in the editor's ten languages: blind, roller, shade, shutter or venetian
+- A `cover` with no class is read by its name, in the editor's eleven languages: blind, roller, shade, shutter or venetian
   make a roller blind; garage, gate, awning, damper, valve or tap make it no window cover; any other name makes
   curtains. Classes `gate`, `door`, `damper`, `window` and `awning` are not window covers. To change what a cover is,
   set its class in Home Assistant (in the entity's settings, "Show as"), then place it again.

@@ -12,6 +12,7 @@ import {
   kindName,
   localRoomName,
   numberAlike,
+  outdoorKind,
 } from './overview.ts';
 import type {HaArea, HaSensor, HassEntityState, Outline, Plan, SensorContext} from './types.ts';
 
@@ -343,6 +344,69 @@ test('a garage and a boiler room have a concrete floor in every language; a dini
     assert.equal(floorOf('Dressing room'), 'wood', `${lang} ${t('Dressing room')}`);
   }
   setLang('en');
+});
+
+// A Danish home's rooms (the eleventh language): their kinds, joined words ("Dagligstue", "Grovkøkken", "Køkkenhave"), the
+// outdoor kinds and the floor; Danish short words do not take an English or Italian name.
+test('Danish room names: the kind, joined words too, the outdoor kind and the floor', async () => {
+  const {floorGuess} = await import('./surfaces.ts');
+  const kinds: Array<[string, string]> = [
+    ['Soveværelse', 'bed'],
+    ['Forældresoveværelse', 'bed'],
+    ['Gæsteværelse', 'bed'],
+    ['Børneværelse', 'kids'],
+    ['Badeværelse', 'bath'],
+    ['Gæstetoilet', 'bath'],
+    ['Køkken-alrum', 'kitchen'],
+    ['Grovkøkken', 'utility'],
+    ['Bryggers', 'utility'],
+    ['Vaskerum', 'utility'],
+    ['Fyrrum', 'boiler'],
+    ['Stue', 'living'],
+    ['Dagligstue', 'living'],
+    ['Spisestue', 'dining'],
+    ['Gang', 'hall'],
+    ['Entré', 'hall'],
+    ['Forstue', 'hall'],
+    ['Hjemmekontor', 'office'],
+    ['Walk-in-closet', 'dressing'],
+    ['Depotrum', 'storage'],
+    ['Garage', 'garage'],
+    ['Altan', 'balcony'],
+    ['Køkkenhave', 'balcony'],
+  ];
+  for (const [name, kind] of kinds) assert.equal(roomKind(name), kind, name);
+  const outdoors: Array<[string, string]> = [
+    ['Loggia', 'loggia'],
+    ['Terrasse', 'terrace'],
+    ['Gårdhave', 'patio'],
+    ['Have', 'garden'],
+    ['Forhave', 'garden'],
+    ['Overdækket terrasse', 'porch'],
+    ['Udestue', 'porch'],
+  ];
+  for (const [name, kind] of outdoors) assert.equal(outdoorKind(name), kind, name);
+  assert.equal(inHomeTemperature('Badstue'), false, 'a sauna');
+  const floors: Array<[string, string]> = [
+    ['Badeværelse', 'tile'],
+    ['Vaskerum', 'tile'],
+    ['Bryggers', 'concrete'],
+    ['Kælder', 'concrete'],
+    ['Fyrrum', 'concrete'],
+    ['Køkken-alrum', 'wood'],
+    ['Køkken', 'stone'],
+    ['Græsplæne', 'grass'],
+    ['Terrasse', 'stone'],
+  ];
+  for (const [name, floor] of floors) assert.equal(floorGuess({id: 'r1', name, polygon: []}), floor, name);
+  // English and Italian names are not read as Danish words: an attic, a verb, a roof terrace, a big store
+  assert.equal(roomKind('Loft'), 'room');
+  assert.equal(roomKind('I have'), 'room');
+  assert.equal(roomKind('Behave'), 'room');
+  assert.equal(roomKind('Altana'), 'room');
+  assert.equal(roomKind('Gangway'), 'room');
+  assert.equal(roomKind('Store room'), 'storage');
+  assert.equal(roomKind('Store værelse'), 'room', 'a Danish "big room", not a store');
 });
 
 test('overview: an unlinked room is listed only with a light, a reading or a device in it', () => {
