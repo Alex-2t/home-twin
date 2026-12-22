@@ -1,12 +1,11 @@
-// How a door looks, in the panel of the selected door (D-150, core/door-look.ts): whose look is changed (every door's or this
-// one's), the leaf's form as small pictures of a door in the colour chosen, and the colours. An opening with no door in it has
-// a casing only, so it offers the colours alone (with a door sensor on it, it has a leaf all the same: door-leaf.ts).
+// How a door looks, in the panel of the selected door (D-150, core/door-look.ts): the leaf's form as small pictures of a door
+// in the colour chosen, and the colours. An opening with no door in it has a casing only, so it offers the colours alone (with
+// a door sensor on it, it has a leaf all the same: door-leaf.ts).
 import {t} from '../i18n/i18n.ts';
 import {
   DOOR_COLOURS,
   DOOR_FORMS,
   colourOf,
-  doorLook,
   flatColour,
   keptLook,
   shownLook,
@@ -14,7 +13,7 @@ import {
   withColour,
   withForm,
 } from '../core/door-look.ts';
-import type {DoorForm, ShownDoorLook} from '../core/door-look.ts';
+import type {DoorColour, DoorForm, ShownDoorLook} from '../core/door-look.ts';
 import {onSurfaceLoad, surfaceOwnColor, surfaceSwatch} from '../core/materials.ts';
 import type {DoorLook, Opening} from '../core/types.ts';
 import type {Editor} from './editor-types.ts';
@@ -77,7 +76,7 @@ function doorPicture(form: DoorForm, look: ShownDoorLook): string {
 
 /** The part of the selected door's panel that sets its look. */
 export interface DoorLookPanel {
-  /** Its lines; none for a window, a glazed door and a garage door. `guided`: in the setup, folded until it is opened. */
+  /** Its line; none for a window, a glazed door and a garage door. `guided`: in the setup, folded until it is opened. */
   lines(opening: Opening, guided: boolean): HTMLElement[];
 }
 
@@ -93,52 +92,61 @@ export function doorLookPanel(ed: Editor): DoorLookPanel {
   return {
     lines(opening, guided) {
       if (!takesLook(opening)) return [];
-      const lines = lookLines(ed, opening);
+      const line = lookLine(ed, opening);
       waiting = DOOR_COLOURS.some(colour => colour.tex && !woodPicture(shownLook(colour)));
-      if (!guided) return lines;
+      if (!guided) return [line];
       const fold = el<HTMLDetailsElement>(
-        `<details class="ctx-extra" ${unfolded ? 'open' : ''}><summary>${t('Look of the doors')}</summary></details>`,
+        `<details class="ctx-extra" ${unfolded ? 'open' : ''}><summary>${t('Look of the door')}</summary></details>`,
       );
       fold.ontoggle = () => {
         unfolded = fold.open;
       };
-      fold.append(...lines);
+      fold.append(line);
       return [fold];
     },
   };
 }
 
-function lookLines(ed: Editor, opening: Opening): HTMLElement[] {
-  const own = !!opening.look;
-  // the home's look is changed by a door out of the home too, which may be drawn a little apart from it (doorLook)
-  const look = own ? shownLook(opening.look) : shownLook(ed.plan.doors);
+function lookLine(ed: Editor, opening: Opening): HTMLElement {
+  const look = shownLook(opening.look);
   const kept = keptLook(look);
   const set = (next: DoorLook): void => {
-    if (own) opening.look = next;
-    else if (Object.keys(next).length) ed.plan.doors = next;
-    else delete ed.plan.doors;
+    if (Object.keys(next).length) opening.look = next;
+    else delete opening.look;
     ed.commit();
   };
+  const line = el(`<div class="line door-look"></div>`);
+  const sensed = ed.plan.devices.some(device => device.opening === opening.id);
+  if (opening.leaf !== false || sensed) line.append(formTiles(look, form => set(withForm(kept, form))));
 
-  const whose = el(`<div class="line door-look"></div>`);
-  const scope = el(
-    `<div class="seg"><button class="${own ? '' : 'on'}" aria-pressed="${!own}">${t('All doors')}</button><button class="${own ? 'on' : ''}" aria-pressed="${own}">${t('This door')}</button></div>`,
-  );
-  const [all, one] = scope.querySelectorAll('button');
-  all.onclick = () => {
-    if (!own) return;
-    delete opening.look;
-    ed.commit();
-  };
-  one.onclick = () => {
-    const now = doorLook(ed.plan, opening);
-    if (own || !now) return;
-    // it starts as it is drawn now, and goes its own way from there
-    opening.look = keptLook(now);
-    ed.commit();
-  };
-  whose.append(scope);
+  const side = el(`<div class="door-side"></div>`);
+  side.append(colourSwatches(look, colour => set(withColour(kept, colour))));
+  if (opening.leaf !== false && !sensed)
+    side.append(el(`<small>${t('Without a door sensor, 3D shows only its frame')}</small>`));
+  line.append(side);
+  return line;
+}
 
+/** The forms, each as a small door in the colour it would come in. */
+function formTiles(look: ShownDoorLook, pick: (form: DoorForm) => void): HTMLElement {
+  const forms = el(`<div class="door-forms"></div>`);
+  for (const form of Object.keys(DOOR_FORMS) as DoorForm[]) {
+    const on = form === look.form;
+    const label = esc(t(DOOR_FORMS[form].label));
+    const shown = shownLook(withForm(keptLook(look), form));
+    const tile = el(
+      `<button class="door-form ${on ? 'on' : ''}" title="${label}" aria-label="${label}" aria-pressed="${on}">${doorPicture(form, shown)}</button>`,
+    );
+    tile.onclick = () => {
+      if (!on) pick(form);
+    };
+    forms.append(tile);
+  }
+  return forms;
+}
+
+/** The colours, and any other from the system's picker. */
+function colourSwatches(look: ShownDoorLook, pick: (colour: DoorColour | string) => void): HTMLElement {
   const colours = el(`<div class="door-colours"></div>`);
   const chosen = colourOf(look);
   for (const colour of DOOR_COLOURS) {
@@ -146,7 +154,7 @@ function lookLines(ed: Editor, opening: Opening): HTMLElement[] {
       `<button class="sw ${colour === chosen ? 'on' : ''}" title="${esc(t(colour.label))}" style="${background(shownLook(colour))}"></button>`,
     );
     swatch.onclick = () => {
-      if (colour !== chosen) set(withColour(kept, colour));
+      if (colour !== chosen) pick(colour);
     };
     colours.append(swatch);
   }
@@ -154,28 +162,7 @@ function lookLines(ed: Editor, opening: Opening): HTMLElement[] {
     `<label class="sw own ${chosen ? '' : 'on'}" title="${t('Custom color')}"${chosen ? '' : ` style="background:${flatColour(look)}"`}><input type="color" value="${flatColour(look)}"></label>`,
   );
   const picker = custom.querySelector('input')!; // in the markup above
-  picker.onchange = () => set(withColour(kept, picker.value));
+  picker.onchange = () => pick(picker.value);
   colours.append(custom);
-  whose.append(colours);
-  const sensed = ed.plan.devices.some(device => device.opening === opening.id);
-  if (opening.leaf === false && !sensed) return [whose];
-
-  const forms = el(`<div class="line door-forms"></div>`);
-  for (const form of Object.keys(DOOR_FORMS) as DoorForm[]) {
-    const on = form === look.form;
-    // each in the colour it would come in
-    const shown = shownLook(withForm(kept, form));
-    const tile = el(
-      `<button class="door-form ${on ? 'on' : ''}" title="${esc(t(DOOR_FORMS[form].label))}" aria-label="${esc(t(DOOR_FORMS[form].label))}" aria-pressed="${on}">${doorPicture(form, shown)}</button>`,
-    );
-    tile.onclick = () => {
-      if (!on) set(withForm(kept, form));
-    };
-    forms.append(tile);
-  }
-  // glass doors at home leave a door out of it flat (doorLook): said here, as 3D shows this door in another form than the one lit
-  const keptFlat = !own && doorLook(ed.plan, opening)?.form !== look.form;
-  if (keptFlat) forms.append(el(`<small>${t('A door to the outside stays flat')}</small>`));
-  else if (!sensed) forms.append(el(`<small>${t('Without a door sensor, 3D shows only its frame')}</small>`));
-  return [whose, forms];
+  return colours;
 }

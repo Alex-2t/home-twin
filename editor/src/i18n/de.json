@@ -2660,9 +2660,6 @@
  "Flat|door": "Glatt",
  "With frosted glass|door": "Mit Milchglas",
  "Glass in a thin frame|door": "Glas im schmalen Rahmen",
- "All doors": "Alle Türen",
- "This door": "Diese Tür",
- "Look of the doors": "Aussehen der Türen",
- "A door to the outside stays flat": "Eine Tür nach außen bleibt glatt",
+ "Look of the door": "Aussehen der Tür",
  "Without a door sensor, 3D shows only its frame": "Ohne Türsensor zeigt 3D nur den Rahmen"
 }

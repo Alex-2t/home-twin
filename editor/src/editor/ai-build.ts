@@ -1845,7 +1845,6 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     kept.north ??= ed.plan.north;
     kept.dashboards ??= ed.plan.dashboards;
     if (!kept.roof && ed.plan.roof) kept.roof = ed.plan.roof;
-    kept.doors ??= ed.plan.doors;
     // a door's own look: on the same door of the later round
     const looks = new Map(ed.plan.openings.map(opening => [opening.id, opening.look]));
     kept.openings = kept.openings.map(opening => {

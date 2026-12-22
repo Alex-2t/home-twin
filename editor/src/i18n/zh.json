@@ -2660,9 +2660,6 @@
  "Flat|door": "平板门",
  "With frosted glass|door": "带磨砂玻璃",
  "Glass in a thin frame|door": "细框玻璃门",
- "All doors": "所有门",
- "This door": "此门",
- "Look of the doors": "门的外观",
- "A door to the outside stays flat": "通往室外的门保持平板样式",
+ "Look of the door": "门的外观",
  "Without a door sensor, 3D shows only its frame": "没有门传感器时，3D 中只显示门框"
 }

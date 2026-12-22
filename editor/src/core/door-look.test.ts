@@ -1,4 +1,4 @@
-// How doors look (D-150): the home's look and a door's own, what the plan keeps of one, and the leaf built in each form.
+// How a door looks (D-150): what the plan keeps of a look, and the leaf built in each form.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -33,7 +33,7 @@ const opening = (id: string, edge: number, s0: number, extra: Partial<Opening> =
   top: 2.1,
   ...extra,
 });
-const home = (extra: Partial<Plan> = {}): Plan =>
+const home = (): Plan =>
   migrate({
     rooms: [
       {
@@ -64,13 +64,8 @@ const home = (extra: Partial<Plan> = {}): Plan =>
       opening('garage', 3, 0.5, {garage: true}),
       opening('window', 2, 2.5, {kind: 'window', bottom: 0.85}),
     ],
-    ...extra,
   });
-const lookOf = (plan: Plan, id: string) =>
-  doorLook(
-    plan,
-    plan.openings.find(each => each.id === id)!,
-  );
+const lookOf = (plan: Plan, id: string) => doorLook(plan.openings.find(each => each.id === id)!);
 
 test('with nothing set a door is as it always was: white and panelled; a window, a glazed and a garage door take no look', () => {
   const plan = home();
@@ -78,24 +73,11 @@ test('with nothing set a door is as it always was: white and panelled; a window,
   for (const id of ['balcony', 'garage', 'window']) assert.equal(lookOf(plan, id), null, id);
 });
 
-test("the home's look is every door's; a door's own look is only its own, an empty one too", () => {
-  const plan = home({doors: {form: 'flat', tex: 'oak', color: '#c8a477'}});
-  assert.deepEqual(lookOf(plan, 'inner'), {form: 'flat', color: '#c8a477', tex: 'oak'});
-  assert.deepEqual(lookOf(plan, 'front'), lookOf(plan, 'inner'));
-  plan.openings.find(each => each.id === 'front')!.look = {};
-  assert.deepEqual(lookOf(plan, 'front'), shownLook(null), 'white, whatever the home has');
-  assert.equal(lookOf(plan, 'inner')!.tex, 'oak');
-});
-
-test("glass doors inside do not make the front door one, unless it is picked for it; it takes the home's colour", () => {
-  for (const form of ['insert', 'loft'] as const) {
-    const plan = home({doors: {form}});
-    assert.equal(lookOf(plan, 'inner')!.form, form);
-    assert.equal(lookOf(plan, 'front')!.form, 'flat', form);
-    assert.equal(lookOf(plan, 'front')!.color, lookOf(plan, 'inner')!.color, form);
-    plan.openings.find(each => each.id === 'front')!.look = {form};
-    assert.equal(lookOf(plan, 'front')!.form, form);
-  }
+test("a door's look is only its own, the front door's too", () => {
+  const plan = home();
+  plan.openings.find(each => each.id === 'front')!.look = {form: 'insert', tex: 'oak', color: '#c8a477'};
+  assert.deepEqual(lookOf(plan, 'front'), {form: 'insert', color: '#c8a477', tex: 'oak'});
+  assert.deepEqual(lookOf(plan, 'inner'), shownLook(null));
 });
 
 test('what this editor does not know in a look is as if it were not there', () => {
@@ -140,24 +122,22 @@ test("any colour can be picked; one practically a swatch's is that swatch", () =
 });
 
 test('the walls know how each door looks, and are built again when it changes', () => {
-  const plan = home({doors: {tex: 'oak'}});
+  const plan = home();
+  plan.openings[0].look = {tex: 'oak'};
   const {ops, looks} = planWalls(plan);
   assert.deepEqual(
     ops.map(({id}, i) => [id, looks[i]?.tex ?? null]),
     [
       ['inner', 'oak'],
-      ['front', 'oak'],
+      ['front', null],
       ['balcony', null],
       ['garage', null],
       ['window', null],
     ],
   );
   const before = wallsKey(plan);
-  plan.doors = {tex: 'walnut'};
+  plan.openings[0].look = {tex: 'walnut'};
   assert.notEqual(wallsKey(plan), before);
-  const homeChanged = wallsKey(plan);
-  plan.openings[0].look = {};
-  assert.notEqual(wallsKey(plan), homeChanged);
 });
 
 test('a leaf in any form fills its doorway, its handles aside, and stays there as its rails are turned for the grain', () => {

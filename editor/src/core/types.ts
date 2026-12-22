@@ -181,10 +181,7 @@ export interface Opening {
   leaf?: boolean;
   /** A sectional garage door (D-148): it lifts up under the ceiling as it opens; its swing says which side it lifts into. */
   garage?: boolean;
-  /**
-   * A door's own look (D-150), instead of the home's (plan.doors): the front door is seldom like the doors between rooms.
-   * None: as the home's doors. A glazed or a garage door has a look of its kind and does not read it.
-   */
+  /** How a door looks (D-150). None: white and panelled. A glazed or a garage door has a look of its kind and does not read it. */
   look?: DoorLook;
   /** The ends an opening came with from a file without `at`; kept as they were, not moved with the wall. */
   a?: Point;
@@ -192,7 +189,7 @@ export interface Opening {
 }
 
 /**
- * How doors look (D-150, core/door-look.ts): the leaf's form and the colour of the leaf and the casing round it. Everything
+ * How a door looks (D-150, core/door-look.ts): the leaf's form and the colour of the leaf and the casing round it. Everything
  * is optional: none is a white panelled door, as every door was before.
  */
 export interface DoorLook {
@@ -739,8 +736,6 @@ export interface Plan {
   dwelling?: Dwelling;
   /** The home's roof (core/roof-shape.ts): one for the whole home, over every floor's part open to the sky. None: no roof. */
   roof?: RoofPlan;
-  /** How the home's doors look (D-150), one for every floor; a door may have a look of its own (Opening.look). */
-  doors?: DoorLook;
 }
 
 export type Environment = 'standard' | 'island' | 'island-stars';

@@ -1,13 +1,12 @@
-// How the home's doors look (D-150): the form of the leaf and the colour of the leaf and of the casing round the doorway. One
-// look for the whole home (plan.doors), and a door may have its own (opening.look): the front door is seldom like the doors
-// between the rooms. The casing shows round every doorway; the leaf only on a door with a door sensor (door-leaf.ts).
+// How a door looks (D-150): the form of the leaf and the colour of the leaf and of the casing round the doorway. Each door has
+// its own (opening.look); a look for all doors of the home was tried and taken out, the owner found the two confusing. The
+// casing shows round every doorway; the leaf only on a door with a door sensor (door-leaf.ts).
 // A glazed door goes with the windows, as a balcony's does, and a garage door is of its own kind: neither takes a look.
 import {N} from '../i18n/i18n.ts';
 import {deltaE, hexNum, isHex, SNAP_DE} from './color.ts';
 import {isGarageDoor} from './garage-door.ts';
 import {isSurface, surfaceOwnColor} from './materials.ts';
-import {roomById, wallInfo} from './plan.ts';
-import type {DoorLook, Opening, Plan} from './types.ts';
+import type {DoorLook, Opening} from './types.ts';
 
 /** A leaf's form. */
 export type DoorForm = 'panel' | 'flat' | 'insert' | 'loft';
@@ -72,28 +71,10 @@ export function keptLook({form, color, tex}: ShownDoorLook): DoorLook {
 export const takesLook = (opening: Pick<Opening, 'kind' | 'glass' | 'garage'>): boolean =>
   opening.kind === 'door' && !opening.glass && !isGarageDoor(opening);
 
-/** Whether a door leads out of the home: no room is on the other side of its wall. */
-export function leadsOutside(plan: Pick<Plan, 'rooms' | 'wall'>, opening: Pick<Opening, 'at'>): boolean {
-  const room = roomById(plan, opening.at.room);
-  return !!room && !wallInfo(plan, room, opening.at.edge % room.polygon.length).interior;
-}
-
-/** Forms with glass in them: not for a door out of the home, unless it is picked for that door itself. */
-const GLASS_FORMS: ReadonlySet<DoorForm> = new Set(['insert', 'loft']);
-
-/**
- * How a door is drawn: its own look, else the home's. A door out of the home does not take a glass form from the home's
- * doors, only their colour: glass doors inside do not make the front door one. null: the door takes no look.
- */
-export function doorLook(
-  plan: Pick<Plan, 'rooms' | 'wall' | 'doors'>,
-  opening: Pick<Opening, 'kind' | 'glass' | 'garage' | 'look' | 'at'>,
-): ShownDoorLook | null {
-  if (!takesLook(opening)) return null;
-  if (opening.look) return shownLook(opening.look);
-  const home = shownLook(plan.doors);
-  return GLASS_FORMS.has(home.form) && leadsOutside(plan, opening) ? {...home, form: 'flat'} : home;
-}
+/** How a door is drawn; null: it takes no look. */
+export const doorLook = (
+  opening: Pick<Opening, 'kind' | 'glass' | 'garage' | 'look'>,
+): ShownDoorLook | null => (takesLook(opening) ? shownLook(opening.look) : null);
 
 /** The look with another form; a colour picked stays, else it takes the new form's usual one. */
 export const withForm = (look: DoorLook | null | undefined, form: DoorForm): DoorLook => {

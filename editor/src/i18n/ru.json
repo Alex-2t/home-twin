@@ -2660,9 +2660,6 @@
  "Flat|door": "Гладкая",
  "With frosted glass|door": "С матовым стеклом",
  "Glass in a thin frame|door": "Стекло в тонкой раме",
- "All doors": "Все двери",
- "This door": "Эта дверь",
- "Look of the doors": "Вид дверей",
- "A door to the outside stays flat": "Дверь наружу остаётся гладкой",
+ "Look of the door": "Вид двери",
  "Without a door sensor, 3D shows only its frame": "Без датчика двери в 3D видна только коробка"
 }

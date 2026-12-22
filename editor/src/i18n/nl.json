@@ -2660,9 +2660,6 @@
  "Flat|door": "Vlak",
  "With frosted glass|door": "Met matglas",
  "Glass in a thin frame|door": "Glas in smal kozijn",
- "All doors": "Alle deuren",
- "This door": "Deze deur",
- "Look of the doors": "Uiterlijk van de deuren",
- "A door to the outside stays flat": "Een buitendeur blijft vlak",
+ "Look of the door": "Uiterlijk van de deur",
  "Without a door sensor, 3D shows only its frame": "Zonder deursensor toont 3D alleen het kozijn"
 }

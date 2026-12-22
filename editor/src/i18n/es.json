@@ -2660,9 +2660,6 @@
  "Flat|door": "Lisa",
  "With frosted glass|door": "Con vidrio esmerilado",
  "Glass in a thin frame|door": "Vidrio con marco fino",
- "All doors": "Todas las puertas",
- "This door": "Esta puerta",
- "Look of the doors": "Aspecto de las puertas",
- "A door to the outside stays flat": "Una puerta al exterior sigue lisa",
+ "Look of the door": "Aspecto de la puerta",
  "Without a door sensor, 3D shows only its frame": "Sin sensor de puerta, el 3D muestra solo el marco"
 }
