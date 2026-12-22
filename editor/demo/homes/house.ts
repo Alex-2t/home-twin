@@ -150,7 +150,7 @@ const OPENINGS: LooseOpening[] = [
   door([10.51, 5.6], [10.51, 6.45]), // utility room ↔ garage, opens into the garage
   {...door([10.95, 9.6], [13.45, 9.6], 2.1), garage: true}, // garage door: sectional, lifted by its opener (D-148)
   door([12.75, 3], [13.6, 3]), // garage, to the garden
-  door([1, 0], [3.4, 0], 2.3), // lift-and-slide terrace door
+  {...door([1, 0], [3.4, 0], 2.3), glass: true}, // lift-and-slide terrace door
   win([4.2, 0], [5.8, 0], 0.5, 2.3),
   win([0, 1.4], [0, 3.4], 0.8, 2.3), // living room
   {...door([6.35, 0.9], [6.35, 3.3], 2.3), leaf: false}, // living room ↔ dining room, wide opening

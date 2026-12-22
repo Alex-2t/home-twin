@@ -14,6 +14,7 @@ import {roomOfArea} from './sensors.ts';
 import {wallInfo, OPENING} from './plan.ts';
 import {roomKind} from './overview.ts';
 import {GARAGE_DOOR, isGarageDoor, turnGarageDoor} from './garage-door.ts';
+import type {DoorLeafState} from './door-leaf.ts';
 import type {
   AcView,
   ContactView,
@@ -92,6 +93,8 @@ export interface LiveScene {
   vacuums: VacuumSpot[];
   /** Each garage door of the plan a device is on (D-148): how far it is open. */
   garages: GarageDoorState[];
+  /** Each other door a sensor is on (D-149): open or shut. */
+  doors: DoorLeafState[];
 }
 /**
  * A robot vacuum on the model: its entity, its dock (a robotVacuum item), HA's state (cleaning, returning, docked, paused, idle,
@@ -959,6 +962,7 @@ export function liveScene(
     contacts: [],
     vacuums: [],
     garages: [],
+    doors: [],
   };
   if (!ha?.devices) return out;
   out.vacuums = vacuumSpots(plan, ha);
@@ -1000,7 +1004,7 @@ export function liveScene(
         const state = garageDoorState(o.id, d, x);
         if (earlier < 0) out.garages.push(state);
         else if (fromOpener) out.garages[earlier] = state;
-      }
+      } else if (o.kind === 'door') out.doors.push({opening: o.id, open: contactView(x).open});
     }
   }
   return out;

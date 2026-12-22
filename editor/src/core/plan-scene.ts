@@ -14,6 +14,8 @@ import type {PlacedSensor, RoomView} from './sensors.ts';
 import {outline as itemOutline} from './layout.ts';
 import {isStairs} from './catalog.ts';
 import {stairSlices} from './stairs.ts';
+import {doorLook} from './door-look.ts';
+import type {ShownDoorLook} from './door-look.ts';
 import {joined, openToSky, overhang, roofedFootprint, wallsFacingTheSky} from './overhang.ts';
 import type {
   FurnitureItem,
@@ -33,6 +35,8 @@ export interface PlanWalls {
   g: WallPlan;
   ops: PlacedOpening[];
   hidden: number;
+  /** How each of `ops` looks as a door (door-look.ts); null: a window, a glazed or a garage door. */
+  looks: Array<ShownDoorLook | null>;
 }
 /** An item as the 3D view takes it: a built-in run with its shape, a cover as open as HA says (0–1). */
 export type SceneItem = FurnitureItem & {
@@ -71,6 +75,7 @@ export function planWalls(plan: WallsInput): PlanWalls {
     g: stairs.length ? {...g, stairs} : g,
     ops,
     hidden: all.length - ops.length,
+    looks: ops.map(opening => doorLook(opening)),
   };
 }
 

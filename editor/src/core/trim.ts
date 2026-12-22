@@ -45,6 +45,7 @@ export const TRIM = {
   skirtingDepth: 0.014,
   casingWidth: 0.065,
   casingDepth: 0.016,
+  liningDepth: 0.002,
   sillDepth: 0.045,
   sillHeight: 0.025,
 };
@@ -185,7 +186,7 @@ function edgeTrim(
     if (!before) boxes.push(box(at(s0 - width), at(s0), inward, depth, casingBottom, top + width, index));
     if (after) boxes.push(box(at(after.from), at(after.to), inward, depth, after.bottom, after.top, index));
     else boxes.push(box(at(s1), at(s1 + width), inward, depth, casingBottom, top + width, index));
-    boxes.push(box(at(s0), at(s1), inward, depth, top, top + width, index));
+    boxes.push({...box(at(s0), at(s1), inward, depth, top, top + width, index), across: true});
     if (opening.kind === 'window' && bottom > FLOOR_WINDOW_METRES) {
       const sillStart = before ? before.to : s0 - width;
       const sillEnd = after ? after.from : s1 + width;
@@ -195,6 +196,42 @@ function edgeTrim(
     }
   }
   return boxes;
+}
+
+/** How far each face of the wall is from an opening's line, and the way out of its room (a unit vector across the wall). */
+export interface WallFaces {
+  outOfRoom: Vector;
+  inRoom: number;
+  beyond: number;
+}
+
+/**
+ * The lining of a doorway, the wall's cut covered from face to face, at its sides and head: under a coloured or a wooden door
+ * (D-150) the wall showed white between the casing and the leaf. Thinner than the gap round a shut leaf (door-leaf.ts).
+ */
+export function doorLining(
+  opening: TrimOpening & {a: Point; b: Point},
+  index: number,
+  faces: WallFaces,
+  ceiling: number = WALL.height,
+): TrimBox[] {
+  const {bottom, top} = frameHeights(opening);
+  if (top - bottom < 0.2 || noWallStretch(opening, ceiling)) return [];
+  const {a, b} = opening;
+  const width = Math.hypot(...minus(b, a));
+  if (width <= 2 * TRIM.liningDepth) return [];
+  const along = times(minus(b, a), 1 / width);
+  const depth = faces.inRoom + faces.beyond;
+  const fromFace = (s: number): Point =>
+    plus(plus(a, times(along, s)), times(faces.outOfRoom, -faces.inRoom));
+  const board = (from: number, to: number, foot: number, head: number): TrimBox =>
+    box(fromFace(from), fromFace(to), faces.outOfRoom, depth, foot, head, index);
+  const {liningDepth} = TRIM;
+  return [
+    board(0, liningDepth, bottom, top),
+    board(width - liningDepth, width, bottom, top),
+    board(liningDepth, width - liningDepth, top - liningDepth, top),
+  ];
 }
 
 /** Whether an opening is a stretch with no wall: a doorway with no door, from the floor up to the ceiling. */

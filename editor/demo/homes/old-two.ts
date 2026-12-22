@@ -133,7 +133,7 @@ const OPENINGS: LooseOpening[] = [
   door([2.85, 4.2], [2.85, 5]), // corridor ↔ kitchen
   OUT(door([3, 5.15], [3.6, 5.15])), // corridor ↔ toilet
   OUT(door([4.55, 5.15], [5.2, 5.15])), // corridor ↔ bathroom
-  door([0.9, -0.125], [1.6, -0.125], 2.2), // living room ↔ balcony in a 25 cm wall, opens into the living room
+  {...door([0.9, -0.125], [1.6, -0.125], 2.2), glass: true}, // living room ↔ balcony in a 25 cm wall, opens into the living room
   win([1.8, -0.125], [3.4, -0.125]), // living room, onto the balcony
   win([5.3, 0], [6.9, 0]), // bedroom
   win([0.8, 6.8], [2, 6.8]), // kitchen

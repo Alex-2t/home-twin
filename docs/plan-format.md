@@ -176,3 +176,10 @@ Additions within version 1, no step needed (an older plan reads as it did):
 - **Room buttons (2026-12-21).** A room's optional `buttonOrder` is its position among the whole home's dashboard
   buttons, a non-negative integer starting at zero. Rooms without a position follow in plan order, which also breaks
   ties. The room lists in the overview follow the buttons. Older readers ignore the field and keep plan order.
+- **How a door looks (D-150, 2026-12-22).** A door's optional `look` is the form and the colour of its leaf and its
+  casing: `form` is `panel` (the default), `flat`, `strip` (flat, with a narrow strip of glass), `insert` (frosted glass
+  over a panel), `frosted` (a sheet of frosted glass in a frame), `loft` (glass in a thin frame) or `window` (a front
+  door with a low window at its top); `color` (`#rrggbb`) is the paint, or the tint of the wood; `tex` is the wood (`oak`, `walnut` and the other
+  surfaces). Without them a door is white and panelled (`loft`: black), as every door was before. A form, colour or wood
+  that is not known counts as none. Windows, doors with `glass` and garage doors do not read it. Older readers draw white
+  doors and frames.

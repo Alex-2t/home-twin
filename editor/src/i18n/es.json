@@ -2691,5 +2691,14 @@
  "Comfort": "Confort",
  "Sleep": "Sueño",
  "Boost": "Turbo",
- "Activity": "Actividad"
+ "Activity": "Actividad",
+ "Panelled|door": "Con plafones",
+ "Flat|door": "Lisa",
+ "With a strip of glass|door": "Con una franja de vidrio",
+ "Half glass|door": "Medio acristalada",
+ "Frosted glass|door": "Vidrio esmerilado",
+ "With a window at the top|door": "Con ventana arriba",
+ "Glass in a thin frame|door": "Vidrio con marco fino",
+ "Look of the door": "Aspecto de la puerta",
+ "Without a door sensor, 3D shows only its frame": "Sin sensor de puerta, el 3D muestra solo el marco"
 }

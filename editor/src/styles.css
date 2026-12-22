@@ -2258,6 +2258,70 @@ html[data-theme='dark'] .ul-thumb {
   padding: 5px 2px 1px;
   border-top: 1px solid var(--line);
 }
+/* a door's look: its forms as small doors, its colours beside them in two rows (door-look-panel.ts) */
+.ctx .line.door-look {
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  padding: 7px 4px 3px 5px;
+  border-top: 1px solid var(--line);
+}
+.ctx-extra .line.door-look {
+  padding: 0 0 2px 2px;
+  border-top: 0;
+}
+.ctx .door-forms {
+  display: flex;
+  gap: 7px;
+}
+.ctx .door-colours {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.ctx .door-forms + .door-colours {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 9px 3px;
+}
+/* larger under a finger */
+@media (hover: none) {
+  .ctx .door-colours .sw {
+    width: 24px !important;
+    min-width: 24px !important;
+    height: 24px !important;
+  }
+}
+.ctx .line.door-look small {
+  flex: 1 0 100%;
+  /* it wraps to the panel's width, never widens it */
+  width: 0;
+  padding: 0 2px;
+  line-height: 1.3;
+  white-space: normal;
+}
+.ctx button.door-form {
+  width: 26px;
+  min-width: 26px;
+  height: 58px;
+  padding: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--line2);
+}
+.ctx button.door-form:hover {
+  filter: brightness(1.08);
+}
+.ctx button.door-form.on {
+  box-shadow:
+    0 0 0 2px var(--panel-solid),
+    0 0 0 4px var(--acc);
+}
+.door-form i,
+.door-form svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .ctx .line.floors {
   gap: 4px;
   padding-top: 2px;

@@ -60,13 +60,38 @@ the same two opening out of it. The leaf and its swing are drawn on the plan.
 Select a door and click **⋯** (**More**). It has three switches:
 
 - **No door:** an opening with no door in it, such as an archway. The panel then calls it **Opening**, and **Rotate**
-  goes away.
+  goes away. With a door sensor on it, it still gets a door in 3D, one that opens to the side with more room; to choose
+  the side yourself, turn **No door** off and click **Rotate**.
 - **Glass:** a balcony or terrace door, with glass in 3D. The panel calls it **Glass door**. Curtains and blinds can
-  hang on it, as on a window. With **No door** on as well, the plan draws it as a sliding glass door.
+  hang on it, as on a window. With **No door** on as well, it is a sliding glass door on the plan and in 3D.
 - **Garage door:** a sectional garage door that lifts up under the ceiling when it opens. See below.
 
 Turning on **Garage door** turns off **No door** and **Glass**; turning on either of those turns off **Garage door**.
 Windows have no ⋯.
+
+## Choose how a door looks
+
+A door starts white and panelled. In **Plan**, each door can have another form and colour.
+
+1. Select the door. In the setup's **Windows & doors** step, click **Look of the door** to open these settings.
+2. Click one of the small pictures of a door for its form:
+   - **Panelled** or **Flat**.
+   - **With a strip of glass:** flat, with a narrow strip of frosted glass up its middle.
+   - **Half glass:** frosted glass over a panel.
+   - **Frosted glass:** a sheet of frosted glass in a frame.
+   - **Glass in a thin frame:** clear glass between thin bars.
+   - **With a window at the top:** a front door with a low window over two tall panels.
+3. Click a colour: **White**, **Oak**, **Walnut**, **Graphite** or **Black**, or the last one, **Custom color**, for any
+   other. Oak and walnut are real wood in 3D, with its grain.
+
+The colour is the door's and its frame's. An opening with **No door** on has only a frame, so it has the colours alone.
+**Glass in a thin frame** is black until you click a colour; the other forms are white.
+
+Only the frame shows in 3D while a door has no door sensor on it. While a door is selected in **Plan**, 3D draws it whole
+and shut, and comes close to it from the side that shows it best, so you see what you choose. When you select nothing or
+something else, 3D goes back to the view it had; if you turned it by hand at the door, it stays where you left it, and
+**Home view** brings the whole home back. Windows, doors with **Glass** on and garage doors have no such settings: their
+frames stay white.
 
 ## Set a window's sill and height
 
@@ -119,14 +144,21 @@ swings. An opening with no door shows the wall's two faces dashed across it.
 
 In 3D:
 
-- Windows and glass doors have glass. Doors and openings are open doorways with white frames. The 3D view draws no door
-  leaves: which way a door swings shows on the plan only.
+- Windows and glass doors have glass. Doors and openings are open doorways with their frames, so you can see from room
+  to room.
+- A door with a door sensor on it has a door in its frame, in the colour and form you chose. While the sensor says closed, the door is shut; when it
+  says open, the door swings open, the way it opens on the plan, in about a second. A sensor tells open from closed, not
+  how far, so an open door always stands almost at a right angle to its wall.
+  - A door with **Glass** on is a glazed door. A sliding one (**Glass** and **No door**) slides its pane aside.
+  - A doorway wider than 115 cm has two doors that meet in the middle.
+  - Furniture or a wall in the way stops the door earlier; where there is no room at all, it only stands ajar.
+  - When the sensor is `unavailable` or `unknown`, the door is drawn shut.
 - A garage door is a white sectional door with its tracks and an opener on a rail under the ceiling. When Home Assistant
   opens it, its sections run up the tracks, round the bend and lie under the ceiling; closing, they come back down. It
   follows the position the opener reports, or moves at a usual opener's pace, about 14 seconds from shut to open. With
   no opener or sensor on it, it stays shut.
 - A door or window with an open sensor on it gets a label on the wall above it: **DOOR** or **WINDOW** over **Open**.
-  The label goes when it closes.
+  The label goes when it closes. A window itself does not move.
 
 On the dashboard (the Home Twin panel and card) and in the editor's **Preview**:
 
@@ -149,9 +181,9 @@ These entities belong to doors and windows:
 
 | Entity                                                                                   | In Home Twin                                                                        |
 | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `binary_sensor`, device class `door`                                                     | goes on a door                                                                      |
+| `binary_sensor`, device class `door`                                                     | goes on a door; opens and shuts it in 3D                                            |
 | `binary_sensor`, device class `window`                                                   | goes on a window                                                                    |
-| `binary_sensor`, device class `opening`                                                  | goes on a door or a window                                                          |
+| `binary_sensor`, device class `opening`                                                  | goes on a door or a window; opens and shuts a door in 3D                            |
 | `binary_sensor`, device class `garage_door`                                              | goes on a door; opens the garage door in 3D                                         |
 | `cover`, device class `garage`                                                           | a garage door opener: goes on a door, lifts the garage door in 3D, has its own tile |
 | `cover` with no device class or class `door`, named for a garage (such as "Garage door") | the same as class `garage`                                                          |
@@ -182,8 +214,8 @@ An opener with no area in Home Assistant is listed under **No area** in **Device
 Place it on its door by hand; its tile then shows on the page of the room that door belongs to.
 
 In the plan file, doors and windows are in `openings` (`kind`, `bottom`, `top`, `swing`, `leaf: false` for no door,
-`glass`, `garage`), and a device on one is in `devices` with its `entity` and `opening`. See the
-[plan format](../plan-format.md).
+`glass`, `garage`, `look` for a door's form and colour), and a device on one is in `devices` with its `entity` and
+`opening`. See the [plan format](../plan-format.md).
 
 ## Good to know
 
@@ -196,7 +228,9 @@ In the plan file, doors and windows are in `openings` (`kind`, `bottom`, `top`, 
   clear area with it. See [Furniture](furniture.md).
 - The 3D label says **DOOR** for any opening that starts lower than 30 cm above the floor, so a floor-to-ceiling window
   with a sensor shows **DOOR**.
-- If your device is set to reduce motion, a garage door in 3D jumps to its new position instead of moving.
+- If your device is set to reduce motion, doors and garage doors in 3D jump to their new position instead of moving.
+- A robot vacuum on the 3D does not mind doors: it may be drawn driving through a shut one.
+- With the floors of a home drawn stacked, only the floor you are on has these doors; on the others, doors are doorways.
 - The **Bungalow** and **Detached house** examples have a garage door with an opener to try.
 - An [AI build](ai-build.md) adds doors and windows for you, with the way each door opens. You change them the same way
   as your own.
@@ -206,8 +240,18 @@ In the plan file, doors and windows are in `openings` (`kind`, `bottom`, `top`, 
 **How do I make a door open the other way?** Select it in **Plan** and click **Rotate**. Each click moves it to the next
 of four positions.
 
-**Why are doors empty doorways in 3D?** The 3D view draws doorways and their frames, not door leaves. The leaf and its
-swing show on the plan.
+**Why is my door an empty doorway in 3D?** It has no door sensor on it, so Home Twin does not know whether it is open or
+shut. Place the sensor on the door in **Devices** and the door appears.
+
+**The door opens the wrong way in 3D.** Select it in **Plan** and click **Rotate** until the leaf on the plan opens as
+yours does. If there is no **Rotate**, turn off **No door** under **⋯** first.
+
+**My balcony door is solid white in 3D.** Select it in **Plan**, click **⋯** and turn on **Glass**.
+
+**How do I change a door's colour?** Select it in **Plan** and click a colour. Each door has its own.
+
+**I chose a form for my door and 3D shows only its frame.** A door shows in 3D once a door sensor is on it, because only
+then does Home Twin know whether it is open or shut. The colour shows on the frame without a sensor.
 
 **How do I add a glass balcony door?** Add a **Door** on the balcony wall, click **⋯** and turn on **Glass**.
 
@@ -221,4 +265,4 @@ seconds to open it. Closing and stopping take one tap.
 **Can I change a door's height?** Not in the editor: a door you add is 210 cm high. A window's sill and height can be
 changed.
 
-_Checked against Home Twin 0.7.0 and later changes (20 December 2026)._
+_Checked against Home Twin 0.8.0 and later changes (22 December 2026)._

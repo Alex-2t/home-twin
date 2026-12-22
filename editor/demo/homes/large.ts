@@ -198,7 +198,7 @@ const OPENINGS: LooseOpening[] = [
   door([6, 6.15], [6.8, 6.15]), // hallway ↔ second kids' room
   door([3.85, 5.1], [3.85, 5.8]), // hallway ↔ guest bathroom
   {...door([1.05, 4.85], [1.75, 4.85]), swing: 2}, // kitchen ↔ laundry room, opens into the laundry
-  door([6.6, -0.125], [7.3, -0.125], 2.2), // living room ↔ balcony in a 25 cm wall, opens into the room
+  {...door([6.6, -0.125], [7.3, -0.125], 2.2), glass: true}, // living room ↔ balcony in a 25 cm wall, opens into the room
   win([0.9, 0], [2.3, 0]), // kitchen
   win([4.5, -0.125], [6.3, -0.125]), // living room, onto the balcony
   win([8.6, 0], [10.4, 0]),

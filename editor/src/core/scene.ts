@@ -6,7 +6,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {STOREY_SLAB, WALL, openingOut, pointIn, underStairs} from './geometry.ts';
 import {outline as itemOutline} from './layout.ts';
-import {trimBoxes} from './trim.ts';
+import {doorLining, trimBoxes} from './trim.ts';
 import {OPENING} from './plan.ts';
 import {CONE, CONE_MAX, MIN_LIT_SEGMENT, floorLightReserve} from './light-reserve.ts';
 import {formFor, lineForm, shadeOf, housingOf, lampStyleOf} from './fixtures.ts';
@@ -29,6 +29,14 @@ import {
 import type {GarageDoorMotion} from './garage-door.ts';
 import {buildGarageDoor, garageDoorSpot} from './garage-door3d.ts';
 import type {GarageDoor3d} from './garage-door3d.ts';
+import {clearForLeaf} from './door-leaf.ts';
+import {DOOR_WHITE} from './door-look.ts';
+import type {ShownDoorLook} from './door-look.ts';
+import {doorMaterial, grainAcross} from './door-material.ts';
+import {doorLeaves} from './door-leaf3d.ts';
+import {DOOR_BELOW_MIDDLE, bestDoorAngle, doorAngles, doorFrame} from './door-view.ts';
+import type {DoorAngle} from './door-view.ts';
+import type {DoorLeafState} from './door-leaf.ts';
 import {createRoomGlow} from './room-glow.ts';
 import {zOf, byId} from './catalog.ts';
 import {COVER_TRAVEL_MS} from './devices.ts';
@@ -250,10 +258,18 @@ export interface SceneView {
   setContacts(list: ContactSpot[]): void;
   /** Garage doors (D-148): how far HA says each is open, by its opening; a garage door not in the list stays shut. */
   setGarageDoors(list: GarageDoorState[]): void;
+  /** Doors with a door sensor on them (D-149): each has its leaf, open or shut; a door not in the list stays a doorway. */
+  setDoors(list: DoorLeafState[]): void;
   /** Robot vacuums: each drives round the home from its dock while HA says it is cleaning (vacuum-route.ts). */
   setVacuums(list: VacuumSpot[]): void;
   /** To a saved view, smoothly; none: home. */
   flyTo(view?: HomeView | null): void;
+  /**
+   * Close to a door, smoothly, from the side that shows it (the door selected on the plan); null: back to the view there was
+   * before the first door, unless it was moved by hand since. → false: the walls as built have no such door (yet), or the home
+   * is seen from outside.
+   */
+  lookAtDoor(opening: string | null): boolean;
   /** Outlines a room on the floor (none: no outline). */
   setOutline(id: string | null | undefined): void;
   /** These rooms glow from the floor; pulse: three waves. */
@@ -283,7 +299,14 @@ export interface SceneView {
   setPresence(rooms: string[], heated?: string[]): void;
   /** The walls, the floors and the glass; null: an empty scene. */
   set(plan2d: null): void;
-  set(plan2d: WallPlan, rooms: Room[], openings: PlacedOpening[], selected?: string | null): void;
+  /** `looks`: how each opening looks as a door (door-look.ts); none, or null for one: the usual white trim. */
+  set(
+    plan2d: WallPlan,
+    rooms: Room[],
+    openings: PlacedOpening[],
+    selected?: string | null,
+    looks?: Array<ShownDoorLook | null>,
+  ): void;
   setFurniture(items: Item3d[], selected?: string | null): void;
   /** The plan's lights; ceiling: how high its ceiling is (pendants hang from it), none: the usual walls. */
   setLights(list: PlanLight[], rooms: Room[], ceiling?: number, otherFloors?: Storey[]): void;
@@ -476,6 +499,17 @@ interface CameraPose {
 }
 
 /** A camera flight: when it started, how long it takes, how far it turns, from and to. */
+/** The close look at a door (lookAtDoor): where the door was, the view of it, and the view to go back to. */
+interface DoorCloseUp {
+  opening: string;
+  at: Point;
+  view: HomeView;
+  back: HomeView;
+  /** Whether that view had been moved by hand: one that had not goes back home, to a home that may have changed since. */
+  backMoved: boolean;
+  /** Moved by hand since the camera came to the door: it stays where the hand left it. */
+  touched: boolean;
+}
 interface Tween {
   t0: number;
   last?: number;
@@ -1085,7 +1119,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       if (e.ctrlKey || mouse) return; // OrbitControls zooms by itself
       e.preventDefault();
       e.stopImmediatePropagation();
-      setMoved(true);
+      movedByHand();
       tween = null;
       const off = camera.position.clone().sub(controls.target);
       if (e.shiftKey) {
@@ -1218,6 +1252,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   scene.add(windowLightGroup);
   let framed = false;
   let userMoved = false;
+  let closeUp: DoorCloseUp | null = null;
   let aoMs = 0;
   const sunAt = new THREE.Vector3();
   const sunDir = new THREE.Vector3();
@@ -1382,7 +1417,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     grab = false;
   });
   controls.addEventListener('change', () => {
-    if (grab) setMoved(true);
+    if (grab) movedByHand();
   });
   const dir = new THREE.Vector3();
   // Wall finishes: the side map (which finish each side of a room has), rebuilt with the rooms, ~ms.
@@ -1829,19 +1864,28 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       belowItems.push(object);
     }
   }
+  // A door's casing: the usual white one is the trim's, which a landscape tints with the walls.
+  const casingMaterial = (look: ShownDoorLook): THREE.Material =>
+    !look.tex && look.color === DOOR_WHITE ? trimMat : doorMaterial(look);
+  // across an opening's wall, level
+  const outOfWall = ({a, b}: PlacedOpening): THREE.Vector3 =>
+    new THREE.Vector3(b[1] - a[1], 0, b[0] - a[0]).normalize();
   function set(
     plan2d: WallPlan | null,
     rooms?: Room[],
     openings?: PlacedOpening[],
     selected?: string | null,
+    looks: Array<ShownDoorLook | null> = [],
   ): void {
     roomsNow = rooms || [];
     selectedFloor = selected ?? null;
     // another home may be lighter: the next move tries the full resolution again
     resolution.reset();
     dropRoomFx();
-    // the garage doors are built again with the walls (their meshes go with the old model)
+    // the garage doors and the doors' leaves are built again with the walls (their meshes go with the old model)
     garageDoors.clear();
+    stillPanes.clear();
+    leaves.rebuild(null);
     if (model) {
       scene.remove(model);
       model.traverse(o => {
@@ -1982,12 +2026,28 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       .clone()
       .applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(WINDOW_SUN.turn));
     windowSunWay.set(across.x * Math.cos(up), Math.sin(up), across.z * Math.cos(up)).normalize();
-    // Skirting boards and door and window trim (D-080), white; a casing on an exterior wall hides with its facade.
+    // Skirting boards and door and window trim (D-080), white; a door's casing in its door's colour (D-150). A casing on an
+    // exterior wall hides with its facade.
     // under a staircase the trim goes up to its underside, as the walls do: a cupboard door's casing not through the steps
-    for (const t of underStairs(trimBoxes(roomList, openingList, plan2d.height), plan2d.stairs ?? [])) {
+    const trims = trimBoxes(roomList, openingList, plan2d.height);
+    openingList.forEach((opening, index) => {
+      const look = looks[index];
+      if (!look || casingMaterial(look) === trimMat) return;
+      const outOfRoom = openingOut(roomList, opening);
+      const faces = {
+        outOfRoom,
+        inRoom: doorFace(opening, outOfRoom, false),
+        beyond: doorFace(opening, outOfRoom, true),
+      };
+      trims.push(...doorLining(opening, index, faces, plan2d.height));
+    });
+    for (const t of underStairs(trims, plan2d.stairs ?? [])) {
       const facade = t.opening != null ? facadeOf(plan2d.openingSide[t.opening]) : null;
-      const m = add(prism(t.mp, t.bottom, t.top), trimMat, facade ?? model);
-      if (m) m.castShadow = false;
+      const look = t.opening != null ? looks[t.opening] : null;
+      const m = add(prism(t.mp, t.bottom, t.top), look ? casingMaterial(look) : trimMat, facade ?? model);
+      if (!m) continue;
+      m.castShadow = false;
+      if (t.across && look?.tex) grainAcross(m, outOfWall(openingList[t.opening!]));
     }
     openingList.forEach((o, i) => {
       if (o.kind !== 'window' && !o.glass) return; // windows and glazed doors
@@ -2006,8 +2066,20 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       m.castShadow = false;
       m.position.set((ax + bx) / 2, (bottom + top) / 2, -(ay + by) / 2);
       m.rotation.y = Math.atan2(by - ay, bx - ax);
+      if (o.kind === 'door') stillPanes.set(o.id, m);
     });
     buildGarageDoors(roomList, openingList, plan2d, facadeOf, model);
+    leaves.rebuild({
+      rooms: roomList,
+      openings: openingList,
+      home: model,
+      facadeOf: index => facadeOf(plan2d.openingSide[index]),
+      lookOf: index => looks[index] ?? null,
+      faceOf: doorFace,
+      isClear: (leaf, opening) => clearForLeaf(leaf, opening, plan2d, roomList, itemsNow),
+      stillPane: id => stillPanes.get(id),
+      glass: glassMat,
+    });
     scene.add(model);
     bakeShade(plan2d);
     bakeWalls(roomList);
@@ -2038,9 +2110,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     stage.scale.setScalar(rad);
     stage.material.uniforms.ctr.value.set(c.x, c.z);
     stage.material.uniforms.rad.value = rad;
-    if (landscape && framed && userMoved) fitLandscape(box);
-    // Until the camera has been moved by hand, the view fits the whole plan.
-    if (!framed || !userMoved) {
+    openingsNow = openingList;
+    if (landscape && framed && (userMoved || closeUp)) fitLandscape(box);
+    // Until the camera has been moved by hand, the view fits the whole plan. A close look at a door stays, and goes with the
+    // door as it is dragged along its wall.
+    if (framed && closeUp) followDoor();
+    else if (!framed || !userMoved) {
       framed = true;
       // the view saved is one floor's from inside: the whole home, or the home from outside, is fitted whole
       if (saved && !wholeBelow && !outsideView && !landscape) applyView(saved);
@@ -2062,7 +2137,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   function setFurniture(items: Item3d[], selected?: string | null): void {
     itemsNow = items;
-    floorChanged('items', itemsKey(items));
+    // what stands in a door's way may have moved
+    if (floorChanged('items', itemsKey(items))) leaves.refit();
     const keep = new Set<string>();
     for (const it of items) {
       placeItem(coverAsShown(it));
@@ -3760,29 +3836,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   // “Home”: smoothly to the saved view; with none, to the old angle with the whole model
   function goHome(): void {
+    closeUp = null;
     // the whole home at once, or the home from outside with its roof, is fitted whole, not taken to the home view saved for
     // one floor
     if (!saved || wholeBelow || outsideView || landscape) {
       focus(null);
       return;
     }
-    const s0 = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
-    const f0 = (camera.userData.fit || saved.fit).map((v: number) => v / camera.zoom);
-    let dt = saved.theta - s0.theta;
-    dt = Math.atan2(Math.sin(dt), Math.cos(dt));
-    tween = {
-      t0: performance.now(),
-      dur: FLY(dt),
-      turn: dt,
-      from: {t: controls.target.clone(), theta: s0.theta, phi: s0.phi, r: s0.radius, fit: f0},
-      to: {
-        t: new THREE.Vector3().fromArray(saved.t),
-        theta: s0.theta + dt,
-        phi: saved.phi,
-        r: 24,
-        fit: [...saved.fit],
-      },
-    };
+    startFlight(saved);
     framed = true;
     setMoved(false);
   }
@@ -3792,6 +3853,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (userMoved === m) return;
     userMoved = m;
     onMoved?.(m);
+  };
+  const movedByHand = (): void => {
+    if (closeUp) closeUp.touched = true;
+    setMoved(true);
   };
   // Fit the model by its on-screen silhouette: frame corners are converted to camera space, center and scale come from them.
   let lastBox: THREE.Box3 | null = null;
@@ -3848,6 +3913,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // Fly to a saved view (getView): “Back” from a room in Preview returns the previous frame.
   function flyTo(v?: HomeView | null): void {
     if (!v) return goHome();
+    closeUp = null;
+    startFlight(v);
+  }
+  function startFlight(v: HomeView): void {
     const s0 = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
     const f0 = (camera.userData.fit || v.fit).map((x: number) => x / camera.zoom);
     let dt = v.theta - s0.theta;
@@ -4033,6 +4102,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     {pad = 2.2, readings}: {pad?: number; readings?: RoomReadingsAt} = {},
   ): ViewAngle | undefined {
     if (!model) return;
+    closeUp = null;
     const whole = modelBox(model);
     if (!poly?.length && landscape && !landscapeInterior) {
       fitLandscape(whole);
@@ -4099,6 +4169,116 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       setMoved(false);
     }
     return view;
+  }
+  // The door selected on the plan, close (the owner, 2026-12-22: a click on a door shows that place in the 3D window). The
+  // view there was before the first door comes back when none is selected.
+  let openingsNow: PlacedOpening[] = [];
+  const middleOf = ({a, b}: PlacedOpening): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  /** Where the camera is, or where it is flying to. */
+  const viewAimedAt = (): HomeView =>
+    tween
+      ? {
+          t: tween.to.t.toArray() as Vec3,
+          theta: tween.to.theta,
+          phi: tween.to.phi,
+          fit: [tween.to.fit[0], tween.to.fit[1]],
+        }
+      : getView();
+  function lookAtDoor(id: string | null): boolean {
+    if (id === null) {
+      leaveDoor();
+      return true;
+    }
+    const door = openingsNow.find(opening => opening.id === id);
+    // from outside, the walls and the roof are whole: there is no door to come close to
+    if (!door || !model || outsideView) return false;
+    const back = closeUp?.back ?? viewAimedAt();
+    const backMoved = closeUp?.backMoved ?? userMoved;
+    const view = doorView(door);
+    closeUp = {opening: door.id, at: middleOf(door), view, back, backMoved, touched: false};
+    startFlight(view);
+    return true;
+  }
+  function leaveDoor(): void {
+    const last = closeUp;
+    closeUp = null;
+    if (!last || last.touched) return;
+    if (!last.backMoved) return goHome();
+    startFlight(last.back);
+    setMoved(true);
+  }
+  // the camera keeps its angle and goes along with the door
+  function followDoor(): void {
+    const door = openingsNow.find(opening => opening.id === closeUp?.opening);
+    if (!closeUp || closeUp.touched || !door) return;
+    const [x, y] = middleOf(door);
+    const [wasX, wasY] = closeUp.at;
+    if (Math.hypot(x - wasX, y - wasY) < 0.01) return;
+    const [targetX, targetY, targetZ] = closeUp.view.t;
+    closeUp.at = [x, y];
+    closeUp.view = {...closeUp.view, t: [targetX + x - wasX, targetY, targetZ - (y - wasY)]};
+    startFlight(closeUp.view);
+  }
+  function doorView(door: PlacedOpening): HomeView {
+    const outOfRoom = openingOut(roomsNow, door);
+    const [x, y] = middleOf(door);
+    const width = Math.hypot(door.b[0] - door.a[0], door.b[1] - door.a[1]);
+    const bottom = door.bottom ?? OPENING.door.bottom;
+    const top = door.top ?? OPENING.door.top;
+    const now = viewAimedAt().theta;
+    const angle = bestDoorAngle(doorAngles(outOfRoom, now), each => doorSeen(door, outOfRoom, each));
+    return {
+      t: [x, (bottom + top) / 2 + DOOR_BELOW_MIDDLE, -y],
+      theta: angle.theta,
+      phi: angle.phi,
+      fit: doorFrame(width, top - bottom, angle),
+    };
+  }
+  // The share of a door seen from an angle: no wall, no tall furniture and no lamp between its face and the camera. From out of the
+  // home its own facade is hidden, and the shut door with it: nothing of it is seen.
+  const TALL_IN_THE_WAY = -0.5;
+  function doorSeen(door: PlacedOpening, outOfRoom: Vector, {theta, phi, out}: DoorAngle): number {
+    const toCamera = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+    const view = new THREE.Vector3(-toCamera.x, 0, -toCamera.z).normalize();
+    const facadeShown = (side: FacadeGroup): boolean => side.out.dot(view) > -0.25;
+    const own = plan2dNow?.openingSide[openingsNow.indexOf(door)];
+    if (own && sides.some(side => side.id === own && !facadeShown(side))) return 0;
+    model!.updateMatrixWorld(true);
+    const walls = [...occluders, ...sides.filter(facadeShown).flatMap(side => side.grp.children)];
+    // tall furniture with its back to the camera is hidden too (syncVisibility)
+    const turnedToCamera = ({rotation}: THREE.Object3D): boolean =>
+      -(Math.sin(rotation.y) * view.x + Math.cos(rotation.y) * view.z) > TALL_IN_THE_WAY;
+    const builtIn = new Set(itemsNow.filter(item => item.geo).map(item => item.id));
+    const boxOf = (part: THREE.Object3D): THREE.Box3 => new THREE.Box3().setFromObject(part);
+    const inTheWay = [
+      ...furn.children.filter(item => item.userData.tall && turnedToCamera(item)).map(boxOf),
+      // a built-in wardrobe stands along its walls: each of its parts is in the way by itself
+      ...furn.children
+        .filter(item => builtIn.has(item.userData.id))
+        .flatMap(item => item.children)
+        .map(boxOf),
+      // a lamp under the ceiling hangs before the door
+      ...fixtures.children.filter(fixture => fixture.visible).map(boxOf),
+    ];
+    const face = doorFace(door, outOfRoom, out) + 0.06;
+    const [awayX, awayY] = out ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
+    const bottom = door.bottom ?? OPENING.door.bottom;
+    const top = door.top ?? OPENING.door.top;
+    const hit = new THREE.Vector3();
+    let seen = 0;
+    let points = 0;
+    ray.near = 0.02;
+    ray.far = 40;
+    for (const across of [0.15, 0.5, 0.85])
+      for (const up of [0.1, 0.4, 0.7, 0.95]) {
+        const x = door.a[0] + (door.b[0] - door.a[0]) * across + awayX * face;
+        const y = door.a[1] + (door.b[1] - door.a[1]) * across + awayY * face;
+        ray.set(new THREE.Vector3(x, bottom + (top - bottom) * up, -y), toCamera);
+        points++;
+        if (inTheWay.some(box => ray.ray.intersectBox(box, hit))) continue;
+        if (!ray.intersectObjects(walls, false).length) seen++;
+      }
+    return seen / points;
   }
   // Camera flight, as in the 3d_floor card (room-camera.js): smooth acceleration and deceleration (smootherstep); a long rotation
   // lifts the camera slightly above the apartment; duration 0.7 s + 0.1 s per radian of rotation.
@@ -4529,8 +4709,17 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const garageDoors = new Map<string, GarageDoor3d>();
   const garageMotions = new Map<string, GarageDoorMotion>();
   let garagesSteppedAt = 0;
-  // the face of the wall the door stands against is found above the opening, where the wall goes on
+  // the face of the wall a door stands against is found above the opening, where the wall goes on
   const FACE_PROBE_ABOVE_M = 0.05;
+  // How far the wall's face is from an opening's line, out of its room or into it.
+  function doorFace(opening: PlacedOpening, outOfRoom: Vector, out: boolean): number {
+    const top = opening.top ?? OPENING.door.top;
+    const into: Vector = out ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
+    const middle: Point = [(opening.a[0] + opening.b[0]) / 2, (opening.a[1] + opening.b[1]) / 2];
+    // no wall above it (a door up to the ceiling): the wall's usual faces from the room's edge
+    const usualFace = out ? WALL.outer - WALL.inner : WALL.inner;
+    return faceAt(middle, into, top + FACE_PROBE_ABOVE_M) ?? usualFace;
+  }
   function buildGarageDoors(
     roomList: Room[],
     openingList: PlacedOpening[],
@@ -4545,11 +4734,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       const shape = garageDoorShape(bottom, top, walls.height);
       const outOfRoom = openingOut(roomList, opening);
       const into: Vector = liftsOut(opening) ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
-      const middle: Point = [(opening.a[0] + opening.b[0]) / 2, (opening.a[1] + opening.b[1]) / 2];
-      // no wall above it (a door up to the ceiling): the wall's usual faces from the room's edge
-      const usualFace = liftsOut(opening) ? WALL.outer - WALL.inner : WALL.inner;
-      const face = faceAt(middle, into, top + FACE_PROBE_ABOVE_M) ?? usualFace;
-      const offset = face + GARAGE_DOOR.faceGap + GARAGE_DOOR.thickness / 2;
+      const offset =
+        doorFace(opening, outOfRoom, liftsOut(opening)) + GARAGE_DOOR.faceGap + GARAGE_DOOR.thickness / 2;
       const door = buildGarageDoor(garageDoorSpot(opening.a, opening.b, into, offset, shape));
       for (const group of [door.upright, door.away])
         group.traverse(part => {
@@ -4609,6 +4795,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (moving) shadows.markChanged();
     return moving;
   }
+  // The leaves of the doors with a door sensor on them (D-149), built with the walls; a glazed door's still pane gives way to
+  // its leaf.
+  const leaves = doorLeaves();
+  const stillPanes = new Map<string, THREE.Object3D>();
+  function setDoors(list: DoorLeafState[]): void {
+    leaves.setStates(list, reducedMotion());
+  }
   // Robot vacuums (D-125). HA tells what a robot is doing, not where it is: while it says “cleaning”, the robot on the model backs
   // off its dock and sweeps the rooms in lanes on a route of its own (vacuum-route.ts), around the furniture, and comes back;
   // “returning” or “docked” takes it home from wherever it is; “paused”, “idle” or an error leaves it where it stands, and
@@ -4649,11 +4842,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let floorVersion = 0;
   let floorChangedAt = 0;
   const roverMaps = new Map<string, {version: number; map: VacuumMap | null}>();
-  function floorChanged(what: keyof typeof floorKeys, key: string): void {
-    if (floorKeys[what] === key) return;
+  function floorChanged(what: keyof typeof floorKeys, key: string): boolean {
+    if (floorKeys[what] === key) return false;
     floorKeys[what] = key;
     floorVersion++;
     floorChangedAt = performance.now();
+    return true;
   }
   // what of the furniture a robot bumps into: where each item stands and how big it is (not a curtain's opening)
   const itemsKey = (items: Item3d[]): string =>
@@ -5085,8 +5279,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const ambient = animateIsland ? sceneryClock.ready(timestamp) : tickDevices() && now - drawnAt >= 41;
     const covering = stepCovers();
     const lifting = stepGarageDoors();
+    const swinging = leaves.step();
+    if (swinging) shadows.markChanged();
     const driving = stepRovers();
-    const fast = tweening || damping || glowing || camChanged || covering || lifting || driving;
+    const fast = tweening || damping || glowing || camChanged || covering || lifting || swinging || driving;
     // the sun stays while the view moves (by hand, damping out or flying) and comes after it once it is still
     camera.getWorldDirection(dir);
     dir.y = 0;
@@ -5109,8 +5305,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // A floating projection leaves all facade and furniture cutaways unchanged.
     if (!landscape || !unchanged || resized || roofChanged) syncVisibility();
     renderer.shadowMap.needsUpdate = shadows.takeUpdate();
-    // a robot vacuum on its way moves a solid thing: the still frames' occlusion no longer fits
-    if (driving) sceneVersion += 1;
+    // a robot vacuum or a door on its way moves a solid thing: the still frames' occlusion no longer fits
+    if (driving || swinging) sceneVersion += 1;
     const viewMoving = now - lastVisibleMoveAt < OCCLUSION_SETTLE_MS;
     if (landscape) {
       const seconds = reducedMotion() ? 0 : sceneryClock.draw(timestamp, landscape.ambientFps);
@@ -5316,12 +5512,15 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     setPresence,
     setContacts,
     setGarageDoors,
+    setDoors,
     setVacuums,
     flyTo,
+    lookAtDoor,
     setOutline,
     setGlow,
     reframe: () => {
       framed = false;
+      closeUp = null;
       setMoved(false);
       tween = null;
     },
@@ -5385,9 +5584,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // on the walls, an open door's label, a switch's icon, an air conditioner's airflow: all see-through) needs one plain frame,
   // whatever changed.
   const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts']);
-  // These move solid things (a curtain, an appliance's look, a garage door, a robot): worked out again only when they are
-  // given something new; given what they were given before, one plain frame.
-  const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setVacuums']);
+  // These move solid things (a curtain, an appliance's look, a door, a robot): worked out again only when they are given
+  // something new; given what they were given before, one plain frame.
+  const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setDoors', 'setVacuums']);
   const givenBefore = new Map<string, string>();
   const sameAsBefore = (name: string, args: unknown[]): boolean => {
     if (DRAWN_OVER.has(name)) return true;

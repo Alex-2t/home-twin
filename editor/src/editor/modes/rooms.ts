@@ -2280,7 +2280,7 @@ export function roomsMode(ed: Editor): RoomsMode {
   };
   function ctxPanel(): void {
     if (ed.mode !== m) return;
-    const ol = ops.ctx();
+    const ol = ops.ctx(wiz?.at === 'open');
     if (ol) {
       ed.showCtx(ol);
       syncFin(null);

@@ -124,7 +124,7 @@ const OPENINGS: LooseOpening[] = [
   door([1.1, 4.46], [1.95, 4.46]), // hallway ↔ living room
   win([0.25, 0], [0.65, 0], 1.4, 2), // toilet
   win([3.1, 0], [4.7, 0], 0.95, 2.3), // kitchen, over the sink
-  door([0.8, 9.7], [3.2, 9.7], 2.3), // sliding door to the garden
+  {...door([0.8, 9.7], [3.2, 9.7], 2.3), glass: true}, // sliding door to the garden
   win([3.6, 9.7], [5, 9.7], 0.6, 2.3), // living room, onto the garden
   door([3.04, 15.2], [3.04, 16]), // shed, opens outwards
   win([3.6, 14.15], [4.4, 14.15], 1.2, 1.9), // shed window

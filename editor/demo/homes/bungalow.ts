@@ -158,7 +158,7 @@ const OPENINGS: LooseOpening[] = [
   cased([15.05, 3.8], [15.05, 4.9]), // living room ↔ bedroom hallway
   win([8.4, 11], [9.8, 11], 1.05, 2.2), // kitchen, over the sink
   win([11, 11.09], [12.2, 11.09], 0.9, 2.2), // kitchen, onto the patio
-  door([12.6, 11.1], [14.4, 11.1], 2.3), // sliding door to the patio
+  {...door([12.6, 11.1], [14.4, 11.1], 2.3), glass: true}, // sliding door to the patio
   win([15.8, 0], [17.2, 0]), // kids' room
   door([16.9, 3.64], [17.7, 3.64]), // hallway ↔ kids' room
   win([18.8, 0], [20.2, 0]),

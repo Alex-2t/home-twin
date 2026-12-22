@@ -2,7 +2,7 @@
 // a garage's outside wall also has “Garage door” (D-148).
 // The selected opening moves along its wall and stretches by its edges (5 cm step, Shift — no step), never leaves the wall
 // and does not overlap its neighbours. Menu: type, width (click to type it), “Rotate” the leaf, “⋯” → “No door”, “Glass”,
-// “Garage door”, trash.
+// “Garage door”, trash. A door's look (door-look-panel.ts) is on the lines under it.
 import {t} from '../../i18n/i18n.ts';
 import {axisCursor} from '../drag-gesture.ts';
 import {
@@ -23,6 +23,7 @@ import {GARAGE_DOOR, isGarageDoor, turnGarageDoor} from '../../core/garage-door.
 import {makeGarageDoor} from '../../core/devices.ts';
 import {roomKind} from '../../core/overview.ts';
 import {dimLabel, outward, pal} from '../draw.ts';
+import {doorLookPanel} from '../door-look-panel.ts';
 import {el} from '../ui.ts';
 import {stepAlong} from '../nudge.ts';
 import {icon} from '../icons.ts';
@@ -69,8 +70,8 @@ export interface OpeningsTool {
   /** Removes the selected opening; false: none is selected. */
   del(): boolean;
   draw(): void;
-  /** The panel of the selected opening; null: none is selected. */
-  ctx(): HTMLElement[] | null;
+  /** The panel of the selected opening (`guided`: in the setup's step); null: none is selected. */
+  ctx(guided?: boolean): HTMLElement[] | null;
   anchor(): PlanBox | null;
   selected(): Opening | null;
 }
@@ -108,6 +109,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
   let drag: OpeningDrag | null = null;
   let hover: string | null = null;
   let more = false;
+  const doorLook = doorLookPanel(ed);
   // no id ('', null or undefined) comes back as it is
   const byId = (id: string | null | undefined): Opening | '' | null | undefined =>
     id && plan().openings.find(o => o.id === id);
@@ -412,7 +414,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
   };
 
   // Panel of the selected opening
-  T.ctx = () => {
+  T.ctx = (guided = false) => {
     const o = selected();
     if (!o) return null;
     const g = geo(o);
@@ -463,6 +465,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
     del.onclick = () => T.del();
     line.append(del);
     if (!door) lines.push(windowLine(o));
+    lines.push(...doorLook.lines(o, guided));
     if (door && more) {
       const ml =
         el(`<div class="line more"><label class="tg"><span>${t('No door')}</span><input type="checkbox" data-k="leaf" ${leaf ? '' : 'checked'}><i></i></label>

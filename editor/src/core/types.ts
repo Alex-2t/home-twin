@@ -183,9 +183,28 @@ export interface Opening {
   leaf?: boolean;
   /** A sectional garage door (D-148): it lifts up under the ceiling as it opens; its swing says which side it lifts into. */
   garage?: boolean;
+  /** How a door looks (D-150). None: white and panelled. A glazed or a garage door has a look of its kind and does not read it. */
+  look?: DoorLook;
   /** The ends an opening came with from a file without `at`; kept as they were, not moved with the wall. */
   a?: Point;
   b?: Point;
+}
+
+/**
+ * How a door looks (D-150, core/door-look.ts): the leaf's form and the colour of the leaf and the casing round it. Everything
+ * is optional: none is a white panelled door, as every door was before.
+ */
+export interface DoorLook {
+  /**
+   * 'panel' (the usual one), 'flat', 'strip' (flat, a narrow strip of glass up it), 'insert' (frosted glass over a panel),
+   * 'frosted' (a sheet of frosted glass in a frame), 'loft' (glass in a thin frame with bars) or 'window' (a front door: a
+   * low window at its top).
+   */
+  form?: string;
+  /** '#rrggbb': its paint, or the tint of its wood; none: the form's usual colour, or the wood's own. */
+  color?: string;
+  /** A real wood (materials.ts SURFACES: 'oak', 'walnut'…); none: painted. */
+  tex?: string;
 }
 
 /** An opening with its ends on the plan now (openingCoords). */
@@ -1119,6 +1138,8 @@ export interface ItemCheck {
 /** A piece of skirting, casing or sill; `opening`: the index of the opening a casing frames (null for skirting). */
 export interface TrimBox extends Prism {
   opening: number | null;
+  /** A casing's head: it lies along the wall, and the grain of its wood with it. */
+  across?: boolean;
 }
 
 // ---------- the overview (overview.ts) ----------
