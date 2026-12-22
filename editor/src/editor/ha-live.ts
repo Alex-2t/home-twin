@@ -177,7 +177,13 @@ export function liveHA(initial: Hass): LiveHaLayer {
   // The switches (D-147, core/switches.ts) with what tells what each powers: the icon HA shows for it, an outlet, its
   // device's name, its device's power sensor (when the device has this one switch) and whether it is an option of a richer
   // device. The list is read at every redraw of the dashboard, so it is made once for each states and registries HA has.
-  let switchesMade: {states: unknown; entities: unknown; devices: unknown; list: HaSwitch[]} | null = null;
+  let switchesMade: {
+    states: unknown;
+    entities: unknown;
+    devices: unknown;
+    list: HaSwitch[];
+    byDevice: Map<string, string[]>;
+  } | null = null;
   function liveSwitches(): HaSwitch[] {
     const made = switchesMade;
     if (
@@ -213,7 +219,7 @@ export function liveHA(initial: Hass): LiveHaLayer {
         if (siblings.some(id => RICHER_DOMAINS.has(id.split('.')[0]) && shown(id))) sw.part = true;
         return sw;
       });
-    switchesMade = {states: hass.states, entities: hass.entities, devices: hass.devices, list};
+    switchesMade = {states: hass.states, entities: hass.entities, devices: hass.devices, list, byDevice};
     return list;
   }
   // A device's power sensor (W, kW), when the device has one switch: a plug's or a one-channel relay's own meter.
@@ -412,6 +418,19 @@ export function liveHA(initial: Hass): LiveHaLayer {
         });
     },
     switches: () => liveSwitches(),
+    pm25Sensor: entity => {
+      const id = reg(entity)?.device_id;
+      if (!id) return;
+      // Reuse the switch list's index, even if this device has no switch.
+      liveSwitches();
+      const sensors = switchesMade?.byDevice
+        .get(id)
+        ?.filter(
+          key =>
+            key.startsWith('sensor.') && shown(key) && hass.states[key]?.attributes.device_class === 'pm25',
+        );
+      return sensors?.length === 1 ? sensors[0] : undefined;
+    },
     sensors: () =>
       ofDomain('sensor')
         .map(e => {
@@ -435,7 +454,13 @@ export function liveHA(initial: Hass): LiveHaLayer {
       const value = num(hass.states[e]?.state);
       return Number.isFinite(value) ? value : null;
     },
-    entity: e => hass.states[e] || null,
+    entity: e => {
+      const state = hass.states[e];
+      const unit = hass.config?.unit_system?.temperature;
+      if (state && unit && e.startsWith('climate.') && !state.attributes.temperature_unit)
+        return {...state, attributes: {...state.attributes, temperature_unit: unit}};
+      return state || null;
+    },
     onState: f => {
       ssubs.add(f);
       return () => ssubs.delete(f);
@@ -560,7 +585,7 @@ export function liveHA(initial: Hass): LiveHaLayer {
           if (
             !shown(e) ||
             !(
-              ['climate', 'cover', 'camera', 'valve', 'vacuum'].includes(domain) ||
+              ['climate', 'fan', 'humidifier', 'cover', 'camera', 'valve', 'vacuum'].includes(domain) ||
               (domain === 'binary_sensor' && SENSOR_DEVICE.has(cls))
             )
           )

@@ -2089,8 +2089,11 @@ export const CATALOG: CatalogEntry[] = [
     min: [0.4, 0.3, 0.3],
     max: [0.8, 1, 2.2],
   },
+  // No longer offered (the owner, 2026-12-20: a router is not worth a place on the plan); kept so that one already on a plan is
+  // still drawn and a network switch still binds to it.
   {
     id: 'router',
+    hidden: true,
     cat: N('Home office'),
     name: N('Wi-Fi router'),
     kind: 'gen',
@@ -2189,6 +2192,47 @@ export const CATALOG: CatalogEntry[] = [
     tags: N('thermostat temperature controller climate'),
     min: [0.06, 0.015, 0.06],
     max: [0.15, 0.05, 0.15],
+  },
+  {
+    id: 'ventGrille',
+    cat: N('Climate'),
+    name: N('Ventilation grille'),
+    kind: 'gen',
+    w: 0.42,
+    d: 0.055,
+    h: 0.2,
+    lift: 2.1,
+    color: 'white',
+    colors: ['white', 'graphite', 'black'],
+    min: [0.15, 0.04, 0.1],
+    max: [1.6, 0.15, 0.6],
+  },
+  {
+    id: 'extractor',
+    cat: N('Climate'),
+    name: N('Extractor fan'),
+    kind: 'gen',
+    w: 0.24,
+    d: 0.08,
+    h: 0.24,
+    lift: 2.1,
+    color: 'white',
+    colors: ['white', 'graphite', 'black'],
+    min: [0.15, 0.05, 0.15],
+    max: [0.6, 0.18, 0.6],
+  },
+  {
+    id: 'dehumidifier',
+    cat: N('Climate'),
+    name: N('Dehumidifier'),
+    kind: 'gen',
+    w: 0.36,
+    d: 0.26,
+    h: 0.58,
+    color: 'white',
+    colors: ['white', 'graphite'],
+    min: [0.25, 0.2, 0.35],
+    max: [0.6, 0.5, 1],
   },
   {
     id: 'humidifier',
@@ -2743,7 +2787,7 @@ for (const id of LOOSE) {
   if (c) c.loose = true;
 }
 // An item from parts (core/parts.ts): the AI build describes what it could not match to the catalog; the shape is in the item (f.parts),
-// the name in f.name. Never in the catalog picker; any size (it stretches to fit), no colors or variants: the parts carry their own materials.
+// the name in f.name. Only in the home’s own list; any size (it stretches to fit), no colors or variants: the parts carry their own materials.
 // (So it has no colour, which a catalog entry has: read as an entry all the same.)
 CATALOG.push({
   id: 'parts',

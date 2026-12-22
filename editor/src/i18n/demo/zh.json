@@ -157,6 +157,7 @@
  "Espresso machine": "意式咖啡机",
  "Espresso machine Energy": "意式咖啡机 电能",
  "Evening": "夜晚",
+ "Range hood": "抽油烟机",
  "Extractor fan": "排风扇",
  "Family bathroom": "家庭浴室",
  "Fireside evening": "壁炉之夜",
@@ -607,5 +608,7 @@
  "Window seat floor lamp": "飘窗落地灯",
  "Wood stove": "燃木炉",
  "Workbench strip": "工作台灯带",
- "Worktop strip": "台面灯带"
+ "Worktop strip": "台面灯带",
+ "Humidifier": "加湿器",
+ "Supply ventilation": "新风送风"
 }

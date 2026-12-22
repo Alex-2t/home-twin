@@ -349,7 +349,7 @@ export interface FurnitureItem {
   style?: string;
   /** A framed photo, 128 × 128 RGB bytes encoded in base64. */
   printRGB?: string;
-  /** A read-only Home Assistant state displayed on a smart model. */
+  /** A read-only Home Assistant state displayed on a smart model, radiator, convector, towel warmer or boiler. */
   displayEntity?: string;
   /**
    * A pattern of the item's two colours: a key of the model's catalog pats (a rug's 'tiles', 'stripes', 'oriental'…); none, or one
@@ -567,10 +567,12 @@ export interface PlanSensor {
 /** An HA device in the model (plan.devices[], D-048): an air conditioner or a cover on an item, a contact sensor on an opening. */
 export interface PlanDevice {
   id: string;
-  /** 'climate.…', 'cover.…' or 'binary_sensor.…' */
+  /** 'climate.…', 'fan.…', 'humidifier.…', 'cover.…' or 'binary_sensor.…' */
   entity: string;
-  /** The item it is (an aircon, curtains or a blind). */
+  /** The climate appliance or window covering. */
   furn?: string;
+  /** A heated floor follows the room outline. */
+  floorRoom?: string;
   /** The opening a contact sensor is on. */
   opening?: string;
   /** The item was made together with the device: unplacing the device removes it too. */
@@ -1218,6 +1220,7 @@ export type RoomContact = ContactView & {
 
 /** The HA devices of a room's area (D-048), whether or not they are in the model. */
 export interface RoomDevices {
+  air?: HaDevice[];
   acs: RoomAc[];
   covers: RoomCover[];
   contacts: RoomContact[];
@@ -1289,6 +1292,20 @@ export interface HassAttributes {
   /** A light group: its members' entity ids. */
   entity_id?: string[];
   /** climate */
+  percentage?: number;
+  percentage_step?: number;
+  preset_mode?: string;
+  preset_modes?: string[];
+  direction?: string;
+  oscillating?: boolean;
+  humidity?: number;
+  current_humidity?: number;
+  min_humidity?: number;
+  max_humidity?: number;
+  target_humidity_step?: number;
+  mode?: string;
+  available_modes?: string[];
+  action?: string;
   hvac_modes?: string[];
   hvac_action?: string;
   temperature?: number;
@@ -1296,6 +1313,13 @@ export interface HassAttributes {
   min_temp?: number;
   max_temp?: number;
   target_temp_step?: number;
+  temperature_unit?: string;
+  target_temp_low?: number;
+  target_temp_high?: number;
+  swing_mode?: string;
+  swing_modes?: string[];
+  swing_horizontal_mode?: string;
+  swing_horizontal_modes?: string[];
   fan_mode?: string;
   fan_modes?: string[];
   /** light: 0–255, reported only while it is on */
@@ -1305,7 +1329,7 @@ export interface HassAttributes {
   /** light: the effects it can play ("Night Light", "Party"…) */
   effect_list?: string[];
   color_mode?: string;
-  /** cover: 0 closed … 100 open */
+  /** cover or valve: 0 closed … 100 open */
   current_position?: number;
   /** camera: the frame's path (ha.url makes it a full URL) */
   entity_picture?: string;
@@ -1408,7 +1432,13 @@ export interface Hass {
   hassUrl?(path?: string): string;
   /** Registered panels and dashboards by url path; only whether one exists is read. */
   panels?: Record<string, unknown>;
-  config?: {location_name?: string; latitude?: number; longitude?: number; time_zone?: string};
+  config?: {
+    unit_system?: {temperature?: string};
+    location_name?: string;
+    latitude?: number;
+    longitude?: number;
+    time_zone?: string;
+  };
   language?: string;
   locale?: HassLocale;
   themes?: {darkMode?: boolean};
@@ -1488,14 +1518,14 @@ export interface HaSensor {
 }
 
 /**
- * A device for the model and Preview (D-048): climate, cover, camera, valve, vacuum, or a binary_sensor with class door, window,
+ * A device for the model and Preview (D-048): climate, fan, humidifier, cover, camera, valve, vacuum, or a binary_sensor with class door, window,
  * garage_door, opening or moisture.
  */
 export interface HaDevice {
   entity: string;
   name: string;
   area: string | null;
-  /** The entity's domain: 'climate', 'cover', 'camera', 'valve', 'vacuum', 'binary_sensor'. */
+  /** The entity's domain: 'climate', 'fan', 'humidifier', 'cover', 'camera', 'valve', 'vacuum', 'binary_sensor'. */
   domain: string;
   /** device_class: for a cover 'curtain', 'blind', 'shade'…; for a binary_sensor 'door', 'window', 'moisture'…; for a valve 'water', 'gas'. */
   cls?: string | null;
@@ -1600,6 +1630,8 @@ export interface HaLayer {
   lights(): HaLamp[];
   switches(): HaSwitch[];
   sensors(): HaSensor[];
+  /** The only visible PM2.5 sensor on this appliance, if unambiguous. */
+  pm25Sensor?(entity: string): string | undefined;
   /** A sensor's current number, or null (unavailable, unknown, not a number). */
   state(entity: string): number | null;
   entity(entity: string): HassEntityState | null;
@@ -1683,6 +1715,8 @@ export interface DemoStats {
 
 /** Home Assistant's data for the demo, as mockHA takes it (ha.ts) and a demo home gives it (demo/kit.ts). */
 export interface DemoHaData {
+  /** Thermostat entity → the valve or output sensor it drives in the climate demo. */
+  heatingSignals?: Record<string, string>;
   /** Area id → its name. */
   areas: Record<string, string>;
   lights: HaLamp[];

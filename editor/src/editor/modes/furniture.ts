@@ -1,4 +1,5 @@
 // The “Furniture” mode: the catalog in the panel, dragging onto the plan, snapping back-to-wall, rotation, sizes.
+import {supportsHeatingSignal, heatingSources} from '../../core/radiator.ts';
 import {smartIds} from '../../core/accessories.ts';
 import {readPrint} from '../../core/wall-art.ts';
 import {t} from '../../i18n/i18n.ts';
@@ -66,6 +67,9 @@ import type {PopoverItem} from '../ui.ts';
 import type {Editor, FurnitureMode, PlanBox, Selection} from '../editor-types.ts';
 import {cleanRugSpec} from '../../core/rug-pattern-spec.ts';
 import {moved} from '../nudge.ts';
+import {homeCards, homePreview} from '../home-furniture.ts';
+import type {HomeCard} from '../home-furniture.ts';
+import type {ThumbnailSubject} from '../../core/furniture3d.ts';
 import {stairsShapeLine} from '../stairs-ui.ts';
 import {isStairs} from '../../core/catalog.ts';
 import {snapKeepingTurn} from '../../core/stairs-place.ts';
@@ -163,6 +167,8 @@ type FurnitureDrag = SizeDrag | MoveDrag | RunDrag;
 interface Placing {
   /** The card: its model, its variant and the size it is placed in. */
   card: CatalogCard;
+  /** A press on a home card moves its source. Only the explicit copy action adds a new item. */
+  home?: {source: FurnitureItem; action: 'move' | 'copy'};
   /** A custom item's name, from the search that found nothing. */
   name?: string | null;
   x?: number;
@@ -406,7 +412,8 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     plan().furniture.push(item);
     sel().furn = item.id;
     const room = roomAt(plan(), [item.x, item.y]);
-    notePlaced(card.key, roomKind(room?.name, room?.area, room?.id));
+    // A home card key contains a private item id. Count only the generic model.
+    notePlaced(item.model === 'parts' ? 'parts' : card.key, roomKind(room?.name, room?.area, room?.id));
     ed.commit();
   }
   // From the keyboard an item goes to the middle of the plan in view, placed as a click there would place it; R turns it,
@@ -573,6 +580,23 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     sel().furn = f.id;
     m.refresh();
     ed.draw();
+  }
+  function selectHomePiece(source: FurnitureItem): void {
+    placing = null;
+    ed.guides = [];
+    if (find(source.id) !== source) return;
+    const [x, y] = v().S([source.x, source.y]);
+    const bounds = v().cv.getBoundingClientRect();
+    // On phones the catalog floats over the fitted plan. Pan into the strip beside it.
+    const side = $('side').getBoundingClientRect();
+    if (innerWidth <= 760 && side.right > bounds.left && side.right < bounds.right && ed.sideOpen()) {
+      v().ox += (side.right + bounds.right) / 2 - bounds.left - x;
+      v().oy += bounds.height / 2 - y;
+      v().fitted = false;
+    } else if (document.elementFromPoint(bounds.left + x, bounds.top + y) !== v().cv) {
+      ed.fit(roomAt(plan(), [source.x, source.y])?.polygon);
+    }
+    pick(source);
   }
   // A finger held still on a thing (touch has no right-click): the same menu when there is more than one thing there; the
   // press then drags nothing.
@@ -787,10 +811,12 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   // (under the plan's own ceiling, curtains reach it and nothing goes over it: fitNewItem)
   // A card's item: its model in the card's size, with the card's variant (catalog-cards.ts); a variant that hangs elsewhere
   // than its model has its own bottom.
-  const makeItem = ({card, name}: Pick<Placing, 'card' | 'name'>): FurnitureItem =>
-    fitNewItem(
+  const makeItem = ({card, name, home}: Placing): FurnitureItem => {
+    const id = 'f' + Date.now().toString(36);
+    if (home) return homePreview(home.source, home.action === 'copy' ? id : undefined);
+    return fitNewItem(
       {
-        id: 'f' + Date.now().toString(36),
+        id,
         model: card.entry.id,
         w: card.w,
         d: card.d,
@@ -805,6 +831,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       },
       plan(),
     );
+  };
   addEventListener('pointermove', e => {
     if (!placing || ed.mode !== m) return;
     const r = v().cv.getBoundingClientRect();
@@ -833,6 +860,11 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   });
   addEventListener('pointerup', () => {
     if (!placing || placing.click) return;
+    const source = placing.home?.source;
+    if (source && !placing.dragging) {
+      selectHomePiece(source);
+      return;
+    }
     if (!placing.dragging) {
       placing.click = true;
       m.refresh();
@@ -842,7 +874,13 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     const card = placing.card;
     placing = null;
     ed.guides = [];
-    if (f && placeable(f)) {
+    if (source && f && find(source.id) === source) {
+      source.x = f.x;
+      source.y = f.y;
+      source.rot = f.rot;
+      sel().furn = source.id;
+      ed.commit();
+    } else if (!source && f && placeable(f)) {
       addToPlan(f, card);
     } else {
       m.refresh();
@@ -864,6 +902,9 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     ed.furnAlso = null;
   };
   // ---------- top row, catalog, panel above the object ----------
+  // Keep only the current floor's pictures. A changed size or shape needs a fresh render,
+  // while moving, selecting or renaming a piece reuses its picture.
+  const homePictures = new Map<string, {shape: string; picture?: string}>();
   let query = '';
   let cat = t('All');
   // "All" shows its groups as tiles; a tile opens its group, whose cards are then shown alone under a way back (the owner:
@@ -875,6 +916,12 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   let popularWhole = false;
   m.refresh = () => {
     if (ed.mode !== m) return;
+    // Undo can replace the source even when the floor and item id are unchanged.
+    const source = placing?.home?.source;
+    if (source && find(source.id) !== source) {
+      placing = null;
+      ed.guides = [];
+    }
     $('tools').innerHTML = '';
     $('tools').appendChild(ed.selectButton());
     const side = $('side-body');
@@ -929,37 +976,45 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       tile.dataset.rovingLast = '';
       tile.focus();
     };
-    // The pictures are drawn once, the first time the catalog is shown, a few at a time (drawThumbnails): the catalog opens at
-    // once and each picture comes into its card as it is drawn, in whichever catalog is shown by then. "Popular" first.
-    function drawCatalogPictures(): void {
-      if (ed.thumbs) return;
-      const pictures: Record<string, string> = {};
-      ed.thumbs = pictures;
-      const seen = new Set<string>();
-      const subjects = [...popularCards(), ...catalogCards(), modelCard(byId('custom')!)]
-        .filter(card => {
-          if (seen.has(card.key)) return false;
+    function drawCatalogPictures(home: HomeCard[]): void {
+      const subjects: ThumbnailSubject[] = [];
+      const pending = new Map<string, {shape: string; picture?: string}>();
+      const keys = new Set(home.map(card => card.key));
+      for (const key of homePictures.keys()) if (!keys.has(key)) homePictures.delete(key);
+      for (const {key, source, w, d, h} of home) {
+        const shape = JSON.stringify([w, d, h, source.parts]);
+        if (homePictures.get(key)?.shape === shape) continue;
+        const slot = {shape};
+        homePictures.set(key, slot);
+        pending.set(key, slot);
+        subjects.push({key, model: source.model, w, d, h, parts: source.parts});
+      }
+      // The shared catalog only needs a single pass, after the home's own pieces.
+      if (!ed.thumbs) {
+        ed.thumbs = {};
+        const seen = new Set<string>();
+        for (const card of [...popularCards(), ...catalogCards(), modelCard(byId('custom')!)]) {
+          if (seen.has(card.key)) continue;
           seen.add(card.key);
-          return true;
-        })
-        .map(card => ({
-          key: card.key,
-          model: card.entry.id,
-          v: card.v,
-          w: card.w,
-          d: card.d,
-          h: card.h,
-          color: card.color,
-        }));
+          subjects.push({...card, model: card.entry.id});
+        }
+      }
+      if (!subjects.length) return;
+      const pictures = ed.thumbs;
       drawThumbnails(subjects, (key, picture) => {
-        pictures[key] = picture;
+        const slot = pending.get(key);
+        if (slot) {
+          if (homePictures.get(key) !== slot) return;
+          slot.picture = picture;
+        } else pictures[key] = picture;
         const selector = `.item[data-key="${CSS.escape(key)}"] img, img[data-thumb="${CSS.escape(key)}"]`;
         for (const image of $('side-body').querySelectorAll(selector))
           if (image instanceof HTMLImageElement) image.src = picture;
       });
     }
+    const home = homeCards(plan());
+    drawCatalogPictures(home);
     function renderCatalog(): void {
-      drawCatalogPictures();
       holder.innerHTML = '';
       crumb.innerHTML = '';
       crumb.hidden = true;
@@ -970,10 +1025,21 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       const group = q || cat !== t('All') ? undefined : groups.find(tabGroup => tabGroup.key === openGroup);
       const own = modelCard(byId('custom')!); // the catalog's custom item
       const cardHint = t('Select an item, then click the plan. You can also drag it.');
-      const addCard = (grid: HTMLElement, card: CatalogCard, name?: string | null): void => {
+      const homeHint = t('Select a piece or drag it onto the plan to move it.');
+      const addCard = (
+        grid: HTMLElement,
+        card: CatalogCard,
+        name?: string | null,
+        source?: FurnitureItem,
+      ): void => {
         const label = name || card.name;
+        const hint = source ? homeHint : cardHint;
+        const active = source ? sel().furn === source.id : placing?.card.key === card.key;
+        const picture = source ? homePictures.get(card.key)?.picture : ed.thumbs?.[card.key];
+        const room = source && card.cat ? `<span>${esc(card.cat)}</span>` : '';
+        const accessible = room ? label + ', ' + card.cat : label;
         const it = el(
-          `<button type="button" class="item ${placing?.card.key === card.key ? 'on' : ''}" data-key="${esc(card.key)}" data-id="${esc(card.entry.id)}" title="${cardHint}" aria-label="${esc(label)}"><img src="${ed.thumbs?.[card.key] || ''}" draggable="false" alt="">${card.entry.kind === 'gen' ? `<span class="rs" title="${t('Any size')}">${icon('resize', 12)}</span>` : ''}<b>${esc(label)}</b><small>${size(card)}</small></button>`,
+          `<button type="button" class="item ${active ? 'on' : ''}" data-key="${esc(card.key)}" data-id="${esc(card.entry.id)}" title="${hint}" aria-label="${esc(accessible)}"><img src="${picture || ''}" draggable="false" alt="">${card.entry.kind === 'gen' ? `<span class="rs" title="${t('Any size')}">${icon('resize', 12)}</span>` : ''}<b>${esc(label)}</b><small>${room}${size(card)}</small></button>`,
         );
         // A name longer than its two lines ends in "…" (styles.css): the whole of it shows in a tooltip, in place of the
         // card's hint. Measured when the mouse comes, as a folded group's cards have no size before.
@@ -981,17 +1047,29 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         const nameCut = (): boolean => nameElement.scrollHeight > nameElement.clientHeight + 1;
         it.addEventListener('pointerenter', () => {
           if (nameCut()) it.removeAttribute('title');
-          else it.title = cardHint;
+          else it.title = hint;
         });
         tip(it, () => (nameCut() ? label.replace(/\u00ad/g, '') : ''));
         it.onpointerdown = e => {
           if (e.button !== 0) return;
           e.preventDefault();
-          placing = {card, name, x: e.clientX, y: e.clientY};
+          placing = {
+            card,
+            name,
+            home: source ? {source, action: 'move'} : undefined,
+            x: e.clientX,
+            y: e.clientY,
+          };
         };
         // Enter or Space on a card (a click without a pointer): the keyboard cannot point at the plan (D-096)
         it.onclick = e => {
-          if (e.detail === 0) placeFromKeyboard({card, name});
+          if (e.detail !== 0) return;
+          if (source) {
+            selectHomePiece(source);
+            $('side-body')
+              .querySelector<HTMLElement>(`.item[data-key="${CSS.escape(card.key)}"]`)
+              ?.focus();
+          } else placeFromKeyboard({card, name});
         };
         grid.appendChild(it);
       };
@@ -1018,6 +1096,34 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         };
         grid.appendChild(tile);
       };
+      const matches = q ? searchCatalog(home, q) : cat === t('All') && !group ? home : [];
+      if (matches.length) {
+        const selected = matches.find(card => card.source.id === sel().furn);
+        const body = section(holder, 'catalog-home', t('Your furniture'), {
+          count: matches.length,
+          className: 'cat-group home-models',
+          action: selected
+            ? [
+                t('Place a copy'),
+                () => {
+                  placing = {card: selected, home: {source: selected.source, action: 'copy'}, click: true};
+                  ed.guides = [];
+                  m.refresh();
+                  ed.draw();
+                },
+                t('Click the plan to place the item.'),
+              ]
+            : undefined,
+        });
+        body.appendChild(
+          el(
+            `<p class="empty">${placing?.home?.action === 'copy' ? t('Click the plan to place the item.') : homeHint}</p>`,
+          ),
+        );
+        const grid = el('<div class="catalog"></div>');
+        body.appendChild(grid);
+        matches.forEach(card => addCard(grid, card, null, card.source));
+      }
       // a search: the cards named by it first, then by a word of the name, then inside a name, then by its room or tags
       // (“kitchen” also finds the kitchen cabinets, “oven” — the hob and the tall cabinet); the custom item last
       if (q) {
@@ -1025,12 +1131,16 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         const grid = el(`<div class="catalog"></div>`);
         holder.appendChild(grid);
         found.forEach(card => addCard(grid, card));
-        if (!found.length)
+        if (!found.length && !matches.length)
           holder.insertBefore(
             el(`<p class="empty">${t('Not found — add a custom item; the name is filled in.')}</p>`),
             grid,
           );
-        addCard(grid, own, found.length ? null : query.trim().replace(/^./, x => x.toUpperCase()));
+        addCard(
+          grid,
+          own,
+          found.length || matches.length ? null : query.trim().replace(/^./, x => x.toUpperCase()),
+        );
       } else if (group) {
         // an open group: its cards alone, under the way back to the tiles
         crumb.hidden = false;
@@ -1538,14 +1648,18 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       }
       lines.push(vl);
     }
-    if (smartIds.has(c.id)) {
+    const heater = supportsHeatingSignal(c.id);
+    if (smartIds.has(c.id) || heater) {
       const label = el('<label class="line opts"></label>');
       const caption = el('<small></small>');
-      caption.textContent = t('Status entity');
+      caption.textContent =
+        c.id === 'radiator' ? t('Radiator valve') : heater ? t('Heating level') : t('Status entity');
       const select = document.createElement('select');
       select.style.cssText = 'max-width:100%;min-width:0';
       select.add(new Option(t('None'), ''));
-      for (const entity of ed.ha.entities())
+      const entities = ed.ha.entities();
+      const choices = heater ? heatingSources(entities, roomAt(plan(), [f.x, f.y])?.area) : entities;
+      for (const entity of choices)
         select.add(new Option(entity.name + ' · ' + entity.entity, entity.entity));
       if (f.displayEntity && ![...select.options].some(o => o.value === f.displayEntity))
         select.add(new Option(f.displayEntity, f.displayEntity));
@@ -1710,6 +1824,9 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   m.wizardOn = wizOn;
   let stepKey: string | null = null;
   m.reset = () => {
+    homePictures.clear();
+    query = '';
+    cat = t('All');
     stepKey = null;
     placing = null;
     openGroup = null;

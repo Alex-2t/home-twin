@@ -1137,6 +1137,9 @@
   "family-house",
   "country-house"
  ],
+ "Humidifier": [
+  "one-bed"
+ ],
  "Island pendants": [
   "euro-two",
   "large",
@@ -2027,6 +2030,9 @@
  "Raised bed": [
   "townhouse"
  ],
+ "Range hood": [
+  "one-bed"
+ ],
  "Reading": [
   "altbau",
   "japandi"
@@ -2313,6 +2319,9 @@
  "Supper": [
   "country-house"
  ],
+ "Supply ventilation": [
+  "one-bed"
+ ],
  "Table lamp": [
   "family",
   "townhouse",
@@ -2423,6 +2432,7 @@
  ],
  "Underfloor heating": [
   "studio",
+  "one-bed",
   "euro-two",
   "family",
   "japandi"

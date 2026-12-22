@@ -1,7 +1,8 @@
 // The remote's dial: where on the arc a pointer is → the setpoint (ac-control.ts dialValue).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dialValue} from './ac-control.ts';
+import {thermostatState} from '../core/thermostat.ts';
+import {dialValue, renderAC} from './ac-control.ts';
 
 const RANGE = {min: 16, max: 30, step: 0.5};
 // a point on the dial's circle at an angle, degrees clockwise from the right
@@ -26,4 +27,32 @@ test('the setpoint is rounded to the step', () => {
   assert.equal((value * 2) % 1, 0);
   assert.ok(value > 16 && value < 23);
   assert.equal(dialValue(...at(270), {min: 5, max: 35, step: 1}), 20);
+});
+
+test('only the reported climate controls appear, integration names stay plain text', () => {
+  const device = {id: 'climate.hall', name: 'Hall'};
+  const markup = renderAC(
+    device,
+    thermostatState({
+      state: 'heat_cool',
+      attributes: {
+        target_temp_low: 18,
+        target_temp_high: 24,
+        preset_modes: ['<custom>'],
+        humidity: 50,
+        swing_horizontal_modes: ['on'],
+      },
+    }),
+  );
+  for (const field of ['low', 'high', 'humidity', 'preset_mode', 'swing_horizontal_mode'])
+    assert.ok(markup.includes('data-ac-field="' + field + '"'));
+  assert.doesNotMatch(markup, /data-ac-dial|<custom>|data-ac-field="fan_mode"|data-ac-field="swing_mode"/);
+  assert.match(markup, /&lt;custom&gt;/);
+  const simple = renderAC(
+    device,
+    thermostatState({state: 'heat', attributes: {temperature: 70, temperature_unit: '°F'}}),
+  );
+  assert.match(simple, /data-ac-dial/);
+  assert.match(simple, /70 °F/);
+  assert.doesNotMatch(simple, /<select|type="range"/);
 });

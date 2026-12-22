@@ -157,6 +157,7 @@
  "Espresso machine": "Ekspres do kawy",
  "Espresso machine Energy": "Ekspres do kawy Energia",
  "Evening": "Wieczór",
+ "Range hood": "Okap",
  "Extractor fan": "Wentylator wyciągowy",
  "Family bathroom": "Łazienka rodzinna",
  "Fireside evening": "Wieczór przy kominku",
@@ -607,5 +608,7 @@
  "Window seat floor lamp": "Lampa podłogowa przy oknie",
  "Wood stove": "Piec na drewno",
  "Workbench strip": "Taśma LED nad stołem warsztatowym",
- "Worktop strip": "Taśma LED pod szafkami"
+ "Worktop strip": "Taśma LED pod szafkami",
+ "Humidifier": "Nawilżacz",
+ "Supply ventilation": "Wentylacja nawiewna"
 }

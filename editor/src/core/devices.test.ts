@@ -1,7 +1,10 @@
+import {readPlan} from './plan-file.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
   deviceKind,
+  bindAppliance,
+  wallAppliance,
   coverModel,
   isWaterValve,
   autoPlace,
@@ -16,7 +19,7 @@ import {
   replaceAfterRelink,
   coverSpotsIn,
 } from './devices.ts';
-import {emptyPlan, migrate} from './plan.ts';
+import {emptyPlan, migrate, removeRoom} from './plan.ts';
 import type {HaDevice, HassEntityState, Plan} from './types.ts';
 
 // (The ! below: what each test placed is there — a binding, its item.)
@@ -402,7 +405,7 @@ test('dragged: an air conditioner moves along the wall as the same item, a cover
   assert.equal(moveTo(p, devs[2], {opening: 'op_2'}), false); // a cover onto a door: no
 });
 
-test('a thermostat (heating only) is not an air conditioner and not in the model; gates, a wicket gate, a damper are not covers; a garage door’s opener goes on its door', () => {
+test('a floor thermostat heats its room without a split; gates, a wicket gate, a damper are not covers; a garage door’s opener goes on its door', () => {
   const heat = {entity: 'climate.floor', name: 'Floor heating', area: 'kitchen', domain: 'climate'};
   const split = {entity: 'climate.a', name: 'Climate', area: 'kitchen', domain: 'climate'};
   const E: Record<string, HassEntityState> = {
@@ -428,9 +431,9 @@ test('a thermostat (heating only) is not an air conditioner and not in the model
   const gate = {entity: 'cover.gate', name: 'Gate', area: 'kitchen', domain: 'cover', cls: 'gate'};
   assert.equal(
     autoPlace(p, [heat, split, gate], e => E[e] || null),
-    1,
+    2,
   );
-  assert.equal(recOf(p, 'climate.floor'), null);
+  assert.equal(recOf(p, 'climate.floor')?.floorRoom, 'k');
   assert.equal(recOf(p, 'cover.gate'), null);
 });
 
@@ -743,4 +746,60 @@ test('a garage door’s opener or sensor put on a door wide enough for a car mak
   };
   assert.ok(placeOn(p, doorSensor, {opening: wide.id}));
   assert.equal(wide.garage, undefined);
+});
+
+test('a room binding survives export, moving to a missing room is a no-op and deleting the room frees it', () => {
+  const home = plan();
+  const floor = {entity: 'climate.floor', domain: 'climate', name: 'Underfloor heating', area: 'kitchen'};
+  assert.equal(
+    autoPlace(home, [floor], () => null, {seenOnly: true}),
+    0,
+  );
+  assert.equal(autoPlace(home, [floor]), 1);
+  const copy = readPlan(JSON.stringify(home));
+  assert.equal(recOf(copy, floor.entity)?.floorRoom, 'k');
+  assert.equal(bindAppliance(copy, floor, {floorRoom: 'missing'}), false);
+  assert.equal(bindAppliance(copy, {...floor, entity: 'climate.second'}, {floorRoom: 'k'}), false);
+  assert.equal(recOf(copy, floor.entity)?.floorRoom, 'k');
+  assert.deepEqual(copy.furniture, []);
+  removeRoom(copy, 'k');
+  assert.deepEqual(copy.devices, []);
+  assert.equal(recOf(copy, floor.entity), null);
+});
+
+test('two thermostats wait for their owner, and a heater under a window leaves room for the blind', () => {
+  const home = plan();
+  const heater = {entity: 'climate.radiator', domain: 'climate', area: 'kitchen', name: 'Radiator'};
+  const radiator = wallAppliance(
+    home,
+    {id: 'rad', model: 'radiator', x: 1, y: 1, w: 1, h: 0.5, d: 0.1, rot: 0},
+    {room: 'k', edge: 2, t: 2},
+  )!;
+  assert.ok(radiator.y > 2.7 && radiator.y < 3);
+  home.furniture.push(radiator);
+  assert.equal(autoPlace(home, [heater, {...heater, entity: 'climate.other'}]), 0);
+  const blind = {entity: 'cover.blind', domain: 'cover', area: 'kitchen', name: 'Blind', cls: 'blind'};
+  assert.equal(autoPlace(home, [heater, blind]), 2);
+  assert.equal(recOf(home, heater.entity)?.furn, radiator.id);
+  assert.ok(recOf(home, blind.entity)?.made);
+  unplace(home, recOf(home, heater.entity)!);
+  assert.ok(home.furniture.includes(radiator));
+});
+
+test('a fan can change models without losing a user model or taking a switch’s item', () => {
+  const home = plan();
+  const fan = {entity: 'fan.room', domain: 'fan', area: 'kitchen', name: 'Fan'};
+  const item = {id: 'grille', model: 'ventGrille', x: 1, y: 1, w: 0.4, h: 0.2, d: 0.08, rot: 0};
+  const other = {...item, id: 'other', model: 'fan'};
+  home.furniture.push(other);
+  home.switches = [{entity: 'switch.fan', furn: other.id}];
+  assert.equal(autoPlace(home, [fan]), 0);
+  assert.ok(bindAppliance(home, fan, {item, made: true}));
+  assert.equal(bindAppliance(home, fan, {item: other}), false);
+  assert.equal(recOf(home, fan.entity)?.furn, item.id);
+  home.switches = [];
+  assert.ok(bindAppliance(home, fan, {item: other}));
+  assert.deepEqual(home.furniture, [other]);
+  unplace(home, recOf(home, fan.entity)!);
+  assert.deepEqual(home.furniture, [other]);
 });

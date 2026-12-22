@@ -1576,6 +1576,35 @@ button.ns-row:focus-visible {
 .ac-power-row .ac-button {
   color: var(--ac-color);
 }
+.ac-readings {
+  margin: 16px 0;
+  text-align: center;
+  font-size: 13px;
+}
+.ac-slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.ac-slider input {
+  grid-area: 2 / 1 / 3 / 3;
+  width: 100%;
+  margin: 0;
+  min-height: 32px;
+  accent-color: var(--ac-color);
+}
+.ac-slider output {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ac-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(123px, 100%), 1fr));
+  column-gap: 10px;
+}
+.ac-options .ac-option { min-width: 0; }
 .ac-option {
   display: flex;
   flex-direction: column;
@@ -1925,6 +1954,7 @@ button.ns-row:focus-visible {
 .scene-tabs button:hover {
   color: var(--ink);
 }
+.scene-tabs button[aria-pressed='true'],
 .scene-tabs button[aria-selected='true'] {
   background: var(--card);
   color: var(--ink);
@@ -6318,4 +6348,79 @@ button.mini-tile:hover:not(:disabled) {
   transition:
     translate 0.16s ease,
     scale 0.16s ease;
+}
+
+/* Keep a room's climate controls in one column. The name opens its full thermostat remote. */
+.air-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  margin: 8px 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--ink);
+}
+.air-row:has(> .ac-option) { flex-wrap: wrap; }
+.air-row > .ac-option {
+  flex: 0 0 100%;
+  flex-direction: row;
+  align-items: center;
+  margin-top: 2px;
+  gap: 12px;
+  min-width: 0;
+}
+.air-title {
+  flex: 1;
+  min-width: 0;
+}
+.air-title > button {
+  display: block;
+  position: relative;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0 18px 0 0;
+  color: inherit;
+}
+.air-title svg {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 14px;
+  transform: translateY(-50%);
+}
+.air-title strong, .air-title small {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.air-title small {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 3px;
+}
+.air-row .ac-button {
+  min-height: 34px;
+  width: 34px;
+  padding: 0;
+  font-size: 17px;
+  color: var(--ink);
+}
+.air-row .ac-button:disabled { opacity: .38; }
+.air-row.active > .ac-button {
+  background: var(--green);
+  color: white;
+}
+.air-adjust {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.air-adjust b {
+  text-align: center;
+  min-width: 44px;
 }

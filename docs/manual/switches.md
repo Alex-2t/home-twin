@@ -73,12 +73,12 @@ The model comes from the kind, or from the switch's name (or its Home Assistant 
 | Kind              | Model put on the plan | Picked by the name instead                                                   |
 | ----------------- | --------------------- | ---------------------------------------------------------------------------- |
 | TV or computer    | TV                    | Monitor, PC tower, printer, soundbar, floor speaker                          |
-| Ventilation       | none: its icon        | Range hood, fan (not a fan in a bathroom or toilet: that one is in the wall) |
+| Ventilation       | none: its icon        | Range hood, standing fan, extractor fan in a bathroom or toilet |
 | Heating           | none: its icon        | Towel warmer, radiator, convector heater, electric fireplace                 |
 | Laundry or dishes | Washing machine       | Dishwasher, dryer                                                            |
 | Water heater      | Water heater          | Boiler (a gas boiler)                                                        |
 | Kitchen appliance | Kettle                | Coffee machine, microwave, stove                                             |
-| Air purifier      | Air purifier          | Humidifier                                                                   |
+| Air purifier      | Air purifier          | Humidifier, dehumidifier                                                                   |
 | Fridge or freezer | Refrigerator          | Chest freezer                                                                |
 | Network           | Wi-Fi router          | Network cabinet (a server, a NAS, a rack)                                    |
 | Aquarium          | Aquarium              | —                                                                            |
@@ -133,10 +133,11 @@ has a tile for each switch of the room's Home Assistant area that is not a light
 - a kettle: a blue ring on its base, its water lit, steam over it;
 - a TV: a picture on the screen; a monitor: a desktop; a PC tower: lit inside, behind its glass;
 - a washing machine or dryer: the drum turning behind a lit door; a dishwasher: a red dot on the floor in front of it;
-- a fan: its blades spin; a range hood: its lamps light the worktop, vapour rises into it;
+- a fan spins. An extractor also lights its ring and draws air in. A range hood lights its front strip and
+  the worktop. Moving trails show air rising into it. A switch reports power only. For speed, see [Devices](devices.md).
 - a towel rail, radiator or convector: a warm glow; an electric fireplace: flickering flames;
 - a microwave: lit inside, a bowl going round; a stove: two cooking zones glow (blue flames on a gas hob);
-- an aquarium: its water lit, bubbles rising; a humidifier: mist; an air purifier: a lit ring on top;
+- an aquarium: its water lit, bubbles rising; a humidifier: a green ring and mist; an air purifier: a lit ring on top;
 - a fridge, a water heater, a router and the like: their own lights and display light up;
 - the model's own small lights (LEDs, displays) go dark while it is off.
 

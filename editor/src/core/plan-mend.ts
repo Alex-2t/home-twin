@@ -390,7 +390,15 @@ export class PlanMender {
 
   private mendDevices(plan: JsonObject): void {
     plan.devices = this.entries('devices', plan.devices as unknown[], device => {
-      if (!isText(device.id) || !isText(device.entity) || !(isText(device.furn) || isText(device.opening))) {
+      if (
+        !isText(device.id) ||
+        !isText(device.entity) ||
+        !(
+          isText(device.furn) ||
+          isText(device.opening) ||
+          (isText(device.floorRoom) && device.entity.startsWith('climate.'))
+        )
+      ) {
         this.note('devices', device.id, 'no id, entity or place: left out');
         return false;
       }

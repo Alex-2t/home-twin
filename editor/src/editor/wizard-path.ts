@@ -151,6 +151,7 @@ export function createPath(ed: Editor): WizardPath {
       c[({climate: 'ac', cover: 'cover', contact: 'contact'} as const)[k]] || 0;
     const what = [
       n('climate') && t('{0, plural, one {# air conditioner} other {# air conditioners}}', n('climate')),
+      c.air && t('Climate devices: {0}', c.air),
       n('cover') && t('{0, plural, one {# curtain} other {# curtains}}', n('cover')),
       n('contact') &&
         t('{0, plural, one {# door/window sensor} other {# door/window sensors}}', n('contact')),

@@ -12,7 +12,10 @@ import {CONE, CONE_MAX, MIN_LIT_SEGMENT, floorLightReserve} from './light-reserv
 import {formFor, lineForm, shadeOf, housingOf, lampStyleOf} from './fixtures.ts';
 import {isHex, hexNum, shadeHex} from './color.ts';
 import {setDetail} from './model-detail.ts';
+import {ClimateDetail, climateLevel, hasClimateDetail} from './climate-detail.ts';
+import {makeObject} from './furniture3d.ts';
 import {FurnitureModels, furnitureKey} from './furniture-models.ts';
+import {IntakeMotor} from './extraction.ts';
 import {createAirflow} from './airflow.ts';
 import {
   GARAGE_DOOR,
@@ -30,6 +33,10 @@ import {createRoomGlow} from './room-glow.ts';
 import {zOf, byId} from './catalog.ts';
 import {COVER_TRAVEL_MS} from './devices.ts';
 import type {GarageDoorState, VacuumSpot} from './devices.ts';
+import type {PowerChange} from './power-looks.ts';
+import {activeClimate} from './thermostat-display.ts';
+import type {HumidityView} from './climate-models.ts';
+import {humidifierLabelGeometry, printHumidity} from './humidifier-label.ts';
 import type {SwitchMark, SwitchPower} from './switches.ts';
 import {switchIconPaths} from './switch-icons.ts';
 import {
@@ -273,7 +280,7 @@ export interface SceneView {
    */
   setBelowLit(rooms: string[]): void;
   /** The rooms someone is in now (core/presence.ts): their floors glow softly; []: none. */
-  setPresence(rooms: string[]): void;
+  setPresence(rooms: string[], heated?: string[]): void;
   /** The walls, the floors and the glass; null: an empty scene. */
   set(plan2d: null): void;
   set(plan2d: WallPlan, rooms: Room[], openings: PlacedOpening[], selected?: string | null): void;
@@ -1202,6 +1209,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // The room selected in the editor (select) and the rooms someone is in (setPresence): their floors glow (glowFloors).
   let selectedFloor: string | null = null;
   let presentRooms = new Set<string>();
+  let heatedRooms = new Set<string>();
   let occluders: THREE.Mesh[] = [];
   // the windows' daylight panels by room (the realistic quality): made with the walls, kept to their rooms by the mask
   let reserve: ReturnType<typeof floorLightReserve> | undefined;
@@ -2043,7 +2051,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const furn = new THREE.Group();
   scene.add(furn);
   const objs = new Map<string, THREE.Group>();
+  const climateDetails = new Map<THREE.Group, ClimateDetail>();
   function removeItem(object: THREE.Group): void {
+    const detail = climateDetails.get(object);
+    if (detail?.full) running.delete(detail.full);
+    climateDetails.delete(object);
     furn.remove(object);
     running.delete(object);
     furnitureModels.release(object);
@@ -2073,7 +2085,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     let o = objs.get(it.id);
     if (!o || o.userData.key !== key) {
       if (o) removeItem(o);
-      o = furnitureModels.acquire(it, key);
+      if (hasClimateDetail(it)) {
+        const detail = new ClimateDetail(it);
+        o = detail.root;
+        o.userData.key = key;
+        climateDetails.set(o, detail);
+      } else o = furnitureModels.acquire(it, key);
       objs.set(it.id, o);
       furn.add(o);
     }
@@ -2081,7 +2098,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // curtains and blinds are not built again as they move: they are set to where they have got to (D-122)
     o.userData.setOpen?.(it.open);
     o.userData.setPass?.(it.passLength ?? 0);
-    showPower(o, it);
+    const climate = climateDetails.get(o);
+    if (climate) climate.update(it);
+    else showPower(o, it);
     // a built-in wardrobe (it.geo) is built directly in plan coordinates; it hides piece by piece, each wall has its own
     if (it.geo) {
       o.position.set(0, 0, 0);
@@ -3679,11 +3698,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     selectedFloor = id ?? null;
     glowFloors();
   }
-  function setPresence(rooms: string[]): void {
+  function setPresence(rooms: string[], heated: string[] = []): void {
+    heatedRooms = new Set(heated);
     presentRooms = new Set(rooms);
     glowFloors();
   }
-  // A floor's glow: blue for the room selected in the editor, a soft violet for a room someone is in, none for the others.
+  // A floor's glow: blue for the room selected in the editor, amber for heating, violet for presence.
   // Steady: an open door that glowed and breathed took the eye (setContacts).
   const SELECTED_GLOW = {color: 0x2f6fd0, intensity: 0.35};
   const PRESENCE_GLOW = {color: 0x8a6cff, intensity: 0.06};
@@ -3691,6 +3711,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const [room, floor] of floors) {
       let glow: {color: number; intensity: number} | null = null;
       if (room === selectedFloor) glow = SELECTED_GLOW;
+      else if (heatedRooms.has(room)) glow = {color: 0xff761d, intensity: 0.25};
       else if (presentRooms.has(room)) glow = PRESENCE_GLOW;
       floor.traverse(part => {
         if (!isMesh(part)) return;
@@ -3903,13 +3924,15 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         if (!found) continue;
         const {room, parent, covered} = found;
         const glow = createRoomGlow({id: room.id, polygon: room.polygon, center: centerOf(room.polygon)});
-        // a room of a floor under the shown one, stacked, often lies wholly under it: its glow shows through the floors over it
-        if (covered)
-          glow.group.traverse(o => {
-            if (!isMesh(o)) return;
-            (o.material as THREE.Material).depthTest = false;
-            o.renderOrder = 10;
-          });
+        glow.group.traverse(part => {
+          if (!isMesh(part)) return;
+          // The translucent curtain at the room edge must let taps reach the appliances inside.
+          part.raycast = () => {};
+          // A room under the shown floor needs its glow to show through the floors above.
+          if (!covered) return;
+          (part.material as THREE.Material).depthTest = false;
+          part.renderOrder = 10;
+        });
         parent.add(glow.group);
         glows.set(id, {glow, amount: 0, target: 0});
       }
@@ -4150,9 +4173,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   // Switches (D-147). An appliance whose switch is in Home Assistant shows it by its own look (a kettle's ring, a TV's
   // screen: furniture3d.ts setPower); one with no such look yet, and a switch of nothing the catalog has (a pump: its spot on
-  // the plan), stand as the switch's icon in a round chip over it: pale with a grey icon when off, warm with a white icon
-  // and a soft glow when on, faded when Home Assistant does not answer. The same pixels at any zoom; hidden by what stands
-  // in front, as a lamp's glow is.
+  // the plan), stand as the switch's icon in a round chip over it: pale with a grey icon when off, green with a white icon
+  // and a soft glow when on (the green an appliance glows in while on, power-looks.ts), faded when Home Assistant does not
+  // answer. The same pixels at any zoom; hidden by what stands in front, as a lamp's glow is.
   const ICON_PX = 30;
   const ICON_LIFT_M = 0.18;
   const ICON_MARK_HEIGHT_M = 1.1;
@@ -4169,17 +4192,18 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const radius = size * 0.3;
     if (power.on) {
       const glow = g.createRadialGradient(middle, middle, radius * 0.9, middle, middle, size / 2);
-      glow.addColorStop(0, 'rgba(255,178,64,0.55)');
-      glow.addColorStop(1, 'rgba(255,178,64,0)');
+      glow.addColorStop(0, 'rgba(61,220,132,0.55)');
+      glow.addColorStop(1, 'rgba(61,220,132,0)');
       g.fillStyle = glow;
       g.fillRect(0, 0, size, size);
     }
     g.beginPath();
     g.arc(middle, middle, radius, 0, Math.PI * 2);
-    g.fillStyle = power.on ? '#ffa930' : 'rgba(246,246,243,0.94)';
+    // a little deeper than the glow, so its white icon reads on it
+    g.fillStyle = power.on ? '#1faa5c' : 'rgba(246,246,243,0.94)';
     g.fill();
     g.lineWidth = 3;
-    g.strokeStyle = power.on ? '#ffd28a' : 'rgba(120,124,132,0.55)';
+    g.strokeStyle = power.on ? '#8ae8b4' : 'rgba(120,124,132,0.55)';
     g.stroke();
     const iconSize = radius * 1.15;
     g.save();
@@ -4196,16 +4220,79 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     iconTextures.set(key, texture);
     return texture;
   }
-  // a sprite of the same pixels at any zoom: its size is set from the camera before each draw
-  function keepIconPixels(icon: THREE.Sprite, cam: THREE.Camera): void {
+  // A label on the humidifier's round tank. A hollow drop means it reports power alone.
+  const MIN_TARGET_DIAMETER_PX = 19;
+  function humidityTexture(view: HumidityView, symbolOnly: boolean, dark: boolean): THREE.CanvasTexture {
+    const target = symbolOnly || view.target == null ? '' : Math.round(view.target) + '%';
+    const key = 'tank:' + dark + ':' + view.action + ':' + target;
+    const known = iconTextures.get(key);
+    if (known) return known;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const context = canvas.getContext('2d')!;
+    context.scale(4, 4);
+    const offline = view.action === 'unavailable';
+    const accent = !target || !dark ? (offline ? '#c55811' : '#006a51') : offline ? '#ffd298' : '#74f8b1';
+    if (view.target != null && !symbolOnly) printHumidity(context, view.target);
+    context.fillStyle = accent;
+    context.strokeStyle = accent;
+    context.lineCap = 'round';
+    context.lineWidth = 2.6;
+    const size = target ? 7 : 15;
+    context.translate((32 - size) / 2, target ? 22.5 : 2);
+    context.scale(size / 24, size / 24);
+    if (view.action === 'idle') {
+      context.fillRect(4, 3, 5, 18);
+      context.fillRect(15, 3, 5, 18);
+    } else {
+      const symbol = view.action === 'drying' ? 'wind' : 'droplet';
+      for (const path of switchIconPaths(symbol)) {
+        const shape = new Path2D(path);
+        if (view.action === 'humidifying') context.fill(shape);
+        context.stroke(shape);
+      }
+      if (offline) context.stroke(new Path2D('M3 3L21 21'));
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    iconTextures.set(key, texture);
+    return texture;
+  }
+  interface HumidityDisplay {
+    full: THREE.CanvasTexture;
+    symbol: THREE.CanvasTexture;
+    diameter: number;
+  }
+  const towardsCamera = new THREE.Vector3();
+  const localRotation = new THREE.Quaternion();
+  function positionDisplay(icon: THREE.Mesh, cam: THREE.Camera): void {
+    const parent = icon.parent!;
+    if (cam instanceof THREE.OrthographicCamera) {
+      parent.getWorldQuaternion(localRotation).invert();
+      towardsCamera.setFromMatrixColumn(cam.matrixWorld, 2).applyQuaternion(localRotation);
+    } else {
+      cam.getWorldPosition(towardsCamera);
+      parent.worldToLocal(towardsCamera).sub(icon.position).normalize();
+    }
+    // Only turn around the vertical axis. The ink stays on the surface even when looking down.
+    icon.rotation.y = Math.atan2(towardsCamera.x, towardsCamera.z);
+  }
+  type ApplianceIcon = THREE.Sprite | THREE.Mesh<THREE.LatheGeometry, THREE.MeshBasicMaterial>;
+  function keepIconPixels(icon: ApplianceIcon, cam: THREE.Camera): void {
     const height = host.clientHeight || 1;
+    const display = icon.userData.humidity as HumidityDisplay | undefined;
+    if (display && isMesh(icon)) positionDisplay(icon, cam);
     let worldPerPixel: number;
     if (cam instanceof THREE.OrthographicCamera) worldPerPixel = (cam.top - cam.bottom) / cam.zoom / height;
     else if (cam instanceof THREE.PerspectiveCamera) {
       const distance = icon.getWorldPosition(new THREE.Vector3()).distanceTo(cam.position);
       worldPerPixel = (2 * distance * Math.tan((cam.fov * Math.PI) / 360)) / height;
     } else return;
-    icon.scale.setScalar((ICON_PX / 0.6) * worldPerPixel); // the chip is 60 % of the picture, its glow the rest
+    if (display) {
+      const diameterPx = display.diameter / worldPerPixel;
+      const texture = diameterPx < MIN_TARGET_DIAMETER_PX ? display.symbol : display.full;
+      icon.material.map = texture;
+    } else icon.scale.setScalar((ICON_PX / 0.6) * worldPerPixel);
     icon.updateMatrixWorld();
   }
   function switchIcon(): THREE.Sprite {
@@ -4224,27 +4311,64 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   // an item a switch powers: its own look, or its switch's icon over it
   function showPower(o: THREE.Object3D, it: Item3d): void {
-    let icon = o.userData.switchIcon as THREE.Sprite | undefined;
-    const ownLook = o.userData.setPower as ((on: boolean) => void) | undefined;
-    if (ownLook) ownLook(!!it.power?.on && !!it.power.ok);
+    let icon = o.userData.switchIcon as ApplianceIcon | undefined;
+    o.userData.speed = it.power?.speed ?? 1;
+    const humidity = it.power?.humidity;
+    const ownLook = o.userData.setPower as PowerChange | undefined;
+    const on = !!it.power?.on && !!it.power.ok;
+    ownLook?.(on, it.power);
+    if (it.power && (it.model === 'hood' || it.model === 'extractor')) {
+      const motor: IntakeMotor = (o.userData.motor ??= new IntakeMotor());
+      motor.set(on, it.power.speed, it.model === 'extractor' && it.power.ok && !reducedMotion());
+    }
     o.userData.setLevel?.(it.power?.level ?? (it.power?.on ? 1 : 0));
-    const wantIcon = !!it.power && !ownLook;
+    const curved = it.model === 'humidifier' && humidity && humidity.action !== 'off';
+    const wantIcon = !!it.power && (!ownLook || curved);
     if (!wantIcon) {
       if (icon) {
         o.remove(icon);
+        if (isMesh(icon)) icon.geometry.dispose();
         icon.material.dispose();
         delete o.userData.switchIcon;
       }
     } else {
+      const diameter = Math.min(it.w, it.d);
       if (!icon) {
-        icon = switchIcon();
+        if (curved) {
+          const label = new THREE.Mesh(
+            humidifierLabelGeometry(diameter, it.h),
+            new THREE.MeshBasicMaterial({transparent: true, depthWrite: false, toneMapped: false}),
+          );
+          label.renderOrder = 6;
+          label.raycast = () => {};
+          label.onBeforeRender = (_renderer, _scene, cam) => keepIconPixels(label, cam);
+          icon = label;
+        } else icon = switchIcon();
         o.userData.switchIcon = icon;
         o.add(icon);
       }
-      icon.position.set(0, zOf(it) + it.h + ICON_LIFT_M, 0);
-      showSwitchIcon(icon, it.power!);
+      if (curved) {
+        const dark = it.color === 'graphite' || it.color === 'black';
+        const display: HumidityDisplay = {
+          full: humidityTexture(humidity, false, dark),
+          symbol: humidityTexture(humidity, true, dark),
+          diameter,
+        };
+        icon.userData.humidity = display;
+        icon.position.set(0, zOf(it), 0);
+      } else if (icon instanceof THREE.Sprite) {
+        icon.position.set(0, zOf(it) + it.h + ICON_LIFT_M, 0);
+        showSwitchIcon(icon, it.power!);
+      }
     }
-    if (o.userData.tickPower && (o.userData.waterMotion || (it.power?.on && it.power.ok))) running.add(o);
+    const moving = it.power?.thermostat
+      ? activeClimate(it.power.thermostat)
+      : on &&
+        (it.model === 'dehumidifier'
+          ? humidity?.action === 'drying'
+          : !humidity || humidity.action === 'humidifying');
+    if (o.userData.tickPower && (o.userData.waterMotion || moving || o.userData.motor?.coasting()))
+      running.add(o);
     else running.delete(o);
   }
   // the appliances that move while on (a drum turning, steam rising): their frames go with the airflow's
@@ -4700,7 +4824,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       }
     if (!reducedMotion())
       for (const o of running) {
-        (o.userData.tickPower as (seconds: number) => void)(dt);
+        const motor = o.userData.motor as IntakeMotor | undefined;
+        const coasting = motor?.coasting();
+        const step = motor ? motor.advance(dt) : dt * (o.userData.speed ?? 1);
+        (o.userData.tickPower as (seconds: number) => void)(step);
+        if (coasting && !motor?.coasting()) running.delete(o);
         moving = true;
       }
     return moving;
@@ -4873,6 +5001,36 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     setPixelRatio(ratio);
     return true;
   }
+  const clipSpace = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
+  const itemProjection = new THREE.Matrix4();
+  const climateProjection = new THREE.Matrix4();
+  const climateBounds = new THREE.Box3();
+  function syncClimateDetail(): boolean {
+    if (!climateDetails.size) return false;
+    camera.updateMatrixWorld();
+    climateProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const width = host.clientWidth;
+    const height = host.clientHeight;
+    let changed = false;
+    for (const [object, detail] of climateDetails) {
+      const item = detail.item;
+      // Measure the rotated casing, excluding the halo, steam and moving air.
+      object.updateMatrix();
+      itemProjection.multiplyMatrices(climateProjection, object.matrix);
+      const base = zOf(item);
+      climateBounds.min.set(-item.w / 2, base, -item.d / 2);
+      climateBounds.max.set(item.w / 2, base + item.h, item.d / 2);
+      climateBounds.applyMatrix4(itemProjection);
+      const visible = object.visible && clipSpace.intersectsBox(climateBounds);
+      const pixels =
+        Math.max(
+          (climateBounds.max.x - climateBounds.min.x) * width,
+          (climateBounds.max.y - climateBounds.min.y) * height,
+        ) / 2;
+      if (detail.show(climateLevel(pixels, visible), makeObject, showPower, running)) changed = true;
+    }
+    return changed;
+  }
   function syncVisibility() {
     for (const s of sides) {
       showForView(s.grp, outsideView || s.out.dot(dir) > -0.25);
@@ -4891,10 +5049,6 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       for (const model of group)
         if (model.userData.shared && setDetail(model, pixelsPerMetre)) detailChanged = true;
     }
-    if (detailChanged) {
-      shadows.markChanged();
-      sceneVersion++;
-    }
     // Tall furniture with its back to the camera hides like a facade: otherwise a wardrobe by an exterior wall blocks the room.
     const faces = (t: number): boolean => -(Math.sin(t) * dir.x + Math.cos(t) * dir.z) > -0.5;
     for (const items of [furn.children, belowItems])
@@ -4902,6 +5056,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         if (o.userData.tall) showForView(o, faces(o.rotation.y));
         for (const q of o.userData.parts || []) showForView(q, faces(q.userData.ry));
       }
+    if (syncClimateDetail() || detailChanged) {
+      shadows.markChanged();
+      sceneVersion++;
+    }
     for (const s of belowSides) showForView(s.grp, outsideView || s.out.dot(dir) > -0.25);
     // an open door's label hides with its facade
     for (const o of opens.values())
@@ -4986,7 +5144,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) return false;
       return true;
     };
-    const hit = pickRay.intersectObjects(scene.children, true).find(h => isMesh(h.object) && shown(h.object));
+    const hit = pickRay
+      .intersectObjects(scene.children, true)
+      .find(h => (isMesh(h.object) || h.object.userData.humidity) && shown(h.object));
     if (!hit) return null;
     let item: string | null = null;
     for (let q: THREE.Object3D | null = hit.object; q; q = q.parent)
@@ -5060,6 +5220,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     renderer.shadowMap.needsUpdate = true;
     for (const group of [furn.children, lowerModels])
       for (const item of group) if (item.userData.shared) setDetail(item, Infinity);
+    for (const detail of climateDetails.values()) detail.show('full', makeObject, showPower, running);
     drawScene(eyeCamera);
     dirty = Math.max(dirty, 2);
     return canvas;

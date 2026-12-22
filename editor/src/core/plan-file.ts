@@ -158,7 +158,12 @@ export function readPlan(text: string): Plan {
   }
   // devices are not in the id check above: here an entry must be an object too
   for (const d of isList(p.devices) ? p.devices : [])
-    check(obj(d) && str(d.id) && str(d.entity) && (str(d.furn) || str(d.opening)));
+    check(
+      obj(d) &&
+        str(d.id) &&
+        str(d.entity) &&
+        (str(d.furn) || str(d.opening) || (str(d.floorRoom) && d.entity.startsWith('climate.'))),
+    );
   // what the owner told of switches (D-147): each entry names its switch
   if (p.switches != null) {
     check(isList(p.switches));

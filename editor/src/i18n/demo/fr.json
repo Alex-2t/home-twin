@@ -157,6 +157,7 @@
  "Espresso machine": "Machine à expresso",
  "Espresso machine Energy": "Machine à expresso Énergie",
  "Evening": "Soirée",
+ "Range hood": "Hotte",
  "Extractor fan": "Extracteur d’air",
  "Family bathroom": "Salle de bain familiale",
  "Fireside evening": "Soirée au coin du feu",
@@ -607,5 +608,7 @@
  "Window seat floor lamp": "Lampadaire banquette de fenêtre",
  "Wood stove": "Poêle à bois",
  "Workbench strip": "Ruban LED établi",
- "Worktop strip": "Ruban LED plan de travail"
+ "Worktop strip": "Ruban LED plan de travail",
+ "Humidifier": "Humidificateur",
+ "Supply ventilation": "Insufflation d’air"
 }

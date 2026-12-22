@@ -1,10 +1,22 @@
 // What an appliance shows of the switch that powers it (D-147), drawn over the model its builder made (furniture3d.ts): a
 // TV's picture, a kettle's blue ring and its steam, a washer's drum turning behind its lit door, a fan's blades spinning, a
-// towel rail's warmth. The model's own little lights (an LED, a display, a fire's flames) go dark while it is off. All of it
+// boiler's lit display. The model's own little lights (an LED, a display, a fire's flames) go dark while it is off. All of it
 // is built only for an item a switch powers: every other item is drawn as it always was.
+// Seen from across the home those are small, so a working appliance glows around its edges
+// (aura below). Radiators glow red, other heaters amber and most appliances green. What is meant to be on day and night (a fridge, the
+// network, an aquarium: the kinds that ask before turning off) has no glow, or it would glow all the time.
 import * as THREE from 'three';
+import {thermostatLook} from './thermostat-display.ts';
+import {intakeFlow} from './extraction.ts';
+import {dehumidifierLook, dehumidifierAccent} from './dehumidifier.ts';
 import {zOf} from './catalog.ts';
+import {purifierLook, quietPurifier} from './purifier.ts';
 import type {Item3d} from './furniture3d.ts';
+import {boilerLook} from './boiler-display.ts';
+import {RAIL_INSET} from './towel-rail.ts';
+import {supportsHeatingSignal} from './radiator.ts';
+import {heaterLook, heatLevel, HEATER_RED} from './radiator-display.ts';
+import {SWITCH_KINDS, type SwitchPower} from './switches.ts';
 
 /** A point in the item's own coordinates: across, up from its bottom, out towards its front (metres). */
 export type Spot = [number, number, number];
@@ -22,7 +34,7 @@ export interface FacePlace {
 export interface PowerSpots {
   /** A TV's or a monitor's picture. */
   screen?: FacePlace;
-  /** A small display that shows a number while on (a washer's time left, a boiler's temperature). */
+  /** A small display that shows a number while on (a washer's time left, a water heater's temperature). */
   display?: FacePlace;
   /** What the display shows. */
   displayText?: string;
@@ -44,14 +56,10 @@ export interface PowerSpots {
   hob?: {zones: Array<{x: number; z: number; r: number}>; y: number; gas: boolean};
   /** A cooker hood's lamps under it. */
   lamps?: Spot[];
-  /** A heater's warm face: where its warmth shows. */
-  warmth?: FacePlace;
   /** A water tank lit from its lid (an aquarium): the water's middle and size. */
   tank?: {x: number; y: number; z: number; w: number; h: number; d: number};
   /** A tower PC's glass side, its inside seen through it. */
   sideGlass?: {x: number; y: number; z: number; d: number; h: number};
-  /** A top light ring (an air purifier's air-quality ring). */
-  topRing?: {y: number; r: number};
   /** Where a glow is seen from across the room while on (an LED's bloom). */
   halo?: Spot;
   /** The colour of that glow. */
@@ -76,6 +84,30 @@ const UNLIT = 0x24262a;
 const SCREEN_OFF = 0x07080b;
 /** A kitchen worktop's height: a cooker hood lights it from above (metres). */
 const WORKTOP_HEIGHT_M = 0.9;
+/** The glow round an appliance that is on: green, a power light's colour (lamps are warm, a room's highlight is icy blue). */
+const ON_GLOW_COLOUR = 0x3ddc84;
+const ON_GLOW_OPACITY = 0.85;
+/** How far the glow reaches out from an appliance's edges, at least and at most (metres): 60 % of its size between them. */
+const ON_GLOW_WALL_REACH_M: [number, number] = [0.2, 0.45];
+const ON_GLOW_FLOOR_REACH_M: [number, number] = [0.22, 0.4];
+/** Models that hang on a wall: their glow lies on the wall round them, not on what is under them. */
+const HUNG_MODELS = new Set([
+  'extractor',
+  'ventGrille',
+  'waterHeater',
+  'gasBoiler',
+  'hood',
+  'towelRail',
+  'radiator',
+  'convector',
+  'tv',
+]);
+/** Above this (metres up from the floor) a hanging model is on its wall (a radiator 15 cm up); lower, it stands on the floor. */
+const HUNG_ABOVE_M = 0.05;
+/** Models whose glow is on the wall round them as they stand on the floor: a fireplace's own warm light lies on the floor. */
+const GLOW_ON_WALL_MODELS = new Set(['fireplace']);
+/** Models meant to be on day and night: the kinds that ask before turning off (switches.ts). They do not glow. */
+const ALWAYS_ON_MODELS = new Set(SWITCH_KINDS.filter(kind => kind.ask).flatMap(kind => kind.items));
 
 /** How a lit surface looks. */
 interface LitOptions {
@@ -105,15 +137,19 @@ interface PuffOptions {
   texture: THREE.Texture | null;
   /** Drawn where the puffs are and left so: for what is on for hours, so the 3D is not drawn again and again for it. */
   still?: boolean;
+  /** Mist depends on the action, even while the device stays powered. */
+  mist?: boolean;
 }
 
 /** The parts of one item's on-look, and the changes the switch makes to them. */
+export type PowerChange = (on: boolean, power?: SwitchPower) => void;
+
 export class PowerLook {
   /** Kept out of the merging (bake: its userData.moves), so its parts change in place. */
   readonly parts = new THREE.Group();
   /** The model's own little lights, moved into parts: dark while it is off. */
   readonly ownLights: THREE.Mesh[] = [];
-  private readonly changes: Array<(on: boolean) => void> = [];
+  private readonly changes: Array<PowerChange> = [];
   private readonly steps: Array<(seconds: number) => void> = [];
   private hideOwnLights = false;
 
@@ -130,6 +166,10 @@ export class PowerLook {
       light.castShadow = false;
       this.ownLights.push(light);
     }
+  }
+
+  onPower(change: PowerChange): void {
+    this.changes.push(change);
   }
 
   /** The model's own lights (a fire's flames) are taken away while it is off, not only darkened. */
@@ -226,7 +266,8 @@ export class PowerLook {
     for (let index = 0; index < options.count; index++) {
       const material = new THREE.SpriteMaterial({
         map: options.texture,
-        color: 0xffffff,
+        color: options.mist ? 0xc7f4ff : 0xffffff,
+        toneMapped: !options.mist,
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -234,7 +275,14 @@ export class PowerLook {
       const sprite = new THREE.Sprite(material);
       sprite.raycast = noHit;
       sprite.renderOrder = 3;
-      this.whenOn(sprite);
+      if (options.mist) {
+        this.parts.add(sprite);
+        this.onPower((on, power) => {
+          const humidity = power?.humidity;
+          // A simple switch has only on/off. A native humidifier can also wait or dry.
+          sprite.visible = on && (!humidity || humidity.action === 'humidifying');
+        });
+      } else this.whenOn(sprite);
       puffs.push({sprite, phase: index / options.count, seed: index * 2.399});
     }
     const place = (seconds: number): void => {
@@ -255,9 +303,9 @@ export class PowerLook {
   }
 
   /** Shows the item on or off. */
-  set(on: boolean): void {
+  set(on: boolean, power?: SwitchPower): void {
     for (const light of this.ownLights) showOwnLight(light, on, this.hideOwnLights);
-    for (const change of this.changes) change(on);
+    for (const change of this.changes) change(on, power);
   }
 
   /** Whether anything moves while it is on. */
@@ -584,7 +632,7 @@ function gasFlame(): THREE.CanvasTexture | null {
   });
 }
 
-/** A warm glow, strongest in its middle and fading to its edges: a heater's warmth. */
+/** A warm glow, strongest in its middle and fading to its edges: a fire's on its hearth. */
 function warmGlow(): THREE.CanvasTexture | null {
   return picture('warm-glow', 128, 128, context => {
     const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -693,50 +741,8 @@ const indicatorLook: Dress = (look, _item, spots) => {
   }
 };
 
-/**
- * Warmth shown on a heater (steady: a heater is on for hours): a towel rail glows warm all over (its bars are thin, the glow is round them);
- * a radiator or a convector sends a warm haze up the wall above it, where its warm air rises (on its own face the glow made a
- * white radiator look like a lamp).
- */
-function warmthOn(look: PowerLook, place: FacePlace, how: 'round' | 'above'): void {
-  const material = new THREE.MeshBasicMaterial({
-    map: how === 'round' ? warmGlow() : risingWarmth(),
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
-    toneMapped: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const width = place.w * (how === 'round' ? 1.25 : 1.2);
-  const height = how === 'round' ? place.h * 1.2 : Math.max(0.35, place.h * 0.9);
-  const middle = how === 'round' ? place.y : place.y + place.h / 2 - 0.04 + height / 2;
-  const glow = look.whenOn(look.face(width, height, material, [place.x, middle, place.z + 0.006]));
-  glow.renderOrder = 2;
-}
-
-/** Warm air rising off a heater: warm at its foot, fading upwards and to its sides. */
-function risingWarmth(): THREE.CanvasTexture | null {
-  return picture('rising-warmth', 128, 128, context => {
-    const upwards = context.createLinearGradient(0, 128, 0, 0);
-    upwards.addColorStop(0, 'rgba(255,140,60,0.8)');
-    upwards.addColorStop(0.35, 'rgba(255,140,60,0.35)');
-    upwards.addColorStop(1, 'rgba(255,140,60,0)');
-    context.fillStyle = upwards;
-    context.fillRect(0, 0, 128, 128);
-    const sides = context.createLinearGradient(0, 0, 128, 0);
-    sides.addColorStop(0, 'rgba(0,0,0,0)');
-    sides.addColorStop(0.25, 'rgba(0,0,0,1)');
-    sides.addColorStop(0.75, 'rgba(0,0,0,1)');
-    sides.addColorStop(1, 'rgba(0,0,0,0)');
-    context.globalCompositeOperation = 'destination-in';
-    context.fillStyle = sides;
-    context.fillRect(0, 0, 128, 128);
-  });
-}
-
 /** Flames in a firebox: tongues of fire that flicker, seen from any side. */
-function flame(): THREE.CanvasTexture | null {
+export function flame(): THREE.CanvasTexture | null {
   return picture('flame', 128, 256, context => {
     const tongues: Array<[number, number, number]> = [
       [64, 230, 1],
@@ -758,6 +764,234 @@ function flame(): THREE.CanvasTexture | null {
       context.bezierCurveTo(x + 6, top + 60 * tall, x + 30 * tall, foot - 70 * tall, x + 26 * tall, foot);
       context.closePath();
       context.fill();
+    }
+  });
+}
+
+/** A heating display's picture: amber digits and a flame beside them (heating now), on its dark glass. */
+function heatingDigits(text: string, aspect: number): THREE.CanvasTexture | null {
+  const width = 384;
+  const height = Math.max(48, Math.round(width / Math.max(0.5, aspect)));
+  return picture(`heating:${text}:${height}`, width, height, context => {
+    context.fillStyle = '#000000';
+    context.fillRect(0, 0, width, height);
+    const size = height * 0.74;
+    context.fillStyle = '#ffb04a';
+    context.textAlign = 'right';
+    context.textBaseline = 'middle';
+    context.font = `600 ${size}px ui-monospace, Menlo, monospace`;
+    context.fillText(text, width * 0.66, height / 2 + size * 0.04);
+    const flameX = width * 0.8;
+    const foot = height * 0.84;
+    const top = height * 0.14;
+    const half = height * 0.24;
+    const gradient = context.createLinearGradient(0, foot, 0, top);
+    gradient.addColorStop(0, '#ffd27a');
+    gradient.addColorStop(0.5, '#ff9a2e');
+    gradient.addColorStop(1, '#ff6a1a');
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.moveTo(flameX, foot);
+    context.bezierCurveTo(flameX - half * 1.3, foot, flameX - half * 1.1, top + height * 0.3, flameX, top);
+    context.bezierCurveTo(
+      flameX + half * 0.5,
+      top + height * 0.25,
+      flameX + half * 1.4,
+      foot - height * 0.2,
+      flameX,
+      foot,
+    );
+    context.fill();
+  });
+}
+
+/** A water heater heating: its whole display lit amber, the water's temperature and a flame. */
+const heatingLook: Dress = (look, _item, spots) => {
+  const display = spots.display;
+  if (!display) return;
+  const material = look.lit(0xffb04a, {
+    picture: heatingDigits(spots.displayText ?? '', display.w / display.h),
+    strength: 1.3,
+    off: SCREEN_OFF,
+  });
+  // in front of the model's own little light, whose place it takes
+  look.face(display.w, display.h, material, [display.x, display.y, display.z + 0.0035]);
+};
+
+/** A soft glow round a rectangle, white (its material tints it), drawn to the rectangle's size, reaching `reach` metres out. */
+function rimGlow(w: number, h: number, reach: number): THREE.CanvasTexture | null {
+  // drawn for sizes in steps of 5 cm and reaches in steps of 1 cm, so items of about one size share one picture
+  const step = 0.05;
+  const width = Math.max(step, Math.round(w / step) * step);
+  const height = Math.max(step, Math.round(h / step) * step);
+  const out = Math.round(reach * 100) / 100;
+  const pixelsPerMetre = 160;
+  const canvasWidth = Math.round((width + 2 * out) * pixelsPerMetre);
+  const canvasHeight = Math.round((height + 2 * out) * pixelsPerMetre);
+  return picture(`rim-glow:${width}:${height}:${out}`, canvasWidth, canvasHeight, context => {
+    const edge = out * pixelsPerMetre;
+    // only the blur of a shape 2 cm bigger than the item, brightest right at its edges: the shape is drawn off the canvas and
+    // its shadow thrown onto it, so no hard edge shows
+    const grow = 0.02 * pixelsPerMetre;
+    const away = canvasWidth + canvasHeight;
+    context.shadowColor = '#ffffff';
+    context.shadowBlur = edge * 0.8;
+    context.shadowOffsetX = away;
+    context.fillStyle = '#000000';
+    const shapeWidth = width * pixelsPerMetre + 2 * grow;
+    const shapeHeight = height * pixelsPerMetre + 2 * grow;
+    // twice: one blur alone is too faint near the item
+    for (let pass = 0; pass < 2; pass++)
+      context.fillRect(edge - grow - away, edge - grow, shapeWidth, shapeHeight);
+  });
+}
+
+/** How far an item's glow reaches out: 60 % of its size, within the bounds. */
+function glowReach(size: number, [least, most]: [number, number]): number {
+  return Math.min(most, Math.max(least, 0.6 * size));
+}
+
+/**
+ * The sign that an appliance is on, seen from across the home: a soft glow round it, on the
+ * wall round what hangs there (and round a fireplace), else on what it stands on (the floor, a worktop). None for what is on
+ * day and night.
+ */
+export function aura(look: PowerLook, item: Item3d): void {
+  if (ALWAYS_ON_MODELS.has(item.model)) return;
+  const heater = supportsHeatingSignal(item.model);
+  const rail = item.model === 'towelRail';
+  const boiler = item.model === 'gasBoiler';
+  const moisture = item.model === 'humidifier' || item.model === 'dehumidifier';
+  const material = new THREE.MeshBasicMaterial({
+    color: heater ? HEATER_RED : item.power?.icon === 'flame' ? 0xff8629 : ON_GLOW_COLOUR,
+    transparent: true,
+    opacity: ON_GLOW_OPACITY,
+    depthWrite: false,
+    toneMapped: false,
+    // Adding light to a white tabletop washes out the colour of a small appliance.
+    blending: moisture || heater ? THREE.NormalBlending : THREE.AdditiveBlending,
+  });
+  if (heater)
+    look.onPower((_on, power) => {
+      material.opacity = (rail || boiler ? 0.2 : 0.4) * (power ? heatLevel(power) : 1);
+    });
+  if (item.model === 'purifier')
+    look.onPower((_on, power) => {
+      const fan = power?.fan;
+      material.opacity = ON_GLOW_OPACITY * (quietPurifier(fan) ? 0.18 : 0.64);
+    });
+  if (moisture)
+    look.onPower((_on, power) => {
+      const humidity = power?.humidity;
+      if (item.model === 'dehumidifier' && humidity) {
+        material.color.set(dehumidifierAccent(humidity.action));
+        material.opacity = humidity.action === 'drying' ? 0.88 : 0.42;
+        if (humidity.mode?.toLowerCase() === 'sleep') material.opacity *= 0.45;
+        return;
+      }
+      const active = !humidity || humidity.action === 'humidifying' || humidity.action === 'drying';
+      material.opacity = (active ? 0.62 : 0.28) + (humidity?.level ?? 0.5) * 0.35;
+    });
+  const hung = HUNG_MODELS.has(item.model) && zOf(item) > HUNG_ABOVE_M;
+  let glow: THREE.Mesh;
+  if (hung || GLOW_ON_WALL_MODELS.has(item.model)) {
+    const height = heater && !rail && !boiler ? Math.min(0.12, item.h) : item.h;
+    const reach = heater ? 0.25 : glowReach(Math.max(item.w, height), ON_GLOW_WALL_REACH_M);
+    const upright = rail && item.v !== 'snake';
+    const width = upright ? 0.065 : item.w;
+    material.map = rimGlow(width, height, reach);
+    // on the wall behind it: a hair in front of the wall's face, as an item stands 3 mm off it (layout.ts snapToWall)
+    const onWall = -item.d / 2 + (heater ? 0.003 : -0.0015);
+    const x = upright ? item.w / 2 - RAIL_INSET : 0;
+    glow = look.face(width + 2 * reach, height + 2 * reach, material, [x, item.h - height / 2, onWall]);
+    // Let the reflection rise with the lit part of the rail without rebuilding the blur texture.
+    if (rail)
+      look.onPower((_on, power) => {
+        const lit = height * ((power?.valve?.position ?? 100) / 100);
+        glow.scale.y = (lit + 2 * reach) / (height + 2 * reach);
+        glow.position.y = lit / 2;
+      });
+  } else {
+    const reach = moisture ? 0.36 : glowReach(Math.max(item.w, item.d), ON_GLOW_FLOOR_REACH_M);
+    material.map = rimGlow(item.w, item.d, reach);
+    glow = look.face(item.w + 2 * reach, item.d + 2 * reach, material, [0, 0.003, 0], 'up');
+  }
+  glow.geometry.addEventListener('dispose', () => material.dispose());
+  glow.renderOrder = 2;
+  look.whenOn(glow);
+}
+
+// The signal is part of the appliance. On a switch the whole light shines softly.
+// Where HA knows the speed, the length of the bright part follows it.
+const INTAKE_LIGHT = 0x58f5c3;
+function drawIntake(look: PowerLook, item: PoweredItem, height: number): void {
+  const flow = intakeFlow(item.model === 'extractor', item.w, item.d, height);
+  look.whenOn(flow.mesh);
+  look.every(flow.step);
+}
+
+function intakeIndicator(look: PowerLook, item: PoweredItem): void {
+  const light = new THREE.MeshBasicMaterial({color: INTAKE_LIGHT, toneMapped: false});
+  const segments = 120;
+  const wall = item.model === 'extractor';
+  const radius = Math.min(item.w, item.h) * 0.425;
+  const width = item.w * 0.56;
+  const geometry = wall
+    ? new THREE.RingGeometry(radius * 0.95, radius * 1.025, segments, 1, -Math.PI * 0.5, Math.PI * 2)
+    : new THREE.PlaneGeometry(width, 0.014);
+  const mark = look.whenOn(new THREE.Mesh(geometry, light));
+  mark.raycast = noHit;
+  if (wall) mark.position.set(0, item.h / 2, item.d * 0.414);
+  else {
+    const front = item.d / 2 + 0.002;
+    mark.position.set(0, 0.027, front);
+    const readout = new THREE.MeshBasicMaterial({transparent: true, depthWrite: false, toneMapped: false});
+    const display = look.face(0.081, 0.034, readout, [item.w * 0.385, 0.027, front]);
+    look.onPower((on, power) => {
+      const speed = power?.speed;
+      display.visible = on && speed != null;
+      if (!display.visible || speed == null) return;
+      const percent = Math.round(speed * 100);
+      readout.map = picture('hood-speed:' + percent, 162, 68, context => {
+        context.fillStyle = '#dafff3';
+        context.font = '600 54px system-ui, sans-serif';
+        context.textAlign = 'center';
+        context.fillText(percent + '%', 81, 53, 155);
+      });
+    });
+    const touch = new THREE.MeshBasicMaterial({
+      map: picture('hood-fan', 64, 64, context => {
+        context.fillStyle = 'white';
+        context.beginPath();
+        context.arc(32, 32, 6, 0, Math.PI * 2);
+        context.fill();
+        context.translate(32, 32);
+        for (let blade = 0; blade < 3; blade++) {
+          context.rotate((2 * Math.PI) / 3);
+          context.beginPath();
+          context.ellipse(17, 0, 12, 7, -0.4, 0, 2 * Math.PI);
+          context.fill();
+        }
+      }),
+      color: 0xbfffea,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    look.whenOn(look.face(0.031, 0.031, touch, [-item.w * 0.385, 0.027, front]));
+    const track = new THREE.MeshBasicMaterial({color: 0x39434b, toneMapped: false});
+    look.face(width, 0.014, track, [0, 0.027, item.d / 2 + 0.0017]);
+    const edge = new THREE.MeshBasicMaterial({color: 0xffe3b2, toneMapped: false});
+    look.whenOn(look.face(item.w * 0.88, 0.006, edge, [0, 0.004, item.d / 2 + 0.002]));
+  }
+  look.onPower((_on, power) => {
+    const speed = power?.speed;
+    const amount = speed ?? 1;
+    light.color.setHex(speed == null ? 0x43dcab : INTAKE_LIGHT);
+    if (wall) geometry.setDrawRange(0, Math.ceil(segments * amount) * 6);
+    else {
+      mark.scale.x = amount;
+      mark.position.x = ((amount - 1) * width) / 2;
     }
   });
 }
@@ -849,21 +1083,49 @@ const DRESSES: Record<string, Dress> = {
     const floor = -zOf(item) + 0.002;
     look.whenOn(look.face(0.09, 0.09, material, [item.w * 0.25, floor, item.d / 2 + 0.07], 'up'));
   },
-  towelRail(look, _item, spots) {
-    if (spots.warmth) warmthOn(look, spots.warmth, 'round');
-    if (spots.halo) look.halo(spots.halo, 0xff9a3d, 0.04, 0.8);
+  towelRail: heaterLook,
+  radiator: heaterLook,
+  convector: heaterLook,
+  thermostat: thermostatLook,
+  dehumidifier: dehumidifierLook,
+  extractor(look, item, spots) {
+    // Keep the five blades distinct at the dashboard's usual 24 frames per second.
+    if (spots.rotor) look.turn(spots.rotor, 'z', 1.55);
+    intakeIndicator(look, item);
+    drawIntake(look, item, item.h);
   },
-  radiator(look, _item, spots) {
-    if (spots.warmth) warmthOn(look, spots.warmth, 'above');
-  },
-  convector(look, item, spots) {
-    if (spots.warmth) warmthOn(look, spots.warmth, 'above');
-    indicatorLook(look, item, spots);
+  ventGrille(look, item) {
+    // Three short streams leave the louvers and bend down into the room.
+    const material = new THREE.MeshBasicMaterial({
+      color: 0x62dacf,
+      transparent: true,
+      opacity: 0.66,
+      depthWrite: false,
+    });
+    for (const offset of [-0.3, 0, 0.3]) {
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(offset * item.w, item.h * 0.54, item.d / 2),
+        new THREE.Vector3(offset * item.w, item.h * 0.54, 0.36),
+        new THREE.Vector3(offset * item.w * 1.3, -0.28, 0.62),
+      );
+      for (let i = 0; i < 4; i++) {
+        const bead = look.whenOn(new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), material));
+        bead.raycast = noHit;
+        let phase = i / 4;
+        curve.getPoint(phase, bead.position);
+        look.every(seconds => {
+          phase = (phase + seconds * 0.68) % 1;
+          curve.getPoint(phase, bead.position);
+          bead.scale.setScalar(Math.sin(phase * Math.PI));
+        });
+      }
+    }
   },
   fan(look, _item, spots) {
     if (spots.rotor) look.turn(spots.rotor, 'z', 2.2);
   },
   hood(look, item, spots) {
+    intakeIndicator(look, item);
     const lamps = spots.lamps ?? [];
     const lamp = look.lit(0xfff3dc, {strength: 1.4});
     for (const at of lamps) {
@@ -874,7 +1136,7 @@ const DRESSES: Record<string, Dress> = {
       look.parts.add(disc);
       look.halo([at[0], at[1] - 0.02, at[2]], 0xffe7bd, 0.12, 0.6);
     }
-    // their light on the worktop under it, and a little vapour drawn up into it, when it hangs above one
+    // Leave room for the hob and its grate under the working light.
     const worktopBelow = zOf(item) - WORKTOP_HEIGHT_M;
     if (worktopBelow < 0.3) return;
     const pool = new THREE.MeshBasicMaterial({
@@ -885,17 +1147,8 @@ const DRESSES: Record<string, Dress> = {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    look.whenOn(look.face(item.w * 0.9, item.d * 0.9, pool, [0, -worktopBelow + 0.003, 0], 'up'));
-    look.puffs([0, -worktopBelow * 0.75, item.d * 0.1], {
-      count: 12,
-      rise: worktopBelow * 0.7,
-      seconds: 3,
-      size: 0.05,
-      grow: 0.06,
-      drift: 0.06,
-      opacity: 0.32,
-      texture: steamPuff(),
-    });
+    look.whenOn(look.face(item.w * 1.24, item.d * 1.1, pool, [0, -worktopBelow + 0.038, item.d * 0.1], 'up'));
+    drawIntake(look, item, worktopBelow);
   },
   microwave(look, item, spots) {
     indicatorLook(look, item, spots);
@@ -938,33 +1191,41 @@ const DRESSES: Record<string, Dress> = {
       look.whenOn(look.face(size, size, material, [zone.x, hob.y + (hob.gas ? 0.03 : 0.0012), zone.z], 'up'));
     }
   },
-  purifier(look, item, spots) {
-    indicatorLook(look, item, spots);
-    if (!spots.topRing) return;
-    const material = look.lit(0x5fd6ff, {strength: 1.3});
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(spots.topRing.r, 0.0035, 6, 72), material);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = spots.topRing.y;
-    look.whenOn(ring);
-  },
+  purifier: purifierLook,
   humidifier(look, item, spots) {
     indicatorLook(look, item, spots);
+    // A solid band around the lid stays legible from above, on a dark floor and in direct light.
+    const radius = Math.min(item.w, item.d) / 2;
+    const band = new THREE.MeshBasicMaterial({toneMapped: false});
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.84, radius * 0.125, 10, 48), band);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = item.h * 0.89;
+    ring.raycast = noHit;
+    look.parts.add(ring);
+    const low = new THREE.Color(0x00af64);
+    const high = new THREE.Color(0x58ffa3);
+    look.onPower((on, power) => {
+      const humidity = power?.humidity;
+      if (on) band.color.lerpColors(low, high, humidity?.level ?? 0.5);
+      else band.color.setHex(UNLIT);
+    });
     if (spots.steam)
       look.puffs(spots.steam, {
+        mist: true,
         count: 16,
-        rise: 0.45,
-        seconds: 3.2,
-        size: 0.04,
-        grow: 0.2,
-        drift: 0.05,
-        opacity: 0.5,
-        texture: steamPuff(),
+        rise: 0.58,
+        seconds: 2.7,
+        size: 0.075,
+        grow: 0.24,
+        drift: 0.075,
+        opacity: 0.9,
+        texture: softDot(),
       });
   },
   fridge: indicatorLook,
   freezer: indicatorLook,
-  waterHeater: indicatorLook,
-  gasBoiler: indicatorLook,
+  waterHeater: heatingLook,
+  gasBoiler: boilerLook,
   aquarium(look, _item, spots) {
     const tank = spots.tank;
     if (!tank) return;
@@ -1099,7 +1360,8 @@ export function dressForPower(inner: THREE.Group, item: PoweredItem): void {
   const spots = (inner.userData.powerSpots ?? {}) as PowerSpots;
   const look = new PowerLook(inner);
   dress(look, item, spots);
+  if (item.model !== 'thermostat') aura(look, item);
   look.set(false);
-  inner.userData.setPower = (on: boolean): void => look.set(on);
+  inner.userData.setPower = look.set.bind(look);
   if (look.moves()) inner.userData.tickPower = (seconds: number): void => look.step(seconds);
 }

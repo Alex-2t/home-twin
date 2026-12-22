@@ -355,6 +355,9 @@ const GROUPS: [key: string, name: string, models: string[]][] = [
       'logStove',
       'purifier',
       'humidifier',
+      'dehumidifier',
+      'ventGrille',
+      'extractor',
       'fan',
     ],
   ],
@@ -364,7 +367,7 @@ const GROUPS: [key: string, name: string, models: string[]][] = [
     N('Garden'),
     gardenModels.map(m => m.id).filter(id => id !== 'sleepingCat' && id !== 'logStove'),
   ],
-  ['utilities', N('Utilities'), ['gasBoiler', 'waterHeater', 'elPanel', 'router', 'netRack', 'thermostat']],
+  ['utilities', N('Utilities'), ['gasBoiler', 'waterHeater', 'elPanel', 'netRack', 'thermostat']],
   [
     'outdoor',
     N('Garage & outdoor'),

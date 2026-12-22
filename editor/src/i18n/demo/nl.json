@@ -157,6 +157,7 @@
  "Espresso machine": "Espressomachine",
  "Espresso machine Energy": "Espressomachine Energie",
  "Evening": "Avond",
+ "Range hood": "Afzuigkap",
  "Extractor fan": "Afzuigventilator",
  "Family bathroom": "Familiebadkamer",
  "Fireside evening": "Avond bij de haard",
@@ -607,5 +608,7 @@
  "Window seat floor lamp": "Vloerlamp zitvensterbank",
  "Wood stove": "Houtkachel",
  "Workbench strip": "Ledstrip werkbank",
- "Worktop strip": "Aanrechtstrip"
+ "Worktop strip": "Aanrechtstrip",
+ "Humidifier": "Luchtbevochtiger",
+ "Supply ventilation": "Luchttoevoer"
 }

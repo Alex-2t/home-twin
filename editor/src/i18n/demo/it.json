@@ -157,6 +157,7 @@
  "Espresso machine": "Macchina caffè",
  "Espresso machine Energy": "Macchina caffè Energia",
  "Evening": "Sera",
+ "Range hood": "Cappa",
  "Extractor fan": "Aspiratore",
  "Family bathroom": "Bagno di famiglia",
  "Fireside evening": "Serata davanti al camino",
@@ -607,5 +608,7 @@
  "Window seat floor lamp": "Piantana panca finestra",
  "Wood stove": "Stufa a legna",
  "Workbench strip": "LED banco da lavoro",
- "Worktop strip": "LED sottopensile"
+ "Worktop strip": "LED sottopensile",
+ "Humidifier": "Umidificatore",
+ "Supply ventilation": "Ventilazione in immissione"
 }

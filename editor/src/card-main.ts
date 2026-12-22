@@ -570,7 +570,12 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     const plan = ed.plan;
     const l = liveScene(plan, ha);
     // the switches (D-147): an appliance on or off, a switch of nothing the catalog has as its icon
-    const switchesNow = switchScene(plan, ha.switches?.() ?? [], entity => ha.entity?.(entity));
+    const switchesNow = switchScene(
+      plan,
+      ha.switches?.() ?? [],
+      entity => ha.entity?.(entity),
+      ha.pm25Sensor,
+    );
     const spots = planSpots(plan, ed.sensorCtx(), {cam: view.homeCam?.(), roomView});
     // A meter elsewhere can report several times per second. Skip all seven
     // setters when the island would draw exactly the same devices. A plan
@@ -590,10 +595,10 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     }
     // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
     const present = roomsWithSomeoneNow(plan.rooms, ha);
-    const presentKey = present.join('|');
+    const presentKey = JSON.stringify([present, switchesNow.heated]);
     if (presentKey !== keys.presence) {
       keys.presence = presentKey;
-      view.setPresence?.(present);
+      view.setPresence?.(present, switchesNow.heated);
     }
   }
   // no home yet: say so, and administrators get a way to the editor

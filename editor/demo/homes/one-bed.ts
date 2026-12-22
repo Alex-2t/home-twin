@@ -118,7 +118,7 @@ const FURNITURE: FurnitureItem[] = [
   FV('round', 'r17', 'tableCoffee', 1.75, 4.45, 0, 0.8, 0.8, 0.4, 'walnut'),
   F('r18', 'rug', 1.7, 4.45, 90, 2.4, 2, 0.012, 'linen'),
   Z(0.4, FV('books', 'r19', 'decor', 1.62, 4.3, 30, 0.3, 0.22, 0.12, 'terracotta')),
-  Z(0.4, FV('vase', 'r20', 'decor', 1.9, 4.6, 0, 0.14, 0.14, 0.36, 'white')),
+  Z(0.4, F('r20', 'humidifier', 1.9, 4.6, 0, 0.25, 0.25, 0.35, 'white')),
   F('r21', 'ottoman', 1.75, 3.5, 0, 0.5, 0.5, 0.4, 'walnut'),
   F('r22', 'tvStand', 3.25, 4.3, 270, 1.4, 0.4, 0.5, 'walnut'),
   Z(0.85, F('r23', 'tv', 3.42, 4.3, 270, 1.12, 0.06, 0.65)),
@@ -186,6 +186,7 @@ const FURNITURE: FurnitureItem[] = [
   Z(1.15, FV('round', 'a8', 'wallMirror', 5.7, 2.935, 0, 0.55, 0.03, 0.55, 'black')),
   FV('wall', 'a9', 'toilet', 6.38, 2.675, 0, 0.38, 0.55, 0.8, 'white'),
   FV('ladder', 'a10', 'towelRail', 5.4, 1.05, 90, 0.5, 0.1, 0.8, 'black'),
+  F('a12', 'extractor', 6.35, 2.905, 0, 0.26, 0.09, 0.26, 'white'),
   F('a11', 'rug', 5.65, 1.15, 90, 0.9, 0.5, 0.012, 'linen'),
 ];
 
@@ -348,6 +349,30 @@ export default async function (): Promise<DemoHomeSource> {
   // are closed; a water valve and leak sensors; a robot vacuum in the hallway
   const K = deviceKit();
   K.ac('room_ac', 'Air conditioner', 'room', 'off', 22, 21.7);
+  K.thermostat('floor', 'Underfloor heating', 'bathroom', 26, 25.1);
+  K.devices.push(
+    {entity: 'fan.hood', domain: 'fan', name: 'Range hood', area: 'kitchen'},
+    {entity: 'fan.supply', domain: 'fan', name: 'Supply ventilation', area: 'room'},
+    {entity: 'humidifier.room', domain: 'humidifier', name: 'Humidifier', area: 'room'},
+  );
+  K.entities['fan.hood'] = {
+    state: 'on',
+    attributes: {percentage: 60, percentage_step: 20, supported_features: 1},
+  };
+  K.entities['fan.supply'] = {
+    state: 'on',
+    attributes: {percentage: 60, percentage_step: 10, supported_features: 1},
+  };
+  K.entities['humidifier.room'] = {
+    state: 'on',
+    attributes: {
+      humidity: 50,
+      current_humidity: 46,
+      min_humidity: 30,
+      max_humidity: 70,
+      action: 'humidifying',
+    },
+  };
   K.cover('room_curtains', 'Room curtains', 'room', 'curtain', 50);
   K.cover('kitchen_blind', 'Kitchen roller blind', 'kitchen', 'blind', 100);
   K.contact('front_door', 'Front door', 'hall', 'door', false);

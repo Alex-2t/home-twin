@@ -35,6 +35,7 @@ import {pictureContent} from './picture-panel.ts';
 import {buttonsThatFit, tileButtons} from '../look/tile-buttons.ts';
 import {t, N, getLang, locale, num as fmtNum, clock} from '../i18n/i18n.ts';
 import {inHomeTemperature, overview} from '../core/overview.ts';
+import {thermostatState, climateCommand} from '../core/thermostat.ts';
 import {acView, coverView} from '../core/devices.ts';
 import {wattsText} from '../core/switches.ts';
 import {metricOf, isClimate, fitsAuto} from '../core/sensors.ts';
@@ -48,7 +49,15 @@ import {
   homeRange,
   MODE_NAMES,
 } from '../look/overview.ts';
-import {dialValue, paintDial, renderAC} from '../look/ac-control.ts';
+import {
+  airSetting,
+  fanOptions,
+  humidityModes,
+  humidityStatus,
+  humidityView,
+  validHumidity,
+} from '../core/climate-models.ts';
+import {acStatus, dialValue, paintDial, renderAC} from '../look/ac-control.ts';
 import type {DialRange} from '../look/ac-control.ts';
 import {sparkline, METRICS, metricColor} from '../look/history.ts';
 import {weatherNow, forecastSlots, degrees} from '../look/weather.ts';
@@ -868,23 +877,18 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       }));
       const climate = r.dev.acs.map((a): LookClimate => {
         const heater = a.kind === 'heat';
-        const s = {
-          status: a.ok ? 'available' : 'unavailable',
-          on: a.on,
-          mode: a.mode,
-          action: a.action,
-          temperature: a.temp,
-          current: a.current,
-          canTemperature: a.temp != null,
-          range: false,
-        };
+        const furn = ed.plan.devices.find(record => record.entity === a.entity)?.furn;
+        const thermostat =
+          !!furn && ed.plan.furniture.some(item => item.id === furn && item.model === 'thermostat');
+        const controls = thermostatState(ed.ha.entity(a.entity));
+        const s = {...controls, range: controls.low != null};
         return {
           id: a.entity,
           name: a.title,
-          label: heater ? a.title : N('Air conditioner'),
+          label: heater || thermostat ? a.title : N('Air conditioner'),
           heater,
-          view: climateTile(s, {action: heater, heater}),
-          canPower: a.ok,
+          view: climateTile(s, {action: heater || thermostat, heater}),
+          canPower: controls.canPower,
           mode: a.mode,
           a,
         };
@@ -2360,36 +2364,142 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     return `<section class="metrics" aria-label="${escape(t('Climate|indoor'))}: ${escape(r.short)}">${cards}</section>
       <p class="metrics-note">${escape(ed.ha?.demo ? t('Demo data · Home Assistant not connected') : t('Home Assistant sensors'))}</p>`;
   }
+  const expandedClimate = new Set<string>();
   function acs(r: LookRoom): string {
-    return r.climate
+    const custom = new Set(
+      layout(r.id)
+        .filter(isFav)
+        .flatMap(card => card.entities),
+    );
+    const air = (r.dev.air ?? []).filter(device => !custom.has(device.entity));
+    const compact = r.climate.length + air.length > 1;
+    const remotes = r.climate
       .map(d => {
         const a = d.a;
-        const x = ed.ha.entity(d.id);
-        const A = x?.attributes || {};
-        return renderAC(
-          {id: d.id, name: d.name},
-          {
-            status: a.ok ? 'available' : 'unavailable',
-            on: a.on,
-            mode: a.mode,
-            action: a.action,
-            temperature: a.temp,
-            current: a.current,
-            min: a.min,
-            max: a.max,
-            step: a.step,
-            unit: '°C',
-            modes: a.modes || [],
-            fans: A.fan_modes || [],
-            fan: a.fan,
-            canTemperature: a.temp != null && a.on,
-            canPower: a.ok,
-          },
-          false,
-          !!ed.ha?.demo,
+        const remote = thermostatState(ed.ha.entity(d.id));
+        const band =
+          remote.low == null || remote.high == null
+            ? ''
+            : ' · ' + num(remote.low) + '–' + num(remote.high) + '°';
+        const full = renderAC({id: d.id, name: d.name}, remote, false, !!ed.ha?.demo);
+        if (!compact) return full;
+        const open = expandedClimate.has(d.id);
+        const current = a.current != null ? ' · ' + num(a.current) + '°' : '';
+        const summary = climateRow(
+          d.id,
+          d.name,
+          (acStatus(remote) ?? '') + (remote.on ? band : '') + current,
+          a.ok,
+          a.on,
+          a.temp != null ? num(a.temp) + '°' : '',
+          remote.canTemperature && a.temp != null && a.temp > remote.min,
+          remote.canTemperature && a.temp != null && a.temp < remote.max,
+          open,
+          '',
+          remote.canPower,
         );
+        return summary + (open ? full : '');
       })
       .join('');
+    return (
+      remotes +
+      air
+        .map(device => {
+          const state = ed.ha.entity(device.entity);
+          const ok = state?.state === 'on' || state?.state === 'off';
+          const on = state?.state === 'on';
+          const setting = airSetting(device.entity, state);
+          const humidity = device.domain === 'humidifier' ? humidityView(state) : null;
+          const status = humidity
+            ? humidityStatus(humidity)
+            : on && state?.attributes.percentage === 0
+              ? t('Idle|climate')
+              : !ok
+                ? t('Unavailable')
+                : on
+                  ? t('On|entity')
+                  : t('Off|entity');
+          const current = ok ? state?.attributes.current_humidity : undefined;
+          const fan = device.domain === 'fan' ? fanOptions(state) : null;
+          const modes = fan ? fan.presets : humidityModes(state);
+          const mode = fan && on ? state?.attributes.preset_mode : humidity?.mode;
+          const choice = (
+            field: string,
+            label: string,
+            value: string | undefined,
+            options: string[],
+            labels: string[] = options,
+          ): string =>
+            `<label class="ac-option">${escape(label)}<select data-air-option="${field}" data-id="${escape(device.entity)}" aria-label="${escape(device.name + ' · ' + label)}">
+              ${value && options.includes(value) ? '' : `<option disabled selected>${escape(value || '—')}</option>`}
+              ${options.map((option, index) => `<option value="${escape(option)}" ${option === value ? 'selected' : ''}>${escape(labels[index])}</option>`).join('')}
+              </select></label>`;
+          const selector = [
+            modes.length ? choice('mode', t('Mode'), mode, modes) : '',
+            fan?.oscillation
+              ? choice(
+                  'oscillation',
+                  t('Oscillation'),
+                  state?.attributes.oscillating?.toString(),
+                  ['true', 'false'],
+                  [t('On|entity'), t('Off|entity')],
+                )
+              : '',
+            fan?.direction
+              ? choice(
+                  'direction',
+                  t('Rotation'),
+                  state?.attributes.direction,
+                  ['forward', 'reverse'],
+                  [t('Forward|fan'), t('Reverse|fan')],
+                )
+              : '',
+          ].join('');
+          const details = [
+            status,
+            validHumidity(current) ? num(current) + '%' : '',
+            modes.length ? '' : mode,
+          ].filter(Boolean);
+          return climateRow(
+            device.entity,
+            device.name,
+            details.join(' · '),
+            ok,
+            on,
+            setting ? num(setting.value) + '%' : '',
+            !!setting && setting.value > setting.min,
+            !!setting && setting.value < setting.max,
+            undefined,
+            selector,
+          );
+        })
+        .join('')
+    );
+  }
+  function climateRow(
+    id: string,
+    name: string,
+    status: string,
+    ok: boolean,
+    on: boolean,
+    value: string,
+    less: boolean,
+    more: boolean,
+    expanded?: boolean,
+    selector: string = '',
+    canPower = true,
+  ): string {
+    const action = expanded === undefined ? 'air' : 'ac';
+    const button = (command: string, label: string, symbol: string, enabled: boolean): string =>
+      `<button class="ac-button" data-action="${action}" data-id="${escape(id)}" data-command="${command}" aria-label="${escape(name + ' · ' + label)}" ${ok && enabled ? '' : 'disabled'}>${symbol}</button>`;
+    const text = `<strong>${escape(name)}</strong><small>${escape(status)}</small>`;
+    const title =
+      expanded === undefined
+        ? `<div>${text}</div>`
+        : `<button data-action="expand-climate" aria-expanded="${expanded}" data-id="${escape(id)}" aria-label="${escape(name + ' · ' + (expanded ? t('Collapse') : t('Expand')))}">${text}${icon(expanded ? 'up' : 'down')}</button>`;
+    return `<section data-air-card="${escape(id)}" class="air-row ${on ? 'active' : ''}"><div class="air-title">${title}</div>
+      ${ok && on && value ? `<div class="air-adjust">${button('decrease', '−', '−', less)}<b>${escape(value)}</b>${button('increase', '+', '+', more)}</div>` : ''}
+      ${button('power', on ? t('Turn off') : t('Turn on'), '⏻', canPower)}${selector}</section>`;
   }
   const coverStatus = (c: RoomCover): string => {
     const v = c.blind;
@@ -3119,7 +3229,29 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (editing || lay || dnd) return;
     const lamp = tappableLampAt(x, y);
     if (lamp) return switchTappedLamp(lamp, [x, y]);
-    const room = roomUnder(x, y);
+    if (ed.wholeHome?.()) return;
+    const hit = ed.view.pick(x, y);
+    if (!hit) return;
+    // Follow a linked appliance to its controls even if its HA area differs from its physical room.
+    const entity = hit.item && ed.plan.devices.find(record => record.furn === hit.item)?.entity;
+    if (entity && !ed.outsideLook?.() && /^(climate|fan|humidifier)\./.test(entity)) {
+      const owner = model().rooms.find(
+        room =>
+          room.climate.some(device => device.id === entity) ||
+          room.dev.air?.some(device => device.entity === entity),
+      );
+      if (owner) {
+        if (entity.startsWith('climate.')) expandedClimate.add(entity);
+        if (owner.id !== cur()) selectRoom(owner.id);
+        else render();
+        const key = CSS.escape(entity);
+        const card =
+          root.querySelector(`[data-ac-card="${key}"]`) ?? root.querySelector(`[data-air-card="${key}"]`);
+        card?.scrollIntoView({block: 'center'});
+        return;
+      }
+    }
+    const room = listedRoom(hit.inside);
     if (room && room !== cur()) selectRoom(room);
   }
 
@@ -3224,8 +3356,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function roomUnder(x: number, y: number): string | null {
     if (ed.wholeHome?.()) return null;
     const hit = ed.view.pick(x, y);
-    if (!hit) return null;
-    const room = roomAt(ed.plan, hit.inside);
+    return hit ? listedRoom(hit.inside) : null;
+  }
+  function listedRoom(inside: Point): string | null {
+    const room = roomAt(ed.plan, inside);
     if (!room) return null;
     const listed = model().rooms.some(r => r.id === room.id);
     return listed ? room.id : null;
@@ -3385,27 +3519,31 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     } else if (a === 'ltile-power') {
       const p = model().rooms.find(x => x.id === room)?.light?.power;
       if (p) turn(p.ids, p.on);
-    } else if (a === 'ctile-power') {
-      const x = ed.ha.entity(id);
-      call('climate', x?.state === 'off' ? 'turn_on' : 'turn_off', {entity_id: id});
-    } else if (a === 'ctile-step') {
-      const v = acView(ed.ha.entity(id));
-      if (v.on && v.temp != null)
-        call('climate', 'set_temperature', {
-          entity_id: id,
-          // with a temperature acView gives its range and step; a step button has its direction
-          temperature: Math.max(v.min!, Math.min(v.max!, v.temp + v.step! * +(b.dataset.step as string))),
-        });
-    } else if (a === 'ac') {
-      const v = acView(ed.ha.entity(id));
-      const c = b.dataset.command;
-      if (c === 'power') call('climate', v.on ? 'turn_off' : 'turn_on', {entity_id: id});
-      else if (v.temp != null)
-        call('climate', 'set_temperature', {
-          entity_id: id,
-          // with a temperature acView gives its range and step
-          temperature: Math.max(v.min!, Math.min(v.max!, v.temp + v.step! * (c === 'increase' ? 1 : -1))),
-        });
+    } else if (a === 'ctile-power' || a === 'ctile-step' || a === 'ac') {
+      const command = b.dataset.command;
+      if (a === 'ctile-power' || command === 'power') sendClimate(id, 'power', 0);
+      else {
+        const state = thermostatState(ed.ha.entity(id));
+        const direction = a === 'ctile-step' ? Number(b.dataset.step) : command === 'increase' ? 1 : -1;
+        if (state.temperature != null) sendSetpoint(id, state.temperature + state.step * direction);
+      }
+    } else if (a === 'expand-climate') {
+      if (expandedClimate.has(id)) expandedClimate.delete(id);
+      else expandedClimate.add(id);
+      render();
+    } else if (a === 'air') {
+      const domain = id.split('.')[0];
+      const state = ed.ha.entity(id);
+      if (!['fan', 'humidifier'].includes(domain) || !state || !['on', 'off'].includes(state.state)) return;
+      const command = b.dataset.command;
+      if (command === 'power') call(domain, state.state === 'on' ? 'turn_off' : 'turn_on', {entity_id: id});
+      else {
+        const setting = airSetting(id, state);
+        if (!setting || state.state !== 'on') return;
+        const next = setting.value + (command === 'increase' ? 1 : -1) * setting.step;
+        const value = Math.round(Math.max(setting.min, Math.min(setting.max, next)));
+        call(domain, 'set_' + setting.key, {entity_id: id, [setting.key]: value});
+      }
     } else if (a === 'covers-toggle') {
       const C =
         model()
@@ -3490,6 +3628,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     // “Favorites”: the title goes into the draft right away, search hides non-matching rows
     // input comes from the fields of “Customize panel” and the curtain sliders
     const field = e.target as HTMLInputElement;
+    if (field.matches?.('input[data-ac]')) {
+      const output = field.parentElement?.querySelector('output');
+      if (output) output.textContent = num(field.valueAsNumber) + field.dataset.unit;
+      return;
+    }
     if (lay && field.matches?.('[data-fav-title]')) {
       const c = lay.cards.find(x => x.id === field.dataset.favTitle);
       if (c) (c as FavCard).title = field.value; // a title field belongs to a “Favorites” card
@@ -3509,8 +3652,12 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // ---------- the remote's dial (ac-control.ts), as in 3d_floor/card.js acPointerDown / acKeyDown ----------
   // Drag the knob round the arc: the setpoint follows the pointer and is sent when let go; arrows step it, Home and End go to the ends.
   // While it is dragged the panel is not redrawn (render), so an HA update does not take the dial from under the hand.
+  function sendClimate(id: string, field: string, value: string | number): void {
+    const command = climateCommand(thermostatState(ed.ha.entity(id)), field, value);
+    if (command) call('climate', command.service, {entity_id: id, ...command.data});
+  }
   const sendSetpoint = (id: string, temperature: number): void => {
-    call('climate', 'set_temperature', {entity_id: id, temperature});
+    sendClimate(id, 'temperature', temperature);
   };
   const dialAt = (node: SVGSVGElement, e: PointerEvent, range: DialRange): number => {
     const box = node.getBoundingClientRect();
@@ -3690,12 +3837,25 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     } else if (i.matches?.('input[data-cover]')) {
       call('cover', 'set_cover_position', {entity_id: i.dataset.cover, position: +i.value});
       i.blur();
-    } else if (i.matches?.('select[data-ac]')) {
-      const f = i.dataset.acField;
-      call('climate', f === 'mode' ? 'set_hvac_mode' : 'set_fan_mode', {
-        entity_id: i.dataset.ac,
-        [f === 'mode' ? 'hvac_mode' : 'fan_mode']: i.value,
-      });
+    } else if (i.matches?.('select[data-air-option]')) {
+      const entity_id = i.dataset.id;
+      if (!entity_id) return;
+      const state = ed.ha.entity(entity_id);
+      const field = i.dataset.airOption;
+      if (entity_id.startsWith('humidifier.') && field === 'mode' && humidityModes(state).includes(i.value))
+        call('humidifier', 'set_mode', {entity_id, mode: i.value});
+      if (entity_id.startsWith('fan.')) {
+        const fan = fanOptions(state);
+        if (field === 'mode' && fan.presets.includes(i.value))
+          call('fan', 'set_preset_mode', {entity_id, preset_mode: i.value});
+        if (field === 'oscillation' && fan.oscillation && ['true', 'false'].includes(i.value))
+          call('fan', 'oscillate', {entity_id, oscillating: i.value === 'true'});
+        if (field === 'direction' && fan.direction && ['forward', 'reverse'].includes(i.value))
+          call('fan', 'set_direction', {entity_id, direction: i.value});
+      }
+      i.blur();
+    } else if (i.dataset.ac && i.dataset.acField) {
+      sendClimate(i.dataset.ac, i.dataset.acField, i instanceof HTMLInputElement ? i.valueAsNumber : i.value);
       i.blur();
     }
   });

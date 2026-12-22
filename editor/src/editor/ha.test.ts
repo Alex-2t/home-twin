@@ -2,6 +2,7 @@
 // a cover state. “Preview” talks to them only via entity() and call(), so the real HA layer drops in without changes.
 import test, {mock} from 'node:test';
 import assert from 'node:assert/strict';
+import devices from '../../demo/devices.ts';
 import {mockHA} from './ha.ts';
 import {COVER_TRAVEL_MS} from '../core/devices.ts';
 import type {DemoHaData, PlanLight} from '../core/types.ts';
@@ -114,4 +115,189 @@ test('day and night follow the sun: the demo by its weather profile, no weather 
   assert.equal(ha.sunDown(at(3)), true, 'the small hours');
   assert.equal(ha.sunDown(at(7, 6)), false, 'after sunrise');
   assert.equal(mockHA(base()).sunDown(), false);
+});
+
+test('demo humidifier resumes after power cycling and waits when the target is met', async () => {
+  const entity = 'humidifier.room';
+  const ha = mockHA({
+    ...base(),
+    entities: {[entity]: {state: 'off', attributes: {action: 'off', humidity: 50, current_humidity: 46}}},
+  });
+  const command = async (service: string, expected: string, humidity?: number): Promise<void> => {
+    await ha.call('humidifier', service, {entity_id: entity, humidity});
+    assert.equal(ha.entity(entity)?.attributes.action, expected);
+  };
+  await command('turn_on', 'humidifying');
+  await command('turn_off', 'off');
+  await command('turn_on', 'humidifying');
+  await command('set_humidity', 'idle', 46);
+  await command('turn_off', 'off');
+  await command('turn_on', 'idle');
+  await command('set_humidity', 'humidifying', 47);
+});
+
+test('a dehumidifier changes mode only to an offered choice and waits above the measured humidity', async () => {
+  const entity = 'humidifier.dry';
+  const ha = mockHA({
+    ...base(),
+    entities: {
+      [entity]: {
+        state: 'on',
+        attributes: {
+          device_class: 'dehumidifier',
+          current_humidity: 56,
+          humidity: 50,
+          mode: 'auto',
+          available_modes: ['auto', 'sleep'],
+          supported_features: 1,
+        },
+      },
+    },
+  });
+  const change = (mode: string): Promise<boolean> =>
+    ha.call('humidifier', 'set_mode', {entity_id: entity, mode});
+  assert.equal(await change('sleep'), true);
+  assert.equal(ha.entity(entity)?.attributes.action, 'drying');
+  assert.equal(await change('boost'), false);
+  assert.equal(ha.entity(entity)?.attributes.mode, 'sleep');
+  await ha.call('humidifier', 'set_humidity', {entity_id: entity, humidity: 65});
+  assert.equal(ha.entity(entity)?.attributes.action, 'idle');
+  await ha.call('humidifier', 'turn_off', {entity_id: entity});
+  assert.equal(await change('auto'), false);
+  await ha.call('humidifier', 'turn_on', {entity_id: entity});
+  assert.equal(ha.entity(entity)?.attributes.mode, 'sleep');
+  assert.equal(ha.entity(entity)?.attributes.action, 'idle');
+});
+
+test('demo purifier accepts supported presets, direction and oscillation, manual speed clears a preset', async () => {
+  const entity_id = 'fan.pure';
+  const ha = mockHA({
+    ...base(),
+    entities: {
+      [entity_id]: {state: 'on', attributes: {supported_features: 63, preset_modes: ['auto', 'sleep']}},
+    },
+  });
+  assert.equal(await ha.call('fan', 'set_preset_mode', {entity_id, preset_mode: 'party'}), false);
+  assert.ok(await ha.call('fan', 'set_preset_mode', {entity_id, preset_mode: 'sleep'}));
+  assert.ok(await ha.call('fan', 'oscillate', {entity_id, oscillating: true}));
+  assert.ok(await ha.call('fan', 'set_direction', {entity_id, direction: 'reverse'}));
+  const state = ha.entity(entity_id)!.attributes;
+  assert.equal(state.preset_mode, 'sleep');
+  assert.equal(state.oscillating, true);
+  assert.equal(state.direction, 'reverse');
+  assert.ok(await ha.call('fan', 'set_percentage', {entity_id, percentage: 70}));
+  assert.equal(state.preset_mode, undefined);
+  assert.equal(state.percentage, 70);
+});
+
+test('demo thermostat changes action at both endpoints and restores mode on power up', async () => {
+  const entity_id = 'climate.test';
+  const ha = mockHA({
+    ...base(),
+    entities: {
+      [entity_id]: {
+        state: 'heat',
+        attributes: {
+          temperature: 22,
+          current_temperature: 21,
+          hvac_modes: ['off', 'heat', 'heat_cool', 'cool', 'fan_only', 'dry', 'auto'],
+          target_temp_low: 19,
+          target_temp_high: 24,
+          humidity: 50,
+          current_humidity: 45,
+          fan_modes: ['high'],
+          preset_modes: ['sleep'],
+          swing_modes: ['vertical'],
+          swing_horizontal_modes: ['on'],
+        },
+      },
+    },
+  });
+  const act = async (
+    service: string,
+    data: Record<string, number | string> = {},
+  ): Promise<string | undefined> => {
+    await ha.call('climate', service, {entity_id, ...data});
+    return ha.entity(entity_id)?.attributes.hvac_action;
+  };
+  assert.equal(await act('set_hvac_mode', {hvac_mode: 'heat_cool'}), 'idle');
+  assert.equal(await act('set_temperature', {target_temp_low: 22, target_temp_high: 24}), 'heating');
+  assert.equal(await act('set_temperature', {target_temp_low: 18, target_temp_high: 19}), 'cooling');
+  assert.equal(await act('set_temperature', {target_temp_low: 22, target_temp_high: 19}), 'cooling');
+  assert.equal(await act('turn_off'), 'off');
+  assert.equal(await act('turn_on'), 'cooling');
+  assert.equal(await act('set_hvac_mode', {hvac_mode: 'dry'}), 'idle');
+  assert.equal(await act('set_humidity', {humidity: 40}), 'drying');
+  assert.equal(await act('set_hvac_mode', {hvac_mode: 'fan_only'}), 'fan');
+  for (const [field, value] of Object.entries({
+    preset_mode: 'sleep',
+    fan_mode: 'high',
+    swing_mode: 'vertical',
+    swing_horizontal_mode: 'on',
+  })) {
+    await act('set_' + field, {[field]: value});
+    assert.equal(
+      ha.entity(entity_id)?.attributes[
+        field as 'preset_mode' | 'fan_mode' | 'swing_mode' | 'swing_horizontal_mode'
+      ],
+      value,
+    );
+  }
+});
+
+test('the studio thermostats drive their own relays and proportional valves', async () => {
+  const {HA} = await devices();
+  const ha = mockHA(HA);
+  const relay = 'switch.radiator_sections';
+  const valve = 'valve.radiator_panel';
+  const sections = {entity_id: 'climate.radiator_sections'};
+  const panel = {entity_id: 'climate.radiator_panel'};
+  assert.equal(ha.entity(relay)?.state, 'on');
+  assert.equal(ha.entity(valve)?.state, 'closed');
+  assert.ok(await ha.call('climate', 'turn_off', sections));
+  assert.equal(ha.entity(relay)?.state, 'off');
+  assert.ok(await ha.call('climate', 'turn_on', panel));
+  assert.equal(ha.entity(valve)?.state, 'open');
+  assert.equal(ha.entity(valve)?.attributes.current_position, 50);
+  for (const [temperature, position] of [
+    [22, 25],
+    [26, 100],
+    [21, 0],
+  ]) {
+    assert.ok(await ha.call('climate', 'set_temperature', {...panel, temperature}));
+    assert.equal(ha.entity(valve)?.attributes.current_position, position);
+    assert.equal(ha.entity(valve)?.state, position ? 'open' : 'closed');
+    assert.equal(ha.entity(relay)?.state, 'off');
+  }
+  assert.ok(await ha.call('climate', 'turn_on', sections));
+  assert.equal(ha.entity(relay)?.state, 'on');
+});
+
+test('studio convectors, towel warmers and boilers report their own output and restore it on restart', async () => {
+  const {HA} = await devices();
+  const ha = mockHA(HA);
+  for (const id of [
+    'convector_wall',
+    'convector_floor',
+    'towelrail_ladder',
+    'towelrail_snake',
+    'gasboiler_wall',
+    'gasboiler_floor',
+  ]) {
+    const entity_id = 'climate.' + id;
+    const output = 'sensor.' + id;
+    assert.equal(ha.entity(output)?.state, '50');
+    assert.ok(await ha.call('climate', 'turn_off', {entity_id}));
+    assert.equal(ha.entity(output)?.state, '0');
+    assert.ok(await ha.call('climate', 'turn_on', {entity_id}));
+    assert.equal(ha.entity(output)?.state, '50');
+    for (const [temperature, percent] of [
+      [22, 25],
+      [26, 100],
+      [21, 0],
+    ]) {
+      assert.ok(await ha.call('climate', 'set_temperature', {entity_id, temperature}));
+      assert.equal(ha.entity(output)?.state, String(percent));
+    }
+  }
 });

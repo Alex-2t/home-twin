@@ -5723,6 +5723,22 @@ a.gcard:focus-visible {
 .catalog button.item small {
   margin-top: auto;
 }
+.sec.home-models > summary {
+  height: auto;
+  min-height: 30px;
+}
+.home-models .item img {
+  background: radial-gradient(ellipse, #aaa9b38c, transparent 75%);
+}
+.home-models .item small {
+  max-width: 100%;
+}
+.home-models .item small span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .catalog button.item.on {
   background: var(--acc2);
   color: var(--tx);
@@ -6005,6 +6021,33 @@ body[data-look='on']
    way ("Washing mach…"). The chip is a block, so a word too long for it ends in "…" (a flex button cuts both ends). */
 .row.device.switch small {
   flex-shrink: 0;
+}
+.row.device.appliance {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  gap: 3px 7px;
+  height: auto;
+  padding-block: 7px;
+}
+.row.device.appliance .dev-ic {
+  grid-row: span 2;
+}
+.row.device.appliance .nm {
+  grid-column: 2 / 4;
+}
+.row.device.appliance small {
+  grid-area: 2 / 3;
+  max-width: 85px;
+}
+.row.device.appliance .kind {
+  grid-area: 2 / 2;
+  justify-self: start;
+  max-width: 100%;
+  color: var(--acc);
+  background: var(--acc2);
+}
+.row.device.appliance > .ic:last-child {
+  grid-area: 1 / 4;
 }
 button.chip.kind {
   display: block;

@@ -84,6 +84,11 @@ catalog). New old shapes go into `FORMAT_STEPS` instead.
 
 Additions within version 1, no step needed (an older plan reads as it did):
 
+- **Climate appliances.** A device can name a heated room by `floorRoom` (its room id on this floor) instead of
+  an item or opening. Without it the device controls no floor. A missing room leaves the device unplaced.
+  Heating, fan and humidifier entities use the existing `furn` and `made` fields for appliances. An older
+  reader may leave a heated floor out and show the appliances as ordinary furniture.
+
 - **Floors (D-145, 2026-12-09).** `storey` names the floor the plan's own lists are (`id`, `name`, `level`: 0 the entrance
   floor, 1 the one above, −1 a basement; `haFloor`: its Home Assistant floor), and `storeys` holds every other floor with lists
   of its own (`wall`: its wall thickness and ceiling height, `view`: its home view in 3D, `rooms`, `openings`, `furniture`,
@@ -148,6 +153,11 @@ Additions within version 1, no step needed (an older plan reads as it did):
   row-major order, top first, as unprefixed base64 of 49,152 RGB bytes. Absent or unreadable prints use the catalog
   image. A smart model's optional `displayEntity` is a Home Assistant entity ID (domain and object ID). The model
   reads the state only. Without a binding the model is still. Neither field contains a URL or a service command.
+  Radiators, convectors, towel warmers and boilers accept `displayEntity` for a valve or heating output.
+  An explicit reading overrides the thermostat or heating switch for the indicator. The signal can be a valve or cover, a switch,
+  binary sensor or input boolean (on means open or heating), or a sensor, number or input number in percent.
+  Missing or unavailable readings show an unknown state. With the field absent, the ordinary heating
+  binding still applies. Older readers ignore this field on those heaters.
   A bed uses the existing `style` key for its bedding. Missing and unknown styles use the original arrangement.
   Older readers ignore the new fields and use a box for unrecognised furniture models.
 - **Island time and weather (2026-12-20).** The main plan and each named dashboard can set an optional

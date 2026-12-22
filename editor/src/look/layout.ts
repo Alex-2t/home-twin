@@ -110,7 +110,7 @@ export const BUILTIN: OverviewCard[] = [
 export const ROOM_BUILTIN: BuiltinCard[] = [
   {id: 'lights', name: N('Lighting'), icon: 'bulb', about: N('Room lights')},
   {id: 'climate', name: N('Climate|indoor'), icon: 'thermometer', about: N('Temperature, humidity, CO₂')},
-  {id: 'ac', name: N('Air conditioners'), icon: 'snowflake', about: N('AC and heating controls')},
+  {id: 'ac', name: N('Heating & air'), icon: 'snowflake', about: N('Climate controls')},
   {id: 'covers', name: N('Curtains'), icon: 'curtain', about: N('Curtains and blinds')},
   {id: 'switches', name: N('Devices'), icon: 'power', about: N('Switches and smart plugs')},
   {id: 'extras', name: N('More in the room'), icon: 'door', about: N('Windows, doors and other sensors')},

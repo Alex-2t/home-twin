@@ -14,6 +14,12 @@ import {bendRound, bentPath, ellipseSteps, lineSteps, sweep} from './sweep.ts';
 import type {SweepOptions, SweepStep} from './sweep.ts';
 import type {LeafPoint} from './leaf-blade.ts';
 import type {SwitchPower} from './switches.ts';
+import {HUMIDIFIER_BASE_HEIGHT, HUMIDIFIER_TANK_HEIGHT, HUMIDIFIER_TANK_RADIUS} from './humidifier-label.ts';
+import {purifierSleeve} from './purifier.ts';
+import {extractorBlades} from './extraction.ts';
+import {ladderBars, railSurface, RAIL_INSET, RAIL_RADIUS} from './towel-rail.ts';
+import {boilerDimensions, boilerGlass, boilerKnob, BOILER_CORNER} from './boiler-display.ts';
+import {convectorDimensions, HEATER_HEADER, HEATER_RADIUS} from './radiator-display.ts';
 import {dressForPower} from './power-looks.ts';
 import type {PowerSpots} from './power-looks.ts';
 import type {SoftPiece} from './soft.ts';
@@ -8256,31 +8262,6 @@ function madeSofaBed(
       seed: 9,
     });
 }
-// Pipe serpentine: rows from top to bottom, semicircular turns at the edges (“Serpentine” towel warmer).
-function serpentine(
-  x0: number,
-  x1: number,
-  y0: number,
-  y1: number,
-  n: number,
-  z: number,
-): THREE.CurvePath<THREE.Vector3> {
-  const path = new THREE.CurvePath<THREE.Vector3>();
-  const V = (x: number, y: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
-  const s = (y0 - y1) / (n - 1);
-  const k = ((s / 2) * 4) / 3;
-  for (let i = 0; i < n; i++) {
-    const y = y0 - i * s;
-    const a = i % 2 ? x1 : x0;
-    const b = i % 2 ? x0 : x1;
-    path.add(new THREE.LineCurve3(V(a, y), V(b, y)));
-    if (i < n - 1) {
-      const e = i % 2 ? -k : k;
-      path.add(new THREE.CubicBezierCurve3(V(b, y), V(b + e, y), V(b + e, y - s), V(b, y - s)));
-    }
-  }
-  return path;
-}
 // How far a pleated panel stands out at t (0 at its left edge, 1 at its right): a wave of folds, amp deep.
 const foldDepth = (t: number, folds: number, amp: number): number =>
   (Math.sin(t * folds * Math.PI * 2) + 0.35 * Math.sin(t * folds * 1.7 * Math.PI * 2 + 1.3)) * amp;
@@ -12470,30 +12451,54 @@ const GEN: Record<string, Generator> = {
     const cw = Math.min(0.28, w * 0.5);
     const cd = Math.min(0.24, d * 0.6);
     const cz = -d / 2 + cd / 2;
+    // A recessed filter, continuous glass fascia and a fine metal edge shared by both canopies.
+    const glass = mat(0x151c22, 0.17, 0.36);
+    const rim = mat(0x858e96, 0.3, 0.58);
+    const lip = 0.054;
+    part(g, w, lip, d, st, 0, 0, 0, 0.009);
+    part(g, w - 0.01, 0.039, 0.009, glass, 0, 0.008, d / 2 - 0.003, 0.004);
+    part(g, w - 0.02, 0.003, 0.01, rim, 0, 0.006, d / 2 - 0.004, 0.001);
+    part(g, w - 0.045, 0.004, d - 0.045, mat(0x262c31), 0, -0.004, 0, 0.001);
+    for (let i = 0; i < 10; i++)
+      part(g, w * 0.81, 0.002, d * 0.018, rim, 0, -0.006, d * (i * 0.052 - 0.32), 0.0008);
+    const rise = v === 'slant' ? Math.min(0.45, h - lip - 0.05) : 0.15;
     if (v === 'slant') {
-      const H = Math.min(0.45, h - 0.05);
       const run = d - cd;
-      const a = Math.atan2(H, run);
-      box(g, frustum(w, H, d, w, cd, cz), st, 0, 0, 0); // wedge, black glass on the slope
-      const gl = new THREE.Mesh(
-        new RoundedBoxGeometry(w - 0.02, 0.008, Math.hypot(H, run) - 0.02, 2, 0.003),
-        mat(0x111214, 0.1),
+      const angle = Math.atan2(rise, run);
+      box(g, frustum(w, rise, d, w, cd, cz), st, 0, lip, 0);
+      const face = new THREE.Mesh(
+        new RoundedBoxGeometry(w - 0.018, 0.008, Math.hypot(rise, run) - 0.02, 2, 0.003),
+        glass,
       );
-      gl.rotation.x = a;
-      gl.position.set(0, H / 2 + Math.cos(a) * 0.005, (d / 2 + cz + cd / 2) / 2 + Math.sin(a) * 0.005);
-      g.add(gl);
-      part(g, w - 0.02, 0.004, d - 0.04, mat(0x2a2c30, 0.5), 0, -0.004, 0, 0.001);
-      part(g, cw, h - H, cd, st, 0, H, cz, 0.003);
+      face.rotation.x = angle;
+      face.position.set(0, lip + rise / 2 + Math.cos(angle) * 0.005, cd / 2 + Math.sin(angle) * 0.005);
+      g.add(face);
     } else {
-      part(g, w, 0.035, d, st, 0, 0, 0, 0.004);
-      box(g, frustum(w, 0.16, d, cw + 0.04, cd + 0.03, cz), st, 0, 0.035, 0);
-      part(g, w - 0.06, 0.004, d - 0.06, mat(0x6b6e73, 0.5), 0, -0.004, 0, 0.001);
-      part(g, cw, h - 0.195, cd, st, 0, 0.195, cz, 0.003);
+      box(g, frustum(w - 0.012, rise, d - 0.012, cw + 0.026, cd + 0.016, cz + 0.008), st, 0, lip, 0);
+    }
+    const neck = rise + lip;
+    part(g, cw, h - neck, cd, st, 0, neck, cz, 0.006);
+    part(g, cw + 0.008, 0.012, cd + 0.004, glass, 0, neck, cz + 0.002, 0.002);
+    const slotHeight = Math.min((h - neck) * 0.48, 0.085);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 7; i++) {
+        part(
+          g,
+          0.002,
+          slotHeight,
+          0.007,
+          glass,
+          (side * cw) / 2,
+          h - slotHeight - 0.018,
+          cz + (i - 3) * 0.016,
+          0.0006,
+        );
+      }
     }
     powerSpots(g, {
       lamps: [
-        [-w * 0.3, -0.004, d * 0.08],
-        [w * 0.3, -0.004, d * 0.08],
+        [-w * 0.34, -0.004, d * 0.33],
+        [w * 0.34, -0.004, d * 0.33],
       ],
     });
   },
@@ -12990,47 +12995,30 @@ const GEN: Record<string, Generator> = {
     }
     part(g, w - 0.06, 0.006, 0.02, glow(0xfff2dc), 0, -0.004, d / 2 - 0.05, 0.002);
   },
-  // Towel warmer: a ladder (two uprights and crossbars) or a serpentine of a single pipe; wall brackets.
-  towelRail(g, p) {
-    const {w, d, h, v, color = 'chrome'} = p;
-    const m = finish(color);
-    const r = 0.013;
-    const zf = d / 2 - 0.03;
-    const br = (x: number, y: number): void => {
-      cyl(g, 0.009, zf + d / 2, m, x, y, (zf - d / 2) / 2, {axis: 'z', seg: 12});
-      cyl(g, 0.022, 0.012, m, x, y, -d / 2 + 0.006, {axis: 'z'});
-    };
-    if (v === 'snake') {
-      const n = Math.max(3, Math.round(h / 0.15));
-      const s = (h - 0.06) / (n - 1);
-      const Lx = w / 2 - s / 2 - 0.02;
-      const tube = new THREE.Mesh(
-        new THREE.TubeGeometry(serpentine(-Lx, Lx, h - 0.03, 0.03, n, zf), n * 48, r, 10),
-        m,
-      );
-      tube.castShadow = true;
-      g.add(tube);
-      br(-Lx, h - 0.03);
-      br(n % 2 ? Lx : -Lx, 0.03);
-    } else {
-      const Lx = w / 2 - 0.02;
-      const n = Math.max(4, Math.round((h - 0.08) / 0.085));
-      for (const s of [-1, 1]) {
-        cyl(g, r, h, m, s * Lx, 0, zf);
-        br(s * Lx, 0.08);
-        br(s * Lx, h - 0.08);
-      }
-      for (let i = 0; i < n; i++) {
-        const y = 0.04 + (i * (h - 0.08)) / (n - 1);
-        cyl(g, 0.0095, 2 * Lx, m, 0, y, zf, {axis: 'x', seg: 12});
-      }
+  // The wall fixings double as end caps on a single bent pipe.
+  towelRail(g, {w, d, h, v, color}) {
+    const metal = color === 'chrome' ? mat(0xcbd1d7, 0.26, 0.78) : finish(color);
+    const z = d / 2 - RAIL_INSET;
+    function bracket(x: number, y: number): void {
+      cyl(g, 0.011, d - RAIL_INSET, metal, x, y, -RAIL_INSET / 2, {axis: 'z', seg: 12});
+      cyl(g, 0.025, 0.009, metal, x, y, -d / 2 + 0.0045, {axis: 'z', seg: 16});
     }
-    // a rail on a switch is an electric one: its heating element's control box by the foot of its right side (D-147)
-    if (p.power) {
-      const controlX = w / 2 - 0.045;
-      part(g, 0.034, 0.075, 0.034, mat(0xf4f4f2, 0.35), controlX, 0.005, zf, 0.008);
-      part(g, 0.008, 0.008, 0.003, glow(0xff8a3d), controlX, 0.055, zf + 0.0175, 0.002);
-      powerSpots(g, {halo: [controlX, 0.059, zf + 0.02], warmth: {x: 0, y: h / 2, z: zf + 0.016, w, h}});
+    if (v === 'snake') {
+      const {geometry, start, end} = railSurface(w, h, d, true, 'pipe');
+      box(g, geometry, metal, 0, 0, 0);
+      for (const point of [start, end]) {
+        bracket(point.x, point.y);
+        cyl(g, 0.018, 0.032, metal, point.x, point.y, z, {axis: 'x', seg: 16});
+      }
+    } else {
+      const half = w / 2 - RAIL_INSET;
+      for (const side of [-1, 1]) {
+        const x = side * half;
+        cyl(g, RAIL_RADIUS, h, metal, x, 0, z, {seg: 16});
+        bracket(x, 0.05);
+        bracket(x, h - 0.05);
+      }
+      for (const y of ladderBars(h)) cyl(g, 0.011, 2 * half, metal, 0, y, z, {axis: 'x', seg: 12});
     }
   },
   // ---------- climate ----------
@@ -13039,27 +13027,49 @@ const GEN: Record<string, Generator> = {
     const {w, d, h, v, color = 'white'} = p;
     const c = hexOf(color);
     const m = mat(c, 0.38);
-    const dk = mat(shade(c, 0.72), 0.55);
+    const grille = mat(0x67666a, 0.6);
     const ch = CHROME();
     const lift = zOf(p);
+    // A rolled front edge carries the light guide. On the column model it belongs to the header.
+    const radius = HEATER_RADIUS;
     if (v === 'panel') {
-      part(g, w, h, d * 0.42, m, 0, 0, d / 2 - d * 0.21, 0.006);
-      part(g, w - 0.004, h - 0.01, d * 0.4, m, 0, 0.005, -d / 2 + d * 0.2 + 0.008, 0.004);
-      for (let y = 0.05; y < h - 0.03; y += 0.045)
-        part(g, w - 0.012, 0.003, 0.002, dk, 0, y, d / 2 + 0.0005, 0.001);
-      part(g, w - 0.02, 0.004, d - 0.02, mat(0x3a3c40, 0.6), 0, h - 0.003, 0, 0.001);
-      for (const s of [-1, 1]) part(g, 0.006, h - 0.02, d - 0.01, m, s * (w / 2 - 0.003), 0.01, 0, 0.002);
+      part(g, w, h, d, m, 0, 0, 0, radius);
     } else {
+      const header = HEATER_HEADER;
       const n = Math.max(2, Math.round(w / 0.08));
       const sw = w / n;
-      for (let i = 0; i < n; i++) part(g, sw - 0.012, h, d - 0.012, m, -w / 2 + sw * (i + 0.5), 0, 0, 0.014);
-      for (const y of [0.035, h - 0.035]) cyl(g, 0.016, w - 0.02, dk, 0, y, -0.005, {axis: 'x', seg: 12});
+      part(g, w, header, d, m, 0, h - header, 0, radius);
+      for (let i = 0; i < n; i++)
+        part(g, sw - 0.009, h - header + 0.008, d - 0.012, m, -w / 2 + sw * (i + 0.5), 0, 0, 0.016);
+      for (const y of [0.035, h - header - 0.025])
+        cyl(g, 0.016, w - 0.02, grille, 0, y, -0.005, {axis: 'x', seg: 12});
     }
-    for (const s of [-1, 1])
-      cyl(g, 0.011, lift + 0.02, ch, s * (w / 2 - 0.05), -lift, -d / 2 + 0.025, {seg: 12});
+    // Slim longitudinal vents follow the rolled edge.
+    const rows = Math.min(5, Math.max(1, Math.round((d - 2 * radius) / 0.021)));
+    const pitch = (d - 2 * radius) / rows;
+    const ventWidth = Math.min(0.0075, pitch * 0.47);
+    const slot = roundedRectOutline(w - 0.072, ventWidth, ventWidth / 2, 0);
+    for (let i = 0; i < rows; i++)
+      box(
+        g,
+        new THREE.ShapeGeometry(slot, 3).rotateX(-Math.PI / 2),
+        grille,
+        0,
+        h + 0.0006,
+        (i + 0.5 - rows / 2) * pitch + ventWidth / 2,
+      );
+    for (const s of [-1, 1]) {
+      const x = s * (w / 2 - 0.05);
+      const z = -d / 2 + 0.025;
+      cyl(g, 0.011, lift + 0.02, ch, x, -lift, z, {seg: 12});
+      if (lift > 0.045) {
+        cyl(g, 0.017, 0.026, ch, x, -0.023, z, {seg: 16});
+        cyl(g, 0.023, 0.006, ch, x, -lift, z, {seg: 20});
+      }
+    }
+    if (p.power) return;
     cyl(g, 0.016, 0.05, ch, w / 2 - 0.05, -0.03, -d / 2 + 0.025, {axis: 'z', seg: 16});
     cyl(g, 0.026, 0.06, mat(0xf3f3f1, 0.4), w / 2 - 0.05, -0.03, -d / 2 + 0.08, {axis: 'z'});
-    powerSpots(g, {warmth: {x: 0, y: h / 2, z: d / 2 + 0.004, w, h}});
   },
   // Wall-mounted air conditioner: rounded body, front panel, a louvered slot at the bottom, indicator, grille on top.
   aircon(g, {w, d, h, color}) {
@@ -14794,7 +14804,8 @@ const GEN: Record<string, Generator> = {
       part(g, w * 0.3, 0.05, 0.004, dk, 0, h * 0.22, d / 2 + 0.001, 0.004);
       part(g, w * 0.06, 0.015, 0.003, glow(0x8fe0ff), 0, h * 0.22 + 0.017, d / 2 + 0.003, 0.002);
       powerSpots(g, {
-        display: {x: -w * 0.08, y: h * 0.22 + 0.025, z: d / 2 + 0.003, w: w * 0.12, h: 0.04},
+        // the whole dark panel: lit, it is seen from across the room
+        display: {x: 0, y: h * 0.22 + 0.025, z: d / 2 + 0.003, w: w * 0.27, h: 0.04},
         displayText: '62°',
       });
     } else {
@@ -14815,83 +14826,101 @@ const GEN: Record<string, Generator> = {
         g.add(sp);
       }
       part(g, r * 0.8, 0.06, 0.004, dk, 0, k + 0.04, r - 0.004 + 0.002, 0.004);
-      powerSpots(g, {display: {x: 0, y: k + 0.07, z: r, w: r * 0.5, h: 0.045}, displayText: '62°'});
+      powerSpots(g, {display: {x: 0, y: k + 0.07, z: r, w: r * 0.74, h: 0.05}, displayText: '62°'});
     }
     for (const s2 of [-1, 1]) cyl(g, 0.01, 0.28, ch, s2 * 0.05, -0.28, 0, {seg: 10});
     cyl(g, 0.016, 0.03, mat(0xc0392b, 0.5), 0.05, -0.18, 0, {axis: 'z', seg: 12});
     cyl(g, 0.016, 0.03, mat(0x2f6db5, 0.5), -0.05, -0.18, 0, {axis: 'z', seg: 12});
   },
   // ---------- second batch: climate ----------
-  // Air purifier: a rounded column, a grille on top, an indicator ring on the front.
-  purifier(g, {w, d, h, color}) {
-    const c = tone(color, {white: 0xf3f3f1});
-    const m = mat(c, 0.4);
-    const dk = mat(0x2b2d31, 0.5);
-    part(g, w, h - 0.015, d, m, 0, 0.015, 0, Math.min(w, d) * 0.2);
-    part(g, w - 0.02, 0.015, d - 0.02, dk, 0, 0, 0, 0.01);
-    cyl(g, Math.min(w, d) * 0.38, 0.006, dk, 0, h - 0.004, 0, {seg: 36});
-    for (let i = 1; i < 5; i++) {
-      const t = new THREE.Mesh(new THREE.TorusGeometry(Math.min(w, d) * 0.08 * i, 0.002, 4, 40), m);
-      t.rotation.x = Math.PI / 2;
-      t.position.y = h + 0.003;
-      g.add(t);
+  // A perforated filter sleeve, a continuous smoked display and a recessed impeller.
+  purifier(g, {w, d, h, color, power}) {
+    const radius = Math.min(w, d) / 2;
+    const shell = mat(tone(color, {white: 0xf3f4f2}), 0.34);
+    const glass = mat(0x11212c, 0.21, 0.28);
+    const rim = mat(0xb7c6ca, 0.3, 0.55);
+    const vent = mat(0x101923, 0.52);
+    cyl(g, radius * 0.87, h * 0.055, vent, 0, 0, 0, {seg: 64});
+    cyl(g, radius, h * 0.075, shell, 0, h * 0.04, 0, {rb: radius * 0.96, seg: 64});
+    g.add(purifierSleeve(radius, h, shell));
+    cyl(g, radius, h * 0.06, shell, 0, h * 0.52, 0, {seg: 64});
+    cyl(g, radius, h * 0.32, glass, 0, h * 0.58, 0, {seg: 64});
+    cyl(g, radius, h * 0.056, shell, 0, h * 0.9, 0, {seg: 64});
+    cyl(g, radius * 0.98, h * 0.014, rim, 0, h * 0.956, 0, {rb: radius, seg: 64});
+    cyl(g, radius * 0.96, h * 0.006, vent, 0, h * 0.97, 0, {seg: 64});
+    const wheel = new THREE.Mesh(extractorBlades(radius * 0.88, h * 0.02), mat(0x8197a1, 0.32, 0.35));
+    wheel.rotation.x = -Math.PI / 2;
+    wheel.position.y = h * 0.981;
+    if (power) {
+      movingGroup(g).add(wheel);
+      powerSpots(g, {rotor: wheel});
+    } else g.add(wheel);
+    for (let i = 0; i < 28; i++) {
+      const angle = (i * Math.PI) / 14;
+      const spoke = part(
+        g,
+        radius * 0.022,
+        h * 0.01,
+        radius * 0.52,
+        vent,
+        Math.sin(angle) * radius * 0.64,
+        h * 0.986,
+        Math.cos(angle) * radius * 0.64,
+        0.001,
+      );
+      spoke.rotation.y = angle + 0.28;
     }
-    const t = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.004, 8, 32), glow(0x7fd9ff));
-    t.position.set(0, h * 0.78, d / 2 + 0.002);
-    g.add(t);
-    for (let y = 0.08; y < h * 0.6; y += 0.03)
-      part(g, w * 0.6, 0.006, 0.003, mat(shade(c, 0.85), 0.5), 0, y, d / 2 + 0.001, 0.002);
-    powerSpots(g, {
-      topRing: {y: h + 0.004, r: Math.min(w, d) * 0.38 + 0.008},
-      halo: [0, h * 0.78, d / 2 + 0.008],
-      haloColour: 0x7fd9ff,
-    });
+    cyl(g, radius * 0.43, h * 0.022, glass, 0, h * 0.978, 0, {seg: 48});
   },
-  // Convector heater: a flat body, a grille on top, a slot at the bottom, a control unit on the right; on feet — for the floor.
-  convector(g, p) {
-    const {w, d, h, v, color} = p;
-    const m = mat(tone(color, {white: 0xf4f4f2}), 0.35);
-    const dk = mat(0x3a3c40, 0.55);
-    const y0 = v === 'floor' ? 0.12 : 0;
-    if (y0)
-      for (const s2 of [-1, 1]) {
-        part(g, 0.04, y0, 0.04, m, s2 * (w / 2 - 0.1), 0, 0, 0.008);
-        part(g, 0.05, 0.02, Math.max(d, 0.24), m, s2 * (w / 2 - 0.1), 0, 0, 0.008);
+  // A continuous folded shell with a recessed outlet and two satin louvres.
+  convector(g, {w, d, h, v, color}) {
+    const shell = mat(tone(color, {white: 0xf4f4f2}), 0.32);
+    const shadow = mat(0x22252a, 0.62);
+    const trim = mat(0x80858b, 0.36, 0.48);
+    const {feet, width, outlet} = convectorDimensions(w, h, v);
+    part(g, w, h - feet, d, shell, 0, feet, 0, HEATER_RADIUS);
+    const bottom = h - HEATER_HEADER - outlet;
+    part(g, width, outlet, 0.014, shadow, 0, bottom, d / 2 - 0.005, 0.006);
+    for (const row of [1, 2])
+      box(
+        g,
+        new THREE.BoxGeometry(width - 0.012, 0.003, 0.005),
+        trim,
+        0,
+        bottom + (outlet * row) / 3,
+        d / 2 + 0.003,
+      );
+    box(g, new THREE.BoxGeometry(width, 0.004, d * 0.44), shadow, 0, feet, 0);
+    if (feet)
+      for (const side of [-1, 1]) {
+        const x = side * w * 0.35;
+        part(g, 0.029, feet, 0.047, trim, x, 0.01, 0, 0.006);
+        part(g, 0.042, 0.018, 0.22, shell, x, 0.003, 0, 0.008);
+        box(g, new THREE.BoxGeometry(0.032, 0.004, 0.2), shadow, x, 0.002, 0);
       }
-    part(g, w, h - y0, d * 0.85, m, 0, y0, -d * 0.075, 0.012);
-    part(
-      g,
-      w - 0.02,
-      h - y0 - 0.02,
-      0.006,
-      mat(panel(color, 0xfafaf8), 0.3),
-      0,
-      y0 + 0.01,
-      d / 2 - 0.075 * d + d * 0.425 - 0.003 + 0.003,
-      0.004,
-    );
-    for (let x = -w / 2 + 0.03; x < w / 2 - 0.03; x += 0.02)
-      part(g, 0.008, 0.003, d * 0.6, dk, x, h - 0.002, -d * 0.075, 0.001);
-    part(g, w - 0.06, 0.012, d * 0.5, dk, 0, y0 - 0.004, -d * 0.075, 0.002);
-    part(g, 0.1, 0.07, 0.012, mat(0xe9e9e6, 0.4), w / 2 - 0.08, h - 0.11, d / 2 - 0.01, 0.006);
-    cyl(g, 0.015, 0.012, dk, w / 2 - 0.08, h - 0.075, d / 2, {axis: 'z', seg: 14});
-    powerSpots(g, {
-      warmth: {x: 0, y: (h + y0) / 2, z: d / 2 + 0.004, w, h: h - y0},
-      // on its front panel, which stands in front of the control box
-      display: {x: w / 2 - 0.1, y: h - 0.07, z: d / 2 + d * 0.35 + 0.003, w: 0.07, h: 0.022},
-      displayText: '22°',
-    });
   },
-  // Thermostat: a rounded square, a ring and a dark display with digits.
+  // A recessed wall mount, a satin dial with a light seam and a flush glass lens.
   thermostat(g, {w, d, h, color}) {
-    const m = mat(tone(color, {black: 0x232427, white: 0xf6f6f4}), 0.3);
-    const r = Math.min(w, h);
-    part(g, w, h, d, m, 0, 0, 0, 0.012);
-    const t = new THREE.Mesh(new THREE.TorusGeometry(r * 0.33, 0.0035, 8, 40), CHROME());
-    t.position.set(0, h / 2, d / 2 + 0.002);
-    g.add(t);
-    cyl(g, r * 0.28, 0.002, mat(0x101215, 0.1), 0, h / 2, d / 2 + 0.001, {axis: 'z', seg: 32});
-    part(g, r * 0.22, r * 0.1, 0.002, glow(0xffa64d), 0, h / 2 - r * 0.04, d / 2 + 0.003, 0.001);
+    const radius = Math.min(w, h) / 2;
+    const shell = mat(tone(color, {white: 0xe1e3e4, black: 0x343941}), 0.36, 0.4);
+    const graphite = mat(0x242831, 0.35, 0.24);
+    const trim = mat(0x909da5, 0.27, 0.58);
+    const disc = (r: number, back: number, front: number, material: THREE.Material): void => {
+      cyl(g, radius * r, d * (front - back), material, 0, h / 2, (d * (front + back)) / 2, {
+        axis: 'z',
+        seg: 96,
+      });
+    };
+    disc(0.81, -0.5, -0.35, graphite);
+    disc(0.96, -0.35, -0.27, trim);
+    disc(1, -0.27, 0.2, shell);
+    disc(0.98, 0.2, 0.3, graphite);
+    disc(0.993, 0.3, 0.389, shell);
+    disc(0.961, 0.389, 0.45, trim);
+    disc(0.941, 0.45, 0.5, mat(0x0a1018, 0.18));
+    const bevel = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.96, radius * 0.03, 10, 96), shell);
+    bevel.position.set(0, h / 2, d * 0.383);
+    g.add(bevel);
   },
   // ---------- second batch: decor ----------
   // Rug: the field in color, its edge bound with a narrow tape in color2 (not set — a darker shade of the field), as a good plain
@@ -15295,15 +15324,72 @@ const GEN: Record<string, Generator> = {
     }
     part(g, 0.2, 0.002, 0.28, mat(0xffffff, 0.8), w * 0.15, h, 0, 0.001);
   },
+  ventGrille(g, {w, d, h, color}) {
+    const shell = mat(tone(color, {white: 0xf4f4f2}), 0.38);
+    part(g, w, h, d * 0.88, shell, 0, 0, -d * 0.06, 0.008);
+    part(g, w * 0.91, h * 0.8, d * 0.06, mat(0x393e45), 0, h * 0.1, d * 0.41);
+    const rows = Math.max(4, Math.round(h / 0.031));
+    const pitch = (h * 0.8) / rows;
+    for (let i = 0; i < rows; i++) {
+      part(g, w * 0.92, pitch * 0.49, d * 0.09, shell, 0, h * 0.1 + pitch * (i + 0.25), d * 0.455, 0.002);
+    }
+  },
+  extractor(g, {w, d, h, color, power}) {
+    const shell = mat(tone(color, {white: 0xf5f5f4}), 0.29);
+    const radius = Math.min(w, h) * 0.425;
+    const bezel = mat(0x242d35, 0.33, 0.25);
+    const satin = mat(0xa0acb3, 0.34, 0.5);
+    part(g, w * 0.92, h * 0.92, d * 0.26, bezel, 0, h * 0.04, -d * 0.37, 0.012);
+    part(g, w, h, d * 0.76, shell, 0, 0, -d * 0.04, Math.min(0.03, radius * 0.26));
+    cyl(g, radius * 1.045, d * 0.065, bezel, 0, h / 2, d * 0.373, {axis: 'z', seg: 64});
+    cyl(g, radius * 0.94, d * 0.02, mat(0x10161e), 0, h / 2, d * 0.412, {axis: 'z', seg: 64});
+    const rotor = new THREE.Mesh(extractorBlades(radius * 0.94, d * 0.44), mat(0xb4c3ce, 0.34, 0.3));
+    rotor.position.set(0, h / 2, d * 0.461);
+    if (power) {
+      movingGroup(g).add(rotor);
+      powerSpots(g, {rotor});
+    } else g.add(rotor);
+    cyl(g, radius * 0.26, d * 0.07, bezel, 0, h / 2, d * 0.464, {axis: 'z', seg: 40});
+    cyl(g, radius * 0.19, d * 0.012, satin, 0, h / 2, d * 0.496, {axis: 'z', seg: 40});
+    const trim = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.05, radius * 0.021, 6, 64), satin);
+    trim.position.set(0, h / 2, d * 0.398);
+    g.add(trim);
+  },
+  dehumidifier(g, {w, d, h, color}) {
+    const shell = mat(tone(color, {white: 0xf3f3f0}), 0.32);
+    const glass = mat(0x101d26, 0.18, 0.22);
+    const recess = mat(0x10161c, 0.46);
+    const satin = mat(0x677a85, 0.33, 0.5);
+    const radius = Math.min(w, d, h) * 0.105;
+    // A recessed foot and a removable lower tank. Its sight glass has no invented water level.
+    part(g, w * 0.9, h * 0.065, d * 0.9, recess, 0, 0, 0, radius * 0.55);
+    part(g, w, h * 0.25, d, shell, 0, h * 0.03, 0, radius);
+    part(g, w * 0.94, h * 0.09, d * 0.94, satin, 0, h * 0.24, 0, radius);
+    part(g, w * 0.055, h * 0.137, d * 0.04, glass, 0, h * 0.083, d * 0.487, w * 0.02);
+    part(g, w, h * 0.246, d, shell, 0, h * 0.282, 0, radius * 0.66);
+    // Vertical intake slots, with the air arriving at the centre of the grille.
+    for (let i = -12; i <= 12; i++) {
+      part(g, w * 0.014, h * 0.138, d * 0.025, recess, i * w * 0.032, h * 0.334, d * 0.493, 0.003);
+    }
+    // Smoked glass wraps over the top, so the display can be read from above the plan too.
+    part(g, w * 0.972, h * 0.09, d * 0.972, satin, 0, h * 0.49, 0, radius * 0.6);
+    part(g, w, h * 0.464, d, glass, 0, h * 0.536, 0, radius);
+    part(g, w * 0.78, h * 0.014, d * 0.26, recess, 0, h * 0.988, -d * 0.244, 0.004);
+    for (let i = 0; i < 5; i++) {
+      part(g, w * 0.75, h * 0.008, d * 0.021, satin, 0, h * 0.998, d * (i * 0.047 - 0.338), 0.002);
+    }
+  },
   // Humidifier: base, a transparent water tank, a lid with a mist outlet, a puff of mist.
   humidifier(g, p) {
     const {w, d, h, color} = p;
     const wh = mat(tone(color, {white: 0xf6f6f4}), 0.3);
     const r = Math.min(w, d) / 2;
-    cyl(g, r, h * 0.32, wh, 0, 0, 0, {seg: 36});
-    cyl(g, r * 0.92, h * 0.5, transp(0xcfe6f2, 0.5), 0, h * 0.32, 0, {seg: 36});
+    const baseHeight = h * HUMIDIFIER_BASE_HEIGHT;
+    const tankHeight = h * HUMIDIFIER_TANK_HEIGHT;
+    cyl(g, r, baseHeight, wh, 0, 0, 0, {seg: 36});
+    cyl(g, r * HUMIDIFIER_TANK_RADIUS, tankHeight, transp(0xcfe6f2, 0.5), 0, baseHeight, 0, {seg: 36});
     cyl(g, r * 0.86, h * 0.36, transp(0x9fd0ea, 0.35), 0, h * 0.33, 0, {seg: 32});
-    cyl(g, r * 0.8, h * 0.12, wh, 0, h * 0.82, 0, {rb: r * 0.9, seg: 32});
+    cyl(g, r * 0.8, h * 0.12, wh, 0, baseHeight + tankHeight, 0, {rb: r * 0.9, seg: 32});
     cyl(g, 0.016, 0.03, mat(0x2b2c2f, 0.4), 0, h * 0.94, 0, {seg: 12});
     part(g, 0.03, 0.006, 0.002, glow(0x7fd9ff), 0, h * 0.16, r + 0.001, 0.001);
     // on a switch, its mist rises only while it is on (D-147)
@@ -15850,43 +15936,97 @@ const GEN: Record<string, Generator> = {
     else part(g, w, h, d, m, 0, 0, 0, Math.min(0.015, w / 4, d / 4, h / 4));
   },
   // ---------- house: utilities, garage, outdoors ----------
-  // Boiler: wall-mounted — a body with a panel and pipes going down; floor-standing — a cabinet with a panel on top.
-  gasBoiler(g, {w, d, h, v, color}) {
-    const wh = enamel(color, 0xf5f5f3);
-    const dk = mat(0x2a2c30, 0.35);
-    const ch = CHROME();
-    const cu = mat(0xb87333, 0.35, 0.6);
-    part(g, w, h, d, wh, 0, 0, 0, 0.03);
-    part(g, w * 0.6, 0.06, 0.004, dk, 0, v === 'floor' ? h - 0.12 : h * 0.12, d / 2 + 0.001, 0.004);
-    part(
+  // The smoked fascia wraps around the porcelain front to the service joint on each side.
+  gasBoiler(g, item) {
+    const {w, d, h, v, color} = item;
+    const {base, top, band, y, knob, knobX} = boilerDimensions(w, h, v);
+    const enamelled = vertexPainted(0.28);
+    const steel = mat(0xd0cfcd, 0.28, 0.58);
+    const shadow = new THREE.Color(0x24262a);
+    const casing = mat(tone(color, {white: 0xc6c8c8, black: 0x414247, steel: 0x72777c}), 0.4, 0.18);
+    const joint = d / 2 - 2 * BOILER_CORNER;
+    // The folded cover has a broad radius at the front and a tight return at the chassis.
+    const cover = part(
       g,
-      w * 0.12,
-      0.02,
-      0.003,
-      glow(0x8fe0ff),
+      w,
+      top - base,
+      3 * BOILER_CORNER,
+      enamelled,
       0,
-      v === 'floor' ? h - 0.1 : h * 0.12 + 0.02,
-      d / 2 + 0.003,
-      0.002,
+      base,
+      d / 2 - 1.5 * BOILER_CORNER,
+      BOILER_CORNER,
     );
-    powerSpots(g, {
-      display: {
-        x: -w * 0.18,
-        y: (v === 'floor' ? h - 0.12 : h * 0.12) + 0.03,
-        z: d / 2 + 0.003,
-        w: w * 0.18,
-        h: 0.045,
-      },
-      displayText: '55°',
-    });
-    if (v !== 'floor')
-      for (let i = 0; i < 4; i++) {
-        const x = -w / 2 + 0.08 + (i * (w - 0.16)) / 3;
-        cyl(g, 0.011, 0.3, i === 1 ? cu : ch, x, -0.3, -d / 2 + 0.1, {seg: 10});
-      }
-    else
-      for (let y = 0.1; y < h * 0.5; y += 0.03)
-        part(g, w * 0.6, 0.006, 0.003, mat(0xdcdcd9, 0.5), 0, y, d / 2 + 0.001, 0.002);
+    const {position} = cover.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const z = position.getZ(i);
+      if (z < -BOILER_CORNER / 2) position.setZ(i, -BOILER_CORNER / 2 + (z + BOILER_CORNER / 2) * 0.1);
+    }
+    // A shallow vertical falloff keeps the broad enamel face legible in the unlit plan.
+    const highlight = new THREE.Color(tone(color, {white: 0xfffefa, steel: 0xbac1c7, black: 0x43464b}));
+    const lowlight = highlight.clone().multiplyScalar(color === 'white' ? 0.84 : 0.5);
+    paintAlong(
+      cover.geometry,
+      lowlight,
+      highlight,
+      i => 0.5 + position.getY(i) / (top - base) - (0.2 * position.getX(i)) / w,
+    );
+    const bodyDepth = d / 2 + joint;
+    const chassis = new RoundedBoxGeometry(w - 0.01, top - base - 0.008, bodyDepth, 1, 0.008);
+    box(g, chassis, casing, 0, (base + top) / 2, -BOILER_CORNER);
+
+    if (!item.power) box(g, paintGeometry(boilerGlass(w, d, band), shadow), enamelled, 0, y, 0);
+    const x = item.mx ? -knobX : knobX;
+    const depth = knob * 0.42;
+    const side = new THREE.CylinderGeometry(knob, knob, depth, 32, 1, true).rotateX(Math.PI / 2);
+    box(g, side, steel, x, y, d / 2 + depth / 2);
+    const rim = new THREE.CylinderGeometry(knob * 0.93, knob, 0.003, 32, 1, true).rotateX(Math.PI / 2);
+    box(g, rim, steel, x, y, d / 2 + depth + 0.0015);
+    box(g, boilerKnob(knob * 0.93), enamelled, x, y, d / 2 + depth + 0.003);
+    if (v === 'floor') {
+      // A recessed louvred intake under the uninterrupted front panel.
+      const plinthDepth = d - 0.056;
+      const plinth = new THREE.BoxGeometry(w - 0.044, base + 0.016, plinthDepth);
+      box(g, paintGeometry(plinth, shadow), enamelled, 0, base / 2 + 0.008, 0);
+      for (const row of [1, 2, 3])
+        box(
+          g,
+          new THREE.BoxGeometry(w - 0.06, 0.003, 0.011),
+          steel,
+          0,
+          (base * row) / 4,
+          plinthDepth / 2 + 0.004,
+        );
+      return;
+    }
+    // A compact concentric flue turns into the wall. Keep the bend inside the item's footprint.
+    const wall = -d / 2;
+    const bend = Math.min(0.088, d * 0.36);
+    const flueZ = wall + bend + 0.054;
+    const flue = new THREE.TorusGeometry(0.054, 0.042, 16, 6, Math.PI / 2).rotateY(-Math.PI / 2);
+    box(g, paintGeometry(flue, highlight), enamelled, 0, top + 0.011, wall + bend);
+    const outlet = new THREE.CylinderGeometry(0.042, 0.042, bend, 16, 1, true).rotateX(Math.PI / 2);
+    box(g, paintGeometry(outlet, highlight), enamelled, 0, top + 0.065, wall + bend / 2);
+    cyl(g, 0.051, 0.014, steel, 0, top, flueZ, {seg: 16});
+    cyl(g, 0.045, 0.019, steel, 0, top + 0.065, wall + 0.0095, {axis: 'z', seg: 16});
+    // The pipes return to the wall beneath the casing, with a union at each connection.
+    const drop = Math.min(0.14, zOf(item) - 0.012);
+    if (drop < 0.09) return;
+    const reach = Math.min(0.103, d * 0.4);
+    for (const offset of [-1.5, -0.5, 0.5, 1.5]) {
+      const x = offset * w * 0.213;
+      const pipe = new THREE.CylinderGeometry(0.011, 0.011, drop - 0.024, 8, 1, true);
+      box(g, pipe, steel, x, -(drop - 0.024) / 2, wall + reach);
+      const elbow = new THREE.TorusGeometry(0.024, 0.011, 8, 3, Math.PI / 2)
+        .rotateY(-Math.PI / 2)
+        .rotateZ(Math.PI);
+      box(g, elbow, steel, x, 0.024 - drop, wall + reach - 0.024);
+      const back = new THREE.CylinderGeometry(0.011, 0.011, reach - 0.024, 8, 1, true).rotateX(Math.PI / 2);
+      box(g, back, steel, x, -drop, wall + (reach - 0.024) / 2);
+      cyl(g, 0.018, 0.028, casing, x, -0.075, wall + reach, {seg: 6});
+      const collar = new THREE.CylinderGeometry(0.011, 0.022, 0.012, 8, 1, true).rotateX(Math.PI / 2);
+      box(g, collar, casing, x, -drop, wall + 0.006);
+    }
   },
   // Electrical panel: a cabinet, a door with a window showing the breakers.
   elPanel(g, {w, d, h, color}) {
@@ -16803,6 +16943,7 @@ const THUMBNAIL_TURN_MS = 12;
 export interface ThumbnailSubject {
   key: string;
   model: string;
+  parts?: FurnitureItem['parts'];
   v?: string;
   w: number;
   d: number;
@@ -16837,6 +16978,7 @@ export function drawThumbnails(
     const entry = byId(subject.model);
     const look = {
       model: subject.model,
+      parts: subject.parts,
       w: subject.w,
       d: subject.d,
       h: subject.h,

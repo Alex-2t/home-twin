@@ -24,6 +24,27 @@ two or three frames that move together. **Use photo** crops an image to the fram
 small copy in the plan. Anyone who can view the home or receive the plan can see the picture. **Reset** removes
 the copy from that frame and shows its catalog print again. Older saved versions can still contain the picture.
 
+## Heating and ventilation
+
+Find **Ventilation grille**, **Extractor fan** and **Dehumidifier** under **Heating & air**. A thermostat
+is in **Utilities**. To show a device working, open **Devices**, choose the same model and tap the outlined
+item. See [Devices](devices.md) for heating, fans, humidifiers and heated floors.
+
+## Show valve position or heating output
+
+In **Furniture**, select a **Column** or **Panel** radiator and choose **Radiator valve**. On a
+**Convector heater**, **Towel warmer** or **Boiler**, choose **Heating level**. Pick the Home Assistant
+entity that reports the valve opening or heating output. Check the room and entity ID when several
+have similar names. Choose **None** to return to the linked thermostat or heating switch.
+
+Zoom in to see the thin red line. It follows the top edge of a radiator or convector. On a **Ladder**
+towel warmer it rises along the right post. On a **Serpentine** it follows the pipe from the bottom
+through each bend. On a wall-mounted or floor-standing **Boiler**, the line runs along the bottom of
+the glass panel. Choose a burner modulation sensor in percent to see the reading beside the heat symbol.
+A switch lights the whole line when on and leaves it dark when off. A short violet mark means the reading
+is missing. Zoom out to see a simplified indicator. If the signal comes from a valve,
+the water may still be cold even when the valve is open. See [Devices](devices.md) for thermostat behavior.
+
 ## Show a device's status
 
 Under **Smart home**, place a model and choose its **Status entity**. For example, link a battery percentage
@@ -228,8 +249,8 @@ Furniture is not linked to any entity by itself. Through other steps:
 
 - A switch or smart plug can be put on the piece it powers (a towel rail, a TV, a kettle): the 3D shows it on or off.
   See [Switches and smart plugs](switches.md).
-- **Devices** can link curtains and blinds you placed here to a Home Assistant `cover`, and places air conditioners from
-  Home Assistant as pieces of furniture. See [Devices](devices.md).
+- **Devices** can link curtains and blinds you placed here to a Home Assistant `cover`, and link a climate appliance
+  to its thermostat, humidity control or fan. See [Devices](devices.md).
 
 ## Good to know
 

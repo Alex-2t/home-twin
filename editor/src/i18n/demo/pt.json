@@ -157,6 +157,7 @@
  "Espresso machine": "Cafeteira espresso",
  "Espresso machine Energy": "Cafeteira espresso Energia",
  "Evening": "Noite",
+ "Range hood": "Coifa",
  "Extractor fan": "Exaustor",
  "Family bathroom": "Banheiro social",
  "Fireside evening": "Noite na lareira",
@@ -607,5 +608,7 @@
  "Window seat floor lamp": "Luminária de piso do banco da janela",
  "Wood stove": "Salamandra a lenha",
  "Workbench strip": "Fita da bancada de trabalho",
- "Worktop strip": "Fita da bancada"
+ "Worktop strip": "Fita da bancada",
+ "Humidifier": "Humidificador",
+ "Supply ventilation": "Ventilação de insuflação"
 }

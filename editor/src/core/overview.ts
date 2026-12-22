@@ -267,6 +267,7 @@ export function roomDevices(
     const base = {entity: d.entity, name: d.name || d.entity};
     // acView's name is the mode (“Heat”), title is the appliance
     if (k === 'ac' || k === 'heat') out.acs.push({...base, kind: k, ...acView(x), title: base.name});
+    else if (k === 'fan' || k === 'humidifier') (out.air ??= []).push(d);
     else if (k === 'cover') out.covers.push({...base, blind: coverModel(d) === 'blind', ...coverView(x)});
     else if (k === 'contact') {
       const contact: RoomContact = {...base, cls: d.cls, ...contactView(x)};
@@ -336,7 +337,11 @@ export function overview(
 function hasSomethingToShow(room: OverviewRoom & {linked: boolean}): boolean {
   if (room.linked) return true;
   const devices =
-    room.dev.acs.length + room.dev.covers.length + room.dev.contacts.length + room.dev.switches.length;
+    room.dev.acs.length +
+    (room.dev.air?.length ?? 0) +
+    room.dev.covers.length +
+    room.dev.contacts.length +
+    room.dev.switches.length;
   return room.lamps.length > 0 || Object.keys(room.climate).length > 0 || devices > 0;
 }
 

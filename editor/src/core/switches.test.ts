@@ -149,7 +149,7 @@ test('what a switch powers by a Danish name, joined words too', () => {
     ['Fryser', 'freezer'],
     ['Håndklædetørrer', 'towelRail'],
     ['Blæser soveværelse', 'fan'],
-    ['Blæser badeværelse', null],
+    ['Blæser badeværelse', 'extractor'],
   ];
   for (const [name, model] of models) assert.equal(switchModel(named(name)), model, name);
 });
@@ -294,9 +294,9 @@ test('the model a switch puts on the plan: by its name or its device among its k
   assert.equal(switchModel(named('Plug 3', {device: 'Microwave'})), 'microwave');
   assert.equal(switchModel(named('Living room TV')), 'tv');
   assert.equal(switchModel(named('Washing machine')), 'washer');
-  assert.equal(switchModel(named('Router')), 'router');
+  assert.equal(switchModel(named('Router')), null, 'a router is no longer offered: its icon');
   assert.equal(switchModel(named('Desk fan')), 'fan');
-  assert.equal(switchModel(named('Bathroom fan')), null, 'a fan in the wall is not a standing one');
+  assert.equal(switchModel(named('Bathroom fan')), 'extractor', 'a fan in the wall is not a standing one');
   assert.equal(switchModel(named('Garden pump')), null, 'a pump: its icon');
   assert.equal(switchModel(named('Balcony')), null, 'not known: its icon');
 });

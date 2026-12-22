@@ -52,15 +52,11 @@
 //   areasUrl    — where to add an area: in HA — '/config/areas/dashboard', outside — a My Home Assistant link,
 //                 which opens the areas page in the user's own HA.
 // Until HA is connected — demo data (mockHA).
+import {climateCommand, thermostatState, type Thermostat} from '../core/thermostat.ts';
+import {fanOptions, humidityModes} from '../core/climate-models.ts';
 import {giveSeenBack} from '../core/seen-lamps.ts';
 import {demoStatistics, demoStateHistory} from './ha-demo.ts';
-import {
-  COVER_TRAVEL_MS,
-  DEFAULT_MAX_TEMP_C,
-  DEFAULT_MIN_TEMP_C,
-  coverModel,
-  isGarageCover,
-} from '../core/devices.ts';
+import {COVER_TRAVEL_MS, coverModel, isGarageCover} from '../core/devices.ts';
 import {GARAGE_DOOR} from '../core/garage-door.ts';
 import type {
   DemoHaData,
@@ -100,11 +96,34 @@ type DemoAttributes = HassAttributes & {
 type DemoCallData = {
   entity_id: string;
   hvac_mode: string;
+  mode: string;
+  humidity: number;
+  percentage: number;
+  preset_mode: string;
+  direction: string;
+  oscillating: boolean;
   temperature: number;
   fan_mode: string;
+  target_temp_low: number;
+  target_temp_high: number;
+  swing_mode: string;
+  swing_horizontal_mode: string;
   position: number;
   brightness_pct: number;
 };
+
+// Only the demo infers the equipment's action from the current readings.
+function demoClimateAction(state: Thermostat): string | undefined {
+  const {on, mode, current, currentHumidity, humidity, low, high, temperature} = state;
+  if (!on) return 'off';
+  if (mode === 'fan_only') return 'fan';
+  if (mode === 'dry')
+    return humidity != null && currentHumidity != null && currentHumidity <= humidity ? 'idle' : 'drying';
+  if (current == null || (temperature == null && low == null)) return undefined;
+  if (mode !== 'cool' && current < (low ?? temperature ?? current)) return 'heating';
+  if (mode !== 'heat' && current > (high ?? temperature ?? current)) return 'cooling';
+  return 'idle';
+}
 
 /** A lamp of a saved plan as the merge reads it: an older file's lamp may lack its points or segments. */
 type SavedLamp = Omit<PlanLight, 'points' | 'segments'> & Partial<Pick<PlanLight, 'points' | 'segments'>>;
@@ -238,6 +257,7 @@ export function mockHA({
   weather = null,
   stats = {},
   extra = [],
+  heatingSignals = {},
 }: DemoHaData): DemoHaLayer {
   const list: HaArea[] = Object.entries(areas).map(([area_id, name]) => ({
     area_id,
@@ -345,6 +365,14 @@ export function mockHA({
     // the light relays, and the switches of the demo's "Favorites" that have an area (a kettle, a towel rail: D-147)
     switches: () => [...switches, ...favoriteSwitches],
     sensors: () => sensors,
+    pm25Sensor: entity => {
+      const id = devices.find(device => device.entity === entity)?.device;
+      if (!id) return;
+      const matches = sensors.filter(
+        sensor => sensor.device === id && sensor.cls === 'pm25' && !sensor.hidden && !sensor.cat,
+      );
+      return matches.length === 1 ? matches[0].entity : undefined;
+    },
     state: e => {
       const v = states[e];
       return typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -478,30 +506,68 @@ export function mockHA({
       if (!x) return Promise.resolve(false);
       const A = x.attributes as DemoAttributes;
       if (domain === 'climate') {
-        const last = A._last || (x.state !== 'off' ? x.state : 'cool');
-        if (service === 'set_hvac_mode' && A.hvac_modes?.includes(data.hvac_mode)) x.state = data.hvac_mode;
-        else if (service === 'turn_off') x.state = 'off';
-        else if (service === 'turn_on') x.state = last;
-        else if (service === 'set_temperature' && Number.isFinite(data.temperature)) {
-          // a demo entity without its own range gets the one the controls show (core/devices.ts acView)
-          const lowest = A.min_temp ?? DEFAULT_MIN_TEMP_C;
-          const highest = A.max_temp ?? DEFAULT_MAX_TEMP_C;
-          A.temperature = Math.max(lowest, Math.min(highest, data.temperature));
-        } else if (service === 'set_fan_mode' && A.fan_modes?.includes(data.fan_mode))
-          A.fan_mode = data.fan_mode;
-        if (x.state !== 'off') A._last = x.state;
-        A.hvac_action =
-          x.state === 'off'
-            ? 'off'
-            : x.state === 'heat'
-              ? A.current_temperature >= A.temperature
-                ? 'idle'
-                : 'heating'
-              : x.state === 'cool'
-                ? A.current_temperature <= A.temperature
-                  ? 'idle'
-                  : 'cooling'
-                : x.state;
+        const state = thermostatState(x);
+        const last = state.on ? x.state : (A._last ?? state.modes.find(m => m !== 'off') ?? 'cool');
+        if (service === 'set_temperature' && state.canRange) {
+          const {target_temp_low: low, target_temp_high: high} = data;
+          if (
+            !Number.isFinite(low) ||
+            !Number.isFinite(high) ||
+            low > high ||
+            low < state.min ||
+            high > state.max
+          )
+            return Promise.resolve(false);
+          A.target_temp_low = low;
+          A.target_temp_high = high;
+        } else {
+          const field = service.startsWith('set_') ? service.slice(4) : 'power';
+          const value = field === 'power' ? 0 : callData[field];
+          if (typeof value !== 'string' && typeof value !== 'number') return Promise.resolve(false);
+          const command = climateCommand(state, field, value);
+          if (!command || command.service !== service) return Promise.resolve(false);
+          if (service === 'turn_off') x.state = 'off';
+          else if (service === 'turn_on') x.state = last;
+          else if (service === 'set_hvac_mode') x.state = data.hvac_mode;
+          else Object.assign(A, command.data);
+        }
+        A._last = x.state === 'off' ? last : x.state;
+        A.hvac_action = demoClimateAction(thermostatState(x));
+        // Only the demo simulates heater output. Live heaters report independently.
+        const sourceId = heatingSignals[e];
+        const source = entities[sourceId];
+        if (source) {
+          const heating = A.hvac_action === 'heating';
+          const fullOutputDegrees = 4;
+          const percent = heating
+            ? Math.min(100, Math.round((100 * (A.temperature - A.current_temperature)) / fullOutputDegrees))
+            : 0;
+          if (sourceId.startsWith('switch.')) source.state = heating ? 'on' : 'off';
+          else if (sourceId.startsWith('sensor.')) source.state = String(percent);
+          else {
+            source.state = heating ? 'open' : 'closed';
+            source.attributes.current_position = percent;
+          }
+        }
+      } else if (domain === 'fan' && service === 'set_percentage') {
+        A.percentage = data.percentage;
+        delete A.preset_mode;
+      } else if (domain === 'fan' && service === 'set_preset_mode') {
+        if (!fanOptions(x).presets.includes(data.preset_mode)) return Promise.resolve(false);
+        A.preset_mode = data.preset_mode;
+      } else if (domain === 'fan' && service === 'oscillate') {
+        if (!fanOptions(x).oscillation || typeof data.oscillating !== 'boolean')
+          return Promise.resolve(false);
+        A.oscillating = data.oscillating;
+      } else if (domain === 'fan' && service === 'set_direction') {
+        if (!fanOptions(x).direction || !['forward', 'reverse'].includes(data.direction))
+          return Promise.resolve(false);
+        A.direction = data.direction;
+      } else if (domain === 'humidifier' && service === 'set_humidity') {
+        A.humidity = data.humidity;
+      } else if (domain === 'humidifier' && service === 'set_mode') {
+        if (!humidityModes(x).includes(data.mode)) return Promise.resolve(false);
+        A.mode = data.mode;
       } else if (domain === 'cover') moveCover(e, x, service, data.position);
       // the valve moves for a couple of seconds, like a real ball-valve actuator: opening / closing → open / closed
       // robot: cleaning, pause; return to dock — it drives and docks a few seconds later
@@ -547,6 +613,11 @@ export function mockHA({
           ssubs.forEach(f => f());
         }, 1800);
       } else return Promise.resolve(false);
+      if (domain === 'humidifier' && A.current_humidity != null && A.humidity != null) {
+        const drying = A.device_class === 'dehumidifier';
+        const working = drying ? A.current_humidity > A.humidity : A.current_humidity < A.humidity;
+        A.action = x.state === 'off' ? 'off' : !working ? 'idle' : drying ? 'drying' : 'humidifying';
+      }
       return Promise.resolve(true).then(r => {
         ssubs.forEach(f => f());
         return r;

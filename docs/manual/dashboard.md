@@ -165,7 +165,14 @@ it, each only when the room has something for it:
    on, or turns on the main lights. A slow lamp shows **Turning on…**; one that does not answer in 8 seconds shows **No
    response**. See [Lights](lights.md).
 2. **Climate**: temperature, humidity and CO₂, each with a graph of the last hours (see [Sensors](sensors.md)).
-3. **Air conditioners**: the remote of each air conditioner or thermostat (see [Devices](devices.md)).
+3. **Heating & air** groups air conditioners, thermostats, fans and humidity controls. With several devices,
+   tap a thermostat or air conditioner's name to see its dial or the two limits of its target range.
+   A thermostat shows its target on the glass. A white tick marks the room reading.
+   The remote also offers presets, humidity, fan speed and swing when the device supports them.
+   A humidifier shows its target humidity
+   around the tank and its action on the base. A dehumidifier shows its target on the glass and the measured
+   humidity beside a drop. Tap a linked appliance in 3D to find its controls, including **Mode** when
+   available. A fan or air purifier can also offer **Oscillation** and **Rotation**. See [Devices](devices.md).
 4. **Curtains**: open, stop, close and a slider for each curtain or blind.
 5. **Devices**: a garage door opener's tile (see [Doors, windows and garage doors](doors-and-windows.md)) and a tile for
    each switch that is not a light (see [Switches and smart plugs](switches.md)).
@@ -216,8 +223,8 @@ floor, whichever one the panel shows.
 6. Tap **Done**, or **Cancel**. **Restore default** puts back the usual cards in their usual order.
 
 The overview's cards are **Now**, **Scenes**, **Rooms**, **Lights & climate**, **Security**, **Cleaning** and
-**Statistics**; a room's are **Lighting**, **Climate**, **Air conditioners**, **Curtains**, **Devices** and **More in
-the room**. A Favorites tile switches a light, switch, fan, siren, humidifier or toggle helper, runs a scene or script,
+**Statistics**; a room's are **Lighting**, **Climate**, **Heating & air**, **Curtains**, **Devices** and **More in
+the room**. A custom card's tile switches a light, switch, fan, siren, humidifier or toggle helper, runs a scene or script,
 presses a button, and opens or closes a cover. The opener of a garage door on the plan keeps its own tile there,
 whichever floor is shown: closed, it asks **Tap again to open** first, and a tap while the door runs stops it. Anything
 else (a lock, a valve, a sensor, a camera…) opens its window in

@@ -911,7 +911,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       // devices from HA (D-048): curtains — how far open, air conditioners — the airflow, open windows and doors glow
       const live = liveScene(plan, ha);
       // the switches (D-147): an appliance on or off, a switch of nothing the catalog has as its icon
-      const switchesNow = switchScene(plan, ha.switches?.() ?? [], entity => ha.entity?.(entity));
+      const switchesNow = switchScene(
+        plan,
+        ha.switches?.() ?? [],
+        entity => ha.entity?.(entity),
+        ha.pm25Sensor,
+      );
       ed.view.setFurniture(planFurniture(plan, {...live, power: switchesNow.power}));
       ed.view.setSensors(ed.spots!); // update set them before this frame
       ed.view.setClimate?.(live.climate);
@@ -921,10 +926,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.view.setVacuums?.(live.vacuums);
       // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
       const present = roomsWithSomeoneNow(plan.rooms, ha);
-      const presentKey = present.join('|');
+      const presentKey = JSON.stringify([present, switchesNow.heated]);
       if (presentKey !== keys.presence) {
         keys.presence = presentKey;
-        ed.view.setPresence?.(present);
+        ed.view.setPresence?.(present, switchesNow.heated);
       }
       const placed = plan.lights.filter(l => l.placed);
       const ceiling = ceilingOf(plan);

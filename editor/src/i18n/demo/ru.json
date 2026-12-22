@@ -157,7 +157,8 @@
  "Espresso machine": "Кофемашина",
  "Espresso machine Energy": "Кофемашина Энергия",
  "Evening": "Вечер",
- "Extractor fan": "Вытяжка",
+ "Range hood": "Кухонная вытяжка",
+ "Extractor fan": "Вытяжной вентилятор",
  "Family bathroom": "Общая ванная",
  "Fireside evening": "Вечер у камина",
  "Firewood rack": "Дровница",
@@ -607,5 +608,7 @@
  "Window seat floor lamp": "Торшер у окна",
  "Wood stove": "Дровяная печь",
  "Workbench strip": "Подсветка верстака",
- "Worktop strip": "Подсветка столешницы"
+ "Worktop strip": "Подсветка столешницы",
+ "Humidifier": "Увлажнитель",
+ "Supply ventilation": "Приточная вентиляция"
 }

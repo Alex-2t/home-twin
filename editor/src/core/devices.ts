@@ -4,6 +4,8 @@
 // an opening (a contact sensor, a garage door's opener); made means the item was placed together with the device: remove the device
 // and it goes too.
 // Devices and their states come from the HA layer (editor/ha.ts): devices() → [{entity, name, area, domain, cls}], entity(e) → {state, attributes}.
+import {thermostatState} from './thermostat.ts';
+import {climateModels, suggestedModel} from './climate-models.ts';
 import {t} from '../i18n/i18n.ts';
 import {WALL, area, pointIn, openingCoords} from './geometry.ts';
 import {byId, zOf} from './catalog.ts';
@@ -19,7 +21,6 @@ import type {
   FurnitureItem,
   HaDevice,
   HaLayer,
-  HassAttributes,
   HassEntityState,
   Opening,
   PlacedOpening,
@@ -31,13 +32,14 @@ import type {
 } from './types.ts';
 
 /** What a device is (deviceKind): an air conditioner, a thermostat or boiler, a cover, a contact sensor. */
-export type DeviceKind = 'ac' | 'heat' | 'cover' | 'contact';
+export type DeviceKind = 'ac' | 'heat' | 'fan' | 'humidifier' | 'cover' | 'contact';
 /** An entity's state as the device views read it: its state, and its attributes when it has them. */
 type EntityState = Pick<HassEntityState, 'state'> & Partial<Pick<HassEntityState, 'attributes'>>;
 /** What telling a device's kind reads: its domain, and its name and class when it has them. */
 type DeviceInfo = Pick<HaDevice, 'domain'> & Partial<Pick<HaDevice, 'name' | 'cls'>>;
 /** What placing devices reads and changes of a plan; a plan from an older editor may have no devices yet. */
-type DevicePlan = Pick<Plan, 'rooms' | 'openings' | 'furniture' | 'wall'> & Partial<Pick<Plan, 'devices'>>;
+type DevicePlan = Pick<Plan, 'rooms' | 'openings' | 'furniture' | 'wall'> &
+  Partial<Pick<Plan, 'devices' | 'switches'>>;
 /** Edge i of a room (edge): its ends, length, direction and inward normal. */
 interface RoomSide {
   i: number;
@@ -105,7 +107,7 @@ export interface VacuumSpot {
 type Interval = [number, number];
 
 const CONTACT = new Set<string | null | undefined>(['door', 'window', 'garage_door', 'opening']);
-// What the device is: ac is an air conditioner, heat is a thermostat or boiler (heating only: not in the model, a setpoint in the panel),
+// What the device is: ac is an air conditioner, heat is a thermostat or boiler (heating only),
 // cover is curtains or blinds, contact is a window or door contact sensor; null means not ours. x is the HA state (entity), if any:
 // for climate, the modes tell whether it cools; without a state, go by the name.
 // heat_cool (holds a range) also occurs on boilers, so it does not mean an air conditioner by itself (live HA: “Boiler thermostat” has off, heat_cool, heat)
@@ -114,6 +116,7 @@ const AC_NAME = /кондиц|сплит|air ?con|a\/c|\bac\b|klima|climatis|air
 const HEAT_NAME =
   /термостат|кот[её]л|батаре|радиатор|отоплен|т[её]пл\S* пол|thermostat|boiler|radiator|heating|heater|floor heat|heizung|heizkörper|fußboden|chaudière|radiateur|chauffage|caldera|calefacc|radiador|caldaia|termosifone|riscaldamento|ketel|verwarming|kocioł|grzejnik|ogrzewanie|caldeira|aquecimento|varme(?!pumpe)|kedel|gasfyr|oliefyr|pillefyr|暖气|锅炉|地暖|温控/i;
 export function deviceKind(d: DeviceInfo, x?: EntityState | null): DeviceKind | null {
+  if (d.domain === 'fan' || d.domain === 'humidifier') return d.domain;
   if (d.domain === 'climate') {
     const m = x?.attributes?.hvac_modes;
     if (Array.isArray(m) && m.length) return m.some(k => COOLS.includes(k)) ? 'ac' : 'heat';
@@ -124,8 +127,8 @@ export function deviceKind(d: DeviceInfo, x?: EntityState | null): DeviceKind | 
   if (d.domain === 'cover') return coverModel(d) ? 'cover' : null;
   return d.domain === 'binary_sensor' && CONTACT.has(d.cls) ? 'contact' : null;
 }
-// which of these are placed in the model (a thermostat has no model)
-export const PLACEABLE = new Set<DeviceKind | null>(['ac', 'cover', 'contact']);
+// which of these are placed in the model
+export const PLACEABLE = new Set<DeviceKind | null>(['ac', 'heat', 'fan', 'humidifier', 'cover', 'contact']);
 // The thermostat of a central system (ecobee, Nest: heat, cool, heat_cool) cools, yet it has no unit on a wall: auto-place does not hang
 // a split air conditioner for it (it can still be placed by hand)
 const THERMO = /термостат|thermostat|thermostaat|termostat|ecobee|\bnest\b|温控/i;
@@ -227,13 +230,17 @@ function itemAt(
 
 // A binding is alive while its item or opening exists; otherwise the device is “not in the model”. No entity: none.
 export const recOf = (
-  plan: Pick<DevicePlan, 'furniture' | 'openings' | 'devices'>,
+  plan: Pick<DevicePlan, 'furniture' | 'openings' | 'devices' | 'rooms'>,
   entity: string | null | undefined,
 ): PlanDevice | null =>
   (plan.devices || []).find(
     x =>
       x.entity === entity &&
-      (x.furn ? plan.furniture.some(f => f.id === x.furn) : plan.openings.some(o => o.id === x.opening)),
+      (x.floorRoom
+        ? plan.rooms.some(r => r.id === x.floorRoom && !r.solid)
+        : x.furn
+          ? plan.furniture.some(f => f.id === x.furn)
+          : plan.openings.some(o => o.id === x.opening)),
   ) || null;
 // The rooms of an opening: its own and the one on the other side of the wall.
 export function openingRooms(plan: DevicePlan, o: Opening): Room[] {
@@ -558,6 +565,55 @@ export function autoPlace(
     n++;
   };
   const todo = devs.filter(d => PLACEABLE.has(kind(d)) && !recOf(plan, d.entity));
+  // A unique match in both directions: two thermostats in one area must not race for a radiator.
+  const candidates = new Map<HaDevice, FurnitureItem[]>();
+  for (const device of todo) {
+    if (!isAppliance(device, kind(device))) continue;
+    const room = roomOfArea(plan, device.area);
+    const suggestion = suggestedModel(device);
+    if (!room) continue;
+    if (suggestion === 'floorHeat') {
+      if (
+        !seenOnly &&
+        !todo.some(
+          other =>
+            other !== device &&
+            other.domain === 'climate' &&
+            suggestedModel(other) === 'floorHeat' &&
+            roomOfArea(plan, other.area) === room,
+        )
+      ) {
+        if (bindAppliance(plan, device, {floorRoom: room.id})) n++;
+      }
+      continue;
+    }
+    const compatible = climateModels(device);
+    const matches = plan.furniture.filter(
+      item =>
+        inRoom(item, room) &&
+        compatible.includes(item.model) &&
+        !usedF.has(item.id) &&
+        !plan.switches?.some(note => note.furn === item.id),
+    );
+    const exact = matches.filter(item => item.model === suggestion);
+    candidates.set(
+      device,
+      exact.length
+        ? exact
+        : matches.filter(
+            item => suggestion === 'thermostat' && ['radiator', 'convector'].includes(item.model),
+          ),
+    );
+  }
+  for (const [device, items] of candidates) {
+    if (
+      items.length !== 1 ||
+      [...candidates.values()].some(other => other !== items && other.includes(items[0]))
+    )
+      continue;
+    usedF.add(items[0].id);
+    add(device, {furn: items[0].id});
+  }
   for (const d of todo.filter(d => kind(d) === 'ac' && !isCentral(d))) {
     const r = roomOfArea(plan, d.area);
     if (!r) continue;
@@ -587,7 +643,7 @@ export function autoPlace(
     const busy = new Set(
       plan.devices
         .map(x => plan.furniture.find(f => f.id === x.furn))
-        .filter((f): f is FurnitureItem => !!f && f.model !== 'aircon')
+        .filter((f): f is FurnitureItem => !!f && (f.model === 'curtains' || f.model === 'blind'))
         .map(f => f.id),
     );
     // A cover already hanging at a glazed door (placed in “Furniture”, or by the AI build) takes the device of its kind named
@@ -672,6 +728,61 @@ export function autoPlace(
     garageDoorFor(plan, d, o);
   }
   return n;
+}
+
+export function isAppliance(device: HaDevice, kind: DeviceKind | null): boolean {
+  return kind === 'heat' || kind === 'fan' || kind === 'humidifier' || isCentral(device);
+}
+
+export function wallAppliance(
+  plan: DevicePlan,
+  item: FurnitureItem,
+  wall: {room: string; edge: number; t: number},
+): FurnitureItem | null {
+  const room = plan.rooms.find(candidate => candidate.id === wall.room);
+  if (!room) return null;
+  const side = edge(room, wall.edge);
+  const margin = item.w / 2 + WALL.inner;
+  if (side.L < 2 * margin) return null;
+  const offset = Math.max(margin, Math.min(side.L - margin, wall.t));
+  const pose = itemAt(plan, item.model, side, offset, {d: item.d});
+  return {...item, x: pose.x, y: pose.y, rot: pose.rot};
+}
+
+// Validate before removing the old binding. A failed drop leaves both the device and its original model intact.
+export function bindAppliance(
+  plan: DevicePlan,
+  device: HaDevice,
+  target: {floorRoom: string} | {item: FurnitureItem; made?: boolean},
+): boolean {
+  const previous = recOf(plan, device.entity);
+  let binding: Partial<PlanDevice>;
+  if ('floorRoom' in target) {
+    if (
+      device.domain !== 'climate' ||
+      !plan.rooms.some(room => room.id === target.floorRoom && !room.solid) ||
+      plan.devices?.some(record => record.floorRoom === target.floorRoom && record.entity !== device.entity)
+    )
+      return false;
+    binding = {floorRoom: target.floorRoom};
+  } else {
+    const item = target.item;
+    if (
+      !climateModels(device).includes(item.model) ||
+      plan.switches?.some(note => note.furn === item.id) ||
+      plan.devices?.some(record => record.furn === item.id && record.entity !== device.entity)
+    )
+      return false;
+    if (target.made ? plan.furniture.some(f => f.id === item.id) : !plan.furniture.includes(item))
+      return false;
+    if (previous?.furn === item.id) return true;
+    binding = {furn: item.id, ...(target.made ? {made: true} : {})};
+  }
+  if (previous) unplace(plan, previous);
+  if ('item' in target && target.made) plan.furniture.push(target.item);
+  plan.devices = (plan.devices ?? []).filter(record => record.entity !== device.entity);
+  plan.devices.push({id: newId(plan, 'd'), entity: device.entity, ...binding});
+  return true;
 }
 
 // Place by hand: an air conditioner onto a room edge (at t along it), a cover onto a window or a glazed door, a sensor onto an opening.
@@ -792,30 +903,28 @@ export const TONE: Record<string, string> = {
   dry: 'dry',
   fan_only: 'fan',
 };
-// the setpoint range of an air conditioner or heater that does not give its own (min_temp, max_temp), °C
-export const DEFAULT_MIN_TEMP_C = 7;
-export const DEFAULT_MAX_TEMP_C = 35;
+export {DEFAULT_MIN_TEMP_C, DEFAULT_MAX_TEMP_C} from './thermostat.ts';
 // How long a cover's motor takes from fully open to fully closed (D-122): a curtain motor moves about 15 cm/s, each drape over 1–1.5 m;
 // a tubular roller-blind motor about 7 cm/s over a 1.5 m window. The demo's covers move at this pace and the model glides at it.
 export const COVER_TRAVEL_MS = {curtains: 10000, blind: 20000} as const;
 export function acView(x: EntityState | null | undefined): AcView {
-  if (!x || ['unavailable', 'unknown'].includes(x.state)) return {ok: false, on: false};
-  const A: HassAttributes = x.attributes || {};
-  const mode = x.state;
+  const view = thermostatState(x);
+  const mode = view.mode;
+  if (!mode) return {ok: false, on: false};
   return {
     ok: true,
-    on: mode !== 'off',
+    on: view.on,
     mode,
     tone: TONE[mode] || 'cool',
     name: MODES()[mode] || mode,
-    temp: finite(A.temperature) ? A.temperature : null,
-    current: finite(A.current_temperature) ? A.current_temperature : null,
-    min: finite(A.min_temp) ? A.min_temp : DEFAULT_MIN_TEMP_C,
-    max: finite(A.max_temp) ? A.max_temp : DEFAULT_MAX_TEMP_C,
-    step: finite(A.target_temp_step) && A.target_temp_step > 0 ? A.target_temp_step : 0.5,
-    fan: A.fan_mode,
-    action: A.hvac_action,
-    modes: A.hvac_modes || [],
+    temp: view.temperature ?? null,
+    current: view.current ?? null,
+    min: view.min,
+    max: view.max,
+    step: view.step,
+    fan: view.fan,
+    action: view.action,
+    modes: view.modes,
   };
 }
 export function coverView(x: EntityState | null | undefined): CoverView {
@@ -866,7 +975,7 @@ export function liveScene(
         const view = coverView(x);
         out.open.set(f.id, view.open);
         if (view.moving) out.heading.set(f.id, view.closing ? -1 : 1);
-      } else if (k === 'ac') {
+      } else if (k === 'ac' && f.model === 'aircon') {
         const v = acView(x);
         out.climate.push({id: rec.entity, f, on: v.on, tone: v.tone, fan: v.fan});
       }

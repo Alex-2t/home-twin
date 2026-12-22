@@ -255,7 +255,7 @@ export function deviceKit(): DeviceKit {
           },
         },
       ),
-    // thermostat: heating only — not an air conditioner, not in the model, the dashboard shows the setpoint
+    // thermostat: heating only — the dashboard shows the setpoint
     thermostat: (id, name, area, temp, cur) =>
       put(
         {entity: 'climate.' + id, name, area, domain: 'climate'},

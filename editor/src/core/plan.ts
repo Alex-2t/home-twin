@@ -160,9 +160,13 @@ export function addRoom(plan: Pick<Plan, 'rooms'>, polygon: Outline, name?: stri
   plan.rooms.push(room);
   return room;
 }
-export function removeRoom(plan: Pick<Plan, 'rooms' | 'openings'>, id: string): void {
+export function removeRoom(
+  plan: Pick<Plan, 'rooms' | 'openings'> & Partial<Pick<Plan, 'devices'>>,
+  id: string,
+): void {
   plan.rooms = plan.rooms.filter(r => r.id !== id);
   plan.openings = plan.openings.filter(o => o.at.room !== id);
+  if (plan.devices) plan.devices = plan.devices.filter(record => record.floorRoom !== id);
 }
 // Inserting or removing a corner shifts edge indices: reattach openings by their previous position.
 export function reattachOpenings(plan: Pick<Plan, 'rooms' | 'openings'>, beforeRooms: Room[]): void {

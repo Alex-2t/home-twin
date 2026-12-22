@@ -10,12 +10,15 @@
 // A kind with a 3D look of its own (a hood's fan, a towel rail's warmth) will take the item's place from the default light,
 // kind by kind: the table below is where a kind is added. What the owner told is kept in plan.switches (types.ts PlanSwitch).
 // Data only: no DOM, no Three.
+import {appliancePower, climateModels, type FanView, type HumidityView} from './climate-models.ts';
+import {thermostatState, type Thermostat} from './thermostat.ts';
+import {supportsHeatingSignal, heatingSignalPower, type ValveReading} from './radiator.ts';
 import {smartIds} from './accessories.ts';
 import {smartState, validSignal} from './smart-state.ts';
 import {N} from '../i18n/i18n.ts';
 import {pointIn} from './geometry.ts';
 import {re} from './fixtures.ts';
-import {roomOfArea} from './sensors.ts';
+import {METRICS, roomOfArea} from './sensors.ts';
 import {switchLightScore} from './switch-light.ts';
 import type {
   FurnitureItem,
@@ -77,7 +80,7 @@ export const SWITCH_KINDS: readonly SwitchKindInfo[] = [
     chip: N('Fan|switch chip'),
     icon: 'fan',
     tile: 'fan',
-    items: ['hood', 'fan'],
+    items: ['hood', 'fan', 'ventGrille', 'extractor'],
     ask: false,
   },
   {
@@ -125,7 +128,7 @@ export const SWITCH_KINDS: readonly SwitchKindInfo[] = [
     chip: N('Air|switch chip'),
     icon: 'wind',
     tile: 'wind',
-    items: ['purifier', 'humidifier'],
+    items: ['purifier', 'humidifier', 'dehumidifier'],
     model: 'purifier',
     ask: false,
   },
@@ -145,8 +148,8 @@ export const SWITCH_KINDS: readonly SwitchKindInfo[] = [
     chip: N('Network|switch chip'),
     icon: 'router',
     tile: 'wifi',
+    // a router is no longer offered (catalog.ts): a network switch binds to one already on the plan, else stands as its icon
     items: ['router', 'netRack'],
-    model: 'router',
     ask: true,
   },
   {
@@ -461,6 +464,12 @@ const MODEL_WORDS: Array<[string, RegExp]> = [
     ),
   ],
   [
+    'dehumidifier',
+    re(
+      'осушител|dehumidif|entfeuchter|déshumidif|deshumidif|deumidific|ontvochtig|osuszacz|desumidif|affugter|除湿',
+    ),
+  ],
+  [
     'humidifier',
     re(
       'увлажнител|humidifier|befeuchter|humidificateur|humidificador|umidificatore|bevochtiger|nawilżacz|umidificador|luftfugter|加湿器',
@@ -478,25 +487,18 @@ const MODEL_WORDS: Array<[string, RegExp]> = [
       'холодильник|fridge|refrigerator|kühlschrank|réfrigérateur|refrigerateur|frigo|nevera|refrigerador|frigorífico|frigorifico|frigorifero|koelkast|lodówk|geladeira|køleskab|vinkøleskab|冰箱',
     ),
   ],
-  [
-    'router',
-    re(
-      'роутер|маршрутизатор|модем|router|modem|wi-?fi|access point|fritz|keenetic|mikrotik|routeur|enrutador|módem|roteador|路由|调制解调器',
-    ),
-  ],
   ['netRack', re('сервер|server|nas(?![a-z])|homelab|rack|serveur|servidor|serwer|服务器|机柜')],
   ['aquarium', re('аквариум|aquarium|aquário|aquario|acuario|acquario|akwarium|akvari|鱼缸|水族')],
 ];
 
-// A fan in a bathroom, a toilet or over the hob is an extractor in the wall, not a standing fan: it has its icon.
+// A fan in a bathroom, a toilet or over the hob is an extractor in the wall, not a standing fan.
 const IN_WALL_FAN = re(
   'ванн|туалет|санузел|вытяжн|bath|toilet|wc(?![a-z])|extract|exhaust|bad|toilette|baño|bagno|badkamer|łazienk|banheiro|udsugning|卫生间|浴室',
 );
 
 /**
  * The catalog item a switch puts on the plan: the one its name (then its device's name) names among its kind's items, else
- * its kind's own (a "Kitchen plug" a kettle); none for a light, a kind not known, or one of nothing the catalog has (a pump,
- * a bathroom fan): its icon stands there instead.
+ * its kind's own (a "Kitchen plug" a kettle); none for a light, a kind not known, or one of nothing the catalog has (a pump): its icon stands there instead.
  */
 export function switchModel(
   sw: Pick<HaSwitch, 'name' | 'icon' | 'device'>,
@@ -508,10 +510,11 @@ export function switchModel(
   for (const text of [sw.name, sw.device ?? '']) {
     for (const [model, words] of MODEL_WORDS) {
       if (!info.items.includes(model) || !words.test(text)) continue;
-      if (model === 'fan' && IN_WALL_FAN.test(sw.name)) return null;
+      if (model === 'fan' && IN_WALL_FAN.test(sw.name)) return 'extractor';
       return model;
     }
   }
+  if (kind === 'vent' && IN_WALL_FAN.test(sw.name)) return 'extractor';
   return info.model ?? null;
 }
 
@@ -739,6 +742,14 @@ export function roomSwitches(
 
 /** A switch's state in 3D: whether it is on, whether Home Assistant answers, and its kind's icon (editor/icons.ts). */
 export interface SwitchPower {
+  /** The boiler thermostat explicitly reports idle while still enabled. */
+  standby?: boolean;
+  valve?: ValveReading;
+  thermostat?: Thermostat;
+  fan?: FanView;
+  humidity?: HumidityView;
+  /** Fan speed as a fraction of full speed, when reported. */
+  speed?: number;
   mowing?: boolean;
   level?: number;
   on: boolean;
@@ -754,17 +765,49 @@ export interface SwitchMark extends SwitchPower {
 
 /** What the 3D view shows of the switches: each powered item's state (by item id), and the icons standing by themselves. */
 export interface SwitchScene {
+  heated: string[];
   power: Map<string, SwitchPower>;
   marks: SwitchMark[];
 }
 
 /** The switches as the 3D view shows them, for those Home Assistant still has. */
 export function switchScene(
-  plan: Pick<Plan, 'furniture'> & Partial<Pick<Plan, 'switches'>>,
+  plan: Pick<Plan, 'furniture'> & Partial<Pick<Plan, 'switches' | 'devices'>>,
   switches: Array<Pick<HaSwitch, 'entity' | 'name' | 'icon' | 'device' | 'outlet'>>,
   entityOf: EntityOf,
+  pm25Sensor?: (entity: string) => string | undefined,
 ): SwitchScene {
-  const out: SwitchScene = {power: new Map(), marks: []};
+  const out: SwitchScene = {power: new Map(), marks: [], heated: []};
+  for (const record of plan.devices ?? []) {
+    const domain = record.entity.split('.')[0];
+    if (!['fan', 'humidifier', 'climate'].includes(domain)) continue;
+    const state = entityOf(record.entity);
+    const power = appliancePower(record.entity, state);
+    if (record.floorRoom && domain === 'climate' && power.on) out.heated.push(record.floorRoom);
+    const item = plan.furniture.find(f => f.id === record.furn);
+    if (item?.model === 'thermostat' && domain === 'climate') power.thermostat = thermostatState(state);
+    if (
+      item?.model === 'gasBoiler' &&
+      power.ok &&
+      state?.state !== 'off' &&
+      state?.attributes.hvac_action === 'idle'
+    )
+      power.standby = true;
+    if (item?.model === 'purifier' && power.fan && ['on', 'idle'].includes(power.fan.action)) {
+      const sensor = pm25Sensor?.(record.entity);
+      const reading = sensor && entityOf(sensor);
+      if (
+        reading &&
+        typeof reading.state === 'string' &&
+        reading.state.trim() &&
+        /^(?:µ|μ|u)g\/m(?:³|3)$/.test(reading.attributes.unit_of_measurement ?? '')
+      ) {
+        const value = Number(reading.state);
+        if (METRICS.find(metric => metric.cls === 'pm25')?.sane?.(value)) power.fan.pm25 = value;
+      }
+    }
+    if (item && climateModels({domain}).includes(item.model)) out.power.set(item.id, power);
+  }
   for (const item of plan.furniture)
     if (smartIds.has(item.model) && validSignal(item.displayEntity))
       out.power.set(item.id, smartState(entityOf(item.displayEntity)));
@@ -782,6 +825,9 @@ export function switchScene(
     if (item) out.power.set(item.id, power);
     else if (note.at) out.marks.push({id: note.entity, at: note.at, ...power});
   }
+  for (const item of plan.furniture)
+    if (supportsHeatingSignal(item.model) && validSignal(item.displayEntity))
+      out.power.set(item.id, heatingSignalPower(item.displayEntity, entityOf(item.displayEntity)));
   return out;
 }
 

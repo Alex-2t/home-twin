@@ -10,7 +10,7 @@ hold two areas, such as a kitchen-living room with no wall between the kitchen a
 ## What the link does
 
 - **Lights** lists Home Assistant's lights by area, and a light goes into the room of its area.
-- **Devices** places air conditioners, curtains and blinds, and door and window sensors in the room of their area.
+- **Devices** places climate devices, curtains and blinds, and door and window sensors in the room of their area.
 - A room's temperature, humidity and CO₂ come from its area: first the sensors set in the area's own settings in Home
   Assistant, else a `sensor` of device class `temperature`, `humidity` or `carbon_dioxide` in that area.
 - On the dashboard, a room's page shows its area's climate devices, curtains and blinds, door and window sensors and

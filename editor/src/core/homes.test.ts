@@ -14,7 +14,8 @@ import {isHex} from './color.ts';
 import {furnitureConflicts, setRoomArea} from './layout.ts';
 import {autoPlace as autoLights} from './light-place.ts';
 import {recommend, orphans, isClimate, fitsAuto, roomOfArea} from './sensors.ts';
-import {autoPlace as autoDevices, deviceKind, PLACEABLE, recOf, isCentral} from './devices.ts';
+import {suggestedModel} from './climate-models.ts';
+import {autoPlace as autoDevices, deviceKind, PLACEABLE, recOf, isAppliance} from './devices.ts';
 import {planWalls, planSpots} from './plan-scene.ts';
 import {mockHA, haPlanLights, mergePlanLights} from '../editor/ha.ts';
 import type {
@@ -236,7 +237,8 @@ async function checkFloor(
       .filter(
         d =>
           PLACEABLE.has(deviceKind(d, ent(d.entity))) &&
-          !isCentral(d) &&
+          // Climate appliances with no matching furniture wait for manual placement.
+          (!isAppliance(d, deviceKind(d, ent(d.entity))) || suggestedModel(d) === 'floorHeat') &&
           on(d.area) &&
           !recOf(plan, d.entity),
       )

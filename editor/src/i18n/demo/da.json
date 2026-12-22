@@ -157,6 +157,7 @@
  "Espresso machine": "Espressomaskine",
  "Espresso machine Energy": "Espressomaskine Energi",
  "Evening": "Aften",
+ "Range hood": "Emhætte",
  "Extractor fan": "Udsugning",
  "Family bathroom": "Badeværelse",
  "Fireside evening": "Aften ved pejsen",
@@ -607,5 +608,7 @@
  "Window seat floor lamp": "Standerlampe ved vinduesbænken",
  "Wood stove": "Brændeovn",
  "Workbench strip": "Arbejdsbænk LED-strip",
- "Worktop strip": "Bordplade LED-strip"
+ "Worktop strip": "Bordplade LED-strip",
+ "Humidifier": "Luftfugter",
+ "Supply ventilation": "Indblæsning"
 }

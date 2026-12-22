@@ -58,6 +58,8 @@ function fakeHass(over: FakeHassOptions = {}): FakeHass {
       'sensor.ts': st('2026-11-08', {device_class: 'timestamp'}),
       'binary_sensor.leak': st('off', {device_class: 'moisture'}),
       'sensor.leak_bat': st('80', {device_class: 'battery', unit_of_measurement: '%'}),
+      'fan.vent': st('on', {percentage: 60}),
+      'humidifier.dry': st('on', {device_class: 'dehumidifier', humidity: 55}),
       'climate.ac': st('cool', {temperature: 22}),
       'weather.home': st('cloudy', {temperature: 12, apparent_temperature: 10}),
       'sun.sun': st('above_horizon', {
@@ -122,6 +124,8 @@ test("areas, lamps, sensors: the area is its own or the device's; no hidden or s
   assert.equal(ha.state('sensor.t'), 21.5);
   assert.equal(ha.state('light.k'), null);
   assert.equal(ha.entity('climate.ac')?.attributes.temperature, 22);
+  assert.equal(ha.devices().find(device => device.entity === 'fan.vent')?.domain, 'fan');
+  assert.equal(ha.devices().find(device => device.entity === 'humidifier.dry')?.cls, 'dehumidifier');
   const leak = ha.devices().find(d => d.entity === 'binary_sensor.leak');
   assert.equal(leak?.battery, 'sensor.leak_bat', 'the charge is an entity of the same device');
   assert.equal(leak?.device, 'd1', "its device id: Preview's statistics show a device's entities as one row");
@@ -706,4 +710,40 @@ test('the island uses the HA home first, then its home zone, without any weather
   ha.update({...h, config: {latitude: -33.865, longitude: 151.21, time_zone: 'Australia/Sydney'}});
   assert.equal(ha.homeConfig?.()?.time_zone, 'Australia/Sydney');
   assert.equal(assistantSunLocation(ed)?.lng, 151.21);
+});
+
+test('a fan uses only one visible PM2.5 sensor with the same HA device id', () => {
+  const {h} = fakeHass();
+  const attributes = {device_class: 'pm25', unit_of_measurement: 'µg/m³'};
+  const states = {...h.states, 'sensor.one': st('12', attributes), 'sensor.two': st('42', attributes)};
+  const entities = {
+    ...h.entities,
+    'fan.vent': {entity_id: 'fan.vent', device_id: 'd1'},
+    'sensor.one': {entity_id: 'sensor.one', device_id: 'd1'},
+    'sensor.two': {entity_id: 'sensor.two', device_id: 'd2'},
+  };
+  const ha = liveHA({...h, states, entities});
+  assert.equal(ha.pm25Sensor?.('fan.vent'), 'sensor.one');
+  assert.equal(ha.pm25Sensor?.('fan.missing'), undefined);
+  const both = {...entities, 'sensor.two': {entity_id: 'sensor.two', device_id: 'd1'}};
+  ha.update({...h, states, entities: both});
+  assert.equal(ha.pm25Sensor?.('fan.vent'), undefined);
+  ha.update({...h, states, entities: {...both, 'sensor.one': {...both['sensor.one'], hidden: true}}});
+  assert.equal(ha.pm25Sensor?.('fan.vent'), 'sensor.two');
+});
+
+test('climate readings use the HA temperature unit without changing the original entity', () => {
+  const {h} = fakeHass({
+    hass: {
+      config: {unit_system: {temperature: '°F'}},
+      states: {
+        'climate.room': st('heat', {temperature: 70}),
+        'climate.other': st('heat', {temperature_unit: '°C'}),
+      },
+    },
+  });
+  const ha = liveHA(h);
+  assert.equal(ha.entity('climate.room')?.attributes.temperature_unit, '°F');
+  assert.equal(h.states['climate.room'].attributes.temperature_unit, undefined);
+  assert.equal(ha.entity('climate.other')?.attributes.temperature_unit, '°C');
 });
