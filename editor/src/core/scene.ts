@@ -26,6 +26,9 @@ import {
 import type {GarageDoorMotion} from './garage-door.ts';
 import {buildGarageDoor, garageDoorSpot} from './garage-door3d.ts';
 import type {GarageDoor3d} from './garage-door3d.ts';
+import {clearForLeaf} from './door-leaf.ts';
+import {doorLeaves} from './door-leaf3d.ts';
+import type {DoorLeafState} from './door-leaf.ts';
 import {createRoomGlow} from './room-glow.ts';
 import {zOf, byId} from './catalog.ts';
 import {COVER_TRAVEL_MS} from './devices.ts';
@@ -243,6 +246,8 @@ export interface SceneView {
   setContacts(list: ContactSpot[]): void;
   /** Garage doors (D-148): how far HA says each is open, by its opening; a garage door not in the list stays shut. */
   setGarageDoors(list: GarageDoorState[]): void;
+  /** Doors with a door sensor on them (D-149): each has its leaf, open or shut; a door not in the list stays a doorway. */
+  setDoors(list: DoorLeafState[]): void;
   /** Robot vacuums: each drives round the home from its dock while HA says it is cleaning (vacuum-route.ts). */
   setVacuums(list: VacuumSpot[]): void;
   /** To a saved view, smoothly; none: home. */
@@ -1810,8 +1815,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // another home may be lighter: the next move tries the full resolution again
     resolution.reset();
     dropRoomFx();
-    // the garage doors are built again with the walls (their meshes go with the old model)
+    // the garage doors and the doors' leaves are built again with the walls (their meshes go with the old model)
     garageDoors.clear();
+    stillPanes.clear();
+    leaves.rebuild(null);
     if (model) {
       scene.remove(model);
       model.traverse(o => {
@@ -1976,8 +1983,19 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       m.castShadow = false;
       m.position.set((ax + bx) / 2, (bottom + top) / 2, -(ay + by) / 2);
       m.rotation.y = Math.atan2(by - ay, bx - ax);
+      if (o.kind === 'door') stillPanes.set(o.id, m);
     });
     buildGarageDoors(roomList, openingList, plan2d, facadeOf, model);
+    leaves.rebuild({
+      rooms: roomList,
+      openings: openingList,
+      home: model,
+      facadeOf: index => facadeOf(plan2d.openingSide[index]),
+      faceOf: doorFace,
+      isClear: (leaf, opening) => clearForLeaf(leaf, opening, plan2d, roomList, itemsNow),
+      stillPane: id => stillPanes.get(id),
+      glass: glassMat,
+    });
     scene.add(model);
     bakeShade(plan2d);
     bakeWalls(roomList);
@@ -2028,7 +2046,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   function setFurniture(items: Item3d[], selected?: string | null): void {
     itemsNow = items;
-    floorChanged('items', itemsKey(items));
+    // what stands in a door's way may have moved
+    if (floorChanged('items', itemsKey(items))) leaves.refit();
     const keep = new Set<string>();
     for (const it of items) {
       placeItem(coverAsShown(it));
@@ -4396,8 +4415,17 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const garageDoors = new Map<string, GarageDoor3d>();
   const garageMotions = new Map<string, GarageDoorMotion>();
   let garagesSteppedAt = 0;
-  // the face of the wall the door stands against is found above the opening, where the wall goes on
+  // the face of the wall a door stands against is found above the opening, where the wall goes on
   const FACE_PROBE_ABOVE_M = 0.05;
+  // How far the wall's face is from an opening's line, out of its room or into it.
+  function doorFace(opening: PlacedOpening, outOfRoom: Vector, out: boolean): number {
+    const top = opening.top ?? OPENING.door.top;
+    const into: Vector = out ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
+    const middle: Point = [(opening.a[0] + opening.b[0]) / 2, (opening.a[1] + opening.b[1]) / 2];
+    // no wall above it (a door up to the ceiling): the wall's usual faces from the room's edge
+    const usualFace = out ? WALL.outer - WALL.inner : WALL.inner;
+    return faceAt(middle, into, top + FACE_PROBE_ABOVE_M) ?? usualFace;
+  }
   function buildGarageDoors(
     roomList: Room[],
     openingList: PlacedOpening[],
@@ -4412,11 +4440,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       const shape = garageDoorShape(bottom, top, walls.height);
       const outOfRoom = openingOut(roomList, opening);
       const into: Vector = liftsOut(opening) ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
-      const middle: Point = [(opening.a[0] + opening.b[0]) / 2, (opening.a[1] + opening.b[1]) / 2];
-      // no wall above it (a door up to the ceiling): the wall's usual faces from the room's edge
-      const usualFace = liftsOut(opening) ? WALL.outer - WALL.inner : WALL.inner;
-      const face = faceAt(middle, into, top + FACE_PROBE_ABOVE_M) ?? usualFace;
-      const offset = face + GARAGE_DOOR.faceGap + GARAGE_DOOR.thickness / 2;
+      const offset =
+        doorFace(opening, outOfRoom, liftsOut(opening)) + GARAGE_DOOR.faceGap + GARAGE_DOOR.thickness / 2;
       const door = buildGarageDoor(garageDoorSpot(opening.a, opening.b, into, offset, shape));
       for (const group of [door.upright, door.away])
         group.traverse(part => {
@@ -4476,6 +4501,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (moving) shadows.markChanged();
     return moving;
   }
+  // The leaves of the doors with a door sensor on them (D-149), built with the walls; a glazed door's still pane gives way to
+  // its leaf.
+  const leaves = doorLeaves();
+  const stillPanes = new Map<string, THREE.Object3D>();
+  function setDoors(list: DoorLeafState[]): void {
+    leaves.setStates(list, reducedMotion());
+  }
   // Robot vacuums (D-125). HA tells what a robot is doing, not where it is: while it says “cleaning”, the robot on the model backs
   // off its dock and sweeps the rooms in lanes on a route of its own (vacuum-route.ts), around the furniture, and comes back;
   // “returning” or “docked” takes it home from wherever it is; “paused”, “idle” or an error leaves it where it stands, and
@@ -4516,11 +4548,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let floorVersion = 0;
   let floorChangedAt = 0;
   const roverMaps = new Map<string, {version: number; map: VacuumMap | null}>();
-  function floorChanged(what: keyof typeof floorKeys, key: string): void {
-    if (floorKeys[what] === key) return;
+  function floorChanged(what: keyof typeof floorKeys, key: string): boolean {
+    if (floorKeys[what] === key) return false;
     floorKeys[what] = key;
     floorVersion++;
     floorChangedAt = performance.now();
+    return true;
   }
   // what of the furniture a robot bumps into: where each item stands and how big it is (not a curtain's opening)
   const itemsKey = (items: Item3d[]): string =>
@@ -4918,8 +4951,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const ambient = animateIsland ? sceneryClock.ready(timestamp) : tickDevices() && now - drawnAt >= 41;
     const covering = stepCovers();
     const lifting = stepGarageDoors();
+    const swinging = leaves.step();
+    if (swinging) shadows.markChanged();
     const driving = stepRovers();
-    const fast = tweening || damping || glowing || camChanged || covering || lifting || driving;
+    const fast = tweening || damping || glowing || camChanged || covering || lifting || swinging || driving;
     // the sun stays while the view moves (by hand, damping out or flying) and comes after it once it is still
     camera.getWorldDirection(dir);
     dir.y = 0;
@@ -4942,8 +4977,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // A floating projection leaves all facade and furniture cutaways unchanged.
     if (!landscape || !unchanged || resized || roofChanged) syncVisibility();
     renderer.shadowMap.needsUpdate = shadows.takeUpdate();
-    // a robot vacuum on its way moves a solid thing: the still frames' occlusion no longer fits
-    if (driving) sceneVersion += 1;
+    // a robot vacuum or a door on its way moves a solid thing: the still frames' occlusion no longer fits
+    if (driving || swinging) sceneVersion += 1;
     const viewMoving = now - lastVisibleMoveAt < OCCLUSION_SETTLE_MS;
     if (landscape) {
       const seconds = reducedMotion() ? 0 : sceneryClock.draw(timestamp, landscape.ambientFps);
@@ -5144,6 +5179,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     setPresence,
     setContacts,
     setGarageDoors,
+    setDoors,
     setVacuums,
     flyTo,
     setOutline,
@@ -5213,9 +5249,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // on the walls, an open door's label, a switch's icon, an air conditioner's airflow: all see-through) needs one plain frame,
   // whatever changed.
   const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts']);
-  // These move solid things (a curtain, an appliance's look, a garage door, a robot): worked out again only when they are
-  // given something new; given what they were given before, one plain frame.
-  const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setVacuums']);
+  // These move solid things (a curtain, an appliance's look, a door, a robot): worked out again only when they are given
+  // something new; given what they were given before, one plain frame.
+  const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setDoors', 'setVacuums']);
   const givenBefore = new Map<string, string>();
   const sameAsBefore = (name: string, args: unknown[]): boolean => {
     if (DRAWN_OVER.has(name)) return true;

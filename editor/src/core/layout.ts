@@ -251,7 +251,8 @@ export function snapToWall(plan: Plan, f: FurnitureItem, p: Point, free?: boolea
     win: hit?.[1] === 'win' ? hit[2] : null,
   };
 }
-function overlap(A: Outline, B: Outline): boolean {
+/** Whether two four-cornered outlines overlap (touching is not overlapping). */
+export function overlap(A: Outline, B: Outline): boolean {
   for (const P of [A, B])
     for (let i = 0; i < 4; i++) {
       const a = P[i];

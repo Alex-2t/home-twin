@@ -655,6 +655,7 @@ test('a garage door’s opener and sensor (D-148): onto the door drawn as a gara
   };
   const ha = {devices: () => [sensor, opener], entity: (e: string) => states[e] || null};
   assert.deepEqual(liveScene(p, ha).garages, [{opening: marked, open: 0.4, heading: 1}]);
+  assert.deepEqual(liveScene(p, ha).doors, [], 'a garage door has no leaf');
   p.devices!.reverse();
   assert.deepEqual(
     liveScene(p, ha).garages,
@@ -679,6 +680,11 @@ test('a garage door’s opener and sensor (D-148): onto the door drawn as a gara
   // a door that is not a garage door: its sensor shows "Open", nothing lifts
   delete p.openings[1].garage;
   assert.deepEqual(liveScene(p, ha).garages, []);
+  // but it has a leaf, open while either says so (D-149)
+  assert.deepEqual(liveScene(p, ha).doors, [
+    {opening: marked, open: false},
+    {opening: marked, open: true},
+  ]);
 });
 
 test('a garage door’s opener or sensor put on a door wide enough for a car makes it a garage door (D-148); a narrow door stays a door', () => {

@@ -585,6 +585,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       view.setSwitchMarks?.(switchesNow.marks);
       view.setContacts?.(l.contacts);
       view.setGarageDoors?.(l.garages);
+      view.setDoors?.(l.doors);
       view.setVacuums?.(l.vacuums);
     }
     // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew

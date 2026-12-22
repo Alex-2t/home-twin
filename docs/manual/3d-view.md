@@ -176,7 +176,7 @@ A house with a roof has an **Outside** tab in Preview, and **Environment** shows
 ## Good to know
 
 - If your device is set to reduce motion, the view stops at once when you let go, flights to the home view or a room
-  jump there, curtains and garage doors jump to their new place, and robot vacuums are not shown driving.
+  jump there, curtains, doors and garage doors jump to their new place, and robot vacuums are not shown driving.
 - When you open **Sensors**, a small 3D window narrower than 440 pixels grows towards that width, so you can choose the
   view. If you had hidden it, the setup's view step shows it again.
 - Which view is main, side by side or not, and the small window's size are kept in this browser, not in the plan.
