@@ -57,7 +57,7 @@ import {
   humidityView,
   validHumidity,
 } from '../core/climate-models.ts';
-import {acStatus, dialValue, paintDial, renderAC} from '../look/ac-control.ts';
+import {acStatus, AIR_COLOR, climateColor, dialValue, paintDial, renderAC} from '../look/ac-control.ts';
 import type {DialRange} from '../look/ac-control.ts';
 import {sparkline, METRICS, metricColor} from '../look/history.ts';
 import {weatherNow, forecastSlots, degrees} from '../look/weather.ts';
@@ -88,6 +88,7 @@ import {
   ROOM_BUILTIN,
   isFav,
   resolveLayout,
+  climateViews,
   layoutToSave,
   roomButtons,
   hasRoomOrder,
@@ -127,6 +128,8 @@ import type {
   HomeView,
   LightForm,
   OverviewRoom,
+  ClimateCardView,
+  HaDevice,
   PanelCard,
   Plan,
   PlanLight,
@@ -213,6 +216,8 @@ interface LayoutDraft {
   q: string;
   room: string | null;
   builtin: BuiltinCard[];
+  /** The view chosen for a climate device, by its entity id. */
+  views: Record<string, ClimateCardView>;
 }
 
 /** Where a dragged card or tile would land: the shade (remove), a “Favorites” card at index, or among the cards at index. */
@@ -421,6 +426,9 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .edit-x{width:26px;height:26px;display:grid;place-items:center;border-radius:8px;background:transparent;color:var(--muted);flex-shrink:0}.edit-x:hover{background:var(--fill-hi);color:var(--ink)}.edit-x svg{width:14px;height:14px}
 .edit-title{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:12px;font-weight:500;color:var(--ink);padding:5px 6px;border-radius:7px;cursor:text}.edit-title:hover,.edit-title:focus{background:var(--fill);outline:none}
 .edit-tiles,.tray-tiles{display:flex;flex-wrap:wrap;gap:6px}.edit-card .edit-tiles{min-height:38px;margin:0 2px 0 32px;padding:4px;border-radius:10px;border:1px dashed transparent;transition:background .15s,border-color .15s}
+.edit-card:has(>.edit-views){flex-wrap:wrap}.edit-views{flex:0 0 100%;box-sizing:border-box;padding:0 6px 2px 34px}
+.edit-view{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:5px 0;font-size:12px}.edit-view>span{min-width:0;overflow-wrap:anywhere}
+.edit-view-options{display:flex;flex-shrink:0;gap:2px;padding:2px;border-radius:9px;background:var(--fill)}.edit-view-options button{display:grid;place-items:center;width:40px;height:30px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--muted)}.edit-view-options button[aria-pressed='true']{background:var(--green);color:#fff}.edit-view-options svg{width:18px;height:18px}
 .edit-tiles.drop-on{background:color-mix(in srgb,var(--green) 12%,transparent);border-color:color-mix(in srgb,var(--green) 55%,transparent)}
 .edit-tiles-empty{font-size:11px;color:var(--muted);padding:6px 4px}.edit-empty{font-size:12px;color:var(--muted);text-align:center;padding:18px 8px;border:1px dashed var(--line);border-radius:12px;margin:0}
 .edit-tile{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:30px;padding:3px 3px 3px 8px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--ink);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -1710,7 +1718,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       // a garage door's opener among them is known by its room (favTile), on whichever floor it is: the favorites are the
       // whole home's, and an opener of a floor not shown was a plain cover again, opening at one tap
       const rooms = items.some(item => item.domain === 'cover') ? model(true).rooms : [];
-      const html = items.map(item => favTile(item, rooms)).join('');
+      const views = climateViews(ed.plan.panel);
+      const html = items.map(item => favTile(item, rooms, views)).join('');
       const g = find(s, '.fav-tiles');
       if (g.dataset.html !== html) {
         g.dataset.html = html;
@@ -1723,11 +1732,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // A garage door's opener among the favorites is its own tile (garageTile): it asks before it opens and stops the door while
   // it runs (D-148). As a plain cover it opened at one tap and a tap while it ran turned it round, and its tile in "Devices"
   // is hidden while it is a favorite, so that was the only one left.
-  function favTile(it: FavItem, rooms: LookRoom[] = []): string {
+  function favTile(it: FavItem, rooms: LookRoom[], views: Record<string, ClimateCardView>): string {
     for (const room of it.domain === 'cover' ? rooms : []) {
       const contact = room.dev.contacts.find(candidate => candidate.entity === it.entity && candidate.opener);
       if (contact) return garageTile(contact, room);
     }
+    // Climate devices keep their − and + on a custom card too: a tile only opened Home Assistant's window.
+    if (it.domain === 'climate') return climateDevice(it.entity, it.name, views[it.entity] ?? 'row');
+    if (it.domain === 'fan' || it.domain === 'humidifier') return airDevice(it);
     const v = favView(it, ed.ha?.entity?.(it.entity));
     const busy = pend.has(it.entity);
     const r = roomOfArea(ed.plan, it.area);
@@ -1784,6 +1796,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       room,
       builtin: room ? ROOM_BUILTIN : BUILTIN,
       resetRoomOrder: false,
+      views: climateViews((room ? planRoom(room) : ed.plan)?.panel),
     };
     ed.view.setGlow?.([]);
     render();
@@ -1811,7 +1824,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function saveLayout(): void {
     // it runs only while “Customize panel” is open
     const draft = lay!;
-    const v = layoutToSave(draft.cards, draft.builtin);
+    const v = layoutToSave(draft.cards, draft.builtin, draft.views);
     const o = draft.room ? planRoom(draft.room) : ed.plan;
     if (o) {
       if (draft.resetRoomOrder) saveRoomOrder(ed.plan, []);
@@ -1846,12 +1859,41 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     return `<button class="layout-grip" data-grip="${escape(id)}" aria-label="${escape(t('Reorder: {0} (up and down arrows)', name))}" title="${escape(t('Drag'))}">${icon('grip')}</button>`;
   }
 
+  // Each climate device of a card in “Customize panel”: its name and its view, one line or the dial.
+  function viewChoices(devices: {id: string; name: string}[], usual: ClimateCardView): string {
+    const labels: Record<ClimateCardView, string> = {row: t('One line'), dial: t('Dial')};
+    const option = (device: {id: string; name: string}, view: ClimateCardView): string => {
+      const pressed = (lay!.views[device.id] ?? usual) === view;
+      return `<button data-action="layout-view" data-id="${escape(device.id)}" data-view="${view}" aria-pressed="${pressed}" aria-label="${escape(device.name + ' · ' + labels[view])}" title="${escape(labels[view])}">${icon(view === 'row' ? 'oneline' : 'dial')}</button>`;
+    };
+    const lines = devices.map(
+      device =>
+        `<div class="edit-view"><span>${escape(device.name)}</span><div class="edit-view-options">${option(device, 'row')}${option(device, 'dial')}</div></div>`,
+    );
+    return lines.length ? `<div class="edit-views">${lines.join('')}</div>` : '';
+  }
   // panel: cards are collapsed to a row (otherwise long lists cannot be dragged); “Favorites” shows its tiles and title right in the row
   function layoutEditor(): void {
     // it runs only while “Customize panel” is open
     const draft = lay!;
     const box = $('.layout-editor');
     const y = $('.sidebar').scrollTop;
+    const rooms = draft.room ? model().rooms.filter(r => r.id === draft.room) : [];
+    const custom = onCustomCard(draft.cards);
+    const all = favItems();
+    const builtinViews = (id: string): string => {
+      if (id !== 'ac') return '';
+      const devices = rooms.flatMap(r => climateOf(r, custom));
+      const count = devices.length + rooms.flatMap(r => airOf(r, custom)).length;
+      return viewChoices(devices, usualView(count));
+    };
+    const customViews = (c: FavCard): string => {
+      const climate = favEntities(c, all).filter(item => item.domain === 'climate');
+      return viewChoices(
+        climate.map(item => ({id: item.entity, name: item.name})),
+        'row',
+      );
+    };
     const card = (c: PanelCard): string => {
       // a card that is not “Favorites” is one of the built-ins
       const b = draft.builtin.find(x => x.id === c.id) as BuiltinCard;
@@ -1859,10 +1901,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       const grip = layoutGrip(c.id, name);
       if (!isFav(c))
         return `<div class="edit-card" data-drag="card" data-id="${escape(c.id)}">${grip}<span class="mini-chip">${icon(b.icon)}</span>
-        <span class="layout-text"><strong>${escape(name)}</strong><small>${escape(draft.empty.has(c.id) ? t('Empty now — hidden in the panel') : t(b.about))}</small></span>${xBtn('layout-remove', c.id, t('Remove: {0}', name))}</div>`;
+        <span class="layout-text"><strong>${escape(name)}</strong><small>${escape(draft.empty.has(c.id) ? t('Empty now — hidden in the panel') : t(b.about))}</small></span>${xBtn('layout-remove', c.id, t('Remove: {0}', name))}${builtinViews(c.id)}</div>`;
       return `<div class="edit-card fav" data-drag="card" data-id="${escape(c.id)}"><div class="edit-card-head">${grip}<span class="mini-chip">${icon('layers')}</span>
           <input class="edit-title" data-fav-title="${escape(c.id)}" value="${escape(c.title)}" placeholder="${escape(t('Card name'))}" maxlength="40" aria-label="${escape(t('Card name'))}">${xBtn('layout-remove', c.id, t('Remove: {0}', name))}</div>
-        <div class="edit-tiles" data-fav="${escape(c.id)}">${c.entities.map(e => tileOf(e, c.id)).join('') || `<span class="edit-tiles-empty">${escape(t('Drag devices here'))}</span>`}</div></div>`;
+        <div class="edit-tiles" data-fav="${escape(c.id)}">${c.entities.map(e => tileOf(e, c.id)).join('') || `<span class="edit-tiles-empty">${escape(t('Drag devices here'))}</span>`}</div>${customViews(c)}</div>`;
     };
     const content =
       draft.cards.map(card).join('') ||
@@ -2365,115 +2407,120 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       <p class="metrics-note">${escape(ed.ha?.demo ? t('Demo data · Home Assistant not connected') : t('Home Assistant sensors'))}</p>`;
   }
   const expandedClimate = new Set<string>();
+  // What the room's own custom cards hold stays there, so no device is shown twice.
+  const onCustomCard = (cards: PanelCard[]): Set<string> =>
+    new Set(cards.filter(isFav).flatMap(card => card.entities));
+  // One device alone in "Heating & air" has room for its dial; several are one line each.
+  const usualView = (count: number): ClimateCardView => (count > 1 ? 'row' : 'dial');
+  const airOf = (r: LookRoom, custom: Set<string>): HaDevice[] =>
+    (r.dev.air ?? []).filter(device => !custom.has(device.entity));
+  const climateOf = (r: LookRoom, custom: Set<string>): LookClimate[] =>
+    r.climate.filter(device => !custom.has(device.id));
   function acs(r: LookRoom): string {
-    const custom = new Set(
-      layout(r.id)
-        .filter(isFav)
-        .flatMap(card => card.entities),
-    );
-    const air = (r.dev.air ?? []).filter(device => !custom.has(device.entity));
-    const compact = r.climate.length + air.length > 1;
-    const remotes = r.climate
-      .map(d => {
-        const a = d.a;
-        const remote = thermostatState(ed.ha.entity(d.id));
-        const band =
-          remote.low == null || remote.high == null
-            ? ''
-            : ' · ' + num(remote.low) + '–' + num(remote.high) + '°';
-        const full = renderAC({id: d.id, name: d.name}, remote, false, !!ed.ha?.demo);
-        if (!compact) return full;
-        const open = expandedClimate.has(d.id);
-        const current = a.current != null ? ' · ' + num(a.current) + '°' : '';
-        const summary = climateRow(
-          d.id,
-          d.name,
-          (acStatus(remote) ?? '') + (remote.on ? band : '') + current,
-          a.ok,
-          a.on,
-          a.temp != null ? num(a.temp) + '°' : '',
-          remote.canTemperature && a.temp != null && a.temp > remote.min,
-          remote.canTemperature && a.temp != null && a.temp < remote.max,
-          open,
-          '',
-          remote.canPower,
-        );
-        return summary + (open ? full : '');
-      })
-      .join('');
+    const custom = onCustomCard(layout(r.id));
+    const air = airOf(r, custom);
+    const climate = climateOf(r, custom);
+    const views = climateViews(planRoom(r.id)?.panel);
+    const usual = usualView(climate.length + air.length);
     return (
-      remotes +
-      air
-        .map(device => {
-          const state = ed.ha.entity(device.entity);
-          const ok = state?.state === 'on' || state?.state === 'off';
-          const on = state?.state === 'on';
-          const setting = airSetting(device.entity, state);
-          const humidity = device.domain === 'humidifier' ? humidityView(state) : null;
-          const status = humidity
-            ? humidityStatus(humidity)
-            : on && state?.attributes.percentage === 0
-              ? t('Idle|climate')
-              : !ok
-                ? t('Unavailable')
-                : on
-                  ? t('On|entity')
-                  : t('Off|entity');
-          const current = ok ? state?.attributes.current_humidity : undefined;
-          const fan = device.domain === 'fan' ? fanOptions(state) : null;
-          const modes = fan ? fan.presets : humidityModes(state);
-          const mode = fan && on ? state?.attributes.preset_mode : humidity?.mode;
-          const choice = (
-            field: string,
-            label: string,
-            value: string | undefined,
-            options: string[],
-            labels: string[] = options,
-          ): string =>
-            `<label class="ac-option">${escape(label)}<select data-air-option="${field}" data-id="${escape(device.entity)}" aria-label="${escape(device.name + ' · ' + label)}">
-              ${value && options.includes(value) ? '' : `<option disabled selected>${escape(value || '—')}</option>`}
-              ${options.map((option, index) => `<option value="${escape(option)}" ${option === value ? 'selected' : ''}>${escape(labels[index])}</option>`).join('')}
-              </select></label>`;
-          const selector = [
-            modes.length ? choice('mode', t('Mode'), mode, modes) : '',
-            fan?.oscillation
-              ? choice(
-                  'oscillation',
-                  t('Oscillation'),
-                  state?.attributes.oscillating?.toString(),
-                  ['true', 'false'],
-                  [t('On|entity'), t('Off|entity')],
-                )
-              : '',
-            fan?.direction
-              ? choice(
-                  'direction',
-                  t('Rotation'),
-                  state?.attributes.direction,
-                  ['forward', 'reverse'],
-                  [t('Forward|fan'), t('Reverse|fan')],
-                )
-              : '',
-          ].join('');
-          const details = [
-            status,
-            validHumidity(current) ? num(current) + '%' : '',
-            modes.length ? '' : mode,
-          ].filter(Boolean);
-          return climateRow(
-            device.entity,
-            device.name,
-            details.join(' · '),
-            ok,
-            on,
-            setting ? num(setting.value) + '%' : '',
-            !!setting && setting.value > setting.min,
-            !!setting && setting.value < setting.max,
-            undefined,
-            selector,
-          );
-        })
-        .join('')
+      climate.map(device => climateDevice(device.id, device.name, views[device.id] ?? usual)).join('') +
+      air.map(airDevice).join('')
+    );
+  }
+  function climateDevice(id: string, name: string, view: ClimateCardView): string {
+    const remote = thermostatState(ed.ha.entity(id));
+    const full = renderAC({id, name}, remote, false, !!ed.ha?.demo);
+    if (view === 'dial') return full;
+    const a = acView(ed.ha.entity(id));
+    const band =
+      remote.low == null || remote.high == null ? '' : ' · ' + num(remote.low) + '–' + num(remote.high) + '°';
+    const current = a.current != null ? ' · ' + num(a.current) + '°' : '';
+    const open = expandedClimate.has(id);
+    const summary = climateRow(
+      id,
+      name,
+      (acStatus(remote) ?? '') + (remote.on ? band : '') + current,
+      a.ok,
+      a.on,
+      a.temp != null ? num(a.temp) + '°' : '',
+      remote.canTemperature && a.temp != null && a.temp > remote.min,
+      remote.canTemperature && a.temp != null && a.temp < remote.max,
+      climateColor(remote),
+      open,
+      '',
+      remote.canPower,
+    );
+    return summary + (open ? full : '');
+  }
+  function airDevice(device: Pick<HaDevice, 'entity' | 'name' | 'domain'>): string {
+    const state = ed.ha.entity(device.entity);
+    const ok = state?.state === 'on' || state?.state === 'off';
+    const on = state?.state === 'on';
+    const waits = state?.attributes.percentage === 0 || humidityView(state).action === 'idle';
+    const setting = airSetting(device.entity, state);
+    const humidity = device.domain === 'humidifier' ? humidityView(state) : null;
+    const status = humidity
+      ? humidityStatus(humidity)
+      : on && state?.attributes.percentage === 0
+        ? t('Idle|climate')
+        : !ok
+          ? t('Unavailable')
+          : on
+            ? t('On|entity')
+            : t('Off|entity');
+    const current = ok ? state?.attributes.current_humidity : undefined;
+    const fan = device.domain === 'fan' ? fanOptions(state) : null;
+    const modes = fan ? fan.presets : humidityModes(state);
+    const mode = fan && on ? state?.attributes.preset_mode : humidity?.mode;
+    const choice = (
+      field: string,
+      label: string,
+      value: string | undefined,
+      options: string[],
+      labels: string[] = options,
+    ): string =>
+      `<label class="ac-option">${escape(label)}<select data-air-option="${field}" data-id="${escape(device.entity)}" aria-label="${escape(device.name + ' · ' + label)}">
+        ${value && options.includes(value) ? '' : `<option disabled selected>${escape(value || '—')}</option>`}
+        ${options.map((option, index) => `<option value="${escape(option)}" ${option === value ? 'selected' : ''}>${escape(labels[index])}</option>`).join('')}
+        </select></label>`;
+    const selector = [
+      modes.length ? choice('mode', t('Mode'), mode, modes) : '',
+      fan?.oscillation
+        ? choice(
+            'oscillation',
+            t('Oscillation'),
+            state?.attributes.oscillating?.toString(),
+            ['true', 'false'],
+            [t('On|entity'), t('Off|entity')],
+          )
+        : '',
+      fan?.direction
+        ? choice(
+            'direction',
+            t('Rotation'),
+            state?.attributes.direction,
+            ['forward', 'reverse'],
+            [t('Forward|fan'), t('Reverse|fan')],
+          )
+        : '',
+    ].join('');
+    const details = [
+      status,
+      validHumidity(current) ? num(current) + '%' : '',
+      modes.length ? '' : mode,
+    ].filter(Boolean);
+    return climateRow(
+      device.entity,
+      device.name,
+      details.join(' · '),
+      ok,
+      on,
+      setting ? num(setting.value) + '%' : '',
+      !!setting && setting.value > setting.min,
+      !!setting && setting.value < setting.max,
+      on && !waits ? AIR_COLOR : null,
+      undefined,
+      selector,
     );
   }
   function climateRow(
@@ -2485,6 +2532,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     value: string,
     less: boolean,
     more: boolean,
+    // of what it is doing; null: off or waiting
+    color: string | null,
     expanded?: boolean,
     selector: string = '',
     canPower = true,
@@ -2497,7 +2546,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       expanded === undefined
         ? `<div>${text}</div>`
         : `<button data-action="expand-climate" aria-expanded="${expanded}" data-id="${escape(id)}" aria-label="${escape(name + ' · ' + (expanded ? t('Collapse') : t('Expand')))}">${text}${icon(expanded ? 'up' : 'down')}</button>`;
-    return `<section data-air-card="${escape(id)}" class="air-row ${on ? 'active' : ''}"><div class="air-title">${title}</div>
+    return `<section data-air-card="${escape(id)}" class="air-row ${on ? 'active' : ''} ${color ? 'working' : ''}"${color ? ` style="--air-color:${color}"` : ''}><div class="air-title">${title}</div>
       ${ok && on && value ? `<div class="air-adjust">${button('decrease', '−', '−', less)}<b>${escape(value)}</b>${button('increase', '+', '+', more)}</div>` : ''}
       ${button('power', on ? t('Turn off') : t('Turn on'), '⏻', canPower)}${selector}</section>`;
   }
@@ -2817,9 +2866,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const P = roomParts(r, M);
     const all = favItems();
     // a garage door's opener among the room's favorites is known by the room (favTile)
+    const views = climateViews(planRoom(r.id)?.panel);
     const favTiles = (c: FavCard): string =>
       favEntities(c, all)
-        .map(item => favTile(item, [r]))
+        .map(item => favTile(item, [r], views))
         .join('');
     const parts = layout(r.id)
       .map(c => {
@@ -3449,7 +3499,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       $('[data-action="layout-reset"]').focus({preventScroll: true});
     } else if (a === 'layout-reset') {
       lay!.cards = resolveLayout(null, lay!.builtin);
+      lay!.views = {};
       layoutEditor();
+    } else if (a === 'layout-view') {
+      const view: ClimateCardView = b.dataset.view === 'dial' ? 'dial' : 'row';
+      lay!.views[id] = view;
+      layoutEditor();
+      const chosen = `[data-action="layout-view"][data-id="${CSS.escape(id)}"][data-view="${view}"]`;
+      root.querySelector<HTMLElement>(chosen)?.focus({preventScroll: true});
     } else if (a === 'layout-remove') {
       lay!.cards = lay!.cards.filter(c => c.id !== id);
       layoutEditor();

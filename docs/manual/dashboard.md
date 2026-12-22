@@ -165,8 +165,11 @@ it, each only when the room has something for it:
    on, or turns on the main lights. A slow lamp shows **Turning on…**; one that does not answer in 8 seconds shows **No
    response**. See [Lights](lights.md).
 2. **Climate**: temperature, humidity and CO₂, each with a graph of the last hours (see [Sensors](sensors.md)).
-3. **Heating & air** groups air conditioners, thermostats, fans and humidity controls. With several devices,
-   tap a thermostat or air conditioner's name to see its dial or the two limits of its target range.
+3. **Heating & air** groups air conditioners, thermostats, fans and humidity controls. One air conditioner or thermostat
+   alone shows its dial. Several devices take a line each: the state, the target with − and + and the power button. Tap a
+   thermostat or air conditioner's name to see its dial or the two limits of its target range. The line has the colour of
+   what the device does: orange heats, blue cools, grey waits. To choose the line or the dial for a device yourself, see
+   [Customize the panel](#customize-the-panel).
    A thermostat shows its target on the glass. A white tick marks the room reading.
    The remote also offers presets, humidity, fan speed and swing when the device supports them.
    A humidifier shows its target humidity
@@ -220,12 +223,17 @@ floor, whichever one the panel shows.
    its own (Climate, Kitchen…): its name is selected as it comes, so just type. Then drag into it any devices, scenes
    and scripts from **Devices and scenes** (by room; **Search: name or room** finds one). A device's + puts it into the
    last custom card. A card you added before this was called Favorites keeps its name.
-6. Tap **Done**, or **Cancel**. **Restore default** puts back the usual cards in their usual order.
+6. Choose how an air conditioner or a thermostat looks: under **Heating & air**, or under a custom card that holds it, each
+   has two buttons, **One line** and **Dial**. Fans and humidity controls are always one line.
+7. Tap **Done**, or **Cancel**. **Restore default** puts back the usual cards in their usual order, and the usual look of
+   the climate devices.
 
 The overview's cards are **Now**, **Scenes**, **Rooms**, **Lights & climate**, **Security**, **Cleaning** and
 **Statistics**; a room's are **Lighting**, **Climate**, **Heating & air**, **Curtains**, **Devices** and **More in
-the room**. A custom card's tile switches a light, switch, fan, siren, humidifier or toggle helper, runs a scene or script,
-presses a button, and opens or closes a cover. The opener of a garage door on the plan keeps its own tile there,
+the room**. A custom card's tile switches a light, switch, siren or toggle helper, runs a scene or script,
+presses a button, and opens or closes a cover. An air conditioner, thermostat, fan or humidity control takes the card's
+whole width there, with the same line as in **Heating & air**; a device on a room's custom card leaves the room's
+**Heating & air**, so it is not shown twice. The opener of a garage door on the plan keeps its own tile there,
 whichever floor is shown: closed, it asks **Tap again to open** first, and a tap while the door runs stops it. Anything
 else (a lock, a valve, a sensor, a camera…) opens its window in
 Home Assistant, so a stray tap never unlocks a door.
@@ -282,7 +290,8 @@ Hidden entities and those with an entity category are left out. The controls cal
 as `light.turn_on`, `cover.set_cover_position` or `climate.set_temperature`.
 
 In the plan file, the overview's cards are in `panel` and a room's in the room's `panel`: `cards` in order (a built-in
-card by its `id`; a Favorites card with `type: 'entities'`, `title` and `entities`) and `removed`. A room's `buttonOrder`
+card by its `id`; a Favorites card with `type: 'entities'`, `title` and `entities`) and `removed`, and
+`views` for the climate devices whose line or dial was chosen. A room's `buttonOrder`
 stores its place among the buttons. Changed scenes are in `scenes`, an `action` for each device. See the
 [plan format](../plan-format.md).
 

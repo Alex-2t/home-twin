@@ -8,7 +8,7 @@
 // new sections are not lost for those who have already customized the panel. No DOM.
 import {N} from '../i18n/i18n.ts';
 import {hasStoreys, storeyRooms, storeysOf} from '../core/storeys.ts';
-import type {PanelCard, PanelLayout, Plan} from '../core/types.ts';
+import type {ClimateCardView, PanelCard, PanelLayout, Plan} from '../core/types.ts';
 
 // Only the navigation lists follow this order. The plan and the statistics colours stay in drawing order.
 export function roomButtons<T extends {buttonOrder?: number}>(rooms: T[]): T[] {
@@ -155,15 +155,27 @@ export function resolveLayout(
   return out;
 }
 
-// cards → what to save into the plan; same as default — null (nothing in the plan, the dashboard follows the version)
-export function layoutToSave(cards: PanelCard[], builtin: BuiltinCard[] = BUILTIN): PanelLayout | null {
+// The views chosen for climate devices, by entity id. The plan file is from outside: anything that is not a view is left out.
+export function climateViews(saved: PanelLayout | null | undefined): Record<string, ClimateCardView> {
+  const chosen = Object.entries(saved?.views ?? {}).filter(([, view]) => view === 'row' || view === 'dial');
+  return Object.fromEntries(chosen);
+}
+
+// cards and the climate devices' views → what to save into the plan; same as default — null (nothing in the plan, the dashboard follows the version)
+export function layoutToSave(
+  cards: PanelCard[],
+  builtin: BuiltinCard[] = BUILTIN,
+  views: Record<string, ClimateCardView> = {},
+): PanelLayout | null {
   const IDS = builtin.map(c => c.id);
   const plain = cards.map((c): PanelCard =>
     isFav(c) ? {id: c.id, type: 'entities', title: c.title, entities: [...c.entities]} : {id: c.id},
   );
-  if (plain.length === IDS.length && plain.every((c, i) => c.id === IDS[i])) return null;
+  const hasViews = Object.keys(views).length > 0;
+  const usualCards = plain.length === IDS.length && plain.every((c, i) => c.id === IDS[i]);
+  if (usualCards && !hasViews) return null;
   const removed = IDS.filter(id => !plain.some(c => c.id === id));
-  return removed.length ? {cards: plain, removed} : {cards: plain};
+  return {cards: plain, ...(removed.length ? {removed} : {}), ...(hasViews ? {views: {...views}} : {})};
 }
 
 // what can be added: removed built-ins and a new “Favorites”

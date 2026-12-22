@@ -2700,5 +2700,7 @@
  "With a window at the top|door": "С окошком сверху",
  "Glass in a thin frame|door": "Стекло в тонкой раме",
  "Look of the door": "Вид двери",
- "Without a door sensor, 3D shows only its frame": "Без датчика двери в 3D видна только коробка"
+ "Without a door sensor, 3D shows only its frame": "Без датчика двери в 3D видна только коробка",
+ "One line": "Одной строкой",
+ "Dial": "Кольцо"
 }

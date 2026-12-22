@@ -2700,5 +2700,7 @@
  "With a window at the top|door": "Con ventana arriba",
  "Glass in a thin frame|door": "Vidrio con marco fino",
  "Look of the door": "Aspecto de la puerta",
- "Without a door sensor, 3D shows only its frame": "Sin sensor de puerta, el 3D muestra solo el marco"
+ "Without a door sensor, 3D shows only its frame": "Sin sensor de puerta, el 3D muestra solo el marco",
+ "One line": "Una línea",
+ "Dial": "Dial"
 }

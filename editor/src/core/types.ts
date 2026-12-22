@@ -655,10 +655,15 @@ export type SceneId = 'home' | 'away' | 'night';
 export type PanelCard =
   {id: string; type?: undefined} | {id: string; type: 'entities'; title?: string; entities: string[]};
 
+/** How a thermostat or an air conditioner is shown on a card: one line, or its whole remote with the dial. */
+export type ClimateCardView = 'row' | 'dial';
+
 /** A Preview dashboard's layout (look/layout.ts): the cards in order and the built-in ones taken away. None: the default. */
 export interface PanelLayout {
   cards: PanelCard[];
   removed?: string[];
+  /** The view chosen for a climate device, by its entity id; one that is not here follows the card (look/layout.ts). */
+  views?: Record<string, ClimateCardView>;
 }
 
 /** The home view in 3D (scene.ts): the camera's target in three.js space (y up, z = −plan y), its angles and the frame. */

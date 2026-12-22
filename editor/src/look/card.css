@@ -6410,9 +6410,18 @@ button.mini-tile:hover:not(:disabled) {
   color: var(--ink);
 }
 .air-row .ac-button:disabled { opacity: .38; }
+/* The colour of what it is doing, as on the dial: heating orange, cooling blue; grey while it waits. */
 .air-row.active > .ac-button {
-  background: var(--green);
+  background: var(--air-color, #8f9793);
   color: white;
+}
+.air-row.working .air-title small {
+  color: color-mix(in srgb, var(--air-color) 62%, var(--ink));
+}
+/* On a custom card a climate device takes the whole width among the tiles. */
+.tiles > :is(.air-row, .ac-control) {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 .air-adjust {
   display: flex;

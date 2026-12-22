@@ -2700,5 +2700,7 @@
  "With a window at the top|door": "Mit Fenster oben",
  "Glass in a thin frame|door": "Glas im schmalen Rahmen",
  "Look of the door": "Aussehen der Tür",
- "Without a door sensor, 3D shows only its frame": "Ohne Türsensor zeigt 3D nur den Rahmen"
+ "Without a door sensor, 3D shows only its frame": "Ohne Türsensor zeigt 3D nur den Rahmen",
+ "One line": "Eine Zeile",
+ "Dial": "Drehregler"
 }

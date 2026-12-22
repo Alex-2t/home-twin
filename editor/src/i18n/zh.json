@@ -2700,5 +2700,7 @@
  "With a window at the top|door": "顶部带小窗",
  "Glass in a thin frame|door": "细框玻璃门",
  "Look of the door": "门的外观",
- "Without a door sensor, 3D shows only its frame": "没有门传感器时，3D 中只显示门框"
+ "Without a door sensor, 3D shows only its frame": "没有门传感器时，3D 中只显示门框",
+ "One line": "单行",
+ "Dial": "圆盘"
 }

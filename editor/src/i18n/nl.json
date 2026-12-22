@@ -2700,5 +2700,7 @@
  "With a window at the top|door": "Met een raam bovenin",
  "Glass in a thin frame|door": "Glas in smal kozijn",
  "Look of the door": "Uiterlijk van de deur",
- "Without a door sensor, 3D shows only its frame": "Zonder deursensor toont 3D alleen het kozijn"
+ "Without a door sensor, 3D shows only its frame": "Zonder deursensor toont 3D alleen het kozijn",
+ "One line": "Eén regel",
+ "Dial": "Draaiknop"
 }

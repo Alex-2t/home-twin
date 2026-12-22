@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {thermostatState} from '../core/thermostat.ts';
-import {dialValue, renderAC} from './ac-control.ts';
+import {climateColor, dialValue, renderAC} from './ac-control.ts';
 
 const RANGE = {min: 16, max: 30, step: 0.5};
 // a point on the dial's circle at an angle, degrees clockwise from the right
@@ -55,4 +55,15 @@ test('only the reported climate controls appear, integration names stay plain te
   assert.match(simple, /data-ac-dial/);
   assert.match(simple, /70 °F/);
   assert.doesNotMatch(simple, /<select|type="range"/);
+});
+
+test('a device has the colour of what it is doing, and none while it waits or is off', () => {
+  const colorOf = (state: string, hvac_action?: string): string | null =>
+    climateColor(thermostatState({state, attributes: {hvac_modes: ['off', 'heat', 'cool'], hvac_action}}));
+  const heating = colorOf('heat', 'heating');
+  assert.ok(heating);
+  assert.equal(colorOf('heat'), heating); // no action reported: the mode tells
+  assert.notEqual(colorOf('cool', 'cooling'), heating);
+  assert.equal(colorOf('heat', 'idle'), null);
+  assert.equal(colorOf('off', 'off'), null);
 });

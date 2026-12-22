@@ -2700,5 +2700,7 @@
  "With a window at the top|door": "Avec une fenêtre en haut",
  "Glass in a thin frame|door": "Verre à cadre fin",
  "Look of the door": "Aspect de la porte",
- "Without a door sensor, 3D shows only its frame": "Sans capteur de porte, la 3D ne montre que son cadre"
+ "Without a door sensor, 3D shows only its frame": "Sans capteur de porte, la 3D ne montre que son cadre",
+ "One line": "Une ligne",
+ "Dial": "Cadran"
 }

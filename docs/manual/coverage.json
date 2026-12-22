@@ -84,6 +84,7 @@
     "PanelCard.type": "dashboard.md",
     "PanelLayout.cards": "dashboard.md",
     "PanelLayout.removed": "dashboard.md",
+    "PanelLayout.views": "dashboard.md",
     "PartBase.*": "internal",
     "PartMaterial.*": "internal",
     "PartsItem.d": "ai-build.md",

@@ -115,6 +115,21 @@ export function paintDial(node: SVGSVGElement, value: number): void {
   knobCircle?.setAttribute('cy', String(knob.y));
 }
 
+const IDLE_COLOR = '#a4aaa8';
+const HEAT_COLOR = '#ff7625';
+const COOL_COLOR = '#2196e5';
+const DRY_COLOR = '#9676cf';
+export const AIR_COLOR = '#48a79a';
+
+/** The colour of what a climate device is doing; null when it is off or waits. */
+export function climateColor(s: Thermostat): string | null {
+  if (!s.on || s.action === 'idle' || s.action === 'off') return null;
+  const heats = s.action === 'heating' || s.action === 'preheating' || (!s.action && s.mode === 'heat');
+  if (heats) return HEAT_COLOR;
+  if (s.mode === 'dry') return DRY_COLOR;
+  return s.mode === 'fan_only' ? AIR_COLOR : COOL_COLOR;
+}
+
 export function renderAC(device: AcDevice, s: Thermostat, busy = false, demo = false): string {
   const available = s.status === 'available' && !busy;
   const disabled = !available || !s.canTemperature;
@@ -123,16 +138,7 @@ export function renderAC(device: AcDevice, s: Thermostat, busy = false, demo = f
   const max = s.max ?? 30;
   const progress = Math.max(0, Math.min(1, (value - min) / (max - min)));
   const knob = angle(((135 + 270 * progress) * Math.PI) / 180);
-  const color =
-    s.on && s.action !== 'idle' && s.action !== 'off'
-      ? s.action === 'heating' || s.action === 'preheating' || (!s.action && s.mode === 'heat')
-        ? '#ff7625'
-        : s.mode === 'dry'
-          ? '#9676cf'
-          : s.mode === 'fan_only'
-            ? '#48a79a'
-            : '#2196e5'
-      : '#a4aaa8';
+  const color = climateColor(s) ?? IDLE_COLOR;
   const path = 'M54.95 185.05 A92 92 0 1 1 185.05 185.05';
   const button = (action: string, label: string, content: string, off = false): string =>
     `<button class="ac-button" data-action="ac" data-id="${esc(device.id)}" data-command="${action}" aria-label="${esc(device.name)}: ${esc(label)}" ${!available || off ? 'disabled' : ''}>${content}</button>`;

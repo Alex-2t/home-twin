@@ -176,6 +176,10 @@ Additions within version 1, no step needed (an older plan reads as it did):
 - **Room buttons (2026-12-21).** A room's optional `buttonOrder` is its position among the whole home's dashboard
   buttons, a non-negative integer starting at zero. Rooms without a position follow in plan order, which also breaks
   ties. The room lists in the overview follow the buttons. Older readers ignore the field and keep plan order.
+- **A climate device's line or dial (2026-12-22).** A dashboard layout (`panel`, of the plan or of a room) has an optional
+  `views`: `row` (one line) or `dial` (the whole remote) by the entity id of a thermostat or an air conditioner. One that
+  is not there follows its card: a line on a custom card and among several devices, the dial for one alone in a room's
+  "Heating & air". A value that is neither counts as none. Older readers ignore the field.
 - **How a door looks (D-150, 2026-12-22).** A door's optional `look` is the form and the colour of its leaf and its
   casing: `form` is `panel` (the default), `flat`, `strip` (flat, with a narrow strip of glass), `insert` (frosted glass
   over a panel), `frosted` (a sheet of frosted glass in a frame), `loft` (glass in a thin frame) or `window` (a front

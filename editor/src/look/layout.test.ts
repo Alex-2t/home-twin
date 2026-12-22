@@ -6,6 +6,7 @@ import {
   BUILTIN,
   ROOM_BUILTIN,
   resolveLayout,
+  climateViews,
   layoutToSave,
   roomButtons,
   hasRoomOrder,
@@ -376,4 +377,17 @@ test('a plan has an order of rooms of its own once one is saved, on any floor, a
   assert.equal(hasRoomOrder(plan), true);
   saveRoomOrder(plan, []);
   assert.equal(hasRoomOrder(plan), false);
+});
+
+test('a climate device keeps the view chosen for it; a view that is none is left out', () => {
+  const cards = resolveLayout(null, ROOM_BUILTIN);
+  const views = {'climate.radiator': 'dial', 'climate.floor': 'row'} as const;
+  const saved = layoutToSave(cards, ROOM_BUILTIN, views);
+  assert.deepEqual(saved?.views, views);
+  assert.deepEqual(ids(resolveLayout(saved, ROOM_BUILTIN)), ids(cards));
+  assert.deepEqual(climateViews(saved), views);
+  assert.equal(layoutToSave(cards, ROOM_BUILTIN, {}), null);
+  const outside = JSON.parse('{"cards": [], "views": {"climate.a": "huge", "climate.b": "row"}}');
+  assert.deepEqual(climateViews(outside), {'climate.b': 'row'});
+  assert.deepEqual(climateViews(null), {});
 });

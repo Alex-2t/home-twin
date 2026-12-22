@@ -119,6 +119,9 @@ const shapes: Record<string, string> = {
   garage: '<path d="M3 20.5V9l9-5.5L21 9v11.5"/><path d="M6.5 20.5v-9h11v9M6.5 14.5h11M6.5 17.5h11"/>',
   // Someone in a room (core/presence.ts): a person. Our own, in this set's style.
   person: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20.5a7 7 0 0 1 14 0"/>',
+  // The two views of a climate device (“Customize panel”): one line, the dial. Our own, in this set's style.
+  oneline: '<rect x="3" y="8" width="18" height="8" rx="3"/><path d="M7 12h5M17 12h.01"/>',
+  dial: '<path d="M6.3 18.2a8.4 8.4 0 1 1 11.4 0"/><path d="m12 12.5 3-3.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 };
