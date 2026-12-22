@@ -161,8 +161,9 @@ Additions within version 1, no step needed (an older plan reads as it did):
   Without this field decorations are off and the legacy `islandSleigh` flag still controls year-round flights.
   Setting a schedule replaces the old flag. Older readers ignore the schedule.
 - **How a door looks (D-150, 2026-12-22).** A door's optional `look` is the form and the colour of its leaf and its
-  casing: `form` is `panel` (the default), `flat`, `insert` (frosted glass over a panel) or `loft` (glass in a thin
-  frame); `color` (`#rrggbb`) is the paint, or the tint of the wood; `tex` is the wood (`oak`, `walnut` and the other
+  casing: `form` is `panel` (the default), `flat`, `strip` (flat, with a narrow strip of glass), `insert` (frosted glass
+  over a panel), `frosted` (a sheet of frosted glass in a frame), `loft` (glass in a thin frame) or `window` (a front
+  door with a low window at its top); `color` (`#rrggbb`) is the paint, or the tint of the wood; `tex` is the wood (`oak`, `walnut` and the other
   surfaces). Without them a door is white and panelled (`loft`: black), as every door was before. A form, colour or wood
   that is not known counts as none. Windows, doors with `glass` and garage doors do not read it. Older readers draw white
   doors and frames.

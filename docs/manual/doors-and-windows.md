@@ -74,8 +74,13 @@ Windows have no ⋯.
 A door starts white and panelled. In **Plan**, each door can have another form and colour.
 
 1. Select the door. In the setup's **Windows & doors** step, click **Look of the door** to open these settings.
-2. Click one of the small pictures of a door for its form: **Panelled**, **Flat**, **With frosted glass** (over a panel)
-   or **Glass in a thin frame**.
+2. Click one of the small pictures of a door for its form:
+   - **Panelled** or **Flat**.
+   - **With a strip of glass:** flat, with a narrow strip of frosted glass up its middle.
+   - **Half glass:** frosted glass over a panel.
+   - **Frosted glass:** a sheet of frosted glass in a frame.
+   - **Glass in a thin frame:** clear glass between thin bars.
+   - **With a window at the top:** a front door with a low window over two tall panels.
 3. Click a colour: **White**, **Oak**, **Walnut**, **Graphite** or **Black**, or the last one, **Custom color**, for any
    other. Oak and walnut are real wood in 3D, with its grain.
 
@@ -83,7 +88,9 @@ The colour is the door's and its frame's. An opening with **No door** on has onl
 **Glass in a thin frame** is black until you click a colour; the other forms are white.
 
 Only the frame shows in 3D while a door has no door sensor on it. While a door is selected in **Plan**, 3D draws it whole
-and shut, so you see what you choose. Windows, doors with **Glass** on and garage doors have no such settings: their
+and shut, and comes close to it from the side that shows it best, so you see what you choose. When you select nothing or
+something else, 3D goes back to the view it had; if you turned it by hand at the door, it stays where you left it, and
+**Home view** brings the whole home back. Windows, doors with **Glass** on and garage doors have no such settings: their
 frames stay white.
 
 ## Set a window's sill and height

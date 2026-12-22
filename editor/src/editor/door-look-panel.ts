@@ -35,7 +35,20 @@ const PICTURE_PANELS: Record<DoorForm, {panels: Box[]; glass: Box[]}> = {
     glass: [],
   },
   flat: {panels: [], glass: []},
+  strip: {panels: [], glass: [[34, 24, 12, 152]]},
   insert: {panels: [[15, 118, 50, 62]], glass: [[15, 15, 50, 85]]},
+  frosted: {panels: [], glass: [[12, 12, 56, 166]]},
+  window: {
+    panels: [
+      [13, 66, 22, 116],
+      [45, 66, 22, 116],
+    ],
+    glass: [
+      [13, 14, 16, 36],
+      [32, 14, 16, 36],
+      [51, 14, 16, 36],
+    ],
+  },
   loft: {
     panels: [],
     glass: [0, 1, 2, 3].flatMap((row): Box[] => [
@@ -119,11 +132,9 @@ function lookLine(ed: Editor, opening: Opening): HTMLElement {
   const sensed = ed.plan.devices.some(device => device.opening === opening.id);
   if (opening.leaf !== false || sensed) line.append(formTiles(look, form => set(withForm(kept, form))));
 
-  const side = el(`<div class="door-side"></div>`);
-  side.append(colourSwatches(look, colour => set(withColour(kept, colour))));
+  line.append(colourSwatches(look, colour => set(withColour(kept, colour))));
   if (opening.leaf !== false && !sensed)
-    side.append(el(`<small>${t('Without a door sensor, 3D shows only its frame')}</small>`));
-  line.append(side);
+    line.append(el(`<small>${t('Without a door sensor, 3D shows only its frame')}</small>`));
   return line;
 }
 

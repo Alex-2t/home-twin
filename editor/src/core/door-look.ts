@@ -9,7 +9,7 @@ import {isSurface, surfaceOwnColor} from './materials.ts';
 import type {DoorLook, Opening} from './types.ts';
 
 /** A leaf's form. */
-export type DoorForm = 'panel' | 'flat' | 'insert' | 'loft';
+export type DoorForm = 'panel' | 'flat' | 'strip' | 'insert' | 'frosted' | 'loft' | 'window';
 
 /** The white of a door's paint and of the trim. */
 export const DOOR_WHITE = '#f6f4ef';
@@ -19,8 +19,11 @@ const LOFT_BLACK = '#26282b';
 export const DOOR_FORMS: Record<DoorForm, {label: string; colour: string}> = {
   panel: {label: N('Panelled|door'), colour: DOOR_WHITE},
   flat: {label: N('Flat|door'), colour: DOOR_WHITE},
-  insert: {label: N('With frosted glass|door'), colour: DOOR_WHITE},
+  strip: {label: N('With a strip of glass|door'), colour: DOOR_WHITE},
+  insert: {label: N('Half glass|door'), colour: DOOR_WHITE},
+  frosted: {label: N('Frosted glass|door'), colour: DOOR_WHITE},
   loft: {label: N('Glass in a thin frame|door'), colour: LOFT_BLACK},
+  window: {label: N('With a window at the top|door'), colour: DOOR_WHITE},
 };
 export const DEFAULT_DOOR_FORM: DoorForm = 'panel';
 

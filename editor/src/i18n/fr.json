@@ -2658,7 +2658,10 @@
  "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Choisissez un fond neutre ou une île flottante sous un ciel changeant. Seul le tableau de bord sélectionné est concerné.",
  "Panelled|door": "À panneaux",
  "Flat|door": "Lisse",
- "With frosted glass|door": "Avec verre dépoli",
+ "With a strip of glass|door": "Avec une bande vitrée",
+ "Half glass|door": "À moitié vitrée",
+ "Frosted glass|door": "Verre dépoli",
+ "With a window at the top|door": "Avec une fenêtre en haut",
  "Glass in a thin frame|door": "Verre à cadre fin",
  "Look of the door": "Aspect de la porte",
  "Without a door sensor, 3D shows only its frame": "Sans capteur de porte, la 3D ne montre que son cadre"

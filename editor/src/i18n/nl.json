@@ -2658,7 +2658,10 @@
  "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Kies een effen achtergrond of een zwevend eiland met een veranderende lucht. Dit geldt alleen voor het gekozen dashboard.",
  "Panelled|door": "Paneeldeur",
  "Flat|door": "Vlak",
- "With frosted glass|door": "Met matglas",
+ "With a strip of glass|door": "Met een strook glas",
+ "Half glass|door": "Half glas",
+ "Frosted glass|door": "Matglas",
+ "With a window at the top|door": "Met een raam bovenin",
  "Glass in a thin frame|door": "Glas in smal kozijn",
  "Look of the door": "Uiterlijk van de deur",
  "Without a door sensor, 3D shows only its frame": "Zonder deursensor toont 3D alleen het kozijn"

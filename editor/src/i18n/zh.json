@@ -2658,7 +2658,10 @@
  "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "选择纯色背景或天空会变化的浮空岛。此设置仅影响当前选中的仪表盘。",
  "Panelled|door": "镶板门",
  "Flat|door": "平板门",
- "With frosted glass|door": "带磨砂玻璃",
+ "With a strip of glass|door": "带玻璃条",
+ "Half glass|door": "半玻璃门",
+ "Frosted glass|door": "磨砂玻璃门",
+ "With a window at the top|door": "顶部带小窗",
  "Glass in a thin frame|door": "细框玻璃门",
  "Look of the door": "门的外观",
  "Without a door sensor, 3D shows only its frame": "没有门传感器时，3D 中只显示门框"

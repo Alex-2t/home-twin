@@ -2658,7 +2658,10 @@
  "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Wybierz neutralne tło lub unoszącą się wyspę ze zmiennym niebem. Wybór dotyczy tylko tego pulpitu.",
  "Panelled|door": "Kasetonowe",
  "Flat|door": "Gładkie",
- "With frosted glass|door": "Z matową szybą",
+ "With a strip of glass|door": "Z paskiem szkła",
+ "Half glass|door": "W połowie przeszklone",
+ "Frosted glass|door": "Szkło matowe",
+ "With a window at the top|door": "Z okienkiem u góry",
  "Glass in a thin frame|door": "Szkło w cienkiej ramie",
  "Look of the door": "Wygląd drzwi",
  "Without a door sensor, 3D shows only its frame": "Bez czujnika drzwi w 3D widać tylko ościeżnicę"

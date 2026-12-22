@@ -20,7 +20,7 @@ import {shownLook} from './door-look.ts';
 import type {DoorForm, ShownDoorLook} from './door-look.ts';
 import {doorMaterial, grainAcross} from './door-material.ts';
 import {openingOut} from './geometry.ts';
-import type {Outline, PlacedOpening, Point, Room, Vector} from './types.ts';
+import type {Outline, PlacedOpening, Point, Room, Vec3, Vector} from './types.ts';
 
 /** What the scene knows round the doors: the plan's rooms and openings as built, the walls' faces, what stands in the way. */
 export interface DoorSurroundings {
@@ -79,17 +79,24 @@ const frostedGlass = new THREE.MeshStandardMaterial({
 
 /** The parts of a leaf, metres. */
 const PART = {
-  /** A panelled leaf: the uprights and rails round its two panels, and how far the panels lie back from them. */
+  /** A panelled leaf: the uprights and rails round its panels. */
   stileWidth: 0.11,
   headRail: 0.11,
   lockRail: 0.13,
   footRail: 0.2,
-  panelBack: 0.013,
-  /** The raised field of a panel: how far in from the panel's edge it starts, and how far back it lies. */
-  fieldIn: 0.04,
-  fieldBack: 0.004,
   /** The lock rail's middle above the floor: the handle is on it. */
   handleHeight: 1.0,
+  /** A front door's window: its height, and the bars that part it in three; under it, the upright between two panels. */
+  windowHeight: 0.36,
+  windowBar: 0.025,
+  windowBarDepth: 0.03,
+  middleStile: 0.09,
+  /** A flat leaf's narrow strip of glass: its width, and how far it stays from the leaf's head and foot. */
+  stripWidth: 0.1,
+  stripFromEnd: 0.24,
+  /** A leaf that is a sheet of frosted glass in a frame. */
+  sheetStile: 0.1,
+  sheetFootRail: 0.18,
   /** A glazed leaf's frame. */
   glazedStile: 0.085,
   glazedFootRail: 0.14,
@@ -116,6 +123,21 @@ const PART = {
   paneFrame: 0.055,
   paneDepth: 0.036,
 };
+
+/**
+ * The moulding of a panel, from its edge in: how far in, and how far back from the leaf's face. Its slopes catch the light, so
+ * a panel shows from across the home too; steps square to the face were hairlines there.
+ */
+const PANEL_MOULDING: ReadonlyArray<{inset: number; back: number}> = [
+  {inset: 0, back: 0},
+  {inset: 0.022, back: 0.013},
+  {inset: 0.04, back: 0.013},
+  {inset: 0.085, back: 0.004},
+];
+/** A panel narrower than this has the slope at its edge alone, and no raised field. */
+const LEAST_RAISED_METRES = 0.24;
+/** A panel narrower than this has no slope that would fit. */
+const LEAST_PANEL_METRES = 0.06;
 
 const QUARTER_TURN = Math.PI / 2;
 
@@ -157,32 +179,141 @@ function sheet(x0: number, x1: number, y0: number, y1: number): THREE.BufferGeom
   return plane;
 }
 
-/**
- * A panelled leaf: panels lying back between its uprights and rails, the same on both faces; `frosted`: glass instead of the
- * upper one.
- */
-function panelledLeaf(width: number, height: number, frosted: boolean): LeafPieces {
+/** A panel from (x0, y0) to (x1, y1), on both faces of the leaf: its moulding, a slope at a time, and the field it goes round. */
+function panel(x0: number, x1: number, y0: number, y1: number): THREE.BufferGeometry {
+  const least = Math.min(x1 - x0, y1 - y0);
+  if (least < LEAST_PANEL_METRES) return slab(x0, x1, y0, y1, DOOR_LEAF.thickness);
+  const moulding = least < LEAST_RAISED_METRES ? PANEL_MOULDING.slice(0, 2) : PANEL_MOULDING;
+  const face = DOOR_LEAF.thickness / 2;
+  const positions: number[] = [];
+  const quad = (corners: Vec3[]): void => {
+    const [a, b, c, d] = corners;
+    positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+  };
+  for (const side of [1, -1]) {
+    // the corners of the moulding's line at a step, counter-clockwise as this face is looked at
+    const corners = ({inset, back}: {inset: number; back: number}): Vec3[] => {
+      const z = side * (face - back);
+      const around: Vec3[] = [
+        [x0 + inset, y0 + inset, z],
+        [x1 - inset, y0 + inset, z],
+        [x1 - inset, y1 - inset, z],
+        [x0 + inset, y1 - inset, z],
+      ];
+      return side > 0 ? around : around.reverse();
+    };
+    for (let step = 1; step < moulding.length; step++) {
+      const outer = corners(moulding[step - 1]);
+      const inner = corners(moulding[step]);
+      for (let i = 0; i < 4; i++) {
+        const next = (i + 1) % 4;
+        quad([outer[i], outer[next], inner[next], inner[i]]);
+      }
+    }
+    quad(corners(moulding[moulding.length - 1]));
+  }
+  return flatShaded(positions);
+}
+
+/** Triangles with a normal each, with the attributes a box has, so that both merge. */
+function flatShaded(positions: number[]): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  const count = positions.length / 3;
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(count * 2), 2));
+  geometry.setIndex([...Array(count).keys()]);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** The uprights at both sides of a panelled leaf, its head rail and its foot rail. */
+function panelFrame(width: number, height: number): LeafPieces {
   const depth = DOOR_LEAF.thickness;
-  const {stileWidth, headRail, lockRail, footRail, panelBack, fieldIn, fieldBack, handleHeight} = PART;
+  const {stileWidth, headRail, footRail} = PART;
+  const right = width - stileWidth;
+  return {
+    upright: [slab(0, stileWidth, 0, height, depth), slab(right, width, 0, height, depth)],
+    across: [
+      slab(stileWidth, right, height - headRail, height, depth),
+      slab(stileWidth, right, 0, footRail, depth),
+    ],
+  };
+}
+
+/** A panelled leaf: two panels, one over the other, the same on both faces; `frosted`: glass instead of the upper one. */
+function panelledLeaf(width: number, height: number, frosted: boolean): LeafPieces {
+  const {stileWidth, headRail, lockRail, footRail, handleHeight} = PART;
   const right = width - stileWidth;
   const top = height - headRail;
-  const upright = [slab(0, stileWidth, 0, height, depth), slab(right, width, 0, height, depth)];
-  const across = [slab(stileWidth, right, top, height, depth), slab(stileWidth, right, 0, footRail, depth)];
-  const panel = (from: number, to: number): THREE.BufferGeometry[] => {
-    const back = slab(stileWidth, right, from, to, depth - 2 * panelBack);
-    // a sliver of a panel has no raised field
-    if (Math.min(right - stileWidth, to - from) < 3 * fieldIn) return [back];
-    const [x0, x1] = [stileWidth + fieldIn, right - fieldIn];
-    return [back, slab(x0, x1, from + fieldIn, to - fieldIn, depth - 2 * fieldBack)];
-  };
+  const {upright, across} = panelFrame(width, height);
   const lockFrom = handleHeight - lockRail / 2;
   const lockTo = handleHeight + lockRail / 2;
   // a low door (a cupboard under the stairs) has one panel
-  if (lockFrom <= footRail || lockTo >= top) return {upright: [...upright, ...panel(footRail, top)], across};
-  across.push(slab(stileWidth, right, lockFrom, lockTo, depth));
-  upright.push(...panel(footRail, lockFrom));
+  if (lockFrom <= footRail || lockTo >= top) {
+    return {upright: [...upright, panel(stileWidth, right, footRail, top)], across};
+  }
+  across.push(slab(stileWidth, right, lockFrom, lockTo, DOOR_LEAF.thickness));
+  upright.push(panel(stileWidth, right, footRail, lockFrom));
   if (frosted) return {upright, across, pane: sheet(stileWidth, right, lockTo, top)};
-  return {upright: [...upright, ...panel(lockTo, top)], across};
+  return {upright: [...upright, panel(stileWidth, right, lockTo, top)], across};
+}
+
+/** A front door: a low window across its top, parted in three, and two tall panels side by side under it. */
+function windowedLeaf(width: number, height: number): LeafPieces {
+  const {stileWidth, headRail, lockRail, footRail, windowHeight, windowBar, windowBarDepth, middleStile} =
+    PART;
+  const right = width - stileWidth;
+  const top = height - headRail;
+  const sill = top - windowHeight;
+  const panelTop = sill - lockRail;
+  // a low door has no room for a window
+  if (panelTop < 2 * footRail) return panelledLeaf(width, height, false);
+  const depth = DOOR_LEAF.thickness;
+  const {upright, across} = panelFrame(width, height);
+  across.push(slab(stileWidth, right, panelTop, sill, depth));
+  const clear = right - stileWidth;
+  for (const third of [1, 2]) {
+    const x = stileWidth + (clear * third) / 3;
+    upright.push(slab(x - windowBar / 2, x + windowBar / 2, sill, top, windowBarDepth));
+  }
+  const middle = width / 2;
+  const [middleFrom, middleTo] = [middle - middleStile / 2, middle + middleStile / 2];
+  // a narrow door has one panel
+  if (middleFrom - stileWidth < LEAST_PANEL_METRES)
+    upright.push(panel(stileWidth, right, footRail, panelTop));
+  else {
+    upright.push(slab(middleFrom, middleTo, footRail, panelTop, depth));
+    upright.push(
+      panel(stileWidth, middleFrom, footRail, panelTop),
+      panel(middleTo, right, footRail, panelTop),
+    );
+  }
+  return {upright, across, pane: sheet(stileWidth, right, sill, top)};
+}
+
+/** A flat leaf with a narrow strip of glass up its middle. */
+function stripLeaf(width: number, height: number): LeafPieces {
+  const {stripWidth, stripFromEnd} = PART;
+  const depth = DOOR_LEAF.thickness;
+  const [left, right] = [(width - stripWidth) / 2, (width + stripWidth) / 2];
+  const [foot, head] = [stripFromEnd, height - stripFromEnd];
+  return {
+    upright: [
+      slab(0, left, 0, height, depth),
+      slab(right, width, 0, height, depth),
+      slab(left, right, 0, foot, depth),
+      slab(left, right, head, height, depth),
+    ],
+    across: [],
+    pane: sheet(left, right, foot, head),
+  };
+}
+
+/** A sheet of glass in a frame of the door's colour. */
+function sheetLeaf(width: number, height: number): LeafPieces {
+  const {sheetStile, sheetFootRail} = PART;
+  const frame = framePieces(width, height, sheetStile, sheetFootRail, DOOR_LEAF.thickness);
+  return {...frame, pane: sheet(sheetStile, width - sheetStile, sheetFootRail, height - sheetStile)};
 }
 
 /** Glass in a thin frame, its bars making two columns of panes. */
@@ -200,12 +331,16 @@ function loftLeaf(width: number, height: number): LeafPieces {
   return {upright, across, pane: sheet(loftFrame, right, loftFrame, top)};
 }
 
-/** The pieces of a leaf in a form. */
-function leafPieces(form: DoorForm, width: number, height: number): LeafPieces {
-  if (form === 'flat') return {upright: [slab(0, width, 0, height, DOOR_LEAF.thickness)], across: []};
-  if (form === 'loft') return loftLeaf(width, height);
-  return panelledLeaf(width, height, form === 'insert');
-}
+/** The leaf of each form. */
+const LEAF_OF_FORM: Record<DoorForm, (width: number, height: number) => LeafPieces> = {
+  panel: (width, height) => panelledLeaf(width, height, false),
+  flat: (width, height) => ({upright: [slab(0, width, 0, height, DOOR_LEAF.thickness)], across: []}),
+  strip: stripLeaf,
+  insert: (width, height) => panelledLeaf(width, height, true),
+  frosted: sheetLeaf,
+  loft: loftLeaf,
+  window: windowedLeaf,
+};
 
 /** A glazed leaf, as a balcony's door is. */
 function glazedLeaf(width: number, height: number): LeafPieces {
@@ -299,7 +434,7 @@ function hungLeaf(
   const loft = look?.form === 'loft';
   body.add(
     ...(look
-      ? dressed(leafPieces(look.form, leafWidth, height), doorMaterial(look), loft ? glass : frostedGlass)
+      ? dressed(LEAF_OF_FORM[look.form](leafWidth, height), doorMaterial(look), loft ? glass : frostedGlass)
       : dressed(glazedLeaf(leafWidth, height), whiteMaterial, glass)),
     loft
       ? solid(pullsGeometry(leafWidth, height), blackHandleMaterial)

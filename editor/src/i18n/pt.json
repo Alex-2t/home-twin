@@ -2658,7 +2658,10 @@
  "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Escolha um fundo neutro ou uma ilha flutuante com um céu que muda. A escolha vale apenas para o painel selecionado.",
  "Panelled|door": "Almofadada",
  "Flat|door": "Lisa",
- "With frosted glass|door": "Com vidro fosco",
+ "With a strip of glass|door": "Com uma faixa de vidro",
+ "Half glass|door": "Meio envidraçada",
+ "Frosted glass|door": "Vidro fosco",
+ "With a window at the top|door": "Com janela em cima",
  "Glass in a thin frame|door": "Vidro com moldura fina",
  "Look of the door": "Aparência da porta",
  "Without a door sensor, 3D shows only its frame": "Sem sensor de porta, o 3D mostra só o batente"

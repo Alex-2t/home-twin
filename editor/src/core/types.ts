@@ -193,7 +193,11 @@ export interface Opening {
  * is optional: none is a white panelled door, as every door was before.
  */
 export interface DoorLook {
-  /** 'panel' (the usual one), 'flat', 'insert' (frosted glass over a panel) or 'loft' (glass in a thin frame with bars). */
+  /**
+   * 'panel' (the usual one), 'flat', 'strip' (flat, a narrow strip of glass up it), 'insert' (frosted glass over a panel),
+   * 'frosted' (a sheet of frosted glass in a frame), 'loft' (glass in a thin frame with bars) or 'window' (a front door: a
+   * low window at its top).
+   */
   form?: string;
   /** '#rrggbb': its paint, or the tint of its wood; none: the form's usual colour, or the wood's own. */
   color?: string;

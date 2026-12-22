@@ -48,7 +48,9 @@ split line instead.
 - The arrow keys never move the 3D. They move the selected thing; with the 3D as the main view they move it the way the
   screen points: → to the right as you see it, ↑ away from you. See [Keyboard shortcuts](keyboard.md).
 
-In the editor, clicking in the 3D only moves the view: you select and change things on the plan. In **Preview** and on
+In the editor, clicking in the 3D only moves the view: you select and change things on the plan. Selecting a door in
+**Plan** brings the 3D close to it; when you let it go, the 3D goes back: see
+[Choose how a door looks](doors-and-windows.md#choose-how-a-door-looks). In **Preview** and on
 the dashboard a tap on a room opens it, and in an open room a tap on a lamp switches it: see
 [The dashboard and the card](dashboard.md).
 

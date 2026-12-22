@@ -2658,7 +2658,10 @@
  "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Выберите нейтральный фон или парящий остров с меняющимся небом. Выбор действует только для этого дашборда.",
  "Panelled|door": "Филёнчатая",
  "Flat|door": "Гладкая",
- "With frosted glass|door": "С матовым стеклом",
+ "With a strip of glass|door": "Со стеклянной полосой",
+ "Half glass|door": "Наполовину стеклянная",
+ "Frosted glass|door": "Матовое стекло",
+ "With a window at the top|door": "С окошком сверху",
  "Glass in a thin frame|door": "Стекло в тонкой раме",
  "Look of the door": "Вид двери",
  "Without a door sensor, 3D shows only its frame": "Без датчика двери в 3D видна только коробка"

@@ -119,7 +119,7 @@ import type {RoomView} from '../core/sensors.ts';
 import {noteAutoStep, setUpPictureButton} from './picture-panel.ts';
 import {dayNightTip} from './daynight-tip.ts';
 import {settleStairs} from './stairs-ui.ts';
-import type {DayNightMode, HaLayer, Lang, Plan, PlanLight, Point, UiState} from '../core/types.ts';
+import type {DayNightMode, HaLayer, Lang, Opening, Plan, PlanLight, Point, UiState} from '../core/types.ts';
 
 /** Safari's trackpad gesture: the two fingers' rotation in degrees and the pinch's scale. */
 interface GestureEvent extends UIEvent {
@@ -871,10 +871,22 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // The door selected on the plan has its leaf in 3D, shut, with no door sensor on it too: its look is picked by it (D-150).
   let sensedDoors: DoorLeafState[] = [];
   let doorPicked: string | null = null;
-  const pickedDoor = (): string | null => {
+  // The 3D comes close to it, a doorway with no door in it too, and goes back when it is let go (the owner, 2026-12-22).
+  let doorLookedAt: string | null = null;
+  const pickedOpening = (): Opening | null => {
     const opening = ed.sel.opening && ed.plan.openings.find(each => each.id === ed.sel.opening);
-    return opening && opening.kind === 'door' && opening.leaf !== false ? opening.id : null;
+    return opening && opening.kind === 'door' ? opening : null;
   };
+  const pickedDoor = (): string | null => {
+    const opening = pickedOpening();
+    return opening && opening.leaf !== false ? opening.id : null;
+  };
+  function lookAtPicked(): void {
+    const picked = pickedOpening()?.id ?? null;
+    if (picked === doorLookedAt) return;
+    // a door just added is in the 3D with the walls built next
+    if (ed.view.lookAtDoor?.(picked) !== false) doorLookedAt = picked;
+  }
   function showDoors(): void {
     doorPicked = pickedDoor();
     const sensed = sensedDoors.some(door => door.opening === doorPicked);
@@ -1548,6 +1560,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.knob?.draw();
     placeCtx();
     if (pickedDoor() !== doorPicked) showDoors();
+    lookAtPicked();
     syncFinishHint();
     const z = Math.round((ed.v.sc / (ed.v.fitSc || ed.v.sc)) * 100) + '%';
     if (zoomEl.textContent !== z) zoomEl.textContent = z;
