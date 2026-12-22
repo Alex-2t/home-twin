@@ -27,7 +27,8 @@ export interface ChipDevice {
 /** What the "Now" chips are made from (look.ts nowChips); every list may be left out. */
 export interface ChipSources {
   lights?: Array<ChipDevice & {on: boolean}>;
-  acs?: Array<ChipDevice & {on: boolean; mode?: string}>;
+  /** Air conditioners, and the devices that cool drawn as a thermostat (`thermostat`); what only heats is not among them. */
+  acs?: Array<ChipDevice & {on: boolean; mode?: string; thermostat?: boolean}>;
   covers?: Array<ChipDevice & {open: boolean}>;
   /** Open windows and doors. */
   open?: Array<ChipDevice & {name: string; icon?: string}>;
@@ -247,8 +248,9 @@ export function activeChips({
   const cooling = acs.filter(d => d.on);
   const looks = cooling.map(d => modeLook(d.mode));
   const look = new Set(looks.map(l => l.icon)).size === 1 ? looks[0] : {icon: 'wind', tone: 'cool'};
-  push('climate', 'climate', look.icon, t('Air conditioner'), cooling, {
-    plural: t('Air conditioners'),
+  const hasThermostat = cooling.some(d => d.thermostat);
+  push('climate', 'climate', look.icon, hasThermostat ? t('Climate') : t('Air conditioner'), cooling, {
+    plural: hasThermostat ? t('Climate') : t('Air conditioners'),
     tone: look.tone,
   });
   push(

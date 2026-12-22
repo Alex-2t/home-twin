@@ -1,7 +1,7 @@
-// The room screen's lamp dimmer: which lamps have one and how bright they are (lampDim).
+// The room screen's lamp dimmer: which lamps have one and how bright they are (lampDim); the names of the Now chips.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {accusative, lampDim} from './overview.ts';
+import {accusative, activeChips, lampDim} from './overview.ts';
 import {setLang} from '../i18n/i18n.ts';
 import type {HassAttributes} from '../core/types.ts';
 
@@ -38,4 +38,38 @@ test('"Air out the {0}" in Russian: the noun and the adjectives before it take t
   } finally {
     setLang('en', {page: false});
   }
+});
+
+const named = (
+  devices: Array<{on: boolean; mode?: string; thermostat?: boolean}>,
+): Array<[string, number | null]> =>
+  activeChips({acs: devices.map((device, i) => ({id: 'climate.' + i, room: 'r' + i, ...device}))}).map(
+    chip => [chip.label, chip.count],
+  );
+
+test('Now: running air conditioners by their own name, with a thermostat among them the climate', () => {
+  assert.deepEqual(named([{on: true, mode: 'cool'}]), [['Air conditioner', null]]);
+  assert.deepEqual(
+    named([
+      {on: true, mode: 'cool'},
+      {on: true, mode: 'dry'},
+    ]),
+    [['Air conditioners', 2]],
+  );
+  assert.deepEqual(named([{on: true, mode: 'heat', thermostat: true}]), [['Climate', null]]);
+  assert.deepEqual(
+    named([
+      {on: true, mode: 'cool'},
+      {on: true, mode: 'heat', thermostat: true},
+    ]),
+    [['Climate', 2]],
+  );
+  // a thermostat that is off names nothing
+  assert.deepEqual(
+    named([
+      {on: true, mode: 'cool'},
+      {on: false, thermostat: true},
+    ]),
+    [['Air conditioner', null]],
+  );
 });

@@ -179,6 +179,8 @@ interface LookClimate {
   name: string;
   label: string;
   heater: boolean;
+  /** Drawn as a thermostat on the wall. */
+  thermostat: boolean;
   view: ClimateTile;
   canPower: boolean;
   mode: string | undefined;
@@ -895,6 +897,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           name: a.title,
           label: heater || thermostat ? a.title : N('Air conditioner'),
           heater,
+          thermostat,
           view: climateTile(s, {action: heater || thermostat, heater}),
           canPower: controls.canPower,
           mode: a.mode,
@@ -1000,7 +1003,13 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       acs: M.rooms.flatMap(r =>
         r.climate
           .filter(d => !d.heater)
-          .map(d => ({id: d.id, room: r.id, on: d.view.state === 'on', mode: d.mode})),
+          .map(d => ({
+            id: d.id,
+            room: r.id,
+            on: d.view.state === 'on',
+            mode: d.mode,
+            thermostat: d.thermostat,
+          })),
       ),
       // an available cover has its position
       covers: M.rooms.flatMap(r => r.covers.map(c => ({id: c.entity, room: r.id, open: c.ok && c.pos! > 1}))),
