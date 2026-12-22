@@ -2655,5 +2655,14 @@
  "Show the weather from Home Assistant or choose your own. The forecast stays live.": "Użyj pogody z Home Assistant lub wybierz własną. Prognoza jest zawsze aktualna.",
  "The roof is shared by all dashboards. Select a floor to see inside.": "Wszystkie pulpity mają wspólny dach. Wybierz piętro, aby zajrzeć do środka.",
  "Your home floats above the clouds. The sky, light and weather change around it.": "Twój dom unosi się nad chmurami. Wokół zmieniają się niebo, światło i pogoda.",
- "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Wybierz neutralne tło lub unoszącą się wyspę ze zmiennym niebem. Wybór dotyczy tylko tego pulpitu."
+ "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Wybierz neutralne tło lub unoszącą się wyspę ze zmiennym niebem. Wybór dotyczy tylko tego pulpitu.",
+ "Panelled|door": "Kasetonowe",
+ "Flat|door": "Gładkie",
+ "With frosted glass|door": "Z matową szybą",
+ "Glass in a thin frame|door": "Szkło w cienkiej ramie",
+ "All doors": "Wszystkie drzwi",
+ "This door": "Te drzwi",
+ "Look of the doors": "Wygląd drzwi",
+ "A door to the outside stays flat": "Drzwi na zewnątrz pozostają gładkie",
+ "Without a door sensor, 3D shows only its frame": "Bez czujnika drzwi w 3D widać tylko ościeżnicę"
 }

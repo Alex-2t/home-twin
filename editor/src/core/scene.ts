@@ -6,7 +6,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {STOREY_SLAB, WALL, openingOut, pointIn, underStairs} from './geometry.ts';
 import {outline as itemOutline} from './layout.ts';
-import {trimBoxes} from './trim.ts';
+import {doorLining, trimBoxes} from './trim.ts';
 import {OPENING} from './plan.ts';
 import {CONE, CONE_MAX, MIN_LIT_SEGMENT, floorLightReserve} from './light-reserve.ts';
 import {formFor, lineForm, shadeOf, housingOf, lampStyleOf} from './fixtures.ts';
@@ -27,6 +27,9 @@ import type {GarageDoorMotion} from './garage-door.ts';
 import {buildGarageDoor, garageDoorSpot} from './garage-door3d.ts';
 import type {GarageDoor3d} from './garage-door3d.ts';
 import {clearForLeaf} from './door-leaf.ts';
+import {DOOR_WHITE} from './door-look.ts';
+import type {ShownDoorLook} from './door-look.ts';
+import {doorMaterial, grainAcross} from './door-material.ts';
 import {doorLeaves} from './door-leaf3d.ts';
 import type {DoorLeafState} from './door-leaf.ts';
 import {createRoomGlow} from './room-glow.ts';
@@ -281,7 +284,14 @@ export interface SceneView {
   setPresence(rooms: string[]): void;
   /** The walls, the floors and the glass; null: an empty scene. */
   set(plan2d: null): void;
-  set(plan2d: WallPlan, rooms: Room[], openings: PlacedOpening[], selected?: string | null): void;
+  /** `looks`: how each opening looks as a door (door-look.ts); none, or null for one: the usual white trim. */
+  set(
+    plan2d: WallPlan,
+    rooms: Room[],
+    openings: PlacedOpening[],
+    selected?: string | null,
+    looks?: Array<ShownDoorLook | null>,
+  ): void;
   setFurniture(items: Item3d[], selected?: string | null): void;
   /** The plan's lights; ceiling: how high its ceiling is (pendants hang from it), none: the usual walls. */
   setLights(list: PlanLight[], rooms: Room[], ceiling?: number, otherFloors?: Storey[]): void;
@@ -1804,11 +1814,18 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       belowItems.push(object);
     }
   }
+  // A door's casing: the usual white one is the trim's, which a landscape tints with the walls.
+  const casingMaterial = (look: ShownDoorLook): THREE.Material =>
+    !look.tex && look.color === DOOR_WHITE ? trimMat : doorMaterial(look);
+  // across an opening's wall, level
+  const outOfWall = ({a, b}: PlacedOpening): THREE.Vector3 =>
+    new THREE.Vector3(b[1] - a[1], 0, b[0] - a[0]).normalize();
   function set(
     plan2d: WallPlan | null,
     rooms?: Room[],
     openings?: PlacedOpening[],
     selected?: string | null,
+    looks: Array<ShownDoorLook | null> = [],
   ): void {
     roomsNow = rooms || [];
     selectedFloor = selected ?? null;
@@ -1959,12 +1976,28 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       .clone()
       .applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(WINDOW_SUN.turn));
     windowSunWay.set(across.x * Math.cos(up), Math.sin(up), across.z * Math.cos(up)).normalize();
-    // Skirting boards and door and window trim (D-080), white; a casing on an exterior wall hides with its facade.
+    // Skirting boards and door and window trim (D-080), white; a door's casing in its door's colour (D-150). A casing on an
+    // exterior wall hides with its facade.
     // under a staircase the trim goes up to its underside, as the walls do: a cupboard door's casing not through the steps
-    for (const t of underStairs(trimBoxes(roomList, openingList, plan2d.height), plan2d.stairs ?? [])) {
+    const trims = trimBoxes(roomList, openingList, plan2d.height);
+    openingList.forEach((opening, index) => {
+      const look = looks[index];
+      if (!look || casingMaterial(look) === trimMat) return;
+      const outOfRoom = openingOut(roomList, opening);
+      const faces = {
+        outOfRoom,
+        inRoom: doorFace(opening, outOfRoom, false),
+        beyond: doorFace(opening, outOfRoom, true),
+      };
+      trims.push(...doorLining(opening, index, faces, plan2d.height));
+    });
+    for (const t of underStairs(trims, plan2d.stairs ?? [])) {
       const facade = t.opening != null ? facadeOf(plan2d.openingSide[t.opening]) : null;
-      const m = add(prism(t.mp, t.bottom, t.top), trimMat, facade ?? model);
-      if (m) m.castShadow = false;
+      const look = t.opening != null ? looks[t.opening] : null;
+      const m = add(prism(t.mp, t.bottom, t.top), look ? casingMaterial(look) : trimMat, facade ?? model);
+      if (!m) continue;
+      m.castShadow = false;
+      if (t.across && look?.tex) grainAcross(m, outOfWall(openingList[t.opening!]));
     }
     openingList.forEach((o, i) => {
       if (o.kind !== 'window' && !o.glass) return; // windows and glazed doors
@@ -1991,6 +2024,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       openings: openingList,
       home: model,
       facadeOf: index => facadeOf(plan2d.openingSide[index]),
+      lookOf: index => looks[index] ?? null,
       faceOf: doorFace,
       isClear: (leaf, opening) => clearForLeaf(leaf, opening, plan2d, roomList, itemsNow),
       stillPane: id => stillPanes.get(id),

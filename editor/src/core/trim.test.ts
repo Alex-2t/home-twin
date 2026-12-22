@@ -1,7 +1,7 @@
 // Skirting boards and door and window trim (trim.ts, D-080).
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {trimBoxes, TRIM} from './trim.ts';
+import {doorLining, trimBoxes, TRIM} from './trim.ts';
 import type {TrimOpening} from './trim.ts';
 import type {Room, TrimBox} from './types.ts';
 
@@ -106,4 +106,21 @@ test('no casing round a stretch with no wall, a doorway up to the ceiling; the s
   assert.equal(boxes.filter(box => box.opening === null && ys(box).every(y => y < 0.1)).length, 2);
   const doorway: TrimOpening = {...noWall, top: 2.1};
   assert.equal(trimBoxes([room], [doorway], 2.6).filter(box => box.opening === 0).length, 3);
+});
+
+test("a door's lining covers the wall's cut from face to face, inside the doorway; none where there is no wall", () => {
+  const faces = {outOfRoom: [0, -1] as [number, number], inRoom: 0.05, beyond: 0.2};
+  const doorway = {...door, a: [1, 0] as [number, number], b: [1.9, 0] as [number, number]};
+  const boards = doorLining(doorway, 3, faces);
+  assert.equal(boards.length, 3);
+  for (const board of boards) {
+    assert.equal(board.opening, 3);
+    assert.ok(Math.min(...xs(board)) >= 1 - 1e-9 && Math.max(...xs(board)) <= 1.9 + 1e-9);
+    assert.ok(
+      Math.abs(Math.max(...ys(board)) - 0.05) < 1e-9 && Math.abs(Math.min(...ys(board)) + 0.2) < 1e-9,
+    );
+    assert.ok(board.bottom >= 0 && board.top <= 2.05);
+  }
+  const stretch = {...doorway, leaf: false, top: 2.6};
+  assert.deepEqual(doorLining(stretch, 0, faces, 2.6), []);
 });

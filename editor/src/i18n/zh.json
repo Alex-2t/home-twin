@@ -2655,5 +2655,14 @@
  "Show the weather from Home Assistant or choose your own. The forecast stays live.": "使用 Home Assistant 的天气或自行选择。天气预报始终保持实时更新。",
  "The roof is shared by all dashboards. Select a floor to see inside.": "所有仪表盘共用同一个屋顶。选择楼层即可查看室内。",
  "Your home floats above the clouds. The sky, light and weather change around it.": "房屋漂浮在云端，周围的天空、光线和天气会随之变化。",
- "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "选择纯色背景或天空会变化的浮空岛。此设置仅影响当前选中的仪表盘。"
+ "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "选择纯色背景或天空会变化的浮空岛。此设置仅影响当前选中的仪表盘。",
+ "Panelled|door": "镶板门",
+ "Flat|door": "平板门",
+ "With frosted glass|door": "带磨砂玻璃",
+ "Glass in a thin frame|door": "细框玻璃门",
+ "All doors": "所有门",
+ "This door": "此门",
+ "Look of the doors": "门的外观",
+ "A door to the outside stays flat": "通往室外的门保持平板样式",
+ "Without a door sensor, 3D shows only its frame": "没有门传感器时，3D 中只显示门框"
 }

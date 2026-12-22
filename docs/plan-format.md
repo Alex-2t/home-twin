@@ -160,3 +160,10 @@ Additions within version 1, no step needed (an older plan reads as it did):
   The range repeats annually in the home's time zone, crossing January 1 when the start is later than the end.
   Without this field decorations are off and the legacy `islandSleigh` flag still controls year-round flights.
   Setting a schedule replaces the old flag. Older readers ignore the schedule.
+- **How doors look (D-150, 2026-12-22).** The home's optional `doors` is the look of its doors on every floor, and a
+  door's optional `look` is its own, in place of the home's (`{}`: a door of its own with everything as usual). In both,
+  `form` is `panel` (the default), `flat`, `insert` (frosted glass over a panel) or `loft` (glass in a thin frame);
+  `color` (`#rrggbb`) is the paint, or the tint of the wood; `tex` is the wood (`oak`, `walnut` and the other surfaces).
+  Without them a door is white and panelled (`loft`: black), as every door was before. A form, colour or wood that is not
+  known counts as none. Windows, doors with `glass` and garage doors do not read them, and a door out of the home takes
+  the home's `insert` and `loft` as `flat`. Older readers draw white doors and frames.

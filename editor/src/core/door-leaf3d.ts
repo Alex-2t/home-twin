@@ -1,6 +1,7 @@
-// The leaves of the doors with a door sensor on them (D-149), in 3D: a white panelled leaf with its lever handle, a glazed one in
-// a frame, two leaves in a wide doorway, a sliding glass door. The scene gives the walls and the furniture round them
-// (DoorSurroundings) and calls `step` each frame; door-leaf.ts says how each door hangs and how far it is open.
+// The leaves of the doors with a door sensor on them (D-149), in 3D: a leaf in its door's look (D-150, door-look.ts) with its
+// handle, a glazed one in a white frame, two leaves in a wide doorway, a sliding glass door. The scene gives the walls and the
+// furniture round them (DoorSurroundings) and calls `step` each frame; door-leaf.ts says how each door hangs and how far it is
+// open.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {
@@ -15,6 +16,9 @@ import {
   sendLeaf,
 } from './door-leaf.ts';
 import type {DoorHang, DoorLeafState, Doorway, LeafMotion, LeafPivot} from './door-leaf.ts';
+import {shownLook} from './door-look.ts';
+import type {DoorForm, ShownDoorLook} from './door-look.ts';
+import {doorMaterial, grainAcross} from './door-material.ts';
 import {openingOut} from './geometry.ts';
 import type {Outline, PlacedOpening, Point, Room, Vector} from './types.ts';
 
@@ -25,6 +29,8 @@ export interface DoorSurroundings {
   /** The home's model, and the group of the facade an opening is on (none: a wall inside the home), which the view hides. */
   home: THREE.Object3D;
   facadeOf(openingIndex: number): THREE.Object3D | undefined;
+  /** How an opening looks as a door; null: a glazed one, white as the windows are. */
+  lookOf(openingIndex: number): ShownDoorLook | null;
   /** How far the wall's face is from the line of an opening, toward `into`. */
   faceOf(opening: PlacedOpening, outOfRoom: Vector, out: boolean): number;
   /** Whether a leaf may stand at this outline (as seen from above) in this opening: no wall and no furniture there. */
@@ -54,8 +60,22 @@ interface BuiltDoor {
   set(share: number): void;
 }
 
-const leafMaterial = new THREE.MeshStandardMaterial({color: 0xf6f4ef, roughness: 0.45});
+// a glazed or a sliding door's frame, and a leaf with no look of its own
+const whiteMaterial = doorMaterial(shownLook(null));
 const handleMaterial = new THREE.MeshStandardMaterial({color: 0x8d9298, roughness: 0.3, metalness: 0.8});
+const blackHandleMaterial = new THREE.MeshStandardMaterial({
+  color: 0x1f2123,
+  roughness: 0.45,
+  metalness: 0.5,
+});
+const frostedGlass = new THREE.MeshStandardMaterial({
+  color: 0xe4ebed,
+  roughness: 0.6,
+  transparent: true,
+  opacity: 0.7,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
 
 /** The parts of a leaf, metres. */
 const PART = {
@@ -64,12 +84,24 @@ const PART = {
   headRail: 0.11,
   lockRail: 0.13,
   footRail: 0.2,
-  panelBack: 0.009,
+  panelBack: 0.013,
+  /** The raised field of a panel: how far in from the panel's edge it starts, and how far back it lies. */
+  fieldIn: 0.04,
+  fieldBack: 0.004,
   /** The lock rail's middle above the floor: the handle is on it. */
   handleHeight: 1.0,
   /** A glazed leaf's frame. */
   glazedStile: 0.085,
   glazedFootRail: 0.14,
+  /** Glass in a thin frame: the frame, the bars between its panes, and how many rows of panes there are. */
+  loftFrame: 0.045,
+  loftBar: 0.022,
+  loftBarDepth: 0.026,
+  loftRows: 4,
+  /** Its handle: an upright bar on the frame, on both faces. */
+  pullLength: 0.45,
+  pullRadius: 0.009,
+  pullOut: 0.045,
   /** The handle: its plate, and its lever, which points to the hinges. */
   plateRadius: 0.026,
   plateDepth: 0.008,
@@ -85,6 +117,8 @@ const PART = {
   paneDepth: 0.036,
 };
 
+const QUARTER_TURN = Math.PI / 2;
+
 /** A box from (x0, y0) to (x1, y1), `depth` thick about the leaf's middle. */
 function slab(x0: number, x1: number, y0: number, y1: number, depth: number): THREE.BufferGeometry {
   const box = new THREE.BoxGeometry(x1 - x0, y1 - y0, depth);
@@ -93,38 +127,123 @@ function slab(x0: number, x1: number, y0: number, y1: number, depth: number): TH
 }
 
 /** The frame of a glazed leaf or a sliding pane: its uprights, its head and its foot. */
-function frameGeometry(
+function framePieces(
   width: number,
   height: number,
   stile: number,
   footRail: number,
   depth: number,
-): THREE.BufferGeometry {
-  return mergeGeometries([
-    slab(0, stile, 0, height, depth),
-    slab(width - stile, width, 0, height, depth),
-    slab(stile, width - stile, height - stile, height, depth),
-    slab(stile, width - stile, 0, footRail, depth),
-  ]);
+): Pick<LeafPieces, 'upright' | 'across'> {
+  return {
+    upright: [slab(0, stile, 0, height, depth), slab(width - stile, width, 0, height, depth)],
+    across: [
+      slab(stile, width - stile, height - stile, height, depth),
+      slab(stile, width - stile, 0, footRail, depth),
+    ],
+  };
 }
 
-/** A panelled leaf: two panels lying back between its uprights and rails, the same on both faces. */
-function panelledGeometry(width: number, height: number): THREE.BufferGeometry {
+/** A leaf's pieces: those whose wood has its grain upright, those it runs along, and a pane of glass. */
+interface LeafPieces {
+  upright: THREE.BufferGeometry[];
+  across: THREE.BufferGeometry[];
+  pane?: THREE.BufferGeometry;
+}
+
+/** A sheet of glass from (x0, y0) to (x1, y1), in the leaf's middle. */
+function sheet(x0: number, x1: number, y0: number, y1: number): THREE.BufferGeometry {
+  const plane = new THREE.PlaneGeometry(x1 - x0, y1 - y0);
+  plane.translate((x0 + x1) / 2, (y0 + y1) / 2, 0);
+  return plane;
+}
+
+/**
+ * A panelled leaf: panels lying back between its uprights and rails, the same on both faces; `frosted`: glass instead of the
+ * upper one.
+ */
+function panelledLeaf(width: number, height: number, frosted: boolean): LeafPieces {
   const depth = DOOR_LEAF.thickness;
-  const {stileWidth, headRail, lockRail, footRail, panelBack, handleHeight} = PART;
+  const {stileWidth, headRail, lockRail, footRail, panelBack, fieldIn, fieldBack, handleHeight} = PART;
   const right = width - stileWidth;
-  const pieces = [
-    slab(0, stileWidth, 0, height, depth),
-    slab(right, width, 0, height, depth),
-    slab(stileWidth, right, height - headRail, height, depth),
-    slab(stileWidth, right, 0, footRail, depth),
-    slab(stileWidth, right, footRail, height - headRail, depth - 2 * panelBack),
-  ];
+  const top = height - headRail;
+  const upright = [slab(0, stileWidth, 0, height, depth), slab(right, width, 0, height, depth)];
+  const across = [slab(stileWidth, right, top, height, depth), slab(stileWidth, right, 0, footRail, depth)];
+  const panel = (from: number, to: number): THREE.BufferGeometry[] => {
+    const back = slab(stileWidth, right, from, to, depth - 2 * panelBack);
+    // a sliver of a panel has no raised field
+    if (Math.min(right - stileWidth, to - from) < 3 * fieldIn) return [back];
+    const [x0, x1] = [stileWidth + fieldIn, right - fieldIn];
+    return [back, slab(x0, x1, from + fieldIn, to - fieldIn, depth - 2 * fieldBack)];
+  };
   const lockFrom = handleHeight - lockRail / 2;
   const lockTo = handleHeight + lockRail / 2;
   // a low door (a cupboard under the stairs) has one panel
-  if (lockFrom > footRail && lockTo < height - headRail)
-    pieces.push(slab(stileWidth, right, lockFrom, lockTo, depth));
+  if (lockFrom <= footRail || lockTo >= top) return {upright: [...upright, ...panel(footRail, top)], across};
+  across.push(slab(stileWidth, right, lockFrom, lockTo, depth));
+  upright.push(...panel(footRail, lockFrom));
+  if (frosted) return {upright, across, pane: sheet(stileWidth, right, lockTo, top)};
+  return {upright: [...upright, ...panel(lockTo, top)], across};
+}
+
+/** Glass in a thin frame, its bars making two columns of panes. */
+function loftLeaf(width: number, height: number): LeafPieces {
+  const {loftFrame, loftBar, loftBarDepth, loftRows} = PART;
+  const right = width - loftFrame;
+  const top = height - loftFrame;
+  const {upright, across} = framePieces(width, height, loftFrame, loftFrame, DOOR_LEAF.thickness);
+  const middle = width / 2;
+  upright.push(slab(middle - loftBar / 2, middle + loftBar / 2, loftFrame, top, loftBarDepth));
+  for (let row = 1; row < loftRows; row++) {
+    const y = loftFrame + ((top - loftFrame) * row) / loftRows;
+    across.push(slab(loftFrame, right, y - loftBar / 2, y + loftBar / 2, loftBarDepth));
+  }
+  return {upright, across, pane: sheet(loftFrame, right, loftFrame, top)};
+}
+
+/** The pieces of a leaf in a form. */
+function leafPieces(form: DoorForm, width: number, height: number): LeafPieces {
+  if (form === 'flat') return {upright: [slab(0, width, 0, height, DOOR_LEAF.thickness)], across: []};
+  if (form === 'loft') return loftLeaf(width, height);
+  return panelledLeaf(width, height, form === 'insert');
+}
+
+/** A glazed leaf, as a balcony's door is. */
+function glazedLeaf(width: number, height: number): LeafPieces {
+  const {glazedStile, glazedFootRail} = PART;
+  const frame = framePieces(width, height, glazedStile, glazedFootRail, DOOR_LEAF.thickness);
+  return {...frame, pane: sheet(glazedStile, width - glazedStile, glazedFootRail, height - glazedStile)};
+}
+
+/** The pieces as meshes in `material`, the glass in `glass`. */
+function dressed(pieces: LeafPieces, material: THREE.Material, glass: THREE.Material): THREE.Mesh[] {
+  const meshes = [solid(mergeGeometries(pieces.upright), material)];
+  if (pieces.across.length) {
+    const rails = solid(mergeGeometries(pieces.across), material);
+    grainAcross(rails, new THREE.Vector3(0, 0, 1));
+    meshes.push(rails);
+  }
+  if (pieces.pane) meshes.push(solid(pieces.pane, glass, false));
+  return meshes;
+}
+
+/** The upright bar handles of a leaf of glass in a thin frame, on both its faces, on the frame at its free edge. */
+function pullsGeometry(width: number, height: number): THREE.BufferGeometry {
+  const y = Math.min(PART.handleHeight, height / 2);
+  const x = width - PART.loftFrame / 2;
+  const face = DOOR_LEAF.thickness / 2;
+  const length = Math.min(PART.pullLength, height / 2);
+  const pieces: THREE.BufferGeometry[] = [];
+  for (const side of [1, -1]) {
+    const bar = new THREE.CylinderGeometry(PART.pullRadius, PART.pullRadius, length, 12);
+    bar.translate(x, y, side * (face + PART.pullOut));
+    pieces.push(bar);
+    for (const end of [-1, 1]) {
+      const post = new THREE.CylinderGeometry(PART.pullRadius * 0.8, PART.pullRadius * 0.8, PART.pullOut, 10);
+      post.rotateX(QUARTER_TURN);
+      post.translate(x, y + end * length * 0.38, side * (face + PART.pullOut / 2));
+      pieces.push(post);
+    }
+  }
   return mergeGeometries(pieces);
 }
 
@@ -136,7 +255,7 @@ function handlesGeometry(width: number, height: number): THREE.BufferGeometry {
   const pieces: THREE.BufferGeometry[] = [];
   for (const side of [1, -1]) {
     const plate = new THREE.CylinderGeometry(PART.plateRadius, PART.plateRadius, PART.plateDepth, 20);
-    plate.rotateX(Math.PI / 2);
+    plate.rotateX(QUARTER_TURN);
     plate.translate(x, y, side * (face + PART.plateDepth / 2));
     const neck = new THREE.BoxGeometry(PART.leverDepth, PART.leverDepth, PART.leverOut);
     neck.translate(x, y, side * (face + PART.leverOut / 2));
@@ -158,12 +277,16 @@ function solid(geometry: THREE.BufferGeometry, material: THREE.Material, casts =
   return mesh;
 }
 
-/** A leaf on its hinges: a group turning about them. x runs along the shut leaf from the hinges, y up. */
+/**
+ * A leaf on its hinges: a group turning about them. x runs along the shut leaf from the hinges, y up. `look` null: a glazed
+ * one in a white frame.
+ */
 function hungLeaf(
   pivot: LeafPivot,
   width: number,
   heights: {foot: number; head: number},
-  glass: THREE.Material | null,
+  look: ShownDoorLook | null,
+  glass: THREE.Material,
 ): {group: THREE.Group; turn(degrees: number): void} {
   const {at, along, into} = pivot;
   // whether it opens to the right of `along`, seen from above: the leaf fills its thickness on the other side of its hinges
@@ -173,14 +296,15 @@ function hungLeaf(
   const leafWidth = width - 2 * DOOR_LEAF.sideGap;
   const body = new THREE.Group();
   body.position.set(DOOR_LEAF.sideGap, heights.foot, (-side * DOOR_LEAF.thickness) / 2);
-  if (glass) {
-    const {glazedStile, glazedFootRail} = PART;
-    const frame = frameGeometry(leafWidth, height, glazedStile, glazedFootRail, DOOR_LEAF.thickness);
-    const pane = new THREE.PlaneGeometry(leafWidth - 2 * glazedStile, height - glazedStile - glazedFootRail);
-    pane.translate(leafWidth / 2, (height - glazedStile + glazedFootRail) / 2, 0);
-    body.add(solid(frame, leafMaterial), solid(pane, glass, false));
-  } else body.add(solid(panelledGeometry(leafWidth, height), leafMaterial));
-  body.add(solid(handlesGeometry(leafWidth, height), handleMaterial));
+  const loft = look?.form === 'loft';
+  body.add(
+    ...(look
+      ? dressed(leafPieces(look.form, leafWidth, height), doorMaterial(look), loft ? glass : frostedGlass)
+      : dressed(glazedLeaf(leafWidth, height), whiteMaterial, glass)),
+    loft
+      ? solid(pullsGeometry(leafWidth, height), blackHandleMaterial)
+      : solid(handlesGeometry(leafWidth, height), handleMaterial),
+  );
   const group = new THREE.Group();
   // the plan's [x, y] is three's [x, −z]
   group.position.set(at[0], 0, -at[1]);
@@ -214,10 +338,9 @@ function slidingDoor(
   const pane = (from: number, outBy: number): THREE.Group => {
     const {paneFrame, paneDepth} = PART;
     const sash = new THREE.Group();
-    const frame = frameGeometry(paneWidth, height, paneFrame, paneFrame, paneDepth);
-    const sheet = new THREE.PlaneGeometry(paneWidth - 2 * paneFrame, height - 2 * paneFrame);
-    sheet.translate(paneWidth / 2, height / 2, 0);
-    sash.add(solid(frame, leafMaterial), solid(sheet, glass, false));
+    const frame = framePieces(paneWidth, height, paneFrame, paneFrame, paneDepth);
+    const panes = sheet(paneFrame, paneWidth - paneFrame, paneFrame, height - paneFrame);
+    sash.add(...dressed({...frame, pane: panes}, whiteMaterial, glass));
     sash.position.set(from, 0, outward * outBy);
     return sash;
   };
@@ -288,9 +411,9 @@ export function doorLeaves(now: () => number = () => performance.now()): DoorLea
     const hang = hangOf(walls, opening, doorway);
     const width = Math.hypot(opening.b[0] - opening.a[0], opening.b[1] - opening.a[1]);
     const hinges: Array<0 | 1> = kind === 'two' ? [0, 1] : [hang.hinge];
-    const glass = opening.glass ? walls.glass : null;
+    const look = walls.lookOf(index);
     const leaves = hinges.map(hinge =>
-      hungLeaf(leafPivot(doorway, hinge, hang.out), width / hinges.length, heights, glass),
+      hungLeaf(leafPivot(doorway, hinge, hang.out), width / hinges.length, heights, look, walls.glass),
     );
     return {
       hang,

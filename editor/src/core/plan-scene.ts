@@ -14,6 +14,8 @@ import type {PlacedSensor, RoomView} from './sensors.ts';
 import {outline as itemOutline} from './layout.ts';
 import {isStairs} from './catalog.ts';
 import {stairSlices} from './stairs.ts';
+import {doorLook} from './door-look.ts';
+import type {ShownDoorLook} from './door-look.ts';
 import {joined, openToSky, overhang, roofedFootprint, wallsFacingTheSky} from './overhang.ts';
 import type {
   FurnitureItem,
@@ -33,6 +35,8 @@ export interface PlanWalls {
   g: WallPlan;
   ops: PlacedOpening[];
   hidden: number;
+  /** How each of `ops` looks as a door (door-look.ts); null: a window, a glazed or a garage door. */
+  looks: Array<ShownDoorLook | null>;
 }
 /** An item as the 3D view takes it: a built-in run with its shape, a cover as open as HA says (0–1). */
 export type SceneItem = FurnitureItem & {
@@ -57,8 +61,9 @@ export function drawableRooms(rooms: Room[]): Room[] {
   }
   return kept;
 }
-/** What the walls are built from: the rooms, openings and wall settings, and the furniture for its staircases. */
-export type WallsInput = Pick<Plan, 'rooms' | 'openings' | 'wall'> & Partial<Pick<Plan, 'furniture'>>;
+/** What the walls are built from: the rooms, openings, wall settings and doors' look, and the furniture for its staircases. */
+export type WallsInput = Pick<Plan, 'rooms' | 'openings' | 'wall' | 'doors'> &
+  Partial<Pick<Plan, 'furniture'>>;
 
 // walls: the 2D wall plan, the openings that fit a wall, how many do not (hidden); the walls go up to the plan's ceiling, and
 // under a staircase up to its underside (the 3D view cuts them there: WallPlan.stairs)
@@ -71,12 +76,13 @@ export function planWalls(plan: WallsInput): PlanWalls {
     g: stairs.length ? {...g, stairs} : g,
     ops,
     hidden: all.length - ops.length,
+    looks: ops.map(opening => doorLook(plan, opening)),
   };
 }
 
 /** What the walls are built from, as a key: the 3D builds them again only when it changes. */
 export const wallsKey = (plan: WallsInput): string =>
-  JSON.stringify([plan.rooms, plan.openings, plan.wall, (plan.furniture ?? []).filter(isStairs)]);
+  JSON.stringify([plan.rooms, plan.openings, plan.wall, plan.doors, (plan.furniture ?? []).filter(isStairs)]);
 
 // The walls, or null when they fail to build (polygon-clipping gives up on some outlines a file can hold, an outline that crosses
 // itself in a way the plan check does not see): the caller keeps what it has and the rest of the home is still drawn.

@@ -550,7 +550,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   // says why in the console), instead of stopping everything after them (the lights' room mask).
   function buildWalls(drawn: WallsInput): void {
     const walls = tryPlanWalls(drawn);
-    if (walls) view.set(walls.g, drawn.rooms, walls.ops, null);
+    if (walls) view.set(walls.g, drawn.rooms, walls.ops, null, walls.looks);
     else keys.walls = '';
   }
   // the whole home: the rooms of the floors under the top one with a lamp on, as the editor's Preview lights them

@@ -51,6 +51,7 @@ import {furnitureMode} from './modes/furniture.ts';
 import {lightsMode} from './modes/lights.ts';
 import {$, el, esc, ask, banner, find, popover, setHintMarkup, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
 import {noteVisit} from './visits.ts';
+import type {DoorLeafState} from '../core/door-leaf.ts';
 import type {PopoverItem} from './ui.ts';
 import {
   watchInputKind,
@@ -867,6 +868,19 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   ed.sensorSpots = () =>
     planSpots(ed.plan, ed.sensorCtx(), {moving: ed.drag?.S?.id, cam: ed.view.homeCam?.(), roomView});
   ha.onState?.(() => ed.update());
+  // The door selected on the plan has its leaf in 3D, shut, with no door sensor on it too: its look is picked by it (D-150).
+  let sensedDoors: DoorLeafState[] = [];
+  let doorPicked: string | null = null;
+  const pickedDoor = (): string | null => {
+    const opening = ed.sel.opening && ed.plan.openings.find(each => each.id === ed.sel.opening);
+    return opening && opening.kind === 'door' && opening.leaf !== false ? opening.id : null;
+  };
+  function showDoors(): void {
+    doorPicked = pickedDoor();
+    const sensed = sensedDoors.some(door => door.opening === doorPicked);
+    const picked = doorPicked && !sensed ? [{opening: doorPicked, open: false}] : [];
+    ed.view.setDoors?.([...sensedDoors, ...picked]);
+  }
   ed.update = () => {
     syncStoreyLights();
     syncRuns(ed.plan);
@@ -918,7 +932,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.view.setSwitchMarks?.(switchesNow.marks);
       ed.view.setContacts?.(live.contacts);
       ed.view.setGarageDoors?.(live.garages);
-      ed.view.setDoors?.(live.doors);
+      sensedDoors = live.doors;
+      showDoors();
       ed.view.setVacuums?.(live.vacuums);
       // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
       const present = roomsWithSomeoneNow(plan.rooms, ha);
@@ -972,9 +987,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
           keys.walls = wk;
           const t0 = performance.now();
           try {
-            const {g, ops, hidden} = planWalls(plan);
+            const {g, ops, hidden, looks} = planWalls(plan);
             ed.hidden = hidden;
-            ed.view.set(g, plan.rooms, ops, ed.sel.room);
+            ed.view.set(g, plan.rooms, ops, ed.sel.room, looks);
             keys.mask = '';
             ed.walls2d = wallsAt(g);
             ed.rails2d = g.rails;
@@ -1532,6 +1547,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     drawGuides(ed);
     ed.knob?.draw();
     placeCtx();
+    if (pickedDoor() !== doorPicked) showDoors();
     syncFinishHint();
     const z = Math.round((ed.v.sc / (ed.v.fitSc || ed.v.sc)) * 100) + '%';
     if (zoomEl.textContent !== z) zoomEl.textContent = z;

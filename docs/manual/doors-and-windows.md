@@ -69,6 +69,32 @@ Select a door and click **⋯** (**More**). It has three switches:
 Turning on **Garage door** turns off **No door** and **Glass**; turning on either of those turns off **Garage door**.
 Windows have no ⋯.
 
+## Choose how the doors look
+
+Doors start white and panelled. You choose another colour or form in **Plan**, for all doors at once or for one of them.
+
+1. Select a door. The setup's **Windows & doors** step has the same settings folded under **Look of the doors**: click it
+   to open them.
+2. Choose whose look you change:
+   - **All doors:** every door of the home, on every floor, except those with a look of their own. A new door gets this
+     look too.
+   - **This door:** the selected door only, such as the front door. It starts as it looks now, and no longer changes with
+     the others. To give it the look of the others again, click **All doors**.
+3. Click a colour: **White**, **Oak**, **Walnut**, **Graphite** or **Black**, or the last one, **Custom color**, for any
+   other. Oak and walnut are real wood in 3D, with its grain.
+4. Click one of the small pictures of a door for its form: **Panelled**, **Flat**, **With frosted glass** (over a panel)
+   or **Glass in a thin frame**.
+
+The colour is the door's and its frame's. An opening with **No door** on has only a frame, so it has the colours alone.
+**Glass in a thin frame** is black until you click a colour; the other forms are white.
+
+A door out of the home does not get glass from **All doors**: with **With frosted glass** or **Glass in a thin frame**
+chosen, it is a flat door of the same colour, and its panel says **A door to the outside stays flat**. To give it glass, select it and choose the form under **This door**.
+
+Only the frame shows in 3D while a door has no door sensor on it. While a door is selected in **Plan**, 3D draws it whole
+and shut, so you see what you choose. Windows, doors with **Glass** on and garage doors have no such settings: their
+frames stay white.
+
 ## Set a window's sill and height
 
 Select a window. Its panel has two kinds and two numbers:
@@ -120,9 +146,9 @@ swings. An opening with no door shows the wall's two faces dashed across it.
 
 In 3D:
 
-- Windows and glass doors have glass. Doors and openings are open doorways with white frames, so you can see from room
+- Windows and glass doors have glass. Doors and openings are open doorways with their frames, so you can see from room
   to room.
-- A door with a door sensor on it has a white door in its frame. While the sensor says closed, the door is shut; when it
+- A door with a door sensor on it has a door in its frame, in the colour and form you chose. While the sensor says closed, the door is shut; when it
   says open, the door swings open, the way it opens on the plan, in about a second. A sensor tells open from closed, not
   how far, so an open door always stands almost at a right angle to its wall.
   - A door with **Glass** on is a glazed door. A sliding one (**Glass** and **No door**) slides its pane aside.
@@ -190,7 +216,7 @@ An opener with no area in Home Assistant is listed under **No area** in **Device
 Place it on its door by hand; its tile then shows on the page of the room that door belongs to.
 
 In the plan file, doors and windows are in `openings` (`kind`, `bottom`, `top`, `swing`, `leaf: false` for no door,
-`glass`, `garage`), and a device on one is in `devices` with its `entity` and `opening`. See the
+`glass`, `garage`, `look` for a door's own look), the look of all doors is `doors` (`form`, `color`, `tex`), and a device on one is in `devices` with its `entity` and `opening`. See the
 [plan format](../plan-format.md).
 
 ## Good to know
@@ -223,6 +249,12 @@ shut. Place the sensor on the door in **Devices** and the door appears.
 yours does. If there is no **Rotate**, turn off **No door** under **⋯** first.
 
 **My balcony door is solid white in 3D.** Select it in **Plan**, click **⋯** and turn on **Glass**.
+
+**How do I change the colour of my doors?** Select any door in **Plan**, leave **All doors** on and click a colour. For
+one door only, click **This door** first.
+
+**I chose a form for my doors and 3D shows only frames.** A door shows in 3D once a door sensor is on it, because only
+then does Home Twin know whether it is open or shut. The colour shows on the frames without a sensor.
 
 **How do I add a glass balcony door?** Add a **Door** on the balcony wall, click **⋯** and turn on **Glass**.
 
