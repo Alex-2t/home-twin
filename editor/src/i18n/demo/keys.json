@@ -972,11 +972,13 @@
   "country-house"
  ],
  "Guest WC sensor Humidity": [
+  "house",
   "family-house",
   "scandi-townhouse",
   "country-house"
  ],
  "Guest WC sensor Temperature": [
+  "house",
   "family-house",
   "scandi-townhouse",
   "country-house"
@@ -1066,9 +1068,11 @@
   "scandi-townhouse"
  ],
  "Hallway sensor Humidity": [
+  "house",
   "scandi-townhouse"
  ],
  "Hallway sensor Temperature": [
+  "house",
   "scandi-townhouse"
  ],
  "Hallway spots": [
@@ -1373,11 +1377,13 @@
   "country-house"
  ],
  "Landing sensor Humidity": [
+  "house",
   "family-house",
   "scandi-townhouse",
   "country-house"
  ],
  "Landing sensor Temperature": [
+  "house",
   "family-house",
   "scandi-townhouse",
   "country-house"
@@ -2143,10 +2149,12 @@
   "house"
  ],
  "Shower room sensor Humidity": [
-  "studio"
+  "studio",
+  "house"
  ],
  "Shower room sensor Temperature": [
-  "studio"
+  "studio",
+  "house"
  ],
  "Shower room spots": [
   "studio"
@@ -2436,10 +2444,12 @@
   "scandi-townhouse"
  ],
  "Utility room sensor Humidity": [
+  "house",
   "family-house",
   "scandi-townhouse"
  ],
  "Utility room sensor Temperature": [
+  "house",
   "family-house",
   "scandi-townhouse"
  ],

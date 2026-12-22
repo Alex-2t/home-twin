@@ -7236,7 +7236,7 @@ button.aib-avatar:hover {
   color: var(--acc);
 }
 .aib-account-terms {
-  padding: 2px 10px 6px;
+  padding: 2px 0 6px;
 }
 .aib-review-account > .aib-terms {
   flex-basis: 100%;

@@ -5,6 +5,7 @@
 // history. The comparing is core/ai-fix.ts.
 import {applyFix, contentPrints, fixOffer, roomView, untouchedChoice} from '../core/ai-fix.ts';
 import type {FixChoice, FixOffer} from '../core/ai-fix.ts';
+import {layoutPlan} from '../core/ai-layout-fix.ts';
 import {syncFurnStrips} from '../core/fixtures.ts';
 import {closeOuterOpen, migrate} from '../core/plan.ts';
 import {fromBuild, placeOf} from '../core/floor-build.ts';
@@ -32,6 +33,7 @@ export function seeFix(build: string, round: number): void {
 
 /** What the build's status says that a fix needs: its reports. */
 interface FixStatus {
+  layoutFix?: LayoutChoice;
   reports?: ReportView[];
 }
 
@@ -83,6 +85,28 @@ export function watchFixes(ed: Editor, {api = ''}: {api?: string} = {}): void {
       // signed out, another account's build, or a build gone: nothing to offer, and nothing to say
       if (!response.ok) return;
       const status = (await response.json()) as FixStatus;
+      const layout = status.layoutFix;
+      if (
+        layout &&
+        canShow(source, layout) &&
+        ed.plan.source === source &&
+        !document.body.classList.contains('aib-after')
+      ) {
+        if (offered === layout.id || showingLayout) return;
+        offered = layout.id;
+        ed.banner(t('New version of your home available'), [
+          [
+            t('See'),
+            () => {
+              ed.banner();
+              showLayout(ed, buildUrl(source), layout, () => ed.plan.source === source);
+            },
+            true,
+          ],
+          [t('Later'), () => ed.banner()],
+        ]);
+        return;
+      }
       const fixes = waitingFixes(source, status.reports || []);
       if (!fixes.length) return;
       const target = Math.max(...fixes.map(report => report.fixRound ?? 0));
@@ -271,4 +295,121 @@ export function watchFixes(ed: Editor, {api = ''}: {api?: string} = {}): void {
       void check();
     }
   }, 5000);
+}
+
+// Layout proposals are attached to a real submitted round. They never use the
+// automatic room selection for developer reports above.
+export interface LayoutChoice {
+  round: number;
+  id: string;
+  pins: number[];
+  state: 'open' | 'taken' | 'kept';
+}
+
+function canShow(source: PlanSource, choice: LayoutChoice): boolean {
+  return (
+    choice.state !== 'kept' &&
+    (source.round < choice.round || (source.round === choice.round && choice.state === 'open'))
+  );
+}
+
+let showingLayout = false;
+export function showLayout(
+  ed: Editor,
+  url: string,
+  choice: LayoutChoice,
+  active: () => boolean,
+  decided?: (state: 'taken' | 'kept') => void,
+): () => void {
+  const source = ed.plan.source;
+  if (!source || showingLayout || !canShow(source, choice)) return () => {};
+  const local = ed.plan;
+  const build = source.build;
+  const snapshot = JSON.stringify(local);
+  const path = url + '/offer?layout=' + encodeURIComponent(choice.id);
+  let held: HeldFocus | null = null;
+  let box: HTMLElement | null = null;
+  let closed = false;
+  let saving = false;
+  showingLayout = true;
+  const close = (): void => {
+    if (closed) return;
+    closed = true;
+    showingLayout = false;
+    held?.release();
+    box?.remove();
+  };
+  const current = (): boolean =>
+    !closed && active() && ed.plan === local && JSON.stringify(ed.plan) === snapshot;
+  const fail = (): void => {
+    if (closed) return;
+    close();
+    if (active())
+      ed.banner(t('Could not load the fix: check the connection and try again'), [
+        [t('Got it'), () => ed.banner(), true],
+      ]);
+  };
+  const version = async (address: string): Promise<Plan> => {
+    const response = await fetch(address + '&format=' + PLAN_VERSION, {cache: 'no-store'});
+    if (!response.ok) throw new Error(response.statusText);
+    return fromBuild(migrate(readPlan(await response.text())), placeOf(source));
+  };
+  async function open(): Promise<void> {
+    const [before, fixed] = await Promise.all([
+      version(url + '/home?round=' + (choice.round - 1)),
+      version(path),
+    ]);
+    if (!current()) return close();
+    const next = layoutPlan(local, before, fixed);
+    if (next) syncFurnStrips(next);
+    const title = next ? t('New version of your home available') : t('The AI changed nothing in your home');
+    box = el(`<div class="fix-choice glass" role="dialog" aria-modal="true">
+     <header><b>${esc(title)}</b><small>${esc(t('Walls and windows'))} · ${choice.pins.map(n => '#' + n).join(', ')}</small></header>
+     <ol class="fix-rows"><li class="fix-row">
+       <span class="fix-name">${esc(t('Walls and windows'))}</span>
+       <figure><canvas></canvas><figcaption>${esc(t('Yours'))}</figcaption></figure>
+       <figure><canvas></canvas><figcaption>${esc(t('Fixed'))}</figcaption></figure>
+     </li></ol>
+     <footer><button class="soft" data-act="later">${esc(t('Later'))}</button>
+     ${choice.state === 'open' ? '<button class="soft" data-act="keep">' + esc(t('Keep the current one')) + '</button>' : ''}
+     ${next ? '<button class="primary" data-act="take">' + esc(t('Take this version')) + '</button>' : ''}</footer></div>`);
+    async function decide(take: boolean): Promise<void> {
+      if (saving || !current() || (take && !next)) return close();
+      saving = true;
+      const response = await fetch(path, {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({take}),
+      });
+      const state = take ? 'taken' : 'kept';
+      if (!response.ok || (await response.json()).state !== state || !current()) return fail();
+      close();
+      decided?.(state);
+      if (take && next) {
+        ed.applyPlan(next);
+        markSource(ed, build, choice.round);
+      }
+    }
+    box.addEventListener('click', e => {
+      if (saving) return;
+      const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
+      if (act === 'later') close();
+      if (act === 'keep' || act === 'take') void decide(act === 'take').catch(fail);
+    });
+    document.body.append(box);
+    const [mine, theirs] = box.querySelectorAll('canvas');
+    requestAnimationFrame(() => {
+      if (closed) return;
+      drawPlan(mine, local, {names: true});
+      drawPlan(theirs, next ?? fixed, {names: true});
+    });
+    held = holdFocus(box, {
+      first: find<HTMLButtonElement>(box, '[data-act=later]'),
+      onEscape: () => {
+        if (!saving) close();
+      },
+    });
+  }
+  void open().catch(fail);
+  return close;
 }

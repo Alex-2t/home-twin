@@ -103,7 +103,7 @@ import {
   refreshRetries,
   withoutFixed,
 } from './ai-pins.ts';
-import {editorPrints, markSource, seeFix} from './ai-fix.ts';
+import {editorPrints, markSource, seeFix, showLayout, type LayoutChoice} from './ai-fix.ts';
 import {furnitureEdits, takeFinishesRound, takeFurnitureRound} from '../core/ai-fix.ts';
 import type {FurnitureRoundTaken} from '../core/ai-fix.ts';
 import {syncFurnStrips} from '../core/fixtures.ts';
@@ -229,6 +229,7 @@ interface BuildLive {
 
 /** A build's status (GET /api/builds/<id>). A status made here after a failure has only steps, rooms, has and the error. */
 interface BuildStatus {
+  layoutFix?: LayoutChoice;
   id?: string;
   steps: BuildStep[];
   rooms: VideoRoom[];
@@ -4540,6 +4541,19 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     });
     // A new version of the home offered by the service: asked first, over the review (showOffer).
     if (!afterReview && status?.offer === 'open') showOffer();
+    if (afterReview && status?.layoutFix && ed.plan.source?.build === buildId) {
+      const current = review;
+      const fix = status.layoutFix;
+      layoutClose = showLayout(
+        ed,
+        base(),
+        fix,
+        () => !closed && review === current,
+        state => {
+          if (status?.layoutFix?.id === fix.id) status.layoutFix.state = state;
+        },
+      );
+    }
   }
 
   // ---------- a new version of the home offered in the review ----------
@@ -4615,7 +4629,10 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     status = {...shown(), offer: 'taken'};
   }
 
+  let layoutClose: (() => void) | undefined;
   function closeReview(): void {
+    layoutClose?.();
+    layoutClose = undefined;
     review?.close();
     review = null;
     reviewSlot = null;
@@ -4803,6 +4820,12 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
    */
   async function takeAfterRound(): Promise<void> {
     const round = lastRoundOf(shown());
+    // A linked layout and its furniture are presented together in startReview.
+    if (status?.layoutFix?.round === round) {
+      afterFrom = round;
+      afterTaken = null;
+      return;
+    }
     let taken: FurnitureRoundTaken<Plan>;
     try {
       const [before, fixed] = await Promise.all([homeAfter(afterFrom), homeAfter(round)]);

@@ -127,7 +127,8 @@ When the home is ready, it opens by itself, **Check your home** (or click **Look
 **Look around (V)**, **Pin: click where something is wrong (P)**, and **Move furniture: drag it on the plan (M).
 Right-click for what is under it**. **Whole home** fits the view.
 
-1. Turn the home, then click or tap where something is wrong and write what to change. Enter closes the bubble.
+1. Turn the home, then click or tap where something is wrong and write what to change. A pin placed in 3D keeps your
+   angle and zoom so the build can check the change from the same view. Enter closes the bubble.
 2. To show what you mean, drop, paste or click a photo onto the bubble (up to 4 a pin). The pen makes a screenshot of
    your view to draw arrows on.
 3. Write anything for the whole home in the box under the pins.
@@ -147,8 +148,10 @@ first step left: the rooms not linked, the lights not placed, devices, sensors. 
 Open **Environment** to choose a [roof](roof.md) or a [dashboard view](dashboard.md).
 
 **Fix with AI** on the top bar (in **Plan**, **Furniture** and **Preview**) opens the pins again on a home taken from a
-finished build of your account. Only the furniture and the rooms' finishes come back into your home; what you changed
-yourself stays yours, and a line says how many things changed.
+finished build of your account. Furniture and finish corrections keep your own edits. When a correction also
+changes the layout, compare **Yours** and **Fixed**. **Take this version** applies the walls, openings and related
+furniture together in one step. **Keep the current one** declines the change. To review it later, close the comparison
+and reopen **Fix with AI** before sending another round of pins.
 
 When the developer fixes a pin you sent, the editor says so: **See** or **Later**. Rooms you did not touch since are
 taken at once; for rooms you changed, pick **Yours** or **Fixed**, then **Apply**. **Undo** takes the fix back.

@@ -493,6 +493,28 @@ const glowShareOf = (material: THREE.Material | THREE.Material[]): number | null
 const AOU = aoUniforms();
 // The 3D frame is this much larger than what it fits: a margin round the model.
 const FRAME_MARGIN = 1.08;
+
+/** The frame to use without the editor's panels to put a pin at the same place in the picture. */
+export function canvasFrame(
+  camera: THREE.OrthographicCamera,
+  target: THREE.Vector3,
+): Pick<HomeView, 't' | 'fit'> {
+  const r3 = (value: number): number => +value.toFixed(3);
+  // Three's orthographic zoom changes the frame's size around its centre. The panel's offset stays put.
+  const middleX = (camera.left + camera.right) / 2;
+  const middleY = (camera.top + camera.bottom) / 2;
+  camera.updateMatrixWorld();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const middle = target.clone().addScaledVector(right, middleX).addScaledVector(up, middleY);
+  const halfWidth = (camera.right - camera.left) / 2 / camera.zoom;
+  const halfHeight = (camera.top - camera.bottom) / 2 / camera.zoom;
+  return {
+    t: middle.toArray().map(r3) as Vec3,
+    fit: [r3(halfWidth / FRAME_MARGIN), r3(halfHeight / FRAME_MARGIN)],
+  };
+}
+
 const buildingColors = {
   wall: 0xf0ece5,
   trim: 0xf3f1ec,
@@ -3702,20 +3724,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
    * and the service's picture of the pin was half empty floor).
    */
   function getFrameView(): HomeView {
-    const view = getView();
-    const middleX = (camera.left + camera.right) / 2 / camera.zoom;
-    const middleY = (camera.top + camera.bottom) / 2 / camera.zoom;
-    camera.updateMatrixWorld();
-    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-    const middle = controls.target.clone().addScaledVector(right, middleX).addScaledVector(up, middleY);
-    const halfWidth = (camera.right - camera.left) / 2 / camera.zoom;
-    const halfHeight = (camera.top - camera.bottom) / 2 / camera.zoom;
-    return {
-      ...view,
-      t: middle.toArray().map(r3) as Vec3,
-      fit: [r3(halfWidth / FRAME_MARGIN), r3(halfHeight / FRAME_MARGIN)],
-    };
+    return {...getView(), ...canvasFrame(camera, controls.target)};
   }
   function applyView(v: HomeView): void {
     controls.target.fromArray(v.t);
