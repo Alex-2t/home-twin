@@ -796,6 +796,11 @@ export interface RoofPlan {
    */
   ends?: {at: Point; kind: RoofEndKind}[];
   /**
+   * A gable or hip roof's fronts its ridge is turned to, against its usual way along the longer side: each stands upright, a
+   * gable. A point on each (the middle of its line, plan metres), kept by place like `ends` (core/roof-facade.ts).
+   */
+  gables?: Point[];
+  /**
    * An outdoor room the roof covers (true) or leaves open (false) against the usual (one with walls all round covered; one
    * with a railing at some edge, or a garden, open), by "floor id/room id" (core/roof.ts roomKey).
    */

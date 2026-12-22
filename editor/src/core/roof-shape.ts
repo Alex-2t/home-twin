@@ -12,12 +12,39 @@
 // end another way (RoofPlan.ends). A half-hip is a gable cut at the top by the end's slope raised (a small hip over the
 // gable); a Dutch gable is a hip whose slope stops partway up, the ridge carried on to a small upright gable above it.
 //
+// A front the ridge is turned to (RoofPlan.gables) is carried far out for the skeleton, so its wing's ridge runs to it, and the
+// roof is cut back at the real wall (core/roof-facade.ts): there it is a wing's end like the others.
+//
 // A broken roof (gambrel, mansard) rises in two steps: steep from the walls up to a break, then gentle. On the skeleton
 // that is exact: every point of a face is as far from its wall as its time, so the face is cut along the line at the
 // break's time, the part below lifted at the steep slope and the part above at the gentle one; a face of a straight
 // skeleton is monotone along its wall, so the cut is one line.
 
+import {
+  facadeMiddle,
+  facadesOf,
+  withFronts,
+  type Facade,
+  type Front,
+  type FrontedOutline,
+} from './roof-facade.ts';
+import {
+  cross,
+  crossesItself,
+  distance,
+  dot,
+  length,
+  minus,
+  ontoLine,
+  open,
+  outwards,
+  signedArea,
+  toSegment,
+  unit,
+} from './roof-lines.ts';
 import type {Point, RoofEndKind, RoofForm, RoofPlan} from './types.ts';
+
+export {crossesItself, signedArea};
 
 /** A point of the roof: plan x and y, and its height, metres. */
 export type RoofPoint = [x: number, y: number, h: number];
@@ -37,9 +64,10 @@ export interface ChosenSkeleton {
 /**
  * Builds the skeleton of the first of the outlines offered (each its rings: outer first, then holes) that has one; null when
  * none has. CGAL fails on some outlines (or never finishes) and builds the same one moved by a hair: a roof offers its
- * outline on the centimetre grid and as tidied (skeletonRoof).
+ * outline on the centimetre grid and as tidied (skeletonRoof). Undefined while it is still being worked out in the background
+ * (core/roof-skeleton.ts): the roof is built again once it comes.
  */
-export type SkeletonOf = (outlines: Point[][][]) => ChosenSkeleton | null;
+export type SkeletonOf = (outlines: Point[][][]) => ChosenSkeleton | null | undefined;
 
 /** The skeleton of the first outline offered that has one, built by `build` (CGAL's: on the page, in node, in the worker). */
 export function firstSkeleton(
@@ -58,6 +86,9 @@ export function firstSkeleton(
   return null;
 }
 
+/** The roof starts this much over the walls' top, metres: their tops and a flat roof's deck do not flicker through each other. */
+export const OVER_WALLS = 0.02;
+
 /** A piece of the home under one roof: its outline at the walls' outer faces (outer ring, then courtyards), the walls' top. */
 export interface RoofPart {
   rings: Point[][];
@@ -71,6 +102,13 @@ export interface RoofEdge {
   role: 'eave' | 'gable' | 'halfHip' | 'dutch' | 'low' | 'high' | 'parapet';
   /** It ends a wing: it may be upright or sloping, as one chooses. */
   canGable: boolean;
+  /** A front the ridge is turned to (RoofPlan.gables). */
+  turned?: boolean;
+}
+
+/** The middle of a wall of the outline: where its marks lie (RoofPlan.ends, RoofPlan.gables, RoofPlan.low). */
+export function middleOf({a, b}: RoofEdge): Point {
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 }
 
 /** A plane of roofing: its outline (holes too), the way its eave runs and the way it rises (plan, unit), how steep. */
@@ -146,97 +184,10 @@ const PARAPET_HEIGHT = 0.45;
 const PARAPET_THICKNESS = 0.22;
 /** How far an end's mark (RoofPlan.ends) may lie from its wall's middle and still be that wall's, metres. */
 const END_REACH = 1.2;
-
-// ---------- plain geometry ----------
-
-function minus(a: Point, b: Point): Point {
-  return [a[0] - b[0], a[1] - b[1]];
-}
-
-function dot(a: Point, b: Point): number {
-  return a[0] * b[0] + a[1] * b[1];
-}
-
-function cross(a: Point, b: Point): number {
-  return a[0] * b[1] - a[1] * b[0];
-}
-
-function length(a: Point): number {
-  return Math.hypot(a[0], a[1]);
-}
-
-function unit(a: Point): Point {
-  const size = length(a) || 1;
-  return [a[0] / size, a[1] / size];
-}
-
-function distance(a: Point, b: Point): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1]);
-}
-
-/** A ring's signed area: positive when it runs counterclockwise (x right, y up). */
-export function signedArea(ring: Point[]): number {
-  let twice = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const [ax, ay] = ring[i];
-    const [bx, by] = ring[(i + 1) % ring.length];
-    twice += ax * by - bx * ay;
-  }
-  return twice / 2;
-}
-
-/** The ring without a repeated last point. */
-function open(ring: Point[]): Point[] {
-  const last = ring[ring.length - 1];
-  return ring.length > 1 && distance(ring[0], last) < 1e-9 ? ring.slice(0, -1) : ring.slice();
-}
-
-/** The point on the line through `origin` along `way` (unit) nearest to `point`. */
-function ontoLine(point: Point, origin: Point, way: Point): Point {
-  const along = dot(minus(point, origin), way);
-  return [origin[0] + way[0] * along, origin[1] + way[1] * along];
-}
-
-/** Whether the point `r` lies left of the line from `p` to `q` (positive), right of it (negative) or on it (zero). */
-function side(p: Point, q: Point, r: Point): number {
-  return cross(minus(q, p), minus(r, p));
-}
-
-/** Whether the point `r`, on the line through the segment from `p` to `q`, lies within the segment. */
-function withinSegment(p: Point, q: Point, r: Point): boolean {
-  const withinX = Math.min(p[0], q[0]) - 1e-9 <= r[0] && r[0] <= Math.max(p[0], q[0]) + 1e-9;
-  const withinY = Math.min(p[1], q[1]) - 1e-9 <= r[1] && r[1] <= Math.max(p[1], q[1]) + 1e-9;
-  return withinX && withinY;
-}
-
-/** Whether the segment from `a` to `b` and the one from `c` to `d` cross or touch. */
-function segmentsMeet(a: Point, b: Point, c: Point, d: Point): boolean {
-  const aSide = side(c, d, a);
-  const bSide = side(c, d, b);
-  const cSide = side(a, b, c);
-  const dSide = side(a, b, d);
-  const abAcross = (aSide > 1e-12 && bSide < -1e-12) || (aSide < -1e-12 && bSide > 1e-12);
-  const cdAcross = (cSide > 1e-12 && dSide < -1e-12) || (cSide < -1e-12 && dSide > 1e-12);
-  if (abAcross && cdAcross) return true;
-  // one's end on the other
-  if (Math.abs(aSide) <= 1e-12 && withinSegment(c, d, a)) return true;
-  if (Math.abs(bSide) <= 1e-12 && withinSegment(c, d, b)) return true;
-  if (Math.abs(cSide) <= 1e-12 && withinSegment(a, b, c)) return true;
-  return Math.abs(dSide) <= 1e-12 && withinSegment(a, b, d);
-}
-
-/** Whether a ring crosses or touches itself: two of its walls that do not follow each other meet. */
-export function crossesItself(ring: Point[]): boolean {
-  const count = ring.length;
-  for (let i = 0; i < count; i++) {
-    for (let j = i + 2; j < count; j++) {
-      const firstAndLast = i === 0 && j === count - 1;
-      if (firstAndLast) continue;
-      if (segmentsMeet(ring[i], ring[(i + 1) % count], ring[j], ring[(j + 1) % count])) return true;
-    }
-  }
-  return false;
-}
+/** How far a front may lie from its mark (RoofPlan.gables) and still be that front, metres: its wall may have been moved. */
+const GABLE_REACH = 2.5;
+/** How deep a step in a front may be and still be the front's own, metres (roof-facade.ts), as they are tried. */
+export const FRONT_DEPTHS = [1, 1.5, 2, 0];
 
 /** The index of a corner the ring does not need (on top of the next one, or on a straight line), or -1. */
 function needlessCorner(points: Point[]): number {
@@ -333,15 +284,6 @@ function roofRing(ring: Point[], form: RoofForm): Point[] {
   return tidied(ring);
 }
 
-/** Each wall's way out of the roof's area (unit), for a ring that is the outline (outer) or a courtyard (not outer). */
-function outwards(ring: Point[], outer: boolean): Point[] {
-  const turn = signedArea(ring) > 0 === outer ? 1 : -1;
-  return ring.map((point, i) => {
-    const [dx, dy] = unit(minus(ring[(i + 1) % ring.length], point));
-    return [dy * turn, -dx * turn];
-  });
-}
-
 /** The ring with each wall moved out by `by` (in where negative), its corners mitred. */
 function mitred(ring: Point[], outs: Point[], by: number): Point[] {
   return ring.map((point, i) => {
@@ -382,6 +324,11 @@ function roofRings(part: RoofPart, form: RoofForm): Point[][] | null {
   return [outer, ...holes];
 }
 
+/** The outer outline a part's roof of this form is built on: its fronts are found on it (roof-facade.ts). */
+export function roofOutline(part: RoofPart, form: RoofForm): Point[] | null {
+  return roofRings(part, form)?.[0] ?? null;
+}
+
 /** A roof over one part of the home; null when it cannot be built (the outline is degenerate, the skeleton fails). */
 export function roofShape(part: RoofPart, roof: RoofPlan, skeletonOf: SkeletonOf): RoofShape | null {
   const settings = roofSettings(roof);
@@ -390,34 +337,134 @@ export function roofShape(part: RoofPart, roof: RoofPlan, skeletonOf: SkeletonOf
   if (settings.form === 'flat') return flatRoof(rings, part.top);
   if (settings.form === 'shed')
     return shedRoof(rings, part.top, settings.pitch, settings.overhang, roof.low ?? null);
-  const broken = !!roof.broken;
-  const shape = skeletonRoof(
-    rings,
-    part.top,
-    settings.form,
-    settings.pitch,
-    settings.overhang,
-    roof.ends ?? [],
-    broken,
-    skeletonOf,
-  );
+  let waiting = false;
+  const askedFor: SkeletonOf = outlines => {
+    const chosen = skeletonOf(outlines);
+    if (chosen === undefined) waiting = true;
+    return chosen;
+  };
+  const build = roofBuilder(part, roof, askedFor);
+  const turned = turnedRoof(rings, roof.gables ?? [], build, () => waiting);
+  // with an outline still being worked out nothing more is asked for: the roof is built again when it comes
+  if (turned || waiting) return turned;
+  const shape = build(rings, null);
   if (!shape || shape.edges.some(edge => edge.canGable) || rings.length > 1 || rings[0].length !== 4)
     return shape;
   // a square's roof comes to a point, with no ridge and no end to make a gable: stretched by a hair along its longer side it
   // gets a short ridge and two ends (a few centimetres the eaves hide)
   const stretched = stretchedRing(rings[0], 1.004);
-  return (
-    skeletonRoof(
-      [stretched],
-      part.top,
-      settings.form,
-      settings.pitch,
-      settings.overhang,
-      roof.ends ?? [],
-      broken,
-      skeletonOf,
-    ) ?? shape
+  return build([stretched], null) ?? shape;
+}
+
+/** Builds a gable or hip roof over the rings, with some fronts of the outer one gables (roof-facade.ts) or none. */
+type RoofBuilder = (rings: Point[][], fronted: FrontedOutline | null) => RoofShape | null;
+
+function roofBuilder(part: RoofPart, roof: RoofPlan, skeletonOf: SkeletonOf): RoofBuilder {
+  const {pitch, overhang} = roofSettings(roof);
+  const form = roof.form === 'hip' ? 'hip' : 'gable';
+  return (rings, fronted) =>
+    skeletonRoof(rings, part.top, form, pitch, overhang, roof.ends ?? [], !!roof.broken, skeletonOf, fronted);
+}
+
+/** Whether an end's mark (RoofPlan.ends) lies at this wall. */
+export function atEnd(mark: Point, edge: RoofEdge): boolean {
+  return distance(mark, middleOf(edge)) <= END_REACH;
+}
+
+/**
+ * The roof turned to these fronts, all it has (RoofPlan.gables). A mark that made one of them a slope (RoofPlan.ends) is let
+ * go: it would keep the front from being a gable. One that makes it a half-hip or a Dutch gable stays.
+ */
+export function withGables(roof: RoofPlan, gables: Point[]): RoofPlan {
+  const ends = (roof.ends ?? []).filter(
+    ({at, kind}) => kind !== 'hip' || gables.every(front => distance(at, front) > END_REACH),
   );
+  return {...roof, gables: gables.length ? gables : undefined, ends: ends.length ? ends : undefined};
+}
+
+/** The roof with exactly these fronts of the part's outline (roofOutline) gables; null when they cannot all be. */
+export function roofWithFronts(
+  part: RoofPart,
+  roof: RoofPlan,
+  facades: Facade[],
+  skeletonOf: SkeletonOf,
+): RoofShape | null {
+  const rings = roofRings(part, roof.form);
+  const fronted = rings && withFronts(rings[0], facades);
+  if (!rings || !fronted) return null;
+  return roofBuilder(part, roof, skeletonOf)([fronted.ring, ...rings.slice(1)], fronted);
+}
+
+/** The fronts the marks (RoofPlan.gables) name in this outline, each the nearest one; a mark of another part names none. */
+function markedFacades(ring: Point[], marks: Point[], depth: number): Facade[] {
+  const facades = facadesOf(ring, depth);
+  const marked = new Set<Facade>();
+  for (const mark of marks) {
+    let nearest: Facade | null = null;
+    let reach = GABLE_REACH;
+    for (const facade of facades) {
+      const away = toSegment(mark, facade.a, facade.b);
+      if (away < reach) {
+        reach = away;
+        nearest = facade;
+      }
+    }
+    if (nearest) marked.add(nearest);
+  }
+  return [...marked];
+}
+
+/** How much of the roof slopes the way `way` or against it, of all of it: a ridge turned that way through leaves none. */
+export function shareAlong(shape: RoofShape, way: Point): number {
+  let all = 0;
+  let along = 0;
+  for (const plane of shape.planes) {
+    const area = Math.abs(signedArea(plane.points.map(([x, y]): Point => [x, y])));
+    all += area;
+    if (Math.abs(dot(plane.up, way)) > Math.SQRT1_2) along += area;
+  }
+  return all ? along / all : 1;
+}
+
+/**
+ * The roof with its ridge turned to the fronts marked; null when none is marked here or none can be a gable. A shallow step
+ * in a front may be its own or a wing's, so the fronts are looked for at each depth, and those lying nearest to the marks are
+ * built first: on a home not changed since, the very ones chosen, and no more outlines are worked out (a card on a slow
+ * tablet waits for each). When the fronts marked cannot all be gables, each is tried alone.
+ */
+function turnedRoof(
+  rings: Point[][],
+  marks: Point[],
+  build: RoofBuilder,
+  isWaiting: () => boolean,
+): RoofShape | null {
+  if (!marks.length) return null;
+  const firstBuilt = (wanted: Point[]): RoofShape | null => {
+    const choices = new Map<string, {facades: Facade[]; away: number}>();
+    for (const depth of FRONT_DEPTHS) {
+      const facades = markedFacades(rings[0], wanted, depth);
+      if (!facades.length) continue;
+      const middles = facades.map(facadeMiddle);
+      const away = wanted.reduce(
+        (sum, mark) => sum + Math.min(...middles.map(middle => distance(mark, middle))),
+        0,
+      );
+      choices.set(JSON.stringify(middles), {facades, away});
+    }
+    for (const {facades} of [...choices.values()].sort((first, second) => first.away - second.away)) {
+      const fronted = withFronts(rings[0], facades);
+      const shape = fronted && build([fronted.ring, ...rings.slice(1)], fronted);
+      if (shape || isWaiting()) return shape;
+    }
+    return null;
+  };
+  const together = firstBuilt(marks);
+  if (together || isWaiting() || marks.length < 2) return together;
+  for (const mark of marks) {
+    const alone = firstBuilt([mark]);
+    if (alone || isWaiting()) return alone;
+  }
+  return null;
 }
 
 /** The ring stretched about its middle by `factor` along the longer side of its box. */
@@ -599,7 +646,36 @@ function cutFace(points: FacePoint[], time: number, below: boolean): {points: Fa
   return {points: kept, cut};
 }
 
-/** A hip or gable roof on the outline's straight skeleton, broken or not. */
+/** Outlines the skeleton may be built on, and the same corners where the home has them (a turned front's are carried out). */
+interface OutlineOffered {
+  carried: Point[][];
+  real: Point[][];
+}
+
+/** The outlines offered to the skeleton's builder, the better first (see skeletonRoof). */
+function outlinesOffered(outline: Point[][], fronted: FrontedOutline | null): OutlineOffered[] {
+  if (!fronted) {
+    const grid = ringsOnGrid(outline);
+    const asIs = {carried: outline, real: outline};
+    return grid ? [{carried: grid, real: grid}, asIs] : [asIs];
+  }
+  const carried = [fronted.carried, ...outline.slice(1)];
+  const real = outline;
+  const grid = ringsOnGrid(carried);
+  // the corners are matched by their place in the ring: where the grid drops one, it is of no use
+  const matches = grid?.every((ring, index) => ring.length === real[index].length);
+  if (!grid || !matches) return [{carried, real}];
+  return [
+    {carried: grid, real: real.map(ring => ring.map(onGrid))},
+    {carried, real},
+  ];
+}
+
+/**
+ * A hip or gable roof on the outline's straight skeleton, broken or not. With `fronted`, the skeleton is that of its carried
+ * outline, `outline` has the real one, and its fronts are gables; null when a front cannot be one: its ridge does not run
+ * straight to it, or another slope reaches it first.
+ */
 function skeletonRoof(
   outline: Point[][],
   top: number,
@@ -609,19 +685,19 @@ function skeletonRoof(
   ends: NonNullable<RoofPlan['ends']>,
   broken: boolean,
   skeletonOf: SkeletonOf,
+  fronted: FrontedOutline | null,
 ): RoofShape | null {
   // the outline on the centimetre grid first: on one with corners a hair off a symmetry CGAL may never finish (a saved home's
   // did), on the grid it does; but on the grid some outlines' walls line up so that it fails, and those it builds as they are
-  const onGridToo = ringsOnGrid(outline);
-  const outlines = onGridToo ? [onGridToo, outline] : [outline];
-  const chosen = skeletonOf(outlines);
+  const offered = outlinesOffered(outline, fronted);
+  const chosen = skeletonOf(offered.map(({carried}) => carried));
   if (!chosen) return null;
-  const rings = outlines[chosen.choice];
+  const {carried, real: rings} = offered[chosen.choice];
   const skeleton = chosen.skeleton;
   const outs = rings.map((ring, index) => outwards(ring, index === 0));
   const corners = rings.map((ring, index) => mitred(ring, outs[index], overhang));
   const count = skeleton.vertices.length / 3;
-  const at = (k: number): Point => [skeleton.vertices[k * 3], skeleton.vertices[k * 3 + 1]];
+  const onSkeleton = (k: number): Point => [skeleton.vertices[k * 3], skeleton.vertices[k * 3 + 1]];
   const time = (k: number): number => skeleton.vertices[k * 3 + 2];
   const onOutline = (k: number): boolean => time(k) < 1e-5;
   // how the roof rises with the time: one slope, or (broken) steep up to the break and gentle above it
@@ -637,12 +713,17 @@ function skeletonRoof(
   const cornerOf = new Map<number, WallAt>();
   for (let k = 0; k < count; k++) {
     if (!onOutline(k)) continue;
-    const point = at(k);
-    for (let r = 0; r < rings.length; r++) {
-      const index = rings[r].findIndex(corner => distance(corner, point) < 1e-3);
+    const point = onSkeleton(k);
+    for (let r = 0; r < carried.length; r++) {
+      const index = carried[r].findIndex(corner => distance(corner, point) < 1e-3);
       if (index >= 0) cornerOf.set(k, {ring: r, index});
     }
   }
+  /** A vertex in the plan: the outline's where the home has them, a turned front's not where it was carried out to. */
+  const at = (k: number): Point => {
+    const corner = cornerOf.get(k);
+    return corner ? rings[corner.ring][corner.index] : onSkeleton(k);
+  };
   // each face: the wall it rises from (its two outline vertices are that wall's ends)
   const wallOf = (face: number[]): WallAt | null => {
     const own = face
@@ -692,10 +773,17 @@ function skeletonRoof(
     apex: number;
     ridgeWay: Point;
     kind: RoofEndKind;
+    /** The front it is, where the ridge was turned to it. */
+    front: Front | null;
+    /** The ridge's other end. */
+    behind: number;
     /** Its outline vertices, and for each the face beside the end that shares it with the apex. */
     sides: Array<{vertex: number; face: number}>;
   }
   const endOf = new Map<number, End>();
+  /** The front turned to that this wall is, if any. */
+  const frontAt = (wall: WallAt): Front | null =>
+    (wall.ring === 0 && fronted?.fronts.find(front => front.wall === wall.index)) || null;
   faces.forEach((face, f) => {
     if (face.vertices.length !== 3) return;
     const apex = face.vertices.find(k => !onOutline(k));
@@ -718,7 +806,8 @@ function skeletonRoof(
         own = end.kind;
       }
     }
-    let kind: RoofEndKind = own ?? form;
+    const front = frontAt(face.wall!);
+    let kind: RoofEndKind = own ?? (front ? 'gable' : form);
     // a broken roof's ends are upright or sloping, nothing between
     if (broken && kind === 'halfHip') kind = 'gable';
     if (broken && kind === 'dutch') kind = 'hip';
@@ -729,8 +818,16 @@ function skeletonRoof(
       ),
     }));
     if ((kind === 'halfHip' || kind === 'dutch') && sides.some(side => side.face < 0)) kind = 'gable';
-    endOf.set(f, {apex, ridgeWay, kind, sides});
+    // a front with steps in it has no one wall for a small hip to stand on
+    if (front && front.corners.length > 2) kind = 'gable';
+    endOf.set(f, {apex, ridgeWay, kind, front, behind: level[0], sides});
   });
+  if (fronted) {
+    const ends = [...endOf.values()];
+    if (fronted.fronts.some(front => !ends.some(end => end.front === front))) return null;
+    // a turned front marked as a sloping end is an end no more: the ridge goes back to its usual way
+    if (ends.some(end => end.front && end.kind === 'hip')) return null;
+  }
   const upright = (f: number): boolean => {
     const kind = endOf.get(f)?.kind;
     return kind === 'gable' || kind === 'halfHip';
@@ -748,6 +845,39 @@ function skeletonRoof(
   const standIn = (face: number, apex: number, points: Point[]): void => {
     standIns.set(`${face} ${apex}`, points);
   };
+  /** A turned front with steps in it: its gable stands on several walls, not on its one line. */
+  const steppedFront = (end: End): Front | null =>
+    end.front && end.front.corners.length > 2 ? end.front : null;
+  /**
+   * The upright walls of a gable over a front with steps: each of its walls up to the slopes over it, which rise from the
+   * wing's two side walls, bent where the ridge (or a broken roof's break) passes over it.
+   */
+  const steppedWalls = (front: Front, sideWalls: [WallAt, WallAt]): RoofPoint[][] => {
+    const timeAt = (point: Point): number =>
+      Math.max(0, Math.min(timeFrom(sideWalls[0], point), timeFrom(sideWalls[1], point)));
+    const pieces: RoofPoint[][] = [];
+    for (let i = 0; i + 1 < front.corners.length; i++) {
+      const start = front.corners[i];
+      const stop = front.corners[i + 1];
+      const startTimes = sideWalls.map(wall => timeFrom(wall, start));
+      const stopTimes = sideWalls.map(wall => timeFrom(wall, stop));
+      const bends: number[] = [];
+      const bendWhere = (first: number, last: number): void => {
+        if (first * last < 0) bends.push(first / (first - last));
+      };
+      bendWhere(startTimes[0] - startTimes[1], stopTimes[0] - stopTimes[1]);
+      if (broken) for (const j of [0, 1]) bendWhere(startTimes[j] - breakTime, stopTimes[j] - breakTime);
+      bends.sort((first, second) => second - first);
+      const tops = [stop, ...bends.map(share => between(start, stop, share)), start];
+      if (tops.every(point => timeAt(point) < 0.01)) continue;
+      pieces.push([
+        [start[0], start[1], top],
+        [stop[0], stop[1], top],
+        ...tops.map(point => lift(point, timeAt(point))),
+      ]);
+    }
+    return pieces;
+  };
   for (const [f, end] of endOf) {
     if (end.kind === 'hip') continue;
     const wall = faces[f].wall!;
@@ -762,6 +892,8 @@ function skeletonRoof(
     const sideA = sideFor(a);
     const sideB = sideFor(b);
     if (end.kind === 'gable') {
+      const stepped = steppedFront(end);
+      if (stepped) walls.push(...steppedWalls(stepped, [faces[sideA.face].wall!, faces[sideB.face].wall!]));
       const onWall = meetWall(at(end.apex), end.ridgeWay, a, out, 0);
       const beyond = meetWall(at(end.apex), end.ridgeWay, a, out, overhang);
       movedTop.set(end.apex, beyond);
@@ -772,13 +904,14 @@ function skeletonRoof(
         const breakA = between(a, onWall, share);
         const breakB = between(b, onWall, share);
         const breakHeight = heightAt(breakTime);
-        walls.push([
-          [a[0], a[1], top],
-          [b[0], b[1], top],
-          [breakB[0], breakB[1], breakHeight],
-          [onWall[0], onWall[1], ridgeHeight],
-          [breakA[0], breakA[1], breakHeight],
-        ]);
+        if (!steppedFront(end))
+          walls.push([
+            [a[0], a[1], top],
+            [b[0], b[1], top],
+            [breakB[0], breakB[1], breakHeight],
+            [onWall[0], onWall[1], ridgeHeight],
+            [breakA[0], breakA[1], breakHeight],
+          ]);
         const rakeShare = (breakTime + overhang) / (apexTime + overhang);
         const rakeA = between(cornerA, beyond, rakeShare);
         const rakeB = between(cornerB, beyond, rakeShare);
@@ -790,11 +923,12 @@ function skeletonRoof(
         rakes.push({a: rakeBPoint, b: [cornerB[0], cornerB[1], eaveHeight], out});
         continue;
       }
-      walls.push([
-        [a[0], a[1], top],
-        [b[0], b[1], top],
-        [onWall[0], onWall[1], ridgeHeight],
-      ]);
+      if (!steppedFront(end))
+        walls.push([
+          [a[0], a[1], top],
+          [b[0], b[1], top],
+          [onWall[0], onWall[1], ridgeHeight],
+        ]);
       rakes.push({a: [cornerA[0], cornerA[1], eaveHeight], b: apexPoint, out});
       rakes.push({a: apexPoint, b: [cornerB[0], cornerB[1], eaveHeight], out});
       continue;
@@ -859,6 +993,26 @@ function skeletonRoof(
     standIn(f, end.apex, [hipA, hipB]);
     standIn(sideA.face, end.apex, [hipA, ridgeEnd]);
     standIn(sideB.face, end.apex, [hipB, ridgeEnd]);
+  }
+  if (fronted && !ridgesReachFronts()) return null;
+  /**
+   * Whether every ridge still runs from its one end to the other, and nothing but a turned front's own ridge passes its
+   * innermost wall: a slope that reaches the front first would be cut off there in the air.
+   */
+  function ridgesReachFronts(): boolean {
+    const placed = (k: number): Point => movedTop.get(k) ?? at(k);
+    for (const end of endOf.values()) {
+      if (dot(end.ridgeWay, minus(placed(end.apex), placed(end.behind))) < 0.05) return false;
+      if (!end.front) continue;
+      const wall: WallAt = {ring: 0, index: end.front.wall};
+      const innermost = Math.max(...end.front.corners.map(corner => timeFrom(wall, corner)));
+      for (let k = 0; k < count; k++) {
+        if (onOutline(k) || k === end.apex) continue;
+        const endsThere = [...endOf.values()].some(other => other.apex === k && movedTop.has(k));
+        if (!endsThere && timeFrom(wall, at(k)) < innermost) return false;
+      }
+    }
+    return true;
   }
   /**
    * A face's outline in plan: its outline vertices at the eaves' corners, the others where they are (or where an end moved
@@ -982,7 +1136,7 @@ function skeletonRoof(
           : end?.kind === 'dutch'
             ? 'dutch'
             : 'eave';
-    edges.push({a, b, role, canGable: !!end});
+    edges.push({a, b, role, canGable: !!end, ...(end?.front ? {turned: true} : {})});
   });
   return {planes, walls, copings: [], eaves, rakes, ridges, valleys, edges, outline: corners};
 }

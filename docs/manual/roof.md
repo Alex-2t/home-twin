@@ -27,6 +27,33 @@ Sloped roofs only (not **Flat roof**).
 1. Under **Slope**, tap **15°**, **25°**, **35°** or **45°**, or drag the slider for any value from 5° to 60°.
 2. Under **Eaves**, tap **None**, **30 cm**, **50 cm** or **80 cm**. This is how far the roof reaches past the walls.
 
+## Turn the ridge the other way
+
+A ridge runs along the longer side of the house, with the gables on the short sides. To turn it across:
+
+1. Pick **Gable roof**.
+2. Tap **Rotate 90°** under the forms.
+
+The gables move to the long sides. Tap **Rotate 90°** again to turn the ridge back. The slope stays as it was, so a roof
+turned across a long house is taller: lower **Slope** if it is too tall.
+
+The button is there when the whole roof can be turned: over a rectangular house, or one with shallow steps, bays or an
+entrance set back (up to 2 m). On a house with large wings it is not shown. There, make a gable on one wall instead, as
+below.
+
+<!-- picture: a rectangular house before and after **Rotate 90°**, from outside -->
+
+## Make a gable on a wall
+
+On a gable or hip roof, a wall the roof slopes down to can be made a gable. The ridge then runs to it.
+
+1. Click (or tap) the wall on the plan. The walls you can change have a thin dashed line along them. With a mouse, such a
+   wall shows **Choose the end** as you point at it.
+2. In the pictures that open beside it, pick **Gable end**.
+
+The walls beside it become slopes. On a rectangular house the wall opposite becomes a gable too, as with **Rotate 90°**.
+To make the wall a slope again, click it and pick **Hip end**.
+
 ## Make it a gambrel or mansard roof
 
 A gable or hip roof can be "broken": steep below and gentle above, with room for an attic.
@@ -170,6 +197,8 @@ Open **Environment** and pick a roof form. **Sky island** also offers **Outside*
 
 **Can the garage have a different roof from the house?** Not a different form: the whole house shares one roof. The
 garage gets its own piece at its own height, and you can change its ends on the plan.
+
+**My roof's ridge runs the wrong way.** Tap **Rotate 90°** under the forms, or click the wall where the gable should be.
 
 **How do I see the rooms upstairs from outside?** Zoom in past 1.5 times: the roof lifts off. Or tap a room, or a floor
 in the floor switch, to go inside.

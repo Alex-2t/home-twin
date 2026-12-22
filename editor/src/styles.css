@@ -10251,8 +10251,9 @@ button.pic-reload-btn {
   width: 30px;
   height: 24px;
 }
-/* a broken roof (gambrel, mansard): a switch under the forms */
-.roof-broken {
+/* a broken roof (gambrel, mansard) and the ridge turned across: switches under the forms */
+.roof-broken,
+.roof-turn {
   height: auto;
   min-height: 36px;
   justify-content: flex-start;
@@ -10265,12 +10266,17 @@ button.pic-reload-btn {
   white-space: normal;
   text-align: left;
 }
-.roof-broken svg {
+.roof-broken svg,
+.roof-turn svg {
   flex: none;
   width: 26px;
   height: 21px;
 }
-.roof-broken.on {
+.roof-turn svg {
+  height: 17px;
+}
+.roof-broken.on,
+.roof-turn.on {
   box-shadow: inset 0 0 0 2px var(--acc);
   color: var(--tx);
 }
