@@ -160,3 +160,6 @@ Additions within version 1, no step needed (an older plan reads as it did):
   The range repeats annually in the home's time zone, crossing January 1 when the start is later than the end.
   Without this field decorations are off and the legacy `islandSleigh` flag still controls year-round flights.
   Setting a schedule replaces the old flag. Older readers ignore the schedule.
+- **Room buttons (2026-12-21).** A room's optional `buttonOrder` is its position among the whole home's dashboard
+  buttons, a non-negative integer starting at zero. Rooms without a position follow in plan order, which also breaks
+  ties. The room lists in the overview follow the buttons. Older readers ignore the field and keep plan order.

@@ -74,7 +74,6 @@
  "Used by “{0}”. Click to move it here.": "已被“{0}”使用。点击移到这里。",
  "Used by “{0}”. Click to swap the two.": "已被“{0}”使用。点击互换两者。",
  "Angled": "侧吸式",
- "Any HA devices, scenes and scripts": "任意 HA 设备、场景和脚本",
  "Any size": "尺寸可调",
  "Appears as you draw rooms": "绘制房间后即会显示",
  "Aquarium": "鱼缸",
@@ -2655,5 +2654,11 @@
  "Show the weather from Home Assistant or choose your own. The forecast stays live.": "使用 Home Assistant 的天气或自行选择。天气预报始终保持实时更新。",
  "The roof is shared by all dashboards. Select a floor to see inside.": "所有仪表盘共用同一个屋顶。选择楼层即可查看室内。",
  "Your home floats above the clouds. The sky, light and weather change around it.": "房屋漂浮在云端，周围的天空、光线和天气会随之变化。",
- "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "选择纯色背景或天空会变化的浮空岛。此设置仅影响当前选中的仪表盘。"
+ "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "选择纯色背景或天空会变化的浮空岛。此设置仅影响当前选中的仪表盘。",
+ "Drag to reorder · Alt+← →": "拖动以调整顺序 · Alt+← →",
+ "Drag to reorder · Alt+↑ ↓": "拖动以调整顺序 · Alt+↑ ↓",
+ "{0}: place {1} of {2}": "{0}：第 {1} 位，共 {2} 位",
+ "Room order as on the plan": "房间顺序与平面图一致",
+ "Custom card": "自定义卡片",
+ "Any HA devices, scenes and scripts. Name it: Climate, Kitchen…": "任意 HA 设备、场景和脚本。给它起个名字：气候、厨房…"
 }

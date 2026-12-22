@@ -2,6 +2,9 @@
 // everything to see and to control, nothing that changes the plan. Only administrators may write the plan (home_twin/plan/save
 // requires one), so the buttons that open the panel's settings editors are hidden for everyone else. Controls stay: they are HA
 // service calls, and HA's own permissions decide them.
+// The rooms (the strip's buttons, the rows of “Rooms”) are dragged into a new order only where the card says the user may
+// change the plan (look.ts mayEditPlan, look/room-reorder.ts): for anyone else they have no handle, do not lift, and Alt and
+// an arrow does nothing.
 
 /** The look.ts actions that open a settings editor, whose “Done” writes the plan: “Customize panel”, the scenes' “Customize”
  * and its tabs. */

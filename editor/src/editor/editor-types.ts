@@ -848,6 +848,8 @@ export type LookEditor = Pick<
 > & {
   /** Saves the plan after Preview changed its scenes or its dashboard layout. */
   history: {save(plan: Plan): void};
+  /** Whether this user may change the plan: the card's administrators (look/roles.ts); none: yes. */
+  mayEditPlan?(): boolean;
   /** Apply the layout, floor and exterior together before the card rebuilds its model. */
   batchView?(change: () => void): void;
   /** Another floor of a home of several shown (D-145): the editor's own floor, or the card's choice. */

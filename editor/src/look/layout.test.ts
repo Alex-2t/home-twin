@@ -7,6 +7,10 @@ import {
   ROOM_BUILTIN,
   resolveLayout,
   layoutToSave,
+  roomButtons,
+  hasRoomOrder,
+  reorderShown,
+  saveRoomOrder,
   addable,
   newFav,
   move,
@@ -18,10 +22,13 @@ import {
 } from './layout.ts';
 import {favView, favCommand, FAV_DOMAINS} from './favorites.ts';
 import {readPlan} from '../core/plan-file.ts';
+import {addRoom, emptyPlan, removeRoom} from '../core/plan.ts';
+import {mendPlan} from '../core/plan-mend.ts';
+import {addStorey, withStoreyShown} from '../core/storeys.ts';
 import {mockHA} from '../editor/ha.ts';
 import type {FavCard} from './layout.ts';
 import type {FavAction, FavItem, FavView} from './favorites.ts';
-import type {DemoHaData, HassAttributes, HassEntityState, PanelCard} from '../core/types.ts';
+import type {DemoHaData, HassAttributes, HassEntityState, Outline, PanelCard} from '../core/types.ts';
 
 const ids = (c: Array<{id: string}>): string[] => c.map(x => x.id);
 // the card at i is a "Favorites" card where the tests read it so
@@ -285,4 +292,88 @@ test('demo layer: all entities to pick from, commands to switches, scenes and sc
   assert.equal(ha.entity('script.s')?.state, 'on');
   await ha.call('scene', 'turn_on', {entity_id: 'scene.movie'});
   assert.notEqual(ha.entity('scene.movie')?.state, '2026');
+});
+
+const square = (x: number): Outline => [
+  [x, 0],
+  [x + 3, 0],
+  [x + 3, 3],
+  [x, 3],
+];
+
+test('room buttons survive a file and a rename, without moving the rooms in the plan', () => {
+  const plan = emptyPlan();
+  const hall = addRoom(plan, square(0), 'Hall');
+  const kitchen = addRoom(plan, square(3), 'Kitchen');
+  const buttons = roomButtons(plan.rooms);
+  const moved = placeCard(buttons, kitchen, 0);
+  assert.deepEqual(move(buttons, kitchen.id, -1), moved);
+  assert.deepEqual(ids(plan.rooms), [hall.id, kitchen.id]);
+  assert.deepEqual(ids(buttons), ids(plan.rooms));
+  saveRoomOrder(plan, ids(moved));
+  kitchen.name = 'Dining room';
+  const saved = readPlan(JSON.stringify(plan));
+  assert.deepEqual(ids(roomButtons(saved.rooms)), [kitchen.id, hall.id]);
+  assert.deepEqual(ids(saved.rooms), [hall.id, kitchen.id]);
+  removeRoom(saved, kitchen.id);
+  const added = addRoom(saved, kitchen.polygon, 'Study');
+  assert.equal(added.id, kitchen.id);
+  assert.deepEqual(ids(roomButtons(saved.rooms)), [hall.id, added.id]);
+});
+
+test('one button order across floors, even with matching room ids, and one reset', () => {
+  const ground = emptyPlan();
+  const hall = addRoom(ground, square(0), 'Hall');
+  const {plan, id} = addStorey(ground, {name: 'Upstairs', level: 1});
+  const upstairs = withStoreyShown(plan, id);
+  const office = addRoom(upstairs, hall.polygon, 'Office');
+  assert.equal(office.id, hall.id);
+  saveRoomOrder(upstairs, ['main|' + hall.id, id + '|' + office.id]);
+  const saved = readPlan(JSON.stringify(upstairs));
+  const rooms = [...saved.rooms, ...saved.storeys![0].rooms];
+  assert.deepEqual(
+    roomButtons(rooms).map(room => room.name),
+    ['Hall', 'Office'],
+  );
+  saveRoomOrder(saved, []);
+  assert.ok(rooms.every(room => !('buttonOrder' in room)));
+  assert.deepEqual(
+    roomButtons(rooms).map(room => room.name),
+    ['Office', 'Hall'],
+  );
+});
+
+test('an invalid room position is refused in files and dropped on unchecked loads', () => {
+  const plan = emptyPlan();
+  const room = addRoom(plan, square(0));
+  for (const invalid of [-1, 1.5, '2', false]) {
+    Object.assign(room, {buttonOrder: invalid});
+    assert.throws(() => readPlan(JSON.stringify(plan)));
+    mendPlan(plan);
+    assert.equal(room.buttonOrder, undefined);
+  }
+});
+
+test("a strip of one floor reorders its own rooms and leaves the other floors' rooms where they were", () => {
+  const order = ['up|study', 'main|hall', 'up|bath', 'main|kitchen', 'main|living'];
+  assert.deepEqual(reorderShown(order, ['main|living', 'main|hall', 'main|kitchen']), [
+    'up|study',
+    'main|living',
+    'up|bath',
+    'main|hall',
+    'main|kitchen',
+  ]);
+  assert.deepEqual(reorderShown(['a', 'b', 'c'], ['c', 'b', 'a']), ['c', 'b', 'a']);
+  assert.deepEqual(reorderShown(['a', 'b'], ['new', 'b', 'a']), ['b', 'a', 'new']);
+});
+
+test('a plan has an order of rooms of its own once one is saved, on any floor, and none once it is dropped', () => {
+  const plan = emptyPlan();
+  const hall = addRoom(plan, square(0), 'Hall');
+  addRoom(plan, square(3), 'Kitchen');
+  assert.equal(hasRoomOrder(plan), false);
+  saveRoomOrder(plan, [hall.id]);
+  assert.equal(hasRoomOrder(plan), true);
+  saveRoomOrder(plan, []);
+  assert.equal(hasRoomOrder(plan), false);
 });

@@ -74,7 +74,6 @@
  "Used by “{0}”. Click to move it here.": "Занята комнатой «{0}». Нажмите, чтобы перенести сюда.",
  "Used by “{0}”. Click to swap the two.": "Занята комнатой «{0}». Нажмите, чтобы поменять их местами.",
  "Angled": "Наклонная",
- "Any HA devices, scenes and scripts": "Любые устройства, сцены и скрипты HA",
  "Any size": "Любой размер",
  "Appears as you draw rooms": "Появится, когда нарисуете комнаты",
  "Aquarium": "Аквариум",
@@ -2655,5 +2654,11 @@
  "Show the weather from Home Assistant or choose your own. The forecast stays live.": "Погоду можно получать из Home Assistant или выбрать вручную. Прогноз всегда показывает реальные данные.",
  "The roof is shared by all dashboards. Select a floor to see inside.": "Крыша общая для всех дашбордов. Чтобы заглянуть внутрь, выберите этаж.",
  "Your home floats above the clouds. The sky, light and weather change around it.": "Дом парит над облаками. Вокруг него меняются небо, освещение и погода.",
- "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Выберите нейтральный фон или парящий остров с меняющимся небом. Выбор действует только для этого дашборда."
+ "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Выберите нейтральный фон или парящий остров с меняющимся небом. Выбор действует только для этого дашборда.",
+ "Drag to reorder · Alt+← →": "Перетащите, чтобы изменить порядок · Alt+← →",
+ "Drag to reorder · Alt+↑ ↓": "Перетащите, чтобы изменить порядок · Alt+↑ ↓",
+ "{0}: place {1} of {2}": "{0}: место {1} из {2}",
+ "Room order as on the plan": "Порядок комнат как на плане",
+ "Custom card": "Своя карточка",
+ "Any HA devices, scenes and scripts. Name it: Climate, Kitchen…": "Любые устройства, сцены и скрипты HA. Назовите её: Климат, Кухня…"
 }

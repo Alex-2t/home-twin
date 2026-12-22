@@ -234,6 +234,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     areaName: id => ha.areas().find(a => a.area_id === id)?.name || id,
     sensorCtx: () => ({sensors: ha.sensors?.() || [], areas: ha.areas(), state: e => ha.state?.(e) ?? null}),
     history: {save: p => save(p)},
+    mayEditPlan: () => !!hass.user?.is_admin,
     setRoomView: view => {
       if (roomView === view) return;
       roomView = view;

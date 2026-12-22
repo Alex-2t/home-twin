@@ -35,6 +35,9 @@ const isPoints = (x: unknown, least: number): boolean =>
 // An item's colour as the file check takes it: a catalog colour's name or '#rrggbb'.
 const isColourKey = (x: unknown): boolean => typeof x === 'string' && (isHex(x) || /^[a-z]+$/.test(x));
 
+export const isButtonOrder = (value: unknown): boolean =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
 /** The “Preview” dashboard layout (look/layout.ts): {cards: [{id} | {id, type: 'entities', title, entities}], removed: [id]}. */
 export function isPanelLayout(x: unknown): boolean {
   if (!isObject(x) || !Array.isArray(x.cards)) return false;
@@ -173,6 +176,7 @@ export class PlanMender {
     this.dropField(room, list, 'wallTint', x => x === null || typeof x === 'string');
     this.dropField(room, list, 'zone', x => isObject(x) && isPoint(x.a) && isPoint(x.b));
     this.dropField(room, list, 'panel', isPanelLayout);
+    this.dropField(room, list, 'buttonOrder', isButtonOrder);
     this.dropField(room, list, 'railGlass', x => typeof x === 'boolean');
     // per edge: a value that is not one becomes “as the room has it” (null)
     this.mendEdgeList(room, 'wt', x => isNumber(x) && x >= 0);

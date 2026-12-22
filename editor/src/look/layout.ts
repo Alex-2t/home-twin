@@ -7,7 +7,48 @@
 // A built-in card that is neither in cards nor in removed (the layout was saved before it appeared) takes its default place —
 // new sections are not lost for those who have already customized the panel. No DOM.
 import {N} from '../i18n/i18n.ts';
-import type {PanelCard, PanelLayout} from '../core/types.ts';
+import {hasStoreys, storeyRooms, storeysOf} from '../core/storeys.ts';
+import type {PanelCard, PanelLayout, Plan} from '../core/types.ts';
+
+// Only the navigation lists follow this order. The plan and the statistics colours stay in drawing order.
+export function roomButtons<T extends {buttonOrder?: number}>(rooms: T[]): T[] {
+  const last = Number.MAX_SAFE_INTEGER;
+  return [...rooms].sort((a, b) => (a.buttonOrder ?? last) - (b.buttonOrder ?? last));
+}
+
+/**
+ * The whole order with the rooms shown put in their new order (a room dragged on the strip or in “Rooms”,
+ * look/room-reorder.ts): one floor shows only its rooms, so they take one another's places and the other floors' rooms keep theirs. A room shown that is
+ * not in `order` goes to the end.
+ */
+export function reorderShown(order: string[], shown: string[]): string[] {
+  const shownSet = new Set(shown);
+  const rest = shown.filter(id => !order.includes(id));
+  const inOrder = shown.filter(id => order.includes(id));
+  let next = 0;
+  const merged = order.map(id => (shownSet.has(id) ? inOrder[next++] : id));
+  return [...merged, ...rest];
+}
+
+/** Whether the rooms have an order of their own (saveRoomOrder), on any floor. */
+export function hasRoomOrder(plan: Plan): boolean {
+  return storeysOf(plan).some(floor =>
+    storeyRooms(plan, floor.id).some(room => room.buttonOrder !== undefined),
+  );
+}
+
+// Whole-home room ids include the floor because different floors can both have a room called room_1.
+export function saveRoomOrder(plan: Plan, ids: string[]): void {
+  const ranks = new Map(ids.map((id, index) => [id, index]));
+  const several = hasStoreys(plan);
+  for (const floor of storeysOf(plan)) {
+    for (const room of storeyRooms(plan, floor.id)) {
+      const rank = ranks.get(several ? `${floor.id}|${room.id}` : room.id);
+      if (rank === undefined) delete room.buttonOrder;
+      else room.buttonOrder = rank;
+    }
+  }
+}
 
 /** A built-in card: its id, the dashboard section (overview cards), its name, icon, and what is in it. */
 export interface BuiltinCard {
@@ -136,7 +177,7 @@ export function newFav(cards: PanelCard[], title: string): FavCard {
   return {id: 'fav' + n, type: 'entities', title, entities: []};
 }
 // Dragging (like the Android quick settings shade): a card goes to position index among the other cards; a new one comes from the shade
-export function placeCard(cards: PanelCard[], item: PanelCard, index: number): PanelCard[] {
+export function placeCard<T extends {id: string}>(cards: T[], item: T, index: number): T[] {
   const rest = cards.filter(c => c.id !== item.id);
   rest.splice(Math.max(0, Math.min(index, rest.length)), 0, item);
   return rest;
@@ -185,7 +226,7 @@ export function addEntity(cards: PanelCard[], entity: string, title: string): Pa
     : entityCard(cards, entity, cards.length, title);
 }
 // move a card one step: dir −1 — up, +1 — down
-export function move(cards: PanelCard[], id: string, dir: number): PanelCard[] {
+export function move<T extends {id: string}>(cards: T[], id: string, dir: number): T[] {
   const i = cards.findIndex(c => c.id === id);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= cards.length) return cards;

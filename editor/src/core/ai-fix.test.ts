@@ -61,7 +61,7 @@ test('a room the fix changed and the user did not is taken as fixed; the rest of
   const local = baseHome();
   // the user moved the bed and renamed the living room since
   local.furniture = [item('sofa', 'sofa', 2, 2), item('bed', 'bed', 6.5, 2)];
-  local.rooms[0] = {...local.rooms[0], name: 'Lounge'};
+  local.rooms[0] = {...local.rooms[0], name: 'Lounge', buttonOrder: 1};
   const offer = fixOffer(local, baseHome(), fixedHome());
   assert.deepEqual(offer, {rooms: [{room: 'r1', name: 'Lounge', changedByUser: false}], walls: null});
   const taken = applyFix(local, fixedHome(), untouchedChoice(offer));
@@ -69,6 +69,7 @@ test('a room the fix changed and the user did not is taken as fixed; the rest of
   assert.equal(byId.get('sofa')?.rot, 180);
   assert.ok(byId.has('lamp'));
   assert.equal(byId.get('bed')?.x, 6.5, "the user's own move of the bed stays");
+  assert.equal(taken.rooms[0].buttonOrder, 1);
   assert.equal(taken.rooms[0].name, 'Lounge', "the user's name for the room stays");
 });
 

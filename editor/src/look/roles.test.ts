@@ -33,3 +33,13 @@ test('the button at the top of a room screen, which turns into “Customize pane
 test('the card applies the rules for a user who is not an administrator', () => {
   assert.match(CARD, /hass\.user\?\.is_admin \? '' : NOT_ADMIN_CSS/);
 });
+
+test('only an administrator reorders the rooms', () => {
+  // the card tells the panel who may change the plan; the panel asks before it shows a handle, lifts a room or moves one by a key
+  assert.match(CARD, /mayEditPlan: \(\) => !!hass\.user\?\.is_admin/);
+  assert.match(
+    LOOK,
+    /const mayReorderRooms = \(\): boolean => !lay && !editing && \(ed\.mayEditPlan\?\.\(\) \?\? true\)/,
+  );
+  assert.match(LOOK, /allowed: mayReorderRooms/);
+});

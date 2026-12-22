@@ -74,7 +74,6 @@
  "Used by “{0}”. Click to move it here.": "In gebruik door “{0}”. Klik om hem hierheen te verplaatsen.",
  "Used by “{0}”. Click to swap the two.": "In gebruik door “{0}”. Klik om ze te wisselen.",
  "Angled": "Schuin",
- "Any HA devices, scenes and scripts": "Willekeurige HA-apparaten, scènes en scripts",
  "Any size": "Elk formaat",
  "Appears as you draw rooms": "Verschijnt zodra je kamers tekent",
  "Aquarium": "Aquarium",
@@ -2655,5 +2654,11 @@
  "Show the weather from Home Assistant or choose your own. The forecast stays live.": "Gebruik het weer van Home Assistant of kies zelf. De voorspelling blijft actueel.",
  "The roof is shared by all dashboards. Select a floor to see inside.": "Alle dashboards delen hetzelfde dak. Kies een verdieping om binnen te kijken.",
  "Your home floats above the clouds. The sky, light and weather change around it.": "Je huis zweeft boven de wolken. De lucht, het licht en het weer veranderen eromheen.",
- "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Kies een effen achtergrond of een zwevend eiland met een veranderende lucht. Dit geldt alleen voor het gekozen dashboard."
+ "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Kies een effen achtergrond of een zwevend eiland met een veranderende lucht. Dit geldt alleen voor het gekozen dashboard.",
+ "Drag to reorder · Alt+← →": "Sleep om te herschikken · Alt+← →",
+ "Drag to reorder · Alt+↑ ↓": "Sleep om te herschikken · Alt+↑ ↓",
+ "{0}: place {1} of {2}": "{0}: plaats {1} van {2}",
+ "Room order as on the plan": "Kamervolgorde zoals op de plattegrond",
+ "Custom card": "Eigen kaart",
+ "Any HA devices, scenes and scripts. Name it: Climate, Kitchen…": "Alle HA-apparaten, scènes en scripts. Geef haar een naam: Klimaat, Keuken…"
 }

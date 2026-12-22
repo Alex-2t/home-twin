@@ -144,6 +144,8 @@ export interface Room {
   floorTint?: string | null;
   /** The floor finish's pattern parameters; used only with a `floor` of its own. */
   floorPattern?: FinishPattern;
+  /** Position among the home’s room buttons, starting at zero. Unranked rooms follow in plan order. */
+  buttonOrder?: number;
   /** The room screen's dashboard layout in Preview (look/layout.ts). */
   panel?: PanelLayout;
   /** Readings used to live on the room (the first draft of D-033); the format's step to version 1 deletes them (plan-format.ts). */
@@ -1249,6 +1251,7 @@ export interface OverviewLamp {
 
 /** A room of the home overview (overview.ts): its name, kind, outline, climate, lamps (how many on) and devices. */
 export interface OverviewRoom {
+  buttonOrder?: number;
   id: string;
   name: string;
   kind: RoomKind;

@@ -74,7 +74,6 @@
  "Used by “{0}”. Click to move it here.": "Używa jej „{0}”. Kliknij, aby przenieść tutaj.",
  "Used by “{0}”. Click to swap the two.": "Używa jej „{0}”. Kliknij, aby je zamienić.",
  "Angled": "Skośna",
- "Any HA devices, scenes and scripts": "Dowolne urządzenia, sceny i skrypty HA",
  "Any size": "Dowolny rozmiar",
  "Appears as you draw rooms": "Pojawi się, gdy narysujesz pomieszczenia",
  "Aquarium": "Akwarium",
@@ -2655,5 +2654,11 @@
  "Show the weather from Home Assistant or choose your own. The forecast stays live.": "Użyj pogody z Home Assistant lub wybierz własną. Prognoza jest zawsze aktualna.",
  "The roof is shared by all dashboards. Select a floor to see inside.": "Wszystkie pulpity mają wspólny dach. Wybierz piętro, aby zajrzeć do środka.",
  "Your home floats above the clouds. The sky, light and weather change around it.": "Twój dom unosi się nad chmurami. Wokół zmieniają się niebo, światło i pogoda.",
- "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Wybierz neutralne tło lub unoszącą się wyspę ze zmiennym niebem. Wybór dotyczy tylko tego pulpitu."
+ "Choose a plain background or a floating island with a changing sky. This only affects the selected dashboard.": "Wybierz neutralne tło lub unoszącą się wyspę ze zmiennym niebem. Wybór dotyczy tylko tego pulpitu.",
+ "Drag to reorder · Alt+← →": "Przeciągnij, aby zmienić kolejność · Alt+← →",
+ "Drag to reorder · Alt+↑ ↓": "Przeciągnij, aby zmienić kolejność · Alt+↑ ↓",
+ "{0}: place {1} of {2}": "{0}: miejsce {1} z {2}",
+ "Room order as on the plan": "Kolejność pokoi jak na planie",
+ "Custom card": "Własna karta",
+ "Any HA devices, scenes and scripts. Name it: Climate, Kitchen…": "Dowolne urządzenia, sceny i skrypty HA. Nazwij ją: Klimat, Kuchnia…"
 }

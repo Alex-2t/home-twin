@@ -188,7 +188,6 @@
  "Another home? Add its plan here.": "En anden bolig? Tilføj dens plantegning her.",
  "Another way": "En anden måde",
  "Anthracite": "Antracit",
- "Any HA devices, scenes and scripts": "Valgfrie HA-enheder, scener og scripts",
  "Any size": "Fri størrelse",
  "Anything else? For example: the floors are light oak": "Andet? For eksempel: gulvene er lys eg",
  "Anything else? For example: the hall is L-shaped": "Andet? For eksempel: gangen er L-formet",
@@ -2578,5 +2577,11 @@
  "Zoom in": "Zoom ind",
  "Zoom out": "Zoom ud",
  "Place a copy": "Placér en kopi",
- "Select a piece or drag it onto the plan to move it.": "Vælg et møbel, eller træk det til et nyt sted på plantegningen."
+ "Select a piece or drag it onto the plan to move it.": "Vælg et møbel, eller træk det til et nyt sted på plantegningen.",
+ "Drag to reorder · Alt+← →": "Træk for at ændre rækkefølgen · Alt+← →",
+ "Drag to reorder · Alt+↑ ↓": "Træk for at ændre rækkefølgen · Alt+↑ ↓",
+ "{0}: place {1} of {2}": "{0}: plads {1} af {2}",
+ "Room order as on the plan": "Rumrækkefølge som på plantegningen",
+ "Custom card": "Eget kort",
+ "Any HA devices, scenes and scripts. Name it: Climate, Kitchen…": "Alle HA-enheder, scener og scripts. Giv det et navn: Klima, Køkken…"
 }

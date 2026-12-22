@@ -172,7 +172,7 @@ it, each only when the room has something for it:
 6. **More in the room**: presence sensors, door and window sensors (**Open** or **Closed**) and the area's other
    readings. Current, voltage, power, signal strength and the like are folded under **Technical readings · N**.
 
-Then any **Favorites** card you added. A room with none of these says **No lights or devices in this room**.
+Then any **Custom card** you added. A room with none of these says **No lights or devices in this room**.
 
 **Someone in the room.** A motion, occupancy or presence sensor that sees someone gives the room a person badge in
 **Rooms**, a faint violet floor in 3D, and a line under **More in the room**: **Motion**, or when it last saw anyone.
@@ -209,9 +209,10 @@ floor, whichever one the panel shows.
 3. Reorder: drag a card up or down; with a finger, hold it a moment first. From the keyboard: its handle and ↑ ↓.
 4. Remove: tap × on a card, or drag it onto **Add to panel**. A card with nothing in it now says **Empty now — hidden in
    the panel**.
-5. Add: drag a card from **Cards**, or tap its +. **Favorites** can be added as often as you like: type its name over
-   **Favorites** and drag into it any devices, scenes and scripts from **Devices and scenes** (by room; **Search: name
-   or room** finds one). A device's + puts it into the last Favorites card.
+5. Add: drag a card from **Cards**, or tap its +. **Custom card** can be added as often as you like, each with a name of
+   its own (Climate, Kitchen…): its name is selected as it comes, so just type. Then drag into it any devices, scenes
+   and scripts from **Devices and scenes** (by room; **Search: name or room** finds one). A device's + puts it into the
+   last custom card. A card you added before this was called Favorites keeps its name.
 6. Tap **Done**, or **Cancel**. **Restore default** puts back the usual cards in their usual order.
 
 The overview's cards are **Now**, **Scenes**, **Rooms**, **Lights & climate**, **Security**, **Cleaning** and
@@ -221,6 +222,21 @@ presses a button, and opens or closes a cover. The opener of a garage door on th
 whichever floor is shown: closed, it asks **Tap again to open** first, and a tap while the door runs stops it. Anything
 else (a lock, a valve, a sensor, a camera…) opens its window in
 Home Assistant, so a stray tap never unlocks a door.
+
+## Change the order of rooms
+
+Drag a room where you see it: a button of the strip under the model along the strip, or a row of **Rooms** up and down
+the list (on a phone, where the strip is hidden, the list is the way). A handle shows on it when the pointer is over it.
+With a finger, hold the room a moment first; a short swipe still scrolls and a tap still opens the room. The other rooms
+make way, and the new order is saved when you let go. From the keyboard, focus a room and press Alt with ← or → on the
+strip, Alt with ↑ or ↓ in the list. Only an administrator of Home Assistant can reorder the rooms.
+
+The order is one: the buttons, **Rooms** and **Lights & climate** follow it. In a house, each floor shows just its rooms in
+that order, and the whole home all of them. New rooms follow the ones you arranged.
+
+To go back to the plan's order, open **Customize panel** (the gear) on the overview and choose
+**Room order as on the plan**: the strip shows it at once, **Done** keeps it and **Cancel** brings your order back. It is
+there only while the rooms have an order of their own.
 
 ## Cameras and the doorbell
 
@@ -259,8 +275,9 @@ Hidden entities and those with an entity category are left out. The controls cal
 as `light.turn_on`, `cover.set_cover_position` or `climate.set_temperature`.
 
 In the plan file, the overview's cards are in `panel` and a room's in the room's `panel`: `cards` in order (a built-in
-card by its `id`; a Favorites card with `type: 'entities'`, `title` and `entities`) and `removed`. Changed scenes are in
-`scenes`, an `action` for each device. See the [plan format](../plan-format.md).
+card by its `id`; a Favorites card with `type: 'entities'`, `title` and `entities`) and `removed`. A room's `buttonOrder`
+stores its place among the buttons. Changed scenes are in `scenes`, an `action` for each device. See the
+[plan format](../plan-format.md).
 
 ## Good to know
 

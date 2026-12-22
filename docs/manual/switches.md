@@ -196,8 +196,8 @@ what it is. One whose name says it is no light (a socket, a plug, a sensor, a th
   even when its area is on both (a hall with the stairs).
 - After an [AI build](ai-build.md) in Home Assistant links the rooms, each switch goes onto the one item of its kind in
   its room, as **Place automatically** does.
-- A switch in a room's own Favorites shows there and not again in Devices. A Favorites tile switches without asking.
-- `input_boolean` helpers and switches with no area are not in Lights or Devices; you can add them to a room's Favorites
+- A switch in a room's own custom card shows there and not again in Devices. A custom card's tile switches without asking.
+- `input_boolean` helpers and switches with no area are not in Lights or Devices; you can add them to a room's custom card
   (see [The dashboard](dashboard.md)).
 - A plan from before Home Twin 0.7.0 has nothing told of its switches: every kind is guessed, and switches you had made
   lights with **It's a light** stay lights. An editor older than 0.7.0 that opens a newer plan keeps a switch's model as

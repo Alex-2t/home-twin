@@ -200,6 +200,7 @@
     "RoofPlan.pitch": "roof.md",
     "RoofPlan.rooms": "roof.md",
     "Room.area": "areas.md",
+    "Room.buttonOrder": "dashboard.md",
     "Room.floor": "walls-and-rooms.md",
     "Room.floorPattern": "walls-and-rooms.md",
     "Room.floorTint": "walls-and-rooms.md",

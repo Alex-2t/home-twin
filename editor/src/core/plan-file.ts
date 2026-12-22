@@ -14,7 +14,7 @@ import {validPrint} from './wall-art.ts';
 import {checkItem} from './parts.ts';
 import {isHex} from './color.ts';
 import {CEILING_RANGE} from './geometry.ts';
-import {isPanelLayout} from './plan-mend.ts';
+import {isButtonOrder, isPanelLayout} from './plan-mend.ts';
 import type {Plan, PlanInput, Point} from './types.ts';
 
 // A JSON object: its fields are unknown until checked.
@@ -89,6 +89,7 @@ export function readPlan(text: string): Plan {
       check(obj(r.zone) && point(r.zone.a) && point(r.zone.b));
       optional(r.zone, 'area', str);
     }
+    optional(r, 'buttonOrder', isButtonOrder);
     optional(r, 'panel', isPanelLayout); // the room screen layout
   }
   for (const o of objects(p.openings)) {

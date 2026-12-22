@@ -80,6 +80,10 @@ import {
   isFav,
   resolveLayout,
   layoutToSave,
+  roomButtons,
+  hasRoomOrder,
+  reorderShown,
+  saveRoomOrder,
   addable,
   newFav,
   move,
@@ -98,6 +102,7 @@ import {dayNightTip} from './daynight-tip.ts';
 import {createNotes, NOTES_MARKUP, NOTE_SETTINGS_MARKUP, NOTE_EASE_STYLE} from './look-notes.ts';
 import {alertCatalog, linkCatalog} from '../look/home-events.ts';
 import {pressHold} from '../look/press-hold.ts';
+import {roomReorder, scrollingAncestor} from '../look/room-reorder.ts';
 import {deviceWait} from '../look/device-wait.ts';
 import type {DeviceAwaited} from '../look/device-wait.ts';
 import {modelTaps} from '../look/model-tap.ts';
@@ -192,6 +197,8 @@ type SceneSettings = Partial<Record<string, Record<string, SceneSetting>>>;
 
 /** “Customize panel” open: the draft cards, what is empty now, the search in the shade, the room (null: the overview), its built-ins. */
 interface LayoutDraft {
+  /** “Room order as on the plan” was chosen: the rooms' own order is dropped on “Done”. */
+  resetRoomOrder: boolean;
   cards: PanelCard[];
   empty: Set<string>;
   q: string;
@@ -389,6 +396,11 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .layout-open{width:30px;height:30px;margin:-4px 0;display:grid;place-items:center;flex-shrink:0;border-radius:9px;background:transparent;color:var(--muted);transition:background .15s,color .15s}
 .layout-open:hover{background:var(--fill);color:var(--ink)}.layout-open svg{width:17px;height:17px}
 .layout-editor{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;flex-shrink:0}.layout-editor[hidden]{display:none}
+@container twin (aspect-ratio<=1/1) or (width<540px){
+.panel-navigation.customizing .panel-path{justify-self:center;max-width:100%;padding:8px 14px;background:var(--card);border-radius:18px;font-size:15px}
+}
+.room-strip[inert] .room-chip{cursor:default}
+.room-order-said{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .layout-hint{font-size:11px;color:var(--muted);line-height:1.5;margin:0 2px 12px}
 .edit-cards{display:flex;flex-direction:column;gap:6px;min-height:56px}
 .edit-card{display:flex;align-items:center;gap:8px;padding:7px 4px 7px 2px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -396,6 +408,7 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .layout-grip{width:24px;height:34px;display:grid;place-items:center;background:transparent;color:var(--muted);cursor:grab;border-radius:6px;flex-shrink:0}.layout-grip svg{width:15px;height:15px}
 .layout-text{flex:1;min-width:0}.layout-text strong{display:block;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .layout-text small{display:block;margin-top:2px;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tray-card .layout-text small{white-space:normal;line-height:1.35}
 .edit-x{width:26px;height:26px;display:grid;place-items:center;border-radius:8px;background:transparent;color:var(--muted);flex-shrink:0}.edit-x:hover{background:var(--fill-hi);color:var(--ink)}.edit-x svg{width:14px;height:14px}
 .edit-title{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:12px;font-weight:500;color:var(--ink);padding:5px 6px;border-radius:7px;cursor:text}.edit-title:hover,.edit-title:focus{background:var(--fill);outline:none}
 .edit-tiles,.tray-tiles{display:flex;flex-wrap:wrap;gap:6px}.edit-card .edit-tiles{min-height:38px;margin:0 2px 0 32px;padding:4px;border-radius:10px;border:1px dashed transparent;transition:background .15s,border-color .15s}
@@ -501,7 +514,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   root.innerHTML = `<style>${CARD_CSS}\n${OWN}</style>
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
       <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div>${NOTES_MARKUP()}</div>
-        <div class="view-controls"></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav>
+        <div class="view-controls"></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
       <div class="panel-glass" aria-hidden="true"></div>
       <aside class="sidebar" aria-label="${escape(t('Home controls'))}">
@@ -655,6 +668,35 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   onRoot('pointerup', e => press.up(e.pointerId, false), {capture: true});
   onRoot('pointercancel', e => press.up(e.pointerId, true), {capture: true});
   onRoot('click', () => press.click(), {capture: true});
+  // The rooms are reordered where they are shown (room-reorder.ts): the strip's buttons and the “Rooms” card's rows, by those
+  // who may change the plan.
+  const mayReorderRooms = (): boolean => !lay && !editing && (ed.mayEditPlan?.() ?? true);
+  const reorder = roomReorder(root, {
+    lanes: [
+      {
+        list: () => root.querySelector<HTMLElement>('.room-strip'),
+        item: '.room-chip[data-room]',
+        axis: 'x',
+        scroller: () => root.querySelector<HTMLElement>('.room-strip'),
+      },
+      {
+        list: () => root.querySelector<HTMLElement>('.room-list'),
+        item: '.room-row[data-room]',
+        axis: 'y',
+        // the panel's side on a wide screen, the page (Home Assistant's view) on a phone
+        scroller: () => {
+          const list = root.querySelector<HTMLElement>('.room-list');
+          return list ? scrollingAncestor(list, 'y') : null;
+        },
+      },
+    ],
+    allowed: mayReorderRooms,
+    commit: saveShownRoomOrder,
+    announce: (room, place, count) => {
+      const name = room.dataset.name || '';
+      $('.room-order-said').textContent = t('{0}: place {1} of {2}', name, place, count);
+    },
+  });
   // A lamp's command until Home Assistant shows the lamp as asked: a slow one says “Turning on…”, a silent one “No response”.
   const waits = deviceWait(() => render());
   // “Security”: devices; the valve asks {entity, action}; commands in flight
@@ -972,6 +1014,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   function rows(M: LookModel): void {
     const presence = presenceShown();
+    const reorderable = M.rooms.length > 1 && mayReorderRooms();
     $('.room-list').innerHTML = M.rooms
       .map(r => {
         const lit = r.lamps.filter(l => l.on).length;
@@ -1002,8 +1045,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           pad: 3,
           span: METRICS.temperature.span,
         });
-        return `<button class="room-row${lit ? ' lit' : ''}" data-action="room" data-room="${escape(r.id)}" data-highlight="${escape(r.id)}">
-        <span class="room-row-name"><span>${escape(r.short)}</span><small class="room-row-sub">${parts.map(p => `<span${p.tone ? ` class="tone-${p.tone}"` : ''}>${escape(p.text)}</span>`).join(' · ')}</small></span>
+        return `<button class="room-row${lit ? ' lit' : ''}" data-action="room" data-room="${escape(r.id)}" data-name="${escape(r.name)}" data-highlight="${escape(r.id)}"${reorderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''}>
+        ${reorderable ? reorderGrip('y') : ''}<span class="room-row-name"><span>${escape(r.short)}</span><small class="room-row-sub">${parts.map(p => `<span${p.tone ? ` class="tone-${p.tone}"` : ''}>${escape(p.text)}</span>`).join(' · ')}</small></span>
         <span class="room-badges">${on.map(b => `<span class="room-badge ${b.kind}" title="${escape(b.label[0].toUpperCase() + b.label.slice(1))}">${icon(b.icon)}</span>`).join('')}</span>
         <svg class="room-spark" viewBox="0 0 44 18" preserveAspectRatio="none" aria-hidden="true" focusable="false"${path ? '' : ' hidden'}><path d="${path?.line || ''}"/></svg><span class="room-temp">${escape(temp)}</span>${icon('arrow')}</button>`;
       })
@@ -1730,7 +1773,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     }
     editing = null;
     drafts = {};
-    lay = {cards: layout(room), empty, q: '', room, builtin: room ? ROOM_BUILTIN : BUILTIN};
+    lay = {
+      cards: layout(room),
+      empty,
+      q: '',
+      room,
+      builtin: room ? ROOM_BUILTIN : BUILTIN,
+      resetRoomOrder: false,
+    };
     ed.view.setGlow?.([]);
     render();
     layoutEditor();
@@ -1760,11 +1810,21 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const v = layoutToSave(draft.cards, draft.builtin);
     const o = draft.room ? planRoom(draft.room) : ed.plan;
     if (o) {
+      if (draft.resetRoomOrder) saveRoomOrder(ed.plan, []);
       if (v) o.panel = v;
       else delete o.panel;
       ed.history.save(ed.plan);
     }
     closeLayout();
+  }
+  // A custom card just added (by + or a drop) is named at once: its title is selected, typing replaces it.
+  function nameNewCard(before: Set<string>): void {
+    const added = lay?.cards.find(card => isFav(card) && !before.has(card.id));
+    if (!added) return;
+    const input = root.querySelector<HTMLInputElement>(`[data-fav-title="${CSS.escape(added.id)}"]`);
+    input?.focus({preventScroll: true});
+    input?.select();
+    input?.scrollIntoView({block: 'nearest'});
   }
   // while “Customize panel” is open (lay), and the card is one of its built-ins or “Favorites”
   const cardName = (c: PanelCard): string =>
@@ -1778,6 +1838,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const ic = favView(x, {state: 'off', attributes: {}}).icon;
     return `<span class="edit-tile" data-drag="entity" data-id="${escape(e)}"${from ? ` data-from="${escape(from)}"` : ''}>${icon(ic)}<span>${escape(x.name)}</span>${from ? xBtn('tile-remove', e, t('Remove: {0}', x.name), from) : ''}</span>`;
   }
+  function layoutGrip(id: string, name: string): string {
+    return `<button class="layout-grip" data-grip="${escape(id)}" aria-label="${escape(t('Reorder: {0} (up and down arrows)', name))}" title="${escape(t('Drag'))}">${icon('grip')}</button>`;
+  }
+
   // panel: cards are collapsed to a row (otherwise long lists cannot be dragged); “Favorites” shows its tiles and title right in the row
   function layoutEditor(): void {
     // it runs only while “Customize panel” is open
@@ -1788,18 +1852,26 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       // a card that is not “Favorites” is one of the built-ins
       const b = draft.builtin.find(x => x.id === c.id) as BuiltinCard;
       const name = cardName(c);
-      const grip = `<button class="layout-grip" data-grip="${escape(c.id)}" aria-label="${escape(t('Reorder: {0} (up and down arrows)', name))}" title="${escape(t('Drag'))}">${icon('grip')}</button>`;
+      const grip = layoutGrip(c.id, name);
       if (!isFav(c))
         return `<div class="edit-card" data-drag="card" data-id="${escape(c.id)}">${grip}<span class="mini-chip">${icon(b.icon)}</span>
         <span class="layout-text"><strong>${escape(name)}</strong><small>${escape(draft.empty.has(c.id) ? t('Empty now — hidden in the panel') : t(b.about))}</small></span>${xBtn('layout-remove', c.id, t('Remove: {0}', name))}</div>`;
-      return `<div class="edit-card fav" data-drag="card" data-id="${escape(c.id)}"><div class="edit-card-head">${grip}<span class="mini-chip">${icon('star')}</span>
-          <input class="edit-title" data-fav-title="${escape(c.id)}" value="${escape(c.title)}" placeholder="${escape(t('Favorites'))}" maxlength="40" aria-label="${escape(t('Card name'))}">${xBtn('layout-remove', c.id, t('Remove: {0}', name))}</div>
+      return `<div class="edit-card fav" data-drag="card" data-id="${escape(c.id)}"><div class="edit-card-head">${grip}<span class="mini-chip">${icon('layers')}</span>
+          <input class="edit-title" data-fav-title="${escape(c.id)}" value="${escape(c.title)}" placeholder="${escape(t('Card name'))}" maxlength="40" aria-label="${escape(t('Card name'))}">${xBtn('layout-remove', c.id, t('Remove: {0}', name))}</div>
         <div class="edit-tiles" data-fav="${escape(c.id)}">${c.entities.map(e => tileOf(e, c.id)).join('') || `<span class="edit-tiles-empty">${escape(t('Drag devices here'))}</span>`}</div></div>`;
     };
+    const content =
+      draft.cards.map(card).join('') ||
+      `<p class="edit-empty">${escape(t('The panel is empty — drag a card here.'))}</p>`;
+    // the rooms' own order (dragged on the strip or in “Rooms”) can be dropped here, on the overview's layout
+    const roomOrderReset =
+      !draft.room && !draft.resetRoomOrder && hasRoomOrder(ed.plan)
+        ? `<button class="scene-reset" data-action="room-order-reset">${escape(t('Room order as on the plan'))}</button>`
+        : '';
     box.innerHTML = `<p class="layout-hint">${escape(t('Drag cards and devices. Anything extra goes back to “Add to panel”.'))}</p>
-      <div class="edit-cards">${draft.cards.map(card).join('') || `<p class="edit-empty">${escape(t('The panel is empty — drag a card here.'))}</p>`}</div>
+      <div class="edit-cards">${content}</div>
       <div class="scene-editor-actions"><button class="all-off primary" data-action="layout-save">${escape(t('Done'))}</button><button class="all-off" data-action="layout-cancel">${escape(t('Cancel'))}</button></div>
-      <button class="scene-reset" data-action="layout-reset">${escape(t('Restore default'))}</button>`;
+      <button class="scene-reset" data-action="layout-reset">${escape(t('Restore default'))}</button>${roomOrderReset}`;
     $('.sidebar').scrollTop = y;
     tray();
   }
@@ -1830,9 +1902,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const cards = addable(draft.cards, draft.builtin)
       .map(id => {
         const b = draft.builtin.find(x => x.id === id);
-        const name = b ? t(b.name) : t('Favorites');
-        return `<div class="tray-card" data-drag="new" data-id="${id}"><span class="mini-chip">${icon(b ? b.icon : 'star')}</span><span class="layout-text"><strong>${escape(name)}</strong>
-        <small>${escape(b ? t(b.about) : t('Any HA devices, scenes and scripts'))}</small></span>${plusBtn('tray-add', id, t('Add: {0}', name))}</div>`;
+        // a card of one's own (“Favorites” in the plan's terms): named so that it reads as a card for anything, not a list of
+        // favourites (issue #1: a user asked for a “Climate” card, not knowing this one could be it)
+        const name = b ? t(b.name) : t('Custom card');
+        return `<div class="tray-card" data-drag="new" data-id="${id}"><span class="mini-chip">${icon(b ? b.icon : 'layers')}</span><span class="layout-text"><strong>${escape(name)}</strong>
+        <small>${escape(b ? t(b.about) : t('Any HA devices, scenes and scripts. Name it: Climate, Kitchen…'))}</small></span>${plusBtn('tray-add', id, t('Add: {0}', name))}</div>`;
       })
       .join('');
     box.innerHTML = `<div class="tray-head"><strong>${escape(t('Add to panel'))}</strong><small>${escape(t('Drag to the panel or tap +'))}</small></div>
@@ -1983,7 +2057,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const tg = d.target;
     dragStop();
     if (!tg) return;
-    const T = t('Favorites');
+    const T = t('Custom card');
+    const before = new Set(draft.cards.map(c => c.id));
     if (tg.zone === 'tray') {
       if (d.kind === 'card') draft.cards = draft.cards.filter(c => c.id !== d.id);
       else if (d.kind === 'entity' && d.from) draft.cards = removeEntity(draft.cards, d.id, d.from);
@@ -2006,9 +2081,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       else draft.cards = entityCard(draft.cards, d.id, tg.index, T, d.from);
     }
     layoutEditor();
+    nameNewCard(before);
   }
   onRoot('pointerdown', e => {
-    if (!lay || e.button > 0) return;
+    if (!lay || e.button > 0 || !e.isPrimary) return;
     // the events here come from our elements
     const el = (e.target as Element).closest?.<HTMLElement>('[data-drag]');
     if (!el || (e.target as Element).closest('button:not(.layout-grip),input')) return;
@@ -2071,11 +2147,12 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const g = (e.target as Element).closest?.<HTMLElement>('[data-grip]');
     if (!lay || !g || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
     e.preventDefault();
+    const direction = e.key === 'ArrowUp' ? -1 : 1;
     // a grip has its card's id
-    lay.cards = move(lay.cards, g.dataset.grip as string, e.key === 'ArrowUp' ? -1 : 1);
+    const id = g.dataset.grip as string;
+    lay.cards = move(lay.cards, id, direction);
     layoutEditor();
-    // a grip has its card's id
-    root.querySelector<HTMLElement>(`[data-grip="${CSS.escape(g.dataset.grip as string)}"]`)?.focus();
+    $(`[data-grip="${CSS.escape(id)}"]`).focus();
   });
 
   // ---------- weather and scenes — as in 3d_floor/card.js (updateWeather, scenes-panel, renderSceneEditor, runScene) ----------
@@ -2654,13 +2731,46 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     return `<div class="room-empty">${icon('bulb')}<p>${escape(t('No lights or devices in this room'))}</p>${how}</div>`;
   }
 
-  function strip(M: LookModel): void {
-    $('.room-strip').innerHTML = M.rooms
+  function roomStrip(rooms: LookRoom[], preview: boolean): void {
+    const strip = $('.room-strip');
+    strip.inert = preview;
+    const reorderable = !preview && rooms.length > 1 && mayReorderRooms();
+    strip.innerHTML = rooms
       .map(
-        r => `<button class="room-chip${cur() === r.id ? ' selected' : ''}" data-action="room" data-room="${escape(r.id)}" data-highlight="${escape(r.id)}" aria-pressed="${cur() === r.id}"
-      aria-label="${escape(t('Show: {0}', r.name))}">${icon(ROOM_IC[r.kind] || 'home')}<span>${escape(r.short)}</span></button>`,
+        r => `<button class="room-chip${cur() === r.id ? ' selected' : ''}" data-action="room" data-room="${escape(r.id)}" data-name="${escape(r.name)}" data-highlight="${escape(r.id)}" aria-pressed="${cur() === r.id}"
+      aria-label="${escape(t('Show: {0}', r.name))}"${reorderable ? ' aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"' : ''}>${reorderable ? reorderGrip('x') : ''}${icon(ROOM_IC[r.kind] || 'home')}<span>${escape(r.short)}</span></button>`,
       )
       .join('');
+  }
+  // The handle a room shows on hover where it can be dragged (a finger lifts it by a long press); its tip has the keys.
+  function reorderGrip(axis: 'x' | 'y'): string {
+    const tip = axis === 'x' ? t('Drag to reorder · Alt+← →') : t('Drag to reorder · Alt+↑ ↓');
+    return `<i class="room-grip" aria-hidden="true" title="${escape(tip)}">${icon('grip')}</i>`;
+  }
+  // A room dropped in its new place on the strip or in “Rooms” (room-reorder.ts). They show the whole home's rooms, or one
+  // floor's under their own ids: those of a home of several floors are named by their floor too in the saved order
+  // (saveRoomOrder).
+  function saveShownRoomOrder(shown: string[]): void {
+    const severalFloors = hasStoreys(ed.plan);
+    const floorPrefix = severalFloors && !ed.wholeHome?.() ? shownStorey(ed.plan).id + '|' : '';
+    // every room of the home, in the order the plan draws them (a home of several floors: every floor's, whichever is shown)
+    const allRooms = model(severalFloors).rooms;
+    const drawingOrder = allRooms.map(room => room.id);
+    const order = roomButtons(allRooms).map(room => room.id);
+    const next = reorderShown(
+      order,
+      shown.map(id => floorPrefix + id),
+    );
+    const isDrawingOrder =
+      next.length === drawingOrder.length && next.every((id, index) => id === drawingOrder[index]);
+    saveRoomOrder(ed.plan, isDrawingOrder ? [] : next);
+    ed.history.save(ed.plan);
+    render();
+  }
+
+  function strip(M: LookModel): void {
+    // while “Customize panel” is open the strip shows what “Done” will leave, and cannot be pressed
+    roomStrip(M.rooms, !!lay);
     // day / night (D-068): the icon — what is shown now, “A” in the corner — auto; the tip on hover — how auto works
     const n = ed.night?.();
     const mode = ed.island?.enabled ? ed.island.quickMode : ed.dayMode?.();
@@ -2828,6 +2938,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const stats = nav.current.level === 'stats' && !editing;
     $('.shell').dataset.level = nav.current.level;
     $('.panel-navigation').hidden = overview;
+    $('.panel-navigation').classList.toggle('customizing', !!lay);
     // A home of several floors (D-145): the overview is the whole home's or the floor shown's, named so, and under the date
     // a switch of the whole home and each floor, the one shown on it (the owner, 2026-12-11: in Preview he did not find how
     // to go to the second floor; the floor buttons in the view's corner were missed among its icons).
@@ -2894,6 +3005,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       press.defer();
       return;
     }
+    if (reorder.active()) {
+      // a room chip is being dragged along the strip: it is redrawn once it is let go
+      syncLights();
+      return;
+    }
     const M = model();
     notes.collect(noteCatalog(M));
     const sb = $('.sidebar');
@@ -2920,6 +3036,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       energyPrefs();
       st.src = statsSrc(M);
     }
+    // the rooms in their own order (issue #1), or, after “Room order as on the plan”, in the plan's until “Done”
+    const navigationModel = lay?.resetRoomOrder ? M : {...M, rooms: roomButtons(M.rooms)};
     if (editing || lay) {
     } else if (lv === 'overview') {
       const on = new Set(layout().map(c => c.id));
@@ -2929,8 +3047,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       weather();
       nowChips(M);
       scenes(M);
-      rows(M);
-      tiles(M);
+      rows(navigationModel);
+      tiles(navigationModel);
       watch();
       vacuums();
       if (on.has('stats')) statsPanel(M);
@@ -2939,7 +3057,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     else if (lv === 'stats') renderStats(M);
     else $('.room-panel').innerHTML = roomPanel(M);
     pins(M);
-    strip(M);
+    strip(navigationModel);
     sb.scrollTop = y;
     if (refocus) root.querySelector<HTMLElement>(refocus)?.focus({preventScroll: true});
     // the remote's dial has no data-action: it keeps the focus by its own attribute (set from the keyboard, it is redrawn by HA's answer)
@@ -3189,7 +3307,13 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     else if (a === 'layout-save') saveLayout();
     else if (a === 'layout-cancel') closeLayout();
     // the layout buttons show only while “Customize panel” is open (lay)
-    else if (a === 'layout-reset') {
+    else if (a === 'room-order-reset') {
+      // the strip shows the plan's order at once; “Done” keeps it, “Cancel” brings back the rooms' own
+      lay!.resetRoomOrder = true;
+      layoutEditor();
+      render();
+      $('[data-action="layout-reset"]').focus({preventScroll: true});
+    } else if (a === 'layout-reset') {
       lay!.cards = resolveLayout(null, lay!.builtin);
       layoutEditor();
     } else if (a === 'layout-remove') {
@@ -3199,12 +3323,16 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       lay!.cards = removeEntity(lay!.cards, id, b.dataset.from);
       layoutEditor();
     } else if (a === 'tray-add') {
-      lay!.cards = [...lay!.cards, id === 'entities' ? newFav(lay!.cards, t('Favorites')) : {id}];
+      const before = new Set(lay!.cards.map(c => c.id));
+      lay!.cards = [...lay!.cards, id === 'entities' ? newFav(lay!.cards, t('Custom card')) : {id}];
       layoutEditor();
       $('.sidebar').scrollTop = $('.sidebar').scrollHeight;
+      nameNewCard(before);
     } else if (a === 'tray-add-entity') {
-      lay!.cards = addEntity(lay!.cards, id, t('Favorites'));
+      const before = new Set(lay!.cards.map(c => c.id));
+      lay!.cards = addEntity(lay!.cards, id, t('Custom card'));
       layoutEditor();
+      nameNewCard(before);
     } else if (a === 'fav') favPress(id, b);
     else if (a === 'scene-run') runScene(id);
     else if (a === 'scene-edit') {
@@ -3593,6 +3721,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     },
     close() {
       if (!on) return;
+      reorder.stop();
       on = false;
       host.hidden = true;
       unsub?.();

@@ -316,6 +316,7 @@ export function overview(
         id: r.id,
         name,
         kind: roomKind(name, r.area, r.id),
+        buttonOrder: r.buttonOrder,
         poly: r.polygon,
         climate: roomClimate(plan, r, ctx),
         lamps,
