@@ -117,7 +117,10 @@ Additions within version 1, no step needed (an older plan reads as it did):
   `gravel` or `green`; bitumen without it), on a gable or hip roof `broken` (`true`: each slope steep up to a break and
   gentle above it, a gambrel or mansard roof, `pitch` being the gentle one), `ends` (a wing's end of its own shape: `at`, a
   point on that end's wall, and `kind`: `gable`, `hip`, `halfHip` for a gable cut off at the top by a small hip, or `dutch`
-  for a hip with a small gable at the top; a broken roof reads `halfHip` as `gable` and `dutch` as `hip`), on a shed roof
+  for a hip with a small gable at the top; a broken roof reads `halfHip` as `gable` and `dutch` as `hip`), also on a gable
+  or hip roof `gables` (since 2026-12-22: points, each on a side of the home the ridge is turned to, against its usual way
+  along the longer side; that side stands upright, a gable. Without it, or in an editor that does not know it, the ridges
+  run their usual way), on a shed roof
   `low` (a point on the wall it slopes down to), and `rooms`: an outdoor room the roof covers (`true`) or leaves open
   (`false`) against the usual (one with walls all round covered, one with a railing at some edge or a garden open), keyed
   by `"<floor id>/<room id>"`. Its shape is not kept: it is built from the walls each time. Without it the home has no

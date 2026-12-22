@@ -27,8 +27,12 @@ interface SkeletonModule {
 const RETRY_AFTER = 15000;
 /** How long one outline's skeleton may take, ms: it takes a few milliseconds, a big one on a slow tablet under a second. */
 const TIME_LIMIT = 5000;
-/** How many outlines' skeletons are kept: the homes looked at in a while, each floor's parts, the forms tried. */
-const KEPT_SKELETONS = 200;
+/**
+ * How many outlines' skeletons are kept: the homes looked at in a while, each floor's parts, the forms tried, and every wall
+ * looked at as a gable (core/roof-turn.ts: under a hundred on the most broken-up home seen). Fewer than one look needs, and
+ * it would ask for them again without end.
+ */
+const KEPT_SKELETONS = 500;
 /**
  * How long a worker may take to say it is ready, ms: the file fetched and CGAL compiled, a few seconds on a slow line. One that
  * never says it (a browser that kept an older file, without the worker in it) is let go, and the module builds on the page.
@@ -181,7 +185,7 @@ function startWorker(url: URL): Promise<void> {
   });
 }
 
-/** The builder through the worker: outlines worked out already at once, new ones asked about (null until they come). */
+/** The builder through the worker: outlines worked out already at once, new ones asked about (undefined until they come). */
 const throughWorker: SkeletonOf = outlines => {
   const key = JSON.stringify(outlines);
   if (skeletons.has(key)) {
@@ -191,7 +195,7 @@ const throughWorker: SkeletonOf = outlines => {
   }
   if (!queue.some(waiting => waiting.key === key)) queue.push({key, outlines});
   sendNext();
-  return null;
+  return undefined;
 };
 
 /** The builder on the page, where no worker can start: CGAL runs there, as it did before workers. */

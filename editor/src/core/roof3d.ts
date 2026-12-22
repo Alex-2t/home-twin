@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {COVERINGS, coveringOf, DECKS, deckOf, roofColour} from './roof-coverings.ts';
-import type {RoofPlane, RoofPoint, RoofRim, RoofShape} from './roof-shape.ts';
+import {OVER_WALLS, type RoofPlane, type RoofPoint, type RoofRim, type RoofShape} from './roof-shape.ts';
 import type {RoofCovering, RoofDeck, RoofPlan} from './types.ts';
 
 /** The roofing's thickness, the board's depth under an edge, metres. */
@@ -466,6 +466,14 @@ function faceGeometry(points: RoofPoint[]): THREE.BufferGeometry {
   return geometry;
 }
 
+/** A gable's or a parapet's wall, its foot down on the house's own wall: a dark slit showed between the two. */
+function wallGeometry(points: RoofPoint[]): THREE.BufferGeometry {
+  const foot = Math.min(...points.map(([, , height]) => height)) + 0.001;
+  return faceGeometry(
+    points.map(([x, y, height]): RoofPoint => [x, y, height < foot ? height - OVER_WALLS : height]),
+  );
+}
+
 /** The board under an edge of the roofing: from just over its top down by the roofing and the board's depth. */
 function boardGeometry(rim: RoofRim): THREE.BufferGeometry {
   const [ax, ay, ah] = rim.a;
@@ -546,7 +554,7 @@ export function roofObject(shapes: RoofShape[], roof: RoofPlan): THREE.Group {
       if (plane.slope > 0) undersides.push(planeGeometry(plane, THICKNESS, true));
     }
     for (const rim of [...shape.eaves, ...shape.rakes]) boards.push(boardGeometry(rim));
-    for (const wall of shape.walls) upright.push(faceGeometry(wall));
+    for (const wall of shape.walls) upright.push(wallGeometry(wall));
     for (const coping of shape.copings) copings.push(faceGeometry(coping));
     for (const eave of shape.eaves) {
       // the gutter hangs just out from the board, under the roofing's edge

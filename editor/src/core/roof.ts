@@ -18,7 +18,18 @@ import {outdoorKind, roomKind} from './overview.ts';
 import {openToSky} from './overhang.ts';
 import {drawableRooms, tryPlanWalls} from './plan-scene.ts';
 import {roofObject} from './roof3d.ts';
-import {roofShape, signedArea, type RoofPart, type RoofShape, type SkeletonOf} from './roof-shape.ts';
+import {
+  atEnd,
+  OVER_WALLS,
+  roofShape,
+  signedArea,
+  withGables,
+  type RoofEdge,
+  type RoofPart,
+  type RoofShape,
+  type SkeletonOf,
+} from './roof-shape.ts';
+import {acrossChoice, gableChoices, markDistance, type AcrossChoice} from './roof-turn.ts';
 import {shownStorey, storeyAsPlan, storeysOf} from './storeys.ts';
 import type {MultiPolygon, Plan, Point, RoofPlan, Room} from './types.ts';
 
@@ -163,20 +174,91 @@ export function roofParts(plan: Plan, roof: RoofPlan): RoofPart[] {
         rings.slice(1).reduce((sum, hole) => sum + Math.abs(signedArea(hole)), 0);
       const outline = rings.reduce((sum, ring) => sum + ringLength(ring), 0);
       if (area / outline < THINNEST_PART) continue;
-      parts.push({rings, top: base + ceilingOf(storey) + 0.02});
+      parts.push({rings, top: base + ceilingOf(storey) + OVER_WALLS});
     }
   });
   return parts;
 }
 
+/**
+ * The roof as each part has it: its marks of the fronts turned to (RoofPlan.gables) are its own ones only, so a garage beside
+ * the house does not turn with the house's front it stands along.
+ */
+function roofByPart(parts: RoofPart[], roof: RoofPlan): RoofPlan[] {
+  const marks = roof.gables ?? [];
+  if (!marks.length || parts.length < 2) return parts.map(() => roof);
+  const own = parts.map((): Point[] => []);
+  for (const mark of marks) {
+    const away = parts.map(part => markDistance(part, roof, mark));
+    own[away.indexOf(Math.min(...away))].push(mark);
+  }
+  return own.map(gables => ({...roof, gables}));
+}
+
 /** The roof's shapes over every part; a part whose roof cannot be built is left out. */
 export function roofShapes(plan: Plan, roof: RoofPlan, skeletonOf: SkeletonOf): RoofShape[] {
   const shapes: RoofShape[] = [];
-  for (const part of roofParts(plan, roof)) {
-    const shape = roofShape(part, roof, skeletonOf);
+  const parts = roofParts(plan, roof);
+  const roofs = roofByPart(parts, roof);
+  parts.forEach((part, index) => {
+    const shape = roofShape(part, roofs[index], skeletonOf);
     if (shape) shapes.push(shape);
-  }
+  });
   return shapes;
+}
+
+/** A wall that can be made a gable, though no ridge runs into it by itself, and the roof once it is. */
+export interface TurnableWall {
+  edge: RoofEdge;
+  roof: RoofPlan;
+}
+
+/** What can be turned in the roof as it is. */
+export interface RoofTurns {
+  /** The roof with the house's main ridge turned across, or back where it is turned; null: it cannot be turned well. */
+  across: RoofPlan | null;
+  /** The main ridge is turned now. */
+  isAcross: boolean;
+  walls: TurnableWall[];
+}
+
+/**
+ * The roof without the ends made slopes (RoofPlan.ends) that no ridge runs to now, such as a long wall turned to once: such a
+ * wall slopes by itself, and its mark would keep the wall opposite from being a gable.
+ */
+function withoutIdleSlopes(roof: RoofPlan, shapes: (RoofShape | null)[]): RoofPlan {
+  const isEnd = (at: Point): boolean =>
+    shapes.some(shape => shape?.edges.some(edge => edge.canGable && atEnd(at, edge)));
+  const ends = roof.ends?.filter(({at, kind}) => kind !== 'hip' || isEnd(at));
+  return {...roof, ends: ends?.length ? ends : undefined};
+}
+
+/** What the "Outside" step offers to turn (core/roof-turn.ts): the ridge of the largest part, and the walls of every part. */
+export function roofTurns(plan: Plan, roof: RoofPlan, skeletonOf: SkeletonOf): RoofTurns {
+  const parts = roofParts(plan, roof);
+  const roofs = roofByPart(parts, roof);
+  const shapes = parts.map((part, index) => roofShape(part, roofs[index], skeletonOf));
+  const areas = parts.map(part => Math.abs(signedArea(part.rings[0])));
+  const main = areas.indexOf(Math.max(...areas));
+  /** All the marks, one part's own changed to these. */
+  const withOwn = (index: number, gables: Point[]): Point[] =>
+    roofs.flatMap((each, other) => (other === index ? gables : (each.gables ?? [])));
+  const live = withoutIdleSlopes(roof, shapes);
+  const walls: TurnableWall[] = [];
+  let across: AcrossChoice | null = null;
+  for (const [index, part] of parts.entries()) {
+    const shape = shapes[index];
+    if (!shape) continue;
+    if (index === main) across = acrossChoice(part, roofs[index], shape, skeletonOf);
+    const own = {...live, gables: roofs[index].gables};
+    for (const {edge, gables} of gableChoices(part, own, shape, skeletonOf)) {
+      // a plain gable, whatever its end was marked as before
+      const ends = live.ends?.filter(({at}) => !atEnd(at, edge));
+      walls.push({edge, roof: withGables({...live, ends}, withOwn(index, gables))});
+    }
+  }
+  if (!across) return {across: null, isAcross: false, walls};
+  return {across: withGables(roof, withOwn(main, across.gables)), isAcross: across.isAcross, walls};
 }
 
 /** What the roof is built from, as a key: it is built again only when this changes. */

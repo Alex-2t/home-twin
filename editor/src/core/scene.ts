@@ -5272,9 +5272,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       scene.add(roof);
     }
     // As the walls do: until the camera is moved by hand, the view fits the home, now with its roof (it may come after the
-    // walls, once the roof's module has loaded).
-    if (roof?.visible && model && framed && !userMoved) {
+    // walls, once the roof's module has loaded). Also when the view still waits to be fitted (reframe): opening the
+    // "Environment" step builds no walls again, so the roof is what it is fitted to.
+    if (roof?.visible && model && !userMoved) {
       tween = null;
+      framed = true;
       frame(modelBox(model));
     }
     redraw();

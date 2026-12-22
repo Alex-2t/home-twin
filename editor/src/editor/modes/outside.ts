@@ -5,13 +5,23 @@
 // dashed, the ends' kinds marked) and the panel sets its slope, whether it is broken (steep below, gentle above: a gambrel or
 // a mansard), its eaves, its covering and the covering's colour (a flat roof: its deck). A wing's end pressed on the plan
 // offers its four kinds as pictures beside it (a gable, a hip, a half-hip, a Dutch gable); on a shed roof the wall pressed
-// is the one it slopes down to. An outdoor room pressed is covered by the roof or left open (a patio's frame left bare as a
+// is the one it slopes down to. "Rotate 90°" turns a gable roof's ridge across the house (as Live Home 3D's roof orientation
+// does), and any other wall the roof can stand a gable on takes one by a press (core/roof-turn.ts). An outdoor room pressed is covered by the roof or left open (a patio's frame left bare as a
 // pergola, an open terrace given a roof). As the market's planners that do roofs best (Live Home 3D's roof assistant,
 // Homestyler's "Auto Add Roof", Home Designer's per-wall gables and Dutch gables, SketchUp's Instant Roof).
 
 import {N, t} from '../../i18n/i18n.ts';
-import {coveredUsually, outdoorParts, roofShapes, type OutdoorPart} from '../../core/roof.ts';
 import {
+  coveredUsually,
+  outdoorParts,
+  roofShapes,
+  roofTurns,
+  type OutdoorPart,
+  type RoofTurns,
+} from '../../core/roof.ts';
+import {
+  atEnd,
+  middleOf,
   roofSettings,
   usualOverhang,
   usualPitch,
@@ -49,9 +59,6 @@ import type {Editor, OutsideMode} from '../editor-types.ts';
 
 /** How near (screen pixels) a press must be to a wall of the roof to be that wall's. */
 const EDGE_REACH = 14;
-
-/** A wing's end may lie this far from its mark and still be the same end, metres (core/roof-shape.ts END_REACH). */
-const SAME_END = 1.2;
 
 const FORMS: Array<[form: RoofForm, label: string, picture: string]> = [
   ['gable', N('Gable roof'), '<path d="M4 15 L16 5 L28 15"/><path d="M7 13 V22 H25 V13"/>'],
@@ -104,6 +111,9 @@ const END_KINDS: Array<[kind: RoofEndKind, label: string, picture: string]> = [
   ],
 ];
 
+/** Nothing to turn: a flat or a shed roof, or not worked out yet. */
+const NO_TURNS: RoofTurns = {across: null, isAcross: false, walls: []};
+
 const PITCHES = [15, 25, 35, 45];
 
 /** Where the roof plan's light comes from: the top left (plan, unit). */
@@ -126,8 +136,8 @@ function rgbOf(hex: string): [number, number, number] {
 }
 const OVERHANGS = [0, 0.3, 0.5, 0.8];
 
-function middleOf(edge: RoofEdge): Point {
-  return [(edge.a[0] + edge.b[0]) / 2, (edge.a[1] + edge.b[1]) / 2];
+function apart(a: Point, b: Point): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1]);
 }
 
 /** The middle of an outline's bounding box (plan metres). */
@@ -158,6 +168,12 @@ export function outsideMode(ed: Editor): OutsideMode {
   let shapesKey = '';
   let hovered: RoofEdge | null = null;
   let hoveredPart: string | null = null;
+  /** What can be turned (roofTurns), and the shapes' key it was worked out for; an older key: it is being worked out. */
+  let turns = NO_TURNS;
+  let turnsKey = '';
+  let turnsAskedFor = '';
+  /** What the panel's button shows of it: once that is out of date, the panel is drawn again (workOutTurns). */
+  let turnShown = '';
   /** The panel says the roof could not load (m.refresh): once the file has come, the panel is drawn again (m.draw). */
   let saidFailed = false;
   // The roof controls are rebuilt after a change. Keep their disclosure and its open state.
@@ -187,6 +203,39 @@ export function outsideMode(ed: Editor): OutsideMode {
     shapesKey = key;
     shapes = worked;
     return shapes;
+  }
+
+  /** The turns for the shapes drawn; none while they are being worked out. */
+  const turnsNow = (): RoofTurns => (turnsKey === shapesKey ? turns : NO_TURNS);
+
+  /** Whether the panel has the button that turns the ridge, and whether it is pressed, in short. */
+  const turnState = (): string => `${!!turns.across} ${turns.isAcross}`;
+
+  /**
+   * Works out what can be turned, after the roof itself is drawn: each choice is a roof built and looked at, so its outlines
+   * wait for the roof's own ones, in the plan and in the 3D.
+   */
+  function workOutTurns(): void {
+    const plan = roof();
+    const skeletonOf = skeletonFor(plan);
+    if (ed.mode !== m || !plan || !skeletonOf || turnsKey === shapesKey) {
+      // left meanwhile: asked for again when the step is opened next
+      turnsAskedFor = '';
+      return;
+    }
+    if (skeletonsPending()) {
+      onSkeletonsCome(workOutTurns);
+      return;
+    }
+    const worked = needsSkeleton(plan) ? roofTurns(ed.plan, plan, skeletonOf) : NO_TURNS;
+    if (skeletonsPending()) {
+      onSkeletonsCome(workOutTurns);
+      return;
+    }
+    turns = worked;
+    turnsKey = shapesKey;
+    if (turnShown !== turnState()) m.refresh();
+    ed.draw();
   }
 
   /** Changes the roof and keeps it as a step of the history. */
@@ -271,16 +320,33 @@ export function outsideMode(ed: Editor): OutsideMode {
     return 'hip';
   }
 
-  /** A wing's end given a kind; its mark is kept only where it differs from the form. */
+  /** The marks of the wings' ends but this one's. */
+  function endsAwayFrom(plan: RoofPlan, edge: RoofEdge): NonNullable<RoofPlan['ends']> {
+    return (plan.ends ?? []).filter(end => !atEnd(end.at, edge));
+  }
+
+  /**
+   * A wing's end given a kind; its mark is kept only where it differs from the kind it has by itself: the form's, or a gable
+   * where the ridge was turned to it. Such an end made a slope is turned to no more.
+   */
   function setEnd(edge: RoofEdge, kind: RoofEndKind): void {
     const plan = roof();
     if (!plan) return;
     const middle = middleOf(edge);
-    const others = (plan.ends ?? []).filter(
-      end => Math.hypot(end.at[0] - middle[0], end.at[1] - middle[1]) > SAME_END,
-    );
-    const ends = kind === plan.form ? others : [...others, {at: middle, kind}];
-    change({ends: ends.length ? ends : undefined});
+    const others = endsAwayFrom(plan, edge);
+    const usual = edge.turned ? 'gable' : plan.form;
+    const ends = kind === usual ? others : [...others, {at: middle, kind}];
+    let gables = plan.gables ?? [];
+    if (edge.turned && kind === 'hip') {
+      const nearest = Math.min(...gables.map(mark => apart(mark, middle)));
+      gables = gables.filter(mark => apart(mark, middle) > nearest);
+    }
+    change({ends: ends.length ? ends : undefined, gables: gables.length ? gables : undefined});
+  }
+
+  /** A wall no ridge runs into, pressed: the roof with it made a gable (core/roof-turn.ts), or null where it cannot be. */
+  function gableOf(edge: RoofEdge): RoofPlan | null {
+    return turnsNow().walls.find(wall => wall.edge === edge)?.roof ?? null;
   }
 
   /** A wing's end pressed: its kinds as pictures beside the pointer (a broken roof's end is upright or sloping only). */
@@ -288,7 +354,11 @@ export function outsideMode(ed: Editor): OutsideMode {
     const plan = roof();
     if (!plan) return;
     const now = endKindOf(edge);
-    const kinds = END_KINDS.filter(([kind]) => !plan.broken || kind === 'gable' || kind === 'hip');
+    const gabled = gableOf(edge);
+    // a wall the ridge does not run to yet, and a broken roof's end, are upright or sloping only
+    const kinds = END_KINDS.filter(
+      ([kind]) => (!plan.broken && !gabled) || kind === 'gable' || kind === 'hip',
+    );
     const box = el(`<div class="roof-forms roof-ends"></div>`);
     for (const [kind, label, picture] of kinds) {
       const chosen = kind === now;
@@ -297,7 +367,9 @@ export function outsideMode(ed: Editor): OutsideMode {
       );
       button.onclick = () => {
         closePop();
-        if (kind !== now) setEnd(edge, kind);
+        if (kind === now) return;
+        if (gabled) change(gabled);
+        else setEnd(edge, kind);
       };
       box.append(button);
     }
@@ -315,14 +387,14 @@ export function outsideMode(ed: Editor): OutsideMode {
     const screen = ed.v.S(point);
     let best: RoofEdge | null = null;
     let nearest = EDGE_REACH;
-    for (const shape of currentShapes()) {
-      for (const edge of shape.edges) {
-        if (plan.form !== 'shed' && !edge.canGable) continue;
-        const away = toSegment(screen, ed.v.S(edge.a), ed.v.S(edge.b));
-        if (away < nearest) {
-          nearest = away;
-          best = edge;
-        }
+    const edges = currentShapes().flatMap(shape =>
+      shape.edges.filter(edge => plan.form === 'shed' || edge.canGable),
+    );
+    for (const edge of [...edges, ...turnsNow().walls.map(choice => choice.edge)]) {
+      const away = toSegment(screen, ed.v.S(edge.a), ed.v.S(edge.b));
+      if (away < nearest) {
+        nearest = away;
+        best = edge;
       }
     }
     return best;
@@ -418,7 +490,13 @@ export function outsideMode(ed: Editor): OutsideMode {
       g.stroke();
     };
     g.save();
-    for (const shape of currentShapes()) {
+    const shapesDrawn = currentShapes();
+    // what can be turned is worked out once this drawing, and the 3D's of the same change, are done
+    if (turnsKey !== shapesKey && turnsAskedFor !== shapesKey) {
+      turnsAskedFor = shapesKey;
+      setTimeout(workOutTurns);
+    }
+    for (const shape of shapesDrawn) {
       // the roof seen from above, as a roof plan: each slope in the covering's colour, lit from the top left (the slopes
       // facing it lighter), so its shape reads at a glance; the walls under it show faintly through
       // (a dark covering lifted towards grey, or a slate or metal roof would vanish on the dark plan)
@@ -455,10 +533,11 @@ export function outsideMode(ed: Editor): OutsideMode {
       g.setLineDash([]);
       // the walls a press changes: an end that is not a plain hip (or a shed's low wall) bold, the others a thin dash; the one
       // under the pointer lit
-      for (const edge of shape.edges) {
+      const turnable = shape === shapesDrawn[0] ? turnsNow().walls.map(choice => choice.edge) : [];
+      for (const edge of [...shape.edges, ...turnable]) {
         const marked =
           edge.role === 'gable' || edge.role === 'halfHip' || edge.role === 'dutch' || edge.role === 'low';
-        const pressable = plan.form === 'shed' || edge.canGable;
+        const pressable = plan.form === 'shed' || edge.canGable || turnable.includes(edge);
         if (!marked && !pressable) continue;
         const lit = hovered === edge;
         g.strokeStyle = lit ? pal.acc2 || pal.acc : pal.acc;
@@ -601,6 +680,18 @@ export function outsideMode(ed: Editor): OutsideMode {
         change({broken: broken ? undefined : true, pitch: undefined, overhang: undefined});
       box.append(toggle);
     }
+    // the ridge turned across the house, where it can be
+    turnShown = turnState();
+    if (plan?.form === 'gable' && turns.across) {
+      const turn = el(
+        `<button class="roof-turn ${turns.isAcross ? 'on' : ''}" aria-pressed="${turns.isAcross}">${icon('rotate', 18)}<span>${esc(t('Rotate 90°'))}</span></button>`,
+      );
+      turn.onclick = () => {
+        const {across} = turnsNow();
+        if (across) change(across);
+      };
+      box.append(turn);
+    }
     if (!plan) {
       box.append(el(`<p class="roof-hint">${esc(t('Pick a form: the roof follows the walls.'))}</p>`));
       return;
@@ -711,7 +802,7 @@ export function outsideMode(ed: Editor): OutsideMode {
         ? t('Click the wall the roof slopes down to.')
         : plan.form === 'flat'
           ? ''
-          : t("Click a wing's end on the plan to choose its shape.");
+          : t('Click a wall on the plan to choose its shape: a gable or a slope.');
     if (hint) box.append(el(`<p class="roof-hint">${esc(hint)}</p>`));
     if (outdoorParts(ed.plan, plan).length)
       box.append(
