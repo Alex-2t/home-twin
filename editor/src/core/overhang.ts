@@ -63,6 +63,16 @@ export function overhang(over: MultiPolygon, under: MultiPolygon): MultiPolygon 
   }
 }
 
+/** What of a floor (walls included) has no floor over it: a one-storey wing, under a roof of its own. */
+export function notUnder(floor: MultiPolygon, over: MultiPolygon): MultiPolygon {
+  if (!floor.length || !over.length) return floor;
+  try {
+    return pc.difference(floor, over);
+  } catch {
+    return [];
+  }
+}
+
 /** Both outlines as one. */
 export function joined(a: MultiPolygon, b: MultiPolygon): MultiPolygon {
   if (!b.length) return a;

@@ -53,8 +53,8 @@ room's climate controls to be visible. The tap sends no command.
 
 Zoom in to see the moving parts of linked heating, humidity and ventilation appliances.
 In the overview, compact models show their state with steady colour. As you zoom in, displays
-such as the thermostat dial show readings. Above 100 pixels across or tall, the full model
-appears with motion where supported. The overview can stay still between Home Assistant updates.
+such as the thermostat dial show readings. Once an appliance is over 100 pixels across or tall and takes at least an
+eighth of the view's shorter side, the full model appears with motion where supported. The overview can stay still between Home Assistant updates.
 Underfloor heating keeps its steady tint at every scale.
 
 In 3D, a working heater glows warm and a heated floor takes on an amber tint. A fan or extractor spins at the reported speed,

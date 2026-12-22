@@ -21,10 +21,14 @@ export function hasClimateDetail(item: Item3d): boolean {
 export type ClimateLevel = 'hidden' | 'small' | 'static' | 'full';
 const READOUT_PX = 20;
 const MOTION_PX = 100;
-export function climateLevel(pixels: number, visible: boolean): ClimateLevel {
+// On a big screen a fireplace passes 100 pixels with the whole home in view, and its flame would keep the picture redrawn
+// all day: the full model also has to take an eighth of the view's shorter side, as it does once a room is looked at.
+const MOTION_SHARE = 1 / 8;
+/** How much of a climate appliance to draw at its size on the screen; `viewSide` is the view's shorter side, pixels. */
+export function climateLevel(pixels: number, visible: boolean, viewSide: number): ClimateLevel {
   if (!visible) return 'hidden';
   if (pixels < READOUT_PX) return 'small';
-  return pixels <= MOTION_PX ? 'static' : 'full';
+  return pixels <= Math.max(MOTION_PX, viewSide * MOTION_SHARE) ? 'static' : 'full';
 }
 
 const glass = 0x162431;

@@ -16,7 +16,7 @@ import {isStairs} from './catalog.ts';
 import {stairSlices} from './stairs.ts';
 import {doorLook} from './door-look.ts';
 import type {ShownDoorLook} from './door-look.ts';
-import {joined, openToSky, overhang, roofedFootprint, wallsFacingTheSky} from './overhang.ts';
+import {joined, notUnder, openToSky, overhang, roofedFootprint, wallsFacingTheSky} from './overhang.ts';
 import type {
   FurnitureItem,
   Outline,
@@ -205,6 +205,7 @@ export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): 
     if (!walls) continue;
     const stairs = storey.furniture.filter(isStairs);
     const filler = apart ? [] : overhang(over, walls.g.footprint);
+    const wing = whole ? [] : notUnder(walls.g.footprint, over);
     if (!apart) over = joined(roofedFootprint(walls.g, rooms), filler);
     const open = whole ? [] : rooms.filter(openToSky);
     list.push({
@@ -214,6 +215,7 @@ export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): 
       stairs,
       under: facts.level === shown.level - 1,
       ...(filler.length ? {filler} : {}),
+      ...(wing.length ? {wing} : {}),
       ...(open.length
         ? {
             outdoor: {

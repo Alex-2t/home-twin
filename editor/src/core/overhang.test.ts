@@ -121,3 +121,15 @@ test('an upper floor reaching past the one under it stands on the building mass 
 test('a balcony reaching past the floor under it has nothing under it', () => {
   assert.equal(lowerStoreys(penthouse(2, true))[0].filler, undefined);
 });
+
+test('a one-storey wing beside the upper floor is told apart, so its ceiling can thin under its roof', () => {
+  const garage = migrate({...emptyPlan(), rooms: [room('in', 0, 0, 6, 8), room('garage', 6.1, 0, 10, 8)]});
+  const {plan, id} = addStorey(garage, {name: 'Upper', level: 1});
+  const upper = withStoreyShown(plan, id);
+  upper.rooms = [room('up', 0, 0, 6, 8)];
+  const wing = area(lowerStoreys(upper)[0].wing ?? []);
+  assert.ok(wing > 3.8 * 8 && wing < 4.5 * 9, `area ${wing}`);
+  assert.equal(lowerStoreys(upper, 'stacked')[0].wing, undefined, 'the whole home has no ceilings');
+  upper.rooms = [room('up', 0, 0, 10, 8)];
+  assert.ok(area(lowerStoreys(upper)[0].wing ?? []) < 0.5, 'a floor over all of it');
+});

@@ -10,11 +10,16 @@ import {planFurniture} from './plan-scene.ts';
 import {switchScene} from './switches.ts';
 
 test('the climate display uses its size on screen and never animates outside the camera', () => {
-  assert.equal(climateLevel(19.99, true), 'small');
-  assert.equal(climateLevel(20, true), 'static');
-  assert.equal(climateLevel(100, true), 'static');
-  assert.equal(climateLevel(101, true), 'full');
-  assert.equal(climateLevel(480, false), 'hidden');
+  const laptop = 800;
+  assert.equal(climateLevel(19.99, true, laptop), 'small');
+  assert.equal(climateLevel(20, true, laptop), 'static');
+  assert.equal(climateLevel(100, true, laptop), 'static');
+  assert.equal(climateLevel(101, true, laptop), 'full');
+  assert.equal(climateLevel(480, false, laptop), 'hidden');
+  // the same share of a bigger screen: the whole home's fireplace stays still, a room's burns
+  const wallPanel = 1080;
+  assert.equal(climateLevel(130, true, wallPanel), 'static');
+  assert.equal(climateLevel(140, true, wallPanel), 'full');
 });
 
 function triangles(object: THREE.Object3D): number {
@@ -88,7 +93,7 @@ test('heater light guides stay dormant at overview scale and pick up the latest 
     const shown: number[] = [];
     function zoom(pixels: number): void {
       detail.show(
-        climateLevel(pixels, true),
+        climateLevel(pixels, true, 800),
         makeObject,
         (object, current) => {
           const power = current.power!;

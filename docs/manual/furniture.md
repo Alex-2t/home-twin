@@ -94,6 +94,14 @@ is shown in: "couch" finds the sofas, "oven" the cooktop, the tall cabinet, the 
 nothing together are tried one by one: "single bed" finds the beds. When nothing is found, it says **Not found — add a
 custom item; the name is filled in.** and offers a **Custom item** named with what you typed.
 
+## Move or copy a piece the AI build made
+
+When the [AI build](ai-build.md) made pieces of its own for your home, **All** starts with **Your furniture**: a card for
+each such piece on the floor you see, with its picture and its room. Search finds them too.
+
+- A click on a card selects that piece on the plan. Drag the card onto the plan to move the piece there.
+- To have one more, select the piece and click **Place a copy**, then click where it goes.
+
 ## Place a piece
 
 1. Open **Furniture**.

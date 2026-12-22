@@ -376,6 +376,8 @@ export interface LowerStorey {
    * it, so an upper floor does not hang in the air. Stacked only.
    */
   filler?: MultiPolygon;
+  /** Its part with no floor over it (overhang.ts notUnder), a garage's: its ceiling thins under a roof that is shown. */
+  wing?: MultiPolygon;
   /**
    * Drawn as a block: its rooms open to the sky (a terrace, an open balcony) and the furniture on them, drawn with their
    * floors and railings, with no ceiling over them.
@@ -1549,6 +1551,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // The whole home seen at once (LowerStorey.whole): the floors under the one shown open, their facades and their tall
   // furniture hiding from the camera as the floor shown's do (the loop below), and the view fitting all of them.
   let belowSides: {grp: THREE.Group; out: THREE.Vector3}[] = [];
+  /** The ceilings over one-storey wings of the floors drawn as blocks, each with its underside's height. */
+  let wingCeilings: {mesh: THREE.Mesh; bottom: number}[] = [];
   let belowItems: THREE.Object3D[] = [];
   let wholeBelow = false;
   // the floors of those floors' rooms (`floor|room`), and which of them are lit (setBelowLit)
@@ -1644,6 +1648,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     below.clear();
     wellsUp = [];
     belowSides = [];
+    wingCeilings = [];
     belowItems = [];
     belowFloors.clear();
     wholeBelow = list.some(storey => storey.whole);
@@ -1692,7 +1697,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
             ...(walls.rails || []).flatMap(band => band.mp),
           ])
         : cutWells(walls.footprint, wells);
-      add(prism(ceiling, walls.height, walls.height + STOREY_SLAB), slabMat);
+      const underFloors = openedTo(ceiling, storey.wing ?? []);
+      add(prism(underFloors, walls.height, walls.height + STOREY_SLAB), slabMat);
+      if (storey.wing) {
+        const overWing = openedTo(ceiling, underFloors);
+        const mesh = add(prism(overWing, walls.height, walls.height + STOREY_SLAB), slabMat);
+        if (mesh) wingCeilings.push({mesh, bottom: walls.height});
+      }
       if (outdoor) {
         // a terrace as the floor shown draws one: its floor, its railings and what stands on it
         for (const room of outdoor.rooms) {
@@ -5221,9 +5232,22 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
           (climateBounds.max.x - climateBounds.min.x) * width,
           (climateBounds.max.y - climateBounds.min.y) * height,
         ) / 2;
-      if (detail.show(climateLevel(pixels, visible), makeObject, showPower, running)) changed = true;
+      const level = climateLevel(pixels, visible, Math.min(width, height));
+      if (detail.show(level, makeObject, showPower, running)) changed = true;
     }
     return changed;
+  }
+  // The roof of a one-storey wing starts at the top of its walls, so near its eaves the slab over the wing, as thick as
+  // between two floors, stuck out through the slope as a light strip. While the roof is shown the slab is a thin sheet.
+  const WING_CEILING_UNDER_ROOF = 0.02 / STOREY_SLAB;
+  function thinWingCeilings(): void {
+    const thickness = homeRoof?.visible ? WING_CEILING_UNDER_ROOF : 1;
+    for (const {mesh, bottom} of wingCeilings) {
+      if (mesh.scale.y === thickness) continue;
+      mesh.scale.y = thickness;
+      mesh.position.y = bottom * (1 - thickness);
+      shadows.markChanged();
+    }
   }
   function syncVisibility() {
     for (const s of sides) {
@@ -5255,6 +5279,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       sceneVersion++;
     }
     for (const s of belowSides) showForView(s.grp, outsideView || s.out.dot(dir) > -0.25);
+    thinWingCeilings();
     // an open door's label hides with its facade
     for (const o of opens.values())
       for (const plane of o.planes) {
