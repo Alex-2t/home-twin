@@ -168,6 +168,15 @@ p {
   color: var(--muted);
   font-size: 11px;
 }
+/* The glass over the 3D inside the home: light glass has to be thicker for its small dark letters to be read. Those letters are
+   darker than the panel's too, on whatever is behind. */
+:host(.on-dark) {
+  --glass-card: 66%;
+}
+.thing-card,
+.round-bar {
+  --muted: color-mix(in srgb, var(--ink) 66%, transparent);
+}
 /* The controls of a thing tapped in the home seen from inside, beside it (look.ts showThing): the panel's own tile on glass. */
 .thing-card {
   position: absolute;
@@ -179,7 +188,7 @@ p {
   border-radius: 22px;
   background:
     linear-gradient(color-mix(in srgb, var(--ink) 9%, transparent), transparent 55%),
-    color-mix(in srgb, var(--card) 66%, transparent);
+    color-mix(in srgb, var(--card) var(--glass-card, 86%), transparent);
   -webkit-backdrop-filter: blur(26px) saturate(1.5);
   backdrop-filter: blur(26px) saturate(1.5);
   color: var(--ink);
@@ -234,7 +243,7 @@ p {
   border-radius: 24px;
   background:
     linear-gradient(color-mix(in srgb, var(--ink) 9%, transparent), transparent 55%),
-    color-mix(in srgb, var(--card) 68%, transparent);
+    color-mix(in srgb, var(--card) var(--glass-card, 86%), transparent);
   -webkit-backdrop-filter: blur(26px) saturate(1.5);
   backdrop-filter: blur(26px) saturate(1.5);
   color: var(--ink);
