@@ -1,4 +1,8 @@
 {
+ "0.9.3": [
+  "A balcony, terrace or porch can have a roof of its own. In Environment, click it on the house in 3D or on the plan and pick Shed roof or Flat roof. Posts come by themselves; set a shed roof’s slope and which way it falls.",
+  "Under a sloped roof beside a balcony, the tops of the walls no longer show as light strips."
+ ],
  "0.9.2": [
   "Report a problem now says what else goes with a report, and the floor’s name goes only with your plan. Until someone signs in, the start screen no longer asks our server for builds. The README tells what the editor sends to our server, and when.",
   "A corrected layout from our server is checked before it is shown. Removing the integration now signs the home out of Build with AI."

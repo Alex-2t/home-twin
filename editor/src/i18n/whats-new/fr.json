@@ -1,4 +1,8 @@
 {
+ "0.9.3": [
+  "Un balcon, une terrasse ou un porche peut avoir son propre toit. Dans Environnement, cliquez dessus, sur la maison en 3D ou sur le plan, et choisissez Monopente ou Toit plat. Les poteaux se placent seuls ; réglez la pente et le sens d’un toit monopente.",
+  "Sous un toit en pente à côté d’un balcon, le haut des murs n’apparaît plus en bandes claires."
+ ],
  "0.9.2": [
   "« Signaler un problème » dit maintenant ce qui est aussi envoyé, et le nom de l’étage ne part qu’avec votre plan. Tant que personne n’est connecté, l’écran d’accueil n’interroge plus notre serveur sur les constructions. Le README dit ce que l’éditeur envoie, et quand.",
   "Un plan corrigé venu de notre serveur est vérifié avant d’être affiché. Retirer l’intégration déconnecte maintenant la maison de « Créer avec l'IA »."

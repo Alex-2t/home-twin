@@ -1,4 +1,8 @@
 {
+ "0.9.3": [
+  "Balkon, taras lub weranda może mieć własny dach. W Otoczeniu kliknij go na domu w 3D albo na planie i wybierz Jednospadowy lub Płaski. Słupy stają same; w dachu jednospadowym ustawisz nachylenie i kierunek spadku.",
+  "Pod spadzistym dachem obok balkonu górne krawędzie ścian nie wystają już jako jasne paski."
+ ],
  "0.9.2": [
   "„Zgłoś problem” mówi teraz, co jeszcze zostanie wysłane, a nazwa piętra idzie tylko z Twoim planem. Dopóki nikt się nie zaloguje, ekran startowy nie pyta już naszego serwera o budowy. README mówi, co i kiedy wysyła edytor.",
   "Poprawiony plan z naszego serwera jest sprawdzany przed pokazaniem. Usunięcie integracji wylogowuje teraz dom z „Zbuduj z AI”."

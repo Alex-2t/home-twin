@@ -1,4 +1,8 @@
 {
+ "0.9.3": [
+  "Balkon, Terrasse oder Veranda können ein eigenes Dach haben. Klick in Umgebung darauf, am Haus im 3D oder auf dem Plan, und wähle Pultdach oder Flachdach. Die Pfosten kommen von selbst; beim Pultdach stellst du Neigung und Richtung ein.",
+  "Unter einem schrägen Dach neben einem Balkon sind die Oberkanten der Wände nicht mehr als helle Streifen zu sehen."
+ ],
  "0.9.2": [
   "„Problem melden“ sagt jetzt, was außerdem mitgesendet wird, und der Name der Etage geht nur mit deinem Grundriss mit. Solange niemand angemeldet ist, fragt der Startbildschirm unseren Server nicht mehr nach Builds. Was der Editor wann sendet, steht in der README.",
   "Ein korrigierter Grundriss von unserem Server wird vor dem Anzeigen geprüft. Wird die Integration entfernt, wird dein Zuhause jetzt auch von „Mit KI bauen“ abgemeldet."

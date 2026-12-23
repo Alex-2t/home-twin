@@ -1,4 +1,8 @@
 {
+ "0.9.3": [
+  "Een balkon, terras of veranda kan een eigen dak krijgen. Klik er in Omgeving op, op het huis in 3D of op de plattegrond, en kies Lessenaarsdak of Plat dak. De palen komen vanzelf; bij een lessenaarsdak kies je de helling en de kant waar het afloopt.",
+  "Onder een schuin dak naast een balkon zijn de bovenkanten van de muren niet meer te zien als lichte stroken."
+ ],
  "0.9.2": [
   "‘Probleem melden’ zegt nu wat er nog meer meegaat, en de naam van de verdieping gaat alleen mee met je plattegrond. Zolang niemand is ingelogd, vraagt het startscherm onze server niet meer naar builds. De README vertelt wat de editor verstuurt, en wanneer.",
   "Een gecorrigeerde plattegrond van onze server wordt gecontroleerd voordat je die ziet. Verwijder je de integratie, dan wordt je huis nu ook uitgelogd bij ‘Bouwen met AI’."

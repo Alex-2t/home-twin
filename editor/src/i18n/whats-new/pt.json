@@ -1,4 +1,8 @@
 {
+ "0.9.3": [
+  "Uma varanda ou um terraço pode ter um telhado próprio. Em Ambiente, clique nele, na casa em 3D ou na planta, e escolha Uma água ou Plano. Os postes aparecem sozinhos; no de uma água, ajuste a inclinação e para que lado ele cai.",
+  "Sob um telhado inclinado ao lado de uma varanda, o topo das paredes não aparece mais como faixas claras."
+ ],
  "0.9.2": [
   "“Relatar um problema” agora diz o que mais vai junto, e o nome do andar só vai com a sua planta. Enquanto ninguém entrar na conta, a tela inicial não pergunta mais ao nosso servidor sobre construções. O README conta o que o editor envia, e quando.",
   "Uma planta corrigida pelo nosso servidor é verificada antes de aparecer. Ao remover a integração, a casa agora sai da conta de “Criar com IA”."
