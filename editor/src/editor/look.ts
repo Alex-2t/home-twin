@@ -58,6 +58,7 @@ import {
   validHumidity,
 } from '../core/climate-models.ts';
 import {acStatus, AIR_COLOR, climateColor, dialValue, paintDial, renderAC} from '../look/ac-control.ts';
+import type {PickHit} from '../core/scene.ts';
 import type {DialRange} from '../look/ac-control.ts';
 import {sparkline, METRICS, metricColor} from '../look/history.ts';
 import {weatherNow, forecastSlots, degrees} from '../look/weather.ts';
@@ -536,7 +537,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   root.innerHTML = `<style>${CARD_CSS}\n${OWN}</style>
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
       <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div>${NOTES_MARKUP()}</div>
-        <div class="view-controls"></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
+        <div class="view-controls"></div><div class="inside-bar" hidden><p class="inside-hint" hidden></p><button class="inside-btn" data-action="inside"></button></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
       <div class="panel-glass" aria-hidden="true"></div>
       <aside class="sidebar" aria-label="${escape(t('Home controls'))}">
@@ -3050,6 +3051,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     switchWithFeedback(ed, wait, name, () => {
       if (!on) return;
       const apply = () => {
+        ed.view.inside.leave(false);
         resetNavigation();
         change();
       };
@@ -3249,6 +3251,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     else $('.room-panel').innerHTML = roomPanel(M);
     pins(M);
     strip(navigationModel);
+    insideBar();
     sb.scrollTop = y;
     if (refocus) root.querySelector<HTMLElement>(refocus)?.focus({preventScroll: true});
     // the remote's dial has no data-action: it keeps the focus by its own attribute (set from the keyboard, it is redrawn by HA's answer)
@@ -3298,7 +3301,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     nav.room(id, ed.view.getView?.(), fromIsland);
     ed.view.setGlow?.([]);
     ed.view.setOutline?.(id);
-    flyToRoom(r);
+    // inside the home one walks there; a room with no floor to stand on is seen from above
+    if (insideShown && ed.view.inside.mayEnter(id)) ed.view.inside.goToRoom(id);
+    else if (insideShown) stepOut();
+    else flyToRoom(r);
     render();
     $('.sidebar').scrollTop = 0;
   }
@@ -3308,11 +3314,17 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function tapModel(x: number, y: number): void {
     if (!on || host.classList.contains('compact')) return;
     if (editing || lay || dnd) return;
+    if (insideShown) return tapInside(x, y);
     const lamp = tappableLampAt(x, y);
     if (lamp) return switchTappedLamp(lamp, [x, y]);
     if (ed.wholeHome?.()) return;
     const hit = ed.view.pick(x, y);
-    if (!hit) return;
+    if (!hit || openTappedDevice(hit)) return;
+    const room = listedRoom(hit.inside);
+    if (room && room !== cur()) selectRoom(room);
+  }
+  // A climate device tapped in the 3D: its card in the panel; → whether there is one. `here`: only in the room shown.
+  function openTappedDevice(hit: PickHit, here = false): boolean {
     // Follow a linked appliance to its controls even if its HA area differs from its physical room.
     const entity = hit.item && ed.plan.devices.find(record => record.furn === hit.item)?.entity;
     if (entity && !ed.outsideLook?.() && /^(climate|fan|humidifier)\./.test(entity)) {
@@ -3321,7 +3333,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           room.climate.some(device => device.id === entity) ||
           room.dev.air?.some(device => device.entity === entity),
       );
-      if (owner) {
+      if (owner && (!here || owner.id === cur())) {
         if (entity.startsWith('climate.')) expandedClimate.add(entity);
         if (owner.id !== cur()) selectRoom(owner.id);
         else render();
@@ -3329,11 +3341,129 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         const card =
           root.querySelector(`[data-ac-card="${key}"]`) ?? root.querySelector(`[data-air-card="${key}"]`);
         card?.scrollIntoView({block: 'center'});
-        return;
+        return true;
       }
     }
-    const room = listedRoom(hit.inside);
-    if (room && room !== cur()) selectRoom(room);
+    return false;
+  }
+
+  // ---------- the home from inside it, at eye level (core/inside-view.ts) ----------
+  // Offered on a room's screen: down into the room, and there the way back above in the same place.
+  // How to walk is told until one has walked once; kept in this browser.
+  const WALKED_KEY = 'home-twin:walked-inside';
+  let insideShown = false;
+  let hasWalked = readWalked();
+  function readWalked(): boolean {
+    try {
+      return localStorage.getItem(WALKED_KEY) !== null;
+    } catch {
+      return false;
+    }
+  }
+  function insideBar(): void {
+    const room = nav.current.level === 'room' && !editing && !lay ? cur() : null;
+    const fromAbove = !!room && !ed.wholeHome?.() && !ed.outsideLook?.();
+    const bar = $('.inside-bar');
+    bar.hidden = !(insideShown || (fromAbove && ed.view.inside.mayEnter(room)));
+    if (bar.hidden) return;
+    const name = insideShown ? t('View from above') : t('Step inside');
+    $('.inside-btn').innerHTML = `${icon(insideShown ? 'cube' : 'inside')}<span>${escape(name)}</span>`;
+    const hint = $('.inside-hint');
+    hint.hidden = !insideShown || hasWalked;
+    const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+    hint.textContent = mouse
+      ? t('Click the floor to walk, drag to look around. Keys: W A S D')
+      : t('Tap the floor to walk, drag to look around');
+  }
+  function stepInside(): void {
+    const room = cur();
+    if (!room) return;
+    ed.view.setGlow?.([]);
+    ed.view.inside.listen({
+      floorAbove: () => floorBeside(true) !== null,
+      onGround: () => !!ed.plan.roof || hasStoreys(ed.plan),
+      onInside: showInside,
+      onRoom: walkedInto,
+      onFloor: (up, landing) => {
+        const floor = floorBeside(up);
+        if (!floor) return;
+        ed.showStorey?.(floor);
+        const room = listedRoom(landing);
+        if (room) nav.room(room, undefined, false);
+        render();
+      },
+      onWalk: () => {
+        if (hasWalked) return;
+        hasWalked = true;
+        try {
+          localStorage.setItem(WALKED_KEY, '1');
+        } catch {
+          // a private window: told again next time
+        }
+        insideBar();
+      },
+    });
+    ed.view.inside.enter(room);
+  }
+  // Back above the room one is in.
+  function stepOut(): void {
+    const room = planRoom(cur() ?? '');
+    // the panel first: the view from above is fitted to what it leaves free
+    showInside(false);
+    if (room) flyToRoom(room);
+    else ed.view.home();
+    ed.view.inside.leave();
+    render();
+  }
+  function showInside(shown: boolean): void {
+    if (shown === insideShown) return;
+    insideShown = shown;
+    $('.shell').classList.toggle('inside-home', shown);
+    ed.insets3d?.();
+    if (shown) faceReadings();
+    render();
+  }
+  // One walked into another room: its screen in the panel, its readings on a wall one looks at.
+  function walkedInto(id: string): void {
+    if (id !== cur()) {
+      if (!model().rooms.some(room => room.id === id)) return;
+      nav.room(id, undefined, false);
+      ed.view.setOutline?.(id);
+      render();
+      $('.sidebar').scrollTop = 0;
+    }
+    faceReadings();
+  }
+  function faceReadings(): void {
+    const room = cur();
+    const [x, y] = ed.view.inside.looking();
+    if (room) ed.setRoomView?.({room, cam: [-x, -y]});
+  }
+  // The floor with rooms right over the one shown, or under it; null: none.
+  function floorBeside(up: boolean): string | null {
+    // the top floor first
+    const floors = storeysOf(ed.plan);
+    const at = floors.findIndex(floor => floor.id === shownStorey(ed.plan).id);
+    const beside = floors[up ? at - 1 : at + 1];
+    return beside && storeyRooms(ed.plan, beside.id).length > 0 ? beside.id : null;
+  }
+  // A tap inside: a lamp is switched, an air conditioner's or a fan's card opens, anything else is walked to.
+  function tapInside(x: number, y: number): void {
+    const hit = ed.view.pick(x, y);
+    const lamp = hit?.lamp ?? lampNear(x, y, hit);
+    if (lamp && ed.plan.lights.some(light => light.id === lamp)) return switchTappedLamp(lamp, [x, y]);
+    if (hit && openTappedDevice(hit, true)) return;
+    ed.view.inside.goTo(x, y, hit);
+  }
+  // The lamp of the room within a finger's reach of a spot, unless what was hit stands before it.
+  function lampNear(x: number, y: number, hit: PickHit | null): string | null {
+    const id = tappableLampAt(x, y);
+    const light = ed.plan.lights.find(found => found.id === id);
+    if (!light || light.h == null) return null;
+    const {h} = light;
+    const points = [...light.points, ...light.segments.flat()];
+    const hidden = !!hit && points.every(point => ed.view.inside.hides(hit, point, h));
+    return hidden ? null : light.id;
   }
 
   // ---------- a lamp switched by a tap on it in the 3D (look/lamp-tap.ts) ----------
@@ -3353,17 +3483,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (!on || nav.current.level !== 'room' || ed.wholeHome?.()) return [];
     if (host.classList.contains('compact') || editing || lay || dnd) return [];
     const room = cur();
-    const camera = ed.view.camera;
-    const canvas = ed.view.renderer?.domElement;
-    if (!room || !camera || !canvas) return [];
-    const box = canvas.getBoundingClientRect();
+    if (!room || !ed.view.renderer?.domElement) return [];
     // a lamp on a wall hidden to show the room is not drawn, and takes no tap
     const drawn = ed.plan.lights.filter(light => ed.view.lampShown(light.id));
-    return lampsOnScreen(drawn, room, ([x, y], height): ScreenSpot | null => {
-      const spot = camera.position.clone().set(x, height, -y).project(camera);
-      if (spot.z >= 1) return null;
-      return [box.left + ((spot.x + 1) / 2) * box.width, box.top + ((1 - spot.y) / 2) * box.height];
-    });
+    return lampsOnScreen(drawn, room, (point, height) => ed.view.onPage(point, height));
   }
   // The lamp of the room opened under a spot of the page; null: none within reach.
   function tappableLampAt(x: number, y: number): string | null {
@@ -3477,7 +3600,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function goHome(overview = false): void {
     if (overview && ed.island?.enabled && !ed.outsideLook?.()) return switchView(t('Outside'), showOutside);
     resetNavigation();
+    showInside(false);
     ed.view.home();
+    ed.view.inside.leave();
     render();
   }
   // hovering in the overview (and on the room buttons at the bottom — always) — light rises from the floor of those rooms
@@ -3517,7 +3642,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     else if (a === 'back') {
       if (lay) closeLayout();
       else if (editing) closeEditor();
+      else if (insideShown) stepOut();
       else goBack();
+    } else if (a === 'inside') {
+      if (insideShown) stepOut();
+      else stepInside();
     } else if (a === 'layout-edit') openLayout();
     else if (a === 'layout-save') saveLayout();
     else if (a === 'layout-cancel') closeLayout();
@@ -3996,6 +4125,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       editing = null;
       drafts = {};
       nav.home();
+      ed.view.inside.leave(false);
       ed.view.setOutline?.(null);
       ed.view.setGlow?.([]);
       cancelAnimationFrame(st.raf);
@@ -4024,6 +4154,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       }
       if (editing) {
         closeEditor();
+        return true;
+      }
+      if (insideShown) {
+        stepOut();
         return true;
       }
       if (nav.current.level !== 'overview') {

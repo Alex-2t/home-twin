@@ -181,6 +181,61 @@ p {
   background: #fffef8f7;
   border: 1px solid #e0e3d6;
 }
+/* Into the room opened, and back above it (look.ts insideBar): over the room buttons, in the middle of what the panel leaves
+   of the 3D; on a phone at the right, across from the view's own buttons. */
+.inside-bar {
+  position: absolute;
+  left: 0;
+  right: var(--panel-w, 0px);
+  bottom: 108px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 64px;
+  pointer-events: none;
+}
+.inside-bar[hidden],
+.inside-hint[hidden] {
+  display: none;
+}
+.inside-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 22%);
+  pointer-events: auto;
+  transition: background 0.15s;
+}
+.inside-btn:hover {
+  background: var(--card);
+}
+.inside-btn svg {
+  width: 19px;
+  height: 19px;
+}
+.inside-hint {
+  padding: 6px 13px;
+  border-radius: 12px;
+  background: rgb(12 16 22 / 62%);
+  color: #fff;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
 .icon-btn {
   width: 31px;
   height: 31px;
@@ -1604,7 +1659,9 @@ button.ns-row:focus-visible {
   grid-template-columns: repeat(auto-fit, minmax(min(123px, 100%), 1fr));
   column-gap: 10px;
 }
-.ac-options .ac-option { min-width: 0; }
+.ac-options .ac-option {
+  min-width: 0;
+}
 .ac-option {
   display: flex;
   flex-direction: column;
@@ -3126,6 +3183,14 @@ div.tile:not(.wide) {
     padding: 4px;
     border-radius: 14px;
   }
+  .inside-bar {
+    bottom: 12px;
+    align-items: flex-end;
+    padding: 0 12px 0 0;
+  }
+  .inside-hint {
+    max-width: 250px;
+  }
   .view-controls .divider,
   .view-controls [data-action='plus'],
   .view-controls [data-action='minus'] {
@@ -3208,6 +3273,17 @@ div.tile:not(.wide) {
     flex: none;
     height: clamp(190px, min(66cqw, 46cqh), 620px);
     border-radius: 18px;
+  }
+  /* seen from inside, a room needs its height: a low strip of it shows a wall and no floor to walk on */
+  .inside-home .main {
+    --inside-map: clamp(240px, min(112cqw, 58cqh), 620px);
+    background: linear-gradient(
+      transparent calc(var(--inside-map) - 6px),
+      var(--paper) calc(var(--inside-map) + 22px)
+    );
+  }
+  .inside-home .map-card {
+    height: var(--inside-map);
   }
   .canvas-wrap {
     min-height: 0;
@@ -6201,6 +6277,12 @@ button.mini-tile:hover:not(:disabled) {
     top: -10px;
   }
 }
+/* Inside the home there is a room behind the panel, its white ceiling too, not the sky. */
+.island-view.inside-home .panel-glass {
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+  -webkit-backdrop-filter: blur(26px);
+  backdrop-filter: blur(26px);
+}
 .island-view :is(.forecast, .scene-choices, .room-list) {
   --card: var(--glass);
 }
@@ -6362,7 +6444,9 @@ button.mini-tile:hover:not(:disabled) {
   border-radius: 16px;
   color: var(--ink);
 }
-.air-row:has(> .ac-option) { flex-wrap: wrap; }
+.air-row:has(> .ac-option) {
+  flex-wrap: wrap;
+}
 .air-row > .ac-option {
   flex: 0 0 100%;
   flex-direction: row;
@@ -6392,7 +6476,8 @@ button.mini-tile:hover:not(:disabled) {
   width: 14px;
   transform: translateY(-50%);
 }
-.air-title strong, .air-title small {
+.air-title strong,
+.air-title small {
   display: block;
   overflow-wrap: anywhere;
   font-size: 12px;
@@ -6409,7 +6494,9 @@ button.mini-tile:hover:not(:disabled) {
   font-size: 17px;
   color: var(--ink);
 }
-.air-row .ac-button:disabled { opacity: .38; }
+.air-row .ac-button:disabled {
+  opacity: 0.38;
+}
 /* a finger gets more than the button shows: up to the next one across, and past the row's edge up and down */
 @media (pointer: coarse) {
   .air-row .ac-button {

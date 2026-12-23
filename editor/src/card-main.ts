@@ -292,6 +292,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     compact = c;
     card.toggleAttribute('compact', c);
     box.querySelector('#look')?.classList.toggle('compact', c);
+    view.inside.leave(false);
     view.controls.enabled = !c;
     view.renderer.domElement.style.touchAction = c ? 'pan-y' : 'none'; // a still picture: the page scrolls over it
     if (c) {

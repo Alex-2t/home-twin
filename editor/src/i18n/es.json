@@ -2706,5 +2706,9 @@
  "Look of the door": "Aspecto de la puerta",
  "Without a door sensor, 3D shows only its frame": "Sin sensor de puerta, el 3D muestra solo el marco",
  "One line": "Una línea",
- "Dial": "Dial"
+ "Dial": "Dial",
+ "Step inside": "Entrar",
+ "View from above": "Vista desde arriba",
+ "Click the floor to walk, drag to look around. Keys: W A S D": "Clic en el suelo para caminar, arrastra para mirar alrededor. Teclas: W A S D",
+ "Tap the floor to walk, drag to look around": "Toca el suelo para caminar, arrastra para mirar alrededor"
 }

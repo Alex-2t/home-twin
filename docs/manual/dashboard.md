@@ -156,6 +156,35 @@ not drawn, so it takes none either.
 
 <!-- picture: a bedroom opened, the tip "Ceiling light / On" over the lamp that was tapped -->
 
+## See a room from inside
+
+In a room you opened, tap **Step inside** over the 3D: the view comes down into the room, to the height of your eyes, with
+the ceiling over you and the sky in the windows. The same button now reads **View from above** and takes you back up; so
+do the panel's arrow (**Back**) and Esc. A room with no free floor to stand on has no such button.
+
+| What you want                 | Mouse or trackpad                                    | Touchscreen              | Keys            |
+| ----------------------------- | ---------------------------------------------------- | ------------------------ | --------------- |
+| Look around                   | drag, or swipe with two fingers                      | drag with one finger     | ← → turn        |
+| Walk to a place               | click the floor there                                | tap the floor there      | —               |
+| Walk up to a thing or a wall  | click it                                             | tap it                   | —               |
+| Walk ahead, back and sideways | mouse wheel or pinch: ahead and back                 | pinch: ahead and back    | W A S D, or ↑ ↓ |
+| Go up or down the stairs      | click the staircase, or the opening it comes through | tap the same             | walk on into it |
+| Go to another room            | click its floor through the doorway                  | tap it, or a room's chip | walk there      |
+
+- A line over the button tells how to walk until you have walked once in this browser.
+- You walk round furniture and never through walls; you get to other rooms through their doorways. The panel shows the
+  room you have come into.
+- A room's chip in the strip walks you to that room. When there is no way there, you are in it at once.
+- In a home of several floors a staircase takes you to the floor over or under it, and the floor switch follows. A floor
+  tapped in the switch is shown from above.
+- A tap on a lamp switches it, one seen in the next room too; a tap on an air conditioner or a fan of the room opens its
+  controls. The room's readings are on the wall you came in looking at.
+- A front door with no sensor is shown shut while you are inside; one with a sensor is as it really is.
+
+A compact card opens the whole home, and there a room has the button.
+
+<!-- picture: a living room seen from inside at night, its lamps on, View from above under it -->
+
 ## A room's page
 
 At the top: **Back**, the room's name and a gear (**Customize panel**). The sections, in this order unless you change

@@ -2706,5 +2706,9 @@
  "Look of the door": "Uiterlijk van de deur",
  "Without a door sensor, 3D shows only its frame": "Zonder deursensor toont 3D alleen het kozijn",
  "One line": "Eén regel",
- "Dial": "Draaiknop"
+ "Dial": "Draaiknop",
+ "Step inside": "Naar binnen",
+ "View from above": "Bovenaanzicht",
+ "Click the floor to walk, drag to look around. Keys: W A S D": "Klik op de vloer om te lopen, sleep om rond te kijken. Toetsen: W A S D",
+ "Tap the floor to walk, drag to look around": "Tik op de vloer om te lopen, sleep om rond te kijken"
 }

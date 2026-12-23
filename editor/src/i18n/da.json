@@ -2627,5 +2627,9 @@
  "Boost": "Turbo",
  "Activity": "Aktivitet",
  "One line": "Én linje",
- "Dial": "Drejeskive"
+ "Dial": "Drejeskive",
+ "Step inside": "Gå indenfor",
+ "View from above": "Set oppefra",
+ "Click the floor to walk, drag to look around. Keys: W A S D": "Klik på gulvet for at gå, træk for at se dig omkring. Taster: W A S D",
+ "Tap the floor to walk, drag to look around": "Tryk på gulvet for at gå, træk for at se dig omkring"
 }

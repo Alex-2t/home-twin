@@ -422,9 +422,11 @@ export function surfaceSwatch(key: string, tint: string, px = SWATCH_PX): string
 /**
  * The triplanar sampling: each picture is read three times, once projected along each of the item's axes, and blended by how
  * much the surface faces that axis. The relief is turned into a normal from the height's slope on each projection and the
- * three blended the "whiteout" way, so a seam between projections stays soft.
+ * three blended the "whiteout" way, so a seam between projections stays soft. The relief is made strong enough to be seen
+ * from above, metres away; for the view from inside the home, a step from a blind or a sofa, HT_NEAR_RELIEF of it is left.
  */
 const TRIPLANAR_GLSL = `
+#define HT_NEAR_RELIEF 0.4
 varying vec3 htTriPos;
 varying vec3 htTriNrm;
 uniform float htTriScale;
@@ -441,7 +443,7 @@ vec4 htTri(sampler2D t,vec3 p,vec3 w){
   return texture2D(t,p.zy)*w.x+texture2D(t,p.xz)*w.y+texture2D(t,p.xy)*w.z;}
 #ifdef HT_RELIEF
 vec3 htSlope(vec2 uv){float h=texture2D(htHeightMap,uv).r;
-  vec2 g=vec2(texture2D(htHeightMap,uv+vec2(htTexel,0.0)).r-h,texture2D(htHeightMap,uv+vec2(0.0,htTexel)).r-h)*htBump;
+  vec2 g=vec2(texture2D(htHeightMap,uv+vec2(htTexel,0.0)).r-h,texture2D(htHeightMap,uv+vec2(0.0,htTexel)).r-h)*htBump*(isOrthographic?1.0:HT_NEAR_RELIEF);
   return normalize(vec3(-g,1.0));}
 vec3 htReliefNormal(vec3 p,vec3 n,vec3 w){
   vec3 s=sign(n);

@@ -2706,5 +2706,9 @@
  "Look of the door": "Wygląd drzwi",
  "Without a door sensor, 3D shows only its frame": "Bez czujnika drzwi w 3D widać tylko ościeżnicę",
  "One line": "Jedna linia",
- "Dial": "Pokrętło"
+ "Dial": "Pokrętło",
+ "Step inside": "Wejdź do środka",
+ "View from above": "Widok z góry",
+ "Click the floor to walk, drag to look around. Keys: W A S D": "Kliknij podłogę, aby iść, przeciągnij, aby się rozejrzeć. Klawisze: W A S D",
+ "Tap the floor to walk, drag to look around": "Dotknij podłogi, aby iść, przeciągnij, aby się rozejrzeć"
 }

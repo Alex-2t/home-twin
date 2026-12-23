@@ -2706,5 +2706,9 @@
  "Look of the door": "门的外观",
  "Without a door sensor, 3D shows only its frame": "没有门传感器时，3D 中只显示门框",
  "One line": "单行",
- "Dial": "圆盘"
+ "Dial": "圆盘",
+ "Step inside": "走进房间",
+ "View from above": "俯视图",
+ "Click the floor to walk, drag to look around. Keys: W A S D": "点击地板行走，拖动环顾四周。按键：W A S D",
+ "Tap the floor to walk, drag to look around": "点按地板行走，拖动环顾四周"
 }
