@@ -65,7 +65,7 @@ import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 // Lighting is a copy of the card code from 3d_floor (card/), D-006.
 import {buildDeviceLights, setDeviceLighting} from './card/lighting.ts';
 import {installRoomLightMask} from './card/room-light-mask.ts';
-import {floorOutline, lightSpaces} from './open-plan.ts';
+import {floorOutline, floorStrips, lightSpaces} from './open-plan.ts';
 import {
   FLOOR_KINDS,
   isFloorKind,
@@ -1772,10 +1772,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const finish = JSON.stringify(roomFloor(room));
     return floorOutline({rooms}, room, other => JSON.stringify(roomFloor(other)) === finish);
   }
+  /** What a room's floor covers: its outline, and the strips where a wall to a room open to it was (D-151). */
+  function floorShape(rooms: Room[], room: Room): MultiPolygon {
+    return [room.polygon, ...floorStrips({rooms}, room)].map(outline => [closed(outline)]);
+  }
   /** A room's floor as the floor shown lays it: its outline at floor height, textured by its finish (D-143). */
   function roomFloorMesh(room: Room, rooms: Room[]): THREE.ShapeGeometry {
     const {k: kind, ...pattern} = roomFloor(room);
-    const g = new THREE.ShapeGeometry(new THREE.Shape(room.polygon.map(([x, y]) => new THREE.Vector2(x, y))));
+    const g = new THREE.ShapeGeometry(toShapes(floorShape(rooms, room)));
     g.rotateX(-Math.PI / 2);
     floorUV(g, laidAlong(rooms, room), floorRepeat(kind, pattern));
     return g;
@@ -1958,9 +1962,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       const {k: kind, tint, ...pattern} = roomFloor(r);
       const K = FLOOR_KINDS[kind];
       // open where a staircase comes up from the floor under it (D-145)
-      const g = wellsUp.length
-        ? new THREE.ShapeGeometry(toShapes(cutWells([[closed(r.polygon)]], wellsUp)))
-        : new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y))));
+      const g = new THREE.ShapeGeometry(toShapes(cutWells(floorShape(roomList, r), wellsUp)));
       g.rotateX(-Math.PI / 2);
       const outline = laidAlong(roomList, r);
       floorUV(g, outline, floorRepeat(kind, pattern));
@@ -2027,9 +2029,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     };
     for (const r of roomList) {
       if (r.solid || (r.rail ?? []).some(height => (height ?? 0) > 0)) continue;
-      const ceiling = new THREE.ShapeGeometry(
-        new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y))),
-      );
+      const ceiling = new THREE.ShapeGeometry(toShapes(floorShape(roomList, r)));
       ceiling.rotateX(-Math.PI / 2);
       ceiling.translate(0, plan2d.height, 0);
       shadowOnly(ceiling);

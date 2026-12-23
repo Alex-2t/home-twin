@@ -15,10 +15,12 @@ import {
   WALL,
   OUTER,
   edgeThickness,
+  LEAST_SIDE,
 } from './geometry.ts';
 import pc from 'polygon-clipping';
 import {carryOpen, closeOuterOpen, openSpans, openStretchesOf, wallRuns} from './open-plan.ts';
 import {mendPlan} from './plan-mend.ts';
+import {withoutShortSides} from './short-sides.ts';
 import {PLAN_VERSION, upgradeFormat} from './plan-format.ts';
 import {
   splitPieces,
@@ -690,6 +692,26 @@ export function moveEdges(edges: EdgeRef[], orig: Map<string, Outline>, n: Vecto
     }
   }
 }
+/** The sine of the least angle at which a moved wall's end slides along the wall beside it: under it, it would slide too far. */
+const LEAST_SLIDE = 0.3;
+/**
+ * Moves one wall of a room outwards (or inwards, below zero), its ends sliding along the walls beside it, so that these stay on
+ * their lines even where they meet the wall at a slant.
+ */
+export function slideEdge(room: Room, edge: number, outwards: number): void {
+  const count = room.polygon.length;
+  const n = outN(room, edge);
+  const [before, a, b, after] = [-1, 0, 1, 2].map(k => room.polygon[(edge + k + count) % count]);
+  const moved = (corner: Point, beside: Point): Point => {
+    const length = Math.hypot(corner[0] - beside[0], corner[1] - beside[1]) || 1;
+    const along: Vector = [(corner[0] - beside[0]) / length, (corner[1] - beside[1]) / length];
+    const sine = along[0] * n[0] + along[1] * n[1];
+    const step: Vector = Math.abs(sine) < LEAST_SLIDE ? n : [along[0] / sine, along[1] / sine];
+    return [+(corner[0] + step[0] * outwards).toFixed(4), +(corner[1] + step[1] * outwards).toFixed(4)];
+  };
+  room.polygon[edge] = moved(a, before);
+  room.polygon[(edge + 1) % count] = moved(b, after);
+}
 // The openings' places at the start of a wall drag, for holdOpenings.
 export function openingPlaces(plan: Pick<Plan, 'openings'>): Map<string, OpeningAt> {
   return new Map(plan.openings.map(o => [o.id, {...o.at}]));
@@ -1032,6 +1054,43 @@ export function cutChord(room: Room, c: Point, dir: Vector): Segment | null {
     [R(c[0] + dir[0] * t1), R(c[1] + dir[1] * t1)],
   ];
 }
+/** How far a cut is moved aside at most to come out beside an opening and not in it, metres. */
+const FARTHEST_ASIDE = 2;
+/**
+ * The point c of a cut along dir, moved aside by the least that keeps both ends of the cut out of the windows and doors of the
+ * room's walls: a wall never ends in the middle of a window, and an opening is a part of one room, so it was cut down to what is
+ * left in it. c itself when the cut is clear already, or no place near it is.
+ */
+export function besideOpenings(
+  plan: Pick<Plan, 'rooms' | 'openings'>,
+  room: Room,
+  c: Point,
+  dir: Vector,
+): Point {
+  const n: Vector = [-dir[1], dir[0]];
+  const aside = (q: Point): number => (q[0] - c[0]) * n[0] + (q[1] - c[1]) * n[1];
+  const moved = (by: number): Point => [c[0] + n[0] * by, c[1] + n[1] * by];
+  const openings = plan.openings.flatMap(opening => {
+    const placed = openingCoords(plan.rooms, opening);
+    if (!placed) return [];
+    const ends = [aside(placed.a), aside(placed.b)];
+    // half a wall's thickness from the opening: the wall put there stands beside its frame
+    return [{...placed, from: Math.min(...ends) - WALL.inner, to: Math.max(...ends) + WALL.inner}];
+  });
+  const isClear = (by: number): boolean => {
+    const chord = cutChord(room, moved(by), dir);
+    if (!chord) return false;
+    const crossed = openings.filter(({from, to}) => by > from + 1e-3 && by < to - 1e-3);
+    return !crossed.some(({a, b}) => chord.some(end => segDist(end, a, b)[0] < LINK));
+  };
+  if (isClear(0)) return c;
+  const places = openings
+    .flatMap(({from, to}) => [from, to])
+    .filter(by => Math.abs(by) <= FARTHEST_ASIDE && pointIn(moved(by), room.polygon))
+    .sort((x, y) => Math.abs(x) - Math.abs(y));
+  const nearest = places.find(isClear);
+  return nearest === undefined ? c : moved(nearest);
+}
 // Split an outline (and edge thicknesses) along p1–p2 into two parts. The parts follow the traversal order; the last edge of each is the split.
 // Wall pieces (wp, pieces.ts): a split point on an edge splits its pieces too.
 export function splitPolygon(
@@ -1157,7 +1216,7 @@ export function splitRoom(
   for (const r of [room, nr]) {
     const border = r.polygon.length - 1; // splitPolygon ends each part's outline with the split
     if (open) setWt(r, border, 0);
-    if (gap > 0.001) moveEdges([[r, border]], snapshot(plan), outN(r, border), -gap / 2);
+    if (gap > 0.001) slideEdge(r, border, -gap / 2);
   }
   for (const r of [room, nr]) keepFloorPiecesInside(r);
   reattachOpenings(plan, before);
@@ -1243,6 +1302,14 @@ export function mergeRooms(
       }
     }
   }
+  const otherRooms = plan.rooms.filter(r => r !== A && r !== B);
+  const mended = withoutShortSides(
+    pts,
+    otherRooms.map(r => r.polygon),
+  );
+  // how far off its old edge a new one may lie: more where a short side was taken out and the walls beside it moved
+  const offEdge = mended === pts ? 1e-3 : LEAST_SIDE;
+  pts = mended;
   if (area(pts) < 0) pts.reverse();
   // edge thicknesses come from the edges of the old rooms that the new edges lie on
   const src = [A, B].flatMap(r =>
@@ -1256,7 +1323,8 @@ export function mergeRooms(
   );
   const srcOf = (p: Point, i: number): MergeSource | undefined => {
     const q = pts[(i + 1) % pts.length];
-    return src.find(x => segDist(p, x.c, x.e)[0] < 1e-3 && segDist(q, x.c, x.e)[0] < 1e-3);
+    const off = (x: MergeSource): number => Math.max(segDist(p, x.c, x.e)[0], segDist(q, x.c, x.e)[0]);
+    return src.filter(x => off(x) < offEdge).sort((x, y) => off(x) - off(y))[0];
   };
   const wt = pts.map((p, i) => srcOf(p, i)?.t ?? null);
   const wf = pts.map((p, i) => srcOf(p, i)?.f ?? null);
@@ -1266,7 +1334,9 @@ export function mergeRooms(
     const carried: WallPiece[] = [];
     for (const r of [A, B])
       r.polygon.forEach((c, j) =>
-        carried.push(...carryPieces(r.wp?.[j], c, r.polygon[(j + 1) % r.polygon.length], start, end)),
+        carried.push(
+          ...carryPieces(r.wp?.[j], c, r.polygon[(j + 1) % r.polygon.length], start, end, offEdge),
+        ),
       );
     return carried.length ? carried : null;
   };

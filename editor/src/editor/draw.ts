@@ -25,7 +25,7 @@ import {isRun, runGeo} from '../core/runs.ts';
 import {stairLines} from '../core/stairs.ts';
 import {zOf, nameOf} from '../core/catalog.ts';
 import {byId} from '../core/catalog.ts';
-import {openBorders} from '../core/open-plan.ts';
+import {floorStrips, openBorders} from '../core/open-plan.ts';
 import {OPENING, swingOf, wallInfo, zoneParts} from '../core/plan.ts';
 import {GARAGE_DOOR, garageDoorShape, isGarageDoor, liftsOut, openReach} from '../core/garage-door.ts';
 import {formFor, lineForm, isFurnStrip} from '../core/fixtures.ts';
@@ -456,6 +456,12 @@ export function drawPlan(ed: Editor): void {
       ctx.lineWidth = isSel || isHover || isPointed || isBad ? 2 : 1.5;
       ctx.stroke();
     }
+  }
+  // the strip of floor where a wall between rooms not quite flush was (open-plan.ts)
+  ctx.fillStyle = pal.room;
+  for (const strip of plan.rooms.flatMap(room => floorStrips(plan, room))) {
+    v.path(strip);
+    ctx.fill();
   }
   // a staircase from the floor under it comes up here: the floor is open over it
   drawStairwells(ed);

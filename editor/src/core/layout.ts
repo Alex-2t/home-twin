@@ -1,9 +1,9 @@
 // Placement rules for furniture and lights: snapping to walls, overlap checks. No three.js.
 import {t} from '../i18n/i18n.ts';
 import pc from 'polygon-clipping';
-import {WALL, area, openingCoords, openingOut, pointIn, centroid, poly} from './geometry.ts';
-import {spaceRings} from './open-plan.ts';
-import {roomWalls, roomAt, uniqueName, swingOf} from './plan.ts';
+import {WALL, area, labelPoint, openingCoords, openingOut, pointIn, centroid, poly} from './geometry.ts';
+import {isWallAcross, joinedAcrossBorders, spaceRings} from './open-plan.ts';
+import {roomWalls, roomAt, uniqueName, swingOf, zoneParts} from './plan.ts';
 import {isGarageDoor} from './garage-door.ts';
 import {byId, isStairs, zOf, lArms, nameOf} from './catalog.ts';
 import {isRun, runGeo} from './runs.ts';
@@ -30,6 +30,7 @@ import type {
   Vector,
   WallSnap,
   WallStrip,
+  ZoneParts,
 } from './types.ts';
 
 export const GRID = 0.05;
@@ -171,7 +172,7 @@ export function snapToWall(plan: Plan, f: FurnitureItem, p: Point, free?: boolea
   // how far from a wall the pull starts: usually 55 cm behind the back; a chair, table or rug (loose) only when almost touching
   let best: (RoomEdge & {off: number; along: number}) | null = null;
   const reach = entryOf(f)?.loose ? WALL.inner + 0.1 : 0.55;
-  for (const e of roomWalls(plan)) {
+  for (const e of joinedAcrossBorders(plan, [...roomWalls(plan)])) {
     if (e.l < 0.3) continue;
     const along = (p[0] - e.a[0]) * e.u[0] + (p[1] - e.a[1]) * e.u[1];
     const off = (p[0] - e.a[0]) * e.n[0] + (p[1] - e.a[1]) * e.n[1];
@@ -611,8 +612,11 @@ function furnitureProblems(plan: Plan): [FurnitureItem, Generator<FurnitureProbl
     if (isRun(f)) return !C[i].length;
     if (isStairs(f)) return !inRooms(f);
     const room = roomAt(plan, [f.x, f.y]);
-    // with no wall to the next room a thing may stand across the border (open-plan.ts)
-    return !room || !footRects(f, 0.02).flat().every(isInSpaceOf(room));
+    if (!room) return true;
+    // with no wall to the next room a thing may stand across the border (open-plan.ts), but not across a wall the two still have
+    const parts = footRects(f, 0.02);
+    if (parts.flat().every(point => pointIn(point, room.polygon))) return false;
+    return !parts.flat().every(isInSpaceOf(room)) || parts.some(part => isWallAcross(plan, room, part));
   };
   // one of the two in the other: a staircase by its steps, any other thing by its box
   const meet = (i: number, k: number): boolean => {
@@ -758,4 +762,28 @@ export function setRoomArea(
   if (area) room.area = area;
   else delete room.area;
   room.name = area ? name : uniqueName(plan, room, name); // an area keeps its name from HA as is: two pieces of a hallway are both “Hallway”
+}
+/**
+ * A room of two areas (room.zone) was split in two rooms: each is linked to the area it was. The border inside the room stays
+ * only where it still crosses the room it was in.
+ */
+export function splitDivision(
+  plan: Pick<Plan, 'rooms' | 'lights'>,
+  [kept, added]: [Room, Room],
+  division: ZoneParts,
+  nameOfArea: (area: string) => string,
+): void {
+  const area = kept.zone?.area;
+  if (zoneParts(kept)) return;
+  delete kept.zone;
+  if (!area) return;
+  const isOfZone = (room: Room): boolean => pointIn(labelPoint(room.polygon), division.zone);
+  if (isOfZone(kept) === isOfZone(added)) return;
+  if (isOfZone(added)) {
+    setRoomArea(plan, added, area, nameOfArea(area));
+    return;
+  }
+  const {area: mainArea, name: mainName} = kept;
+  setRoomArea(plan, kept, area, nameOfArea(area));
+  if (mainArea) setRoomArea(plan, added, mainArea, mainName ?? nameOfArea(mainArea));
 }

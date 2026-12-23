@@ -58,6 +58,8 @@ src/core/            core — no UI; the 2D geometry and the plan run in node to
   parts.ts, part-bounds.ts  an item from simple parts (model 'parts', written by the AI build): checks, boxes and 3D
   runs.ts            items along walls: built-in wardrobes, kitchen cabinets
   pieces.ts          pieces of finish: a backsplash, tiles up to 1.5 m, slats behind the TV (D-084)
+  open-plan.ts       rooms with no wall between them: what is open to what, taking a wall away and putting it back (D-151)
+  short-sides.ts     sides under 5 cm taken out of an outline when two rooms are merged
   rug-pattern.ts, rug-pattern-spec.ts  a rug's pattern drawn in code from a small spec
   color.ts           custom colors beyond the catalog's swatches
   scene.ts           3D view: walls, floor, furniture, lights, room mask

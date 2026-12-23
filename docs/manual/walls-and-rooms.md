@@ -63,6 +63,7 @@ bottom bar turns the photo and everything drawn together: drag, then click to fi
 4. Click. The room is now two rooms, with an interior wall between them.
 
 - The line snaps to the corners of other rooms and to the 5 cm grid. Hold Shift to place it freely.
+- A line that would end in a window or a door moves beside it: no wall ends in the middle of a window.
 - A red line means one part would be thinner than 10 cm: a click there adds nothing.
 - The larger part keeps the room's name and Home Assistant area. The other part is a new room ("Room 4") with the same
   floor and wall finishes. Doors, windows and lamps go with the part they are in.
@@ -89,7 +90,8 @@ its own, with its own name, Home Assistant area, lights, devices and readings, a
 
 - The plan draws the border dashed. The 3D shows one space: no wall, one floor where both rooms have the same finish, and
   a lamp lights across the border.
-- Drag the border or its corners as you would a wall. Furniture may stand across it; a door or a window cannot.
+- Drag the border or its corners as you would a wall. Furniture may stand across it; a door or a window cannot: one that
+  the border has grown over goes.
 - When the wall is there already: click it, click **Remove wall**, then **Two rooms**.
 - Click the border for its panel, **No wall**: **Add a wall** puts a wall there, **Merge rooms** (or Delete) makes the two
   one room.

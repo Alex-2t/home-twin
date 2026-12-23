@@ -5,17 +5,8 @@
 // the side that ends with the opening (the living room's), and the hall's long side stays unmarked, so its walls to the other
 // rooms stay. So whether there is a wall at a point is asked of both sides (openSpans), never of one room's wt alone.
 import pc from 'polygon-clipping';
-import {area, openingCoords, poly, WALL} from './geometry.ts';
-import {
-  cloneRooms,
-  insertVertex,
-  LINK,
-  moveEdges,
-  reattachOpenings,
-  setWt,
-  snapshot,
-  wallDefaults,
-} from './plan.ts';
+import {area, openingCoords, pointIn, poly, segDist, segX, validate, WALL} from './geometry.ts';
+import {cloneRooms, insertVertex, LINK, reattachOpenings, setWt, slideEdge, wallDefaults} from './plan.ts';
 import type {
   MultiPolygon,
   Opening,
@@ -42,6 +33,9 @@ const SAME_END = 0.06;
 const PAST_END = 0.15;
 /** Rooms are laid over each other by this much when they are joined into one outline, so no slit is left, metres. */
 const OVERLAP = 0.002;
+
+/** Rooms with less than this between them stand flush, metres. */
+const FLUSH = 0.001;
 
 /** Two rooms may overlap by this much and still have one wall between them, metres (as plan.ts wallInfo takes it). */
 const NOT_ACROSS = 0.02;
@@ -108,7 +102,12 @@ function facingSides(plan: RoomsPlan, room: Room, edge: number): FacingSide[] {
       sides.push({room: other, edge: j, from, to, gap: Math.max(0, gap)});
     });
   }
-  return sides;
+  // a room no wider than a wall (a niche, a strip cut off) may stand between: what is behind it is across from that room, not ours
+  const isBehind = (side: FacingSide, nearer: FacingSide): boolean => {
+    const middle = (Math.max(0, side.from) + Math.min(length, side.to)) / 2;
+    return nearer.gap < side.gap - NOT_ACROSS && nearer.from < middle && middle < nearer.to;
+  };
+  return sides.filter(side => !sides.some(nearer => isBehind(side, nearer)));
 }
 
 /** Spans in order, the ones that touch joined into one. */
@@ -256,9 +255,12 @@ function setGap(plan: OpenPlan, stretch: WallStretch, gap: number): void {
   const isWithin = side.from >= seg[0] - SAME_END && side.to <= seg[1] + SAME_END;
   const isWhole = seg[0] <= SAME_END && seg[1] >= sideLength(room, i) - SAME_END;
   const before = cloneRooms(plan);
-  if (isWithin && turnsAtEnds(side.room, side.edge))
-    moveEdges([[side.room, side.edge]], snapshot(plan), n, gap - side.gap);
-  else if (isWhole && turnsAtEnds(room, i)) moveEdges([[room, i]], snapshot(plan), n, side.gap - gap);
+  const problems = validate(plan.rooms).length;
+  if (isWithin && turnsAtEnds(side.room, side.edge)) slideEdge(side.room, side.edge, side.gap - gap);
+  else if (isWhole && turnsAtEnds(room, i)) slideEdge(room, i, side.gap - gap);
+  // beside a slanted wall the room may have grown into a third one: better a strip between the two than that
+  if (validate(plan.rooms).length > problems)
+    plan.rooms.forEach((r, index) => (r.polygon = before[index].polygon));
   // the sides that got longer or shorter start elsewhere: their doors and windows stay where they were
   reattachOpenings(plan, before);
 }
@@ -278,12 +280,33 @@ export function removeWall(plan: OpenPlan, stretch: WallStretch): void {
   plan.openings = plan.openings.filter(opening => !isInWall(opening));
   setGap(plan, stretch, 0);
   openStretch(plan, room, i, seg);
+  keepOpeningsInWalls(plan);
+}
+
+/**
+ * How far apart the two sides of an inner wall are in this plan: by its set thickness, else as most of its walls between rooms
+ * are (a plan traced from a drawing has no thickness set, and a thin wall put among its thick ones would stand out).
+ */
+function usualGap(plan: OpenPlan): number {
+  if (plan.wall?.inner != null) return plan.wall.inner - 2 * WALL.inner;
+  const lengths = new Map<number, number>();
+  for (const room of plan.rooms)
+    room.polygon.forEach((_, edge) => {
+      for (const side of facingSides(plan, room, edge)) {
+        if (isMarked(room, edge) || isMarked(side.room, side.edge)) continue;
+        const gap = Math.round(side.gap * 100) / 100;
+        const shared = overlap([0, sideLength(room, edge)], [side.from, side.to]);
+        lengths.set(gap, (lengths.get(gap) ?? 0) + shared);
+      }
+    });
+  const [usual] = [...lengths].sort((x, y) => y[1] - x[1])[0] ?? [wallDefaults(plan).inner - 2 * WALL.inner];
+  return usual;
 }
 
 /** Puts a wall between two rooms that had none, as thick as the plan's inner walls. */
 export function putWall(plan: OpenPlan, stretch: WallStretch): void {
   closeStretch(plan, stretch.room, stretch.i, stretch.seg);
-  setGap(plan, stretch, Math.max(stretch.gap, wallDefaults(plan).inner - 2 * WALL.inner));
+  setGap(plan, stretch, Math.max(stretch.gap, usualGap(plan)));
 }
 
 /** The borders with no wall between two rooms, each once, whichever room it is marked on. */
@@ -299,6 +322,36 @@ export function openBorders(plan: RoomsPlan): Segment[] {
       return spans.map(([from, to]): Segment => [pointAt(room, edge, from), pointAt(room, edge, to)]);
     }),
   );
+}
+
+/**
+ * Walls of rooms open to each other that go on in one line across the border are one wall for what stands along it. Each wall
+ * is as roomWalls gives it: from a to b.
+ */
+export function joinedAcrossBorders<Wall extends {a: Point; b: Point; u: Vector; n: Vector; l: number}>(
+  plan: RoomsPlan,
+  walls: Wall[],
+): Wall[] {
+  const borderEnds = openBorders(plan).flat();
+  if (!borderEnds.length) return walls;
+  const distance = (p: Point, q: Point): number => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const goesOn = (wall: Wall, next: Wall): boolean => {
+    if (distance(wall.b, next.a) > LINK) return false;
+    if (wall.u[0] * next.u[0] + wall.u[1] * next.u[1] < PARALLEL) return false;
+    const off = (next.a[0] - wall.a[0]) * wall.n[0] + (next.a[1] - wall.a[1]) * wall.n[1];
+    return Math.abs(off) < FLUSH && borderEnds.some(end => distance(end, wall.b) < SAME_END);
+  };
+  const joinedWalls = [...walls];
+  for (let i = 0; i < joinedWalls.length; i++) {
+    const k = joinedWalls.findIndex((next, j) => j !== i && goesOn(joinedWalls[i], next));
+    if (k < 0) continue;
+    const {a} = joinedWalls[i];
+    const {b} = joinedWalls[k];
+    joinedWalls[i] = {...joinedWalls[i], b, l: distance(a, b)};
+    joinedWalls.splice(k, 1);
+    i = -1; // from the start: the longer wall may go on further
+  }
+  return joinedWalls;
 }
 
 // ---------- after the rooms change shape ----------
@@ -325,6 +378,41 @@ function narrowMark(plan: OpenPlan, room: Room, edge: number, keeps: (other: Roo
   for (const span of spans.reverse()) openStretch(plan, room, edge, span);
 }
 
+/** A door or a window whose wall is gone goes with it, and one that reaches past where the wall ends now moves back into it. */
+function keepOpeningsInWalls(plan: OpenPlan): void {
+  const borders = openBorders(plan);
+  if (!borders.length) return;
+  plan.openings = plan.openings.filter(opening => {
+    const room = plan.rooms.find(r => r.id === opening.at.room);
+    if (!room || opening.at.edge >= room.polygon.length) return true;
+    const {a, u, length} = sideOf(room, opening.at.edge);
+    const from = Math.min(opening.at.s0, opening.at.s1);
+    const to = Math.max(opening.at.s0, opening.at.s1);
+    // past the side's own ends too: the side may be shorter now, and what is there another room's
+    const isOnBorder = (along: number): boolean => {
+      const point: Point = [a[0] + u[0] * along, a[1] + u[1] * along];
+      return borders.some(([start, end]) => segDist(point, start, end)[0] < LINK);
+    };
+    const past: Span[] = [
+      [from, Math.min(to, 0)],
+      [Math.max(from, length), to],
+    ];
+    const isInOpen =
+      openSpans(plan, room, opening.at.edge).some(span => overlap(span, [from, to]) > SAME_END) ||
+      past.some(([start, end]) => end - start > SAME_END && isOnBorder((start + end) / 2));
+    if (!isInOpen) return true;
+    const middle = (from + to) / 2;
+    const wall = walledSpans(plan, room, opening.at.edge).find(
+      span => span[0] <= middle && middle <= span[1],
+    );
+    if (!wall || wall[1] - wall[0] - 2 * WALL.inner < to - from) return false;
+    const shift = Math.max(wall[0] + WALL.inner - from, 0) + Math.min(wall[1] - WALL.inner - to, 0);
+    const {s0, s1} = opening.at;
+    opening.at = {...opening.at, s0: +(s0 + shift).toFixed(4), s1: +(s1 + shift).toFixed(4)};
+    return true;
+  });
+}
+
 /**
  * A side dragged longer may now reach a room it had a wall to, or no room at all: there the wall is. Only the rooms that were open
  * to each other before the drag stay so.
@@ -338,6 +426,7 @@ export function keepOpenPairs(plan: OpenPlan, before: Set<string>): void {
       if (facingSides(plan, room, edge).some(side => !isKept(side.room)))
         narrowMark(plan, room, edge, isKept);
     }
+  keepOpeningsInWalls(plan);
 }
 
 /**
@@ -444,25 +533,45 @@ function reached(plan: RoomsPlan, room: Room, goesOn: (other: Room) => boolean):
   return [...rooms];
 }
 
+/** The strip between a room's side and the open side across from it, where a wall was: from `near` to `far` across, metres. */
+function stripAcross(room: Room, edge: number, facing: FacingSide, near: number, far: number): Outline {
+  const {a, u, n, length} = sideOf(room, edge);
+  const from = Math.max(0, facing.from);
+  const to = Math.min(length, facing.to);
+  const at = (along: number, across: number): Point => [
+    a[0] + u[0] * along + n[0] * across,
+    a[1] + u[1] * along + n[1] * across,
+  ];
+  return [at(from, near), at(to, near), at(to, far), at(from, far)];
+}
+
+/** The sides across from a room's side with no wall between. */
+const openAcross = (plan: RoomsPlan, room: Room, edge: number): FacingSide[] =>
+  facingSides(plan, room, edge).filter(side => isMarked(room, edge) || isMarked(side.room, side.edge));
+
+/**
+ * The floor where a wall between this room and one open to it was, when the two do not stand flush (each longer than the other at
+ * one end, or a room dragged away a little): it is laid as the room's own. Each strip is given for one room of the two.
+ */
+export function floorStrips(plan: RoomsPlan, room: Room): Outline[] {
+  if (!hasMarks(plan.rooms)) return [];
+  const index = plan.rooms.indexOf(room);
+  return room.polygon.flatMap((_, edge) =>
+    openAcross(plan, room, edge)
+      .filter(side => side.gap > FLUSH && plan.rooms.indexOf(side.room) > index)
+      .map(side => stripAcross(room, edge, side, -OVERLAP, side.gap)),
+  );
+}
+
 /** The outline of rooms open to each other as one, with what was a wall between them; null when they do not join. */
 export function spaceOutline(plan: RoomsPlan, space: Room[]): MultiPolygon | null {
-  const strips: Outline[] = [];
-  for (const room of space)
-    room.polygon.forEach((a, edge) => {
-      const {u, n} = sideOf(room, edge);
-      for (const side of facingSides(plan, room, edge)) {
-        if (!space.includes(side.room)) continue;
-        if (!isMarked(room, edge) && !isMarked(side.room, side.edge)) continue;
-        const from = Math.max(0, side.from);
-        const to = Math.min(sideLength(room, edge), side.to);
-        const at = (along: number, across: number): Point => [
-          a[0] + u[0] * along + n[0] * across,
-          a[1] + u[1] * along + n[1] * across,
-        ];
-        const far = side.gap + OVERLAP;
-        strips.push([at(from, -OVERLAP), at(to, -OVERLAP), at(to, far), at(from, far)]);
-      }
-    });
+  const strips = space.flatMap(room =>
+    room.polygon.flatMap((_, edge) =>
+      openAcross(plan, room, edge)
+        .filter(side => space.includes(side.room))
+        .map(side => stripAcross(room, edge, side, -OVERLAP, side.gap + OVERLAP)),
+    ),
+  );
   if (space.length < 2) return [[[...space[0].polygon, space[0].polygon[0]]]];
   try {
     const [first, ...rest] = [...space.map(room => room.polygon), ...strips].map(poly);
@@ -477,6 +586,14 @@ export function spaceOutline(plan: RoomsPlan, space: Room[]): MultiPolygon | nul
 export interface LightSpace {
   rooms: Room[];
   outline: Outline[];
+}
+
+/** Whether a wall between two rooms of one open space crosses a convex outline: they are open to each other elsewhere. */
+export function isWallAcross(plan: RoomsPlan, room: Room, outline: Outline): boolean {
+  const sides = outline.map((a, i): Segment => [a, outline[(i + 1) % outline.length]]);
+  return openSpace(plan, room)
+    .flatMap(each => [...wallRuns(plan, each)])
+    .some(run => pointIn(run.a, outline) || sides.some(([a, b]) => segX(run.a, run.b, a, b)));
 }
 
 /** The rings of the open space a room is in: its own outline alone when it is open to none. */

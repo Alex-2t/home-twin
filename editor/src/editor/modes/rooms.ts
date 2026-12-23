@@ -67,6 +67,7 @@ import {
   setWallThickness,
   setRail,
   settleRoom,
+  besideOpenings,
   cutChord,
   splitPolygon,
   splitRoom,
@@ -83,7 +84,7 @@ import {
   wallDefaults,
 } from '../../core/plan.ts';
 import {keepOpenPairs, openPairs, putWall, removeWall, wallRuns} from '../../core/open-plan.ts';
-import {setRoomArea} from '../../core/layout.ts';
+import {setRoomArea, splitDivision} from '../../core/layout.ts';
 import {replaceAfterRelink} from '../../core/devices.ts';
 import {$, el, esc, find, fmtArea, popover, panelPop, closePop, popClosedAt} from '../ui.ts';
 import type {PopoverItem} from '../ui.ts';
@@ -387,8 +388,9 @@ export function roomsMode(ed: Editor): RoomsMode {
   let buildPop: HTMLElement | null = null;
   // “Split” draws a border with no wall (D-151): two rooms in one open space. Off each time the tool is picked anew.
   let noWall = false;
-  // One such border asked for by “Several rooms here”, in this room only (null: in any); once drawn, the step goes on.
-  let borderAsk: {room: string | null} | null = null;
+  // One such border asked for by “Several rooms here”, in this room only (null: in any); once drawn, the step goes on. The plan
+  // it was asked in: an undo, a restored version or another floor puts another in its place, and the question is over.
+  let borderAsk: {room: string | null; plan: Plan} | null = null;
   // the rooms open to each other before the drag now on: a side dragged longer opens no other wall (keepOpenPairs)
   let openBefore = new Set<string>();
   // Typical thicknesses (for handle snapping, when per-wall thickness is enabled).
@@ -582,7 +584,7 @@ export function roomsMode(ed: Editor): RoomsMode {
   function askBorder(roomId: string | null): void {
     splitWithNoWall();
     if (tool !== 'split') return;
-    borderAsk = {room: roomId};
+    borderAsk = {room: roomId, plan: plan()};
     m.refresh();
     ed.draw();
   }
@@ -590,7 +592,8 @@ export function roomsMode(ed: Editor): RoomsMode {
     ed.setTool('select'); // ends borderAsk
     if (wiz?.at === 'names') {
       // first what is left of the room, then the part drawn off; one linked already is asked about no more
-      wiz.cur = {id: room.area ? added.id : room.id, z: false};
+      const next = [room, added].find(each => !each.area);
+      wiz.cur = next ? {id: next.id, z: false} : null;
       return;
     }
     sel().room = added.id;
@@ -1147,6 +1150,11 @@ export function roomsMode(ed: Editor): RoomsMode {
         c[k] = Math.round(c[k] / GRID) * GRID;
       }
     }
+    const beside = besideOpenings(plan(), r, c, dir);
+    if (beside !== c) {
+      c = beside;
+      ed.guides = []; // no longer lined up with the corner it was
+    }
     const ch = cutChord(r, c, dir);
     if (!ch || len(ch[0], ch[1]) < 0.1 - 1e-6) return null;
     const parts = splitPolygon(r.polygon, null, ch[0], ch[1]);
@@ -1340,7 +1348,9 @@ export function roomsMode(ed: Editor): RoomsMode {
         if (!c) return true; // outside rooms or right at a wall — the click simply places nothing, without hints
         if (c.narrow) return true; // the line right at a wall is already red — the click simply places nothing
         const before = new Set(plan().rooms.map(r => r.id));
+        const division = zoneParts(c.room);
         const res = splitRoom(plan(), c.room, ...c.ch, {open: noWall});
+        if (res && division) splitDivision(plan(), res, division, id => ed.areaName(id) || '');
         cut = null;
         ed.guides = [];
         if (res && borderAsk) {
@@ -2171,6 +2181,10 @@ export function roomsMode(ed: Editor): RoomsMode {
   // ---------- top row, left panel, panel above the selection ----------
   m.refresh = () => {
     if (ed.mode !== m) return;
+    if (borderAsk && borderAsk.plan !== plan()) {
+      ed.setTool('select');
+      return;
+    }
     buildPop?.remove();
     buildPop = null;
     const tools = $('tools');

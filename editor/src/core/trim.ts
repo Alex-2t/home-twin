@@ -59,6 +59,8 @@ const FLOOR_WINDOW_METRES = 0.1;
 const CEILING_NEAR_METRES = 0.01;
 // Shorter than this, a piece of skirting is left out.
 const SHORTEST_METRES = 0.05;
+// A wall's thickness at the end of a side, where the wall across it is gone: up to this.
+const WALL_END_METRES = 0.15;
 // Two openings closer than this on one wall share one post: their own casings would meet or cross.
 const SHARED_POST_GAP = 2 * TRIM.casingWidth;
 
@@ -114,6 +116,9 @@ export function trimBoxes(
       const faceAt = (metres: number): Point => plus(plus(start, times(along, metres)), inward);
       const {before, after} = openBeside({rooms}, room, i);
       for (const [from, to] of walledSpans({rooms}, room, i)) {
+        // at a corner with no wall on its other side this is not a wall but the thickness of the one that is gone
+        const isAtOpenCorner = (before && from === 0) || (after && to === length);
+        if (isAtOpenCorner && to - from < WALL_END_METRES) continue;
         const faceStart = from > 0 || before ? faceAt(from - WALL.inner) : face[i];
         const faceEnd = to < length || after ? faceAt(to + WALL.inner) : face[next];
         boxes.push(...edgeTrim(start, end, faceStart, faceEnd, turning, openings, ceiling));

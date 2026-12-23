@@ -4,7 +4,9 @@ import {area, buildPlan2d, openingCoords, validate, wallsAt} from './geometry.ts
 import {
   closeOuterOpen,
   floorOutline,
+  floorStrips,
   keepOpenPairs,
+  openBorders,
   openPairs,
   openSpace,
   openSpans,
@@ -15,16 +17,20 @@ import {
 } from './open-plan.ts';
 import {
   addOpening,
+  holdOpenings,
   linkedEdges,
   mergeRooms,
   migrate,
   moveEdges,
+  openingPlaces,
   snapshot,
   splitRoom,
   wallAt,
   wallInfo,
 } from './plan.ts';
-import type {MultiPolygon, Outline, Plan, Point, Room} from './types.ts';
+import {trimBoxes} from './trim.ts';
+import {furnitureConflicts, snapToWall} from './layout.ts';
+import type {EdgeRef, MultiPolygon, Outline, Plan, Point, Room} from './types.ts';
 
 const rect = (x0: number, y0: number, x1: number, y1: number): Outline => [
   [x0, y0],
@@ -339,4 +345,158 @@ test('two rooms open to a third, merged: one side with no wall, with no corner l
   assert.equal(merged?.polygon.length, 4);
   assert.equal(isWallAt(plan, [6, 1]) || isWallAt(plan, [6, 3.5]) || isWallAt(plan, [6, 5]), false);
   assert.equal(openPairs(plan).size, 1);
+});
+
+test('two rooms that overlap by a part, a wall apart: the floor goes on where the wall was, in one of the two', () => {
+  const plan = planOf({hall: rect(0, 0, 5, 3), living: rect(3, 3.1, 8, 6)}, {inner: 0.2});
+  removeWall(plan, stretchAt(plan, room(plan, 'hall'), 'y', 3, 4));
+  const strips = plan.rooms.map(r => floorStrips(plan, r));
+  assert.deepEqual(
+    strips.map(each => each.length),
+    [1, 0],
+    'given once',
+  );
+  const [strip] = strips[0];
+  const across = strip.map(p => p[1]);
+  const along = strip.map(p => p[0]);
+  assert.deepEqual([Math.min(...along), Math.max(...along)], [3, 5]);
+  assert.ok(Math.min(...across) <= 3 && Math.max(...across) >= 3.1 - 1e-9, `from face to face: ${across}`);
+  assert.deepEqual(validate(plan.rooms), []);
+});
+
+test('rooms that stand flush, and rooms with a wall between, have no strip of floor between them', () => {
+  const plan = planOf({kitchen: rect(0, 0, 3, 4), living: rect(3.1, 0, 8, 4)}, {inner: 0.2});
+  assert.deepEqual(floorStrips(plan, plan.rooms[0]), []);
+  removeWall(plan, stretchAt(plan, room(plan, 'kitchen'), 'x', 3, 2));
+  assert.deepEqual(
+    plan.rooms.flatMap(r => floorStrips(plan, r)),
+    [],
+  );
+});
+
+test('a wall dragged past a door until the door stands on an open border: the door goes; one that still fits moves back', () => {
+  const home = (): Plan =>
+    planOf({hall: rect(0, 0, 9, 2), living: rect(0, 2, 4, 6), kitchen: rect(4, 2, 9, 6)});
+  const dragged = (door: number, metres: number): Plan => {
+    const plan = home();
+    removeWall(plan, stretchAt(plan, room(plan, 'living'), 'y', 2, 2));
+    const kitchen = room(plan, 'kitchen');
+    const side = sideOn(kitchen, 'y', 2);
+    assert.ok(addOpening(plan, kitchen, side, door - 4, 'door'));
+    const pairs = openPairs(plan);
+    const before = snapshot(plan);
+    const living = room(plan, 'living');
+    const edge = sideOn(living, 'x', 4);
+    const openings = openingPlaces(plan);
+    const edges: EdgeRef[] = [[living, edge], ...linkedEdges(plan, living, edge)];
+    moveEdges(edges, before, [1, 0], metres);
+    holdOpenings(plan, before, openings, edges);
+    keepOpenPairs(plan, pairs);
+    return plan;
+  };
+  assert.equal(dragged(5, 2.5).openings.length, 0, 'the whole door is on the border now');
+  const [door] = dragged(6, 1.8).openings;
+  const plan = dragged(6, 1.8);
+  const {a, b} = openingCoords(plan.rooms, door)!;
+  assert.ok(Math.min(a[0], b[0]) >= 5.8 - 1e-6, `it stands in the wall that is left: ${a} ${b}`);
+  assert.ok(Math.abs(Math.abs(b[0] - a[0]) - 0.8) < 1e-3, 'as wide as it was');
+});
+
+test('a strip narrower than a wall, open to its room: the wall behind the strip stays a wall', () => {
+  const plan = planOf({living: rect(0, 0, 6, 4), bedroom: rect(0, 4, 6, 7)});
+  splitRoom(plan, room(plan, 'living'), [0, 3.7], [6, 3.7], {open: true});
+  const bedroom = room(plan, 'bedroom');
+  assert.deepEqual(openSpans(plan, bedroom, sideOn(bedroom, 'y', 4)), []);
+  assert.ok(isWallAt(plan, [3, 4]));
+  assert.equal(openBorders(plan).length, 1);
+});
+
+test('a wall beside a slanted one goes: the room grows along its slanted side, and into no third room', () => {
+  const plan = planOf(
+    {
+      kitchen: rect(0, 3.1, 4, 6),
+      hall: [
+        [0, 0],
+        [4, 0],
+        [4, 1],
+        [0, 2],
+      ],
+      nook: [
+        [4, 1],
+        [4, 3],
+        [0, 3],
+        [0, 2],
+      ],
+    },
+    {inner: 0.2},
+  );
+  removeWall(plan, stretchAt(plan, room(plan, 'kitchen'), 'y', 3.1, 2));
+  assert.deepEqual(validate(plan.rooms), []);
+  assert.ok(!isWallAt(plan, [2, 3.05]));
+});
+
+test('a wall put back in a plan with no thickness set is as thick as most of its walls between rooms', () => {
+  const plan = planOf({
+    hall: rect(0, 0, 9, 2),
+    living: rect(0, 2.1, 4, 6),
+    kitchen: rect(4.1, 2.1, 9, 6),
+  });
+  removeWall(plan, stretchAt(plan, room(plan, 'living'), 'x', 4, 4));
+  const living = room(plan, 'living');
+  const side = living.polygon.findIndex((_, k) => living.wt?.[k] === 0);
+  putWall(plan, wallAt(plan, living, side, 0.5));
+  assert.equal(living.wt, undefined);
+  assert.ok(Math.abs(wallAt(plan, living, side, 0.5).gap - 0.1) < 1e-6);
+});
+
+test('a thing stands across an open border, but not across a wall the two rooms still have', () => {
+  const plan = planOf({
+    kitchen: rect(0, 0, 3, 3),
+    living: [
+      [3, 0],
+      [7, 0],
+      [7, 6],
+      [0, 6],
+      [0, 3],
+      [3, 3],
+    ],
+  });
+  const table = {id: 'table', model: 'table', x: 1.5, y: 3, w: 1.2, d: 0.8, h: 0.75, rot: 0};
+  plan.furniture = [table];
+  assert.ok(furnitureConflicts(plan).has('table'));
+  removeWall(plan, stretchAt(plan, room(plan, 'kitchen'), 'x', 3, 1.5));
+  assert.ok(furnitureConflicts(plan).has('table'), 'the wall under it stands');
+  plan.furniture = [{...table, x: 3, y: 1.5}];
+  assert.ok(!furnitureConflicts(plan).has('table'), 'no wall there any more');
+});
+
+test('a sofa slides along a wall on across an open border, not past a wall', () => {
+  const xOf = (open: boolean): number => {
+    const plan = planOf({all: rect(0, 0, 8, 4)});
+    splitRoom(plan, plan.rooms[0], [3, 0], [3, 4], {open});
+    const sofa = {id: 'sofa', model: 'sofa', x: 2, y: 0.5, w: 2.2, d: 0.9, h: 0.8, rot: 180};
+    plan.furniture = [sofa];
+    return snapToWall(plan, sofa, [3, 0.5]).x;
+  };
+  assert.equal(xOf(true), 3);
+  assert.notEqual(xOf(false), 3);
+});
+
+test('two walls gone where three rooms meet: the third wall ends straight, its skirting with it', () => {
+  const plan = planOf({
+    hall: rect(3.6, 0, 5.2, 3),
+    bathroom: rect(5.3, 0, 6.7, 3),
+    kitchen: rect(3.6, 3.1, 6.7, 6),
+  });
+  removeWall(plan, stretchAt(plan, room(plan, 'bathroom'), 'x', 5.3, 1.5));
+  removeWall(plan, stretchAt(plan, room(plan, 'hall'), 'y', 3, 4.4));
+  const byBathroom = trimBoxes(plan.rooms, []).filter(({mp}) =>
+    mp[0][0].every(([x, y]) => x > 5 && x < 6.66 && y > 2.9 && y < 3.2),
+  );
+  assert.equal(byBathroom.length, 2, 'on both its faces');
+  for (const {mp} of byBathroom)
+    for (const [x] of mp[0][0])
+      assert.ok(isWallAt(plan, [Math.min(Math.max(x, 5.27), 6.6), 3.05]), `at ${x}`);
+  // the end of the wall is one face from side to side, not a step
+  assert.equal(isWallAt(plan, [5.3, 2.97]), isWallAt(plan, [5.3, 3.12]));
 });

@@ -289,7 +289,8 @@ export const rect = (a: Point, b: Point, w: number): ClipPolygon => {
     [a[0] - nx, a[1] - ny],
   ]);
 };
-const mpArea = (mp: MultiPolygon): number =>
+/** The area of what polygon-clipping gives back, square metres. */
+export const mpArea = (mp: MultiPolygon): number =>
   mp.reduce(
     (s, [o, ...h]) =>
       s + Math.abs(area(o.slice(0, -1))) - h.reduce((t, r) => t + Math.abs(area(r.slice(0, -1))), 0),
@@ -297,7 +298,10 @@ const mpArea = (mp: MultiPolygon): number =>
   );
 
 // ---------- plan validation ----------
-function segX(a: Point, b: Point, c: Point, d: Point): boolean {
+/** A room's side is no shorter than this, metres. */
+export const LEAST_SIDE = 0.05;
+/** Whether the segments a–b and c–d cross (touching is not crossing). */
+export function segX(a: Point, b: Point, c: Point, d: Point): boolean {
   const o = (p: Point, q: Point, r: Point): number =>
     Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
   return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
@@ -326,7 +330,7 @@ export function validate(rooms: Room[]): PlanProblem[] {
       const a = p[i];
       const b = p[(i + 1) % n];
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (l < 0.05) errs.push({room: r.id, text: t('has a side under 5 cm')});
+      if (l < LEAST_SIDE) errs.push({room: r.id, text: t('has a side under 5 cm')});
     }
     let self = false;
     for (let i = 0; i < n && !self; i++)
@@ -484,8 +488,18 @@ function edgeFrame(r: Room, i: number): EdgeFrame {
 // How far out the neighbour's edge facing edge i is, across the wall between them: the nearest parallel edge of another room
 // within half a metre that runs alongside the stretch [from, to] of edge i. Null when none does: the wall there is exterior.
 function facingGap(rooms: Room[], r: Room, i: number, from: number, to: number): number | null {
+  return facingStretch(rooms, r, i, from, to)?.gap ?? null;
+}
+/** The nearest neighbour's gap across edge i, and from where to where along the edge the neighbours across it run. */
+function facingStretch(
+  rooms: Room[],
+  r: Room,
+  i: number,
+  from: number,
+  to: number,
+): {gap: number; from: number; to: number} | null {
   const {a, u, n} = edgeFrame(r, i);
-  let gap: number | null = null;
+  let found = null as {gap: number; from: number; to: number} | null;
   for (const o of rooms) {
     if (o === r) continue;
     const q = o.polygon;
@@ -500,10 +514,14 @@ function facingGap(rooms: Room[], r: Room, i: number, from: number, to: number):
       const s0 = (c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1];
       const s1 = (f[0] - a[0]) * u[0] + (f[1] - a[1]) * u[1];
       if (Math.max(s0, s1) < from || Math.min(s0, s1) > to) continue;
-      gap = gap == null ? off : Math.min(gap, off);
+      found = {
+        gap: Math.min(found?.gap ?? off, off),
+        from: Math.min(found?.from ?? s0, s0, s1),
+        to: Math.max(found?.to ?? s1, s0, s1),
+      };
     }
   }
-  return gap;
+  return found;
 }
 // How far out of the room the wall at edge i reaches along the stretch [from, to]: across to the neighbour's inner face, or the
 // exterior wall's outer face.
@@ -530,12 +548,14 @@ function openingHole(rooms: Room[], o: WallOpening, outer: number): ClipPolygon 
 function openCut(rooms: Room[], r: Room, i: number, outer: number): ClipPolygon | null {
   const {a, l, u, n} = edgeFrame(r, i);
   if (l < 0.15) return null;
-  const b: Point = [a[0] + u[0] * l, a[1] + u[1] * l];
   const e = WALL.inner;
-  const gap = facingGap(rooms, r, i, 0.05, l - 0.05);
-  const depth = (gap ?? edgeThickness(r, i, outer) - e) + e + 0.01;
-  const A = [a[0] + u[0] * e, a[1] + u[1] * e];
-  const B = [b[0] - u[0] * e, b[1] - u[1] * e];
+  const facing = facingStretch(rooms, r, i, 0.05, l - 0.05);
+  const depth = (facing?.gap ?? edgeThickness(r, i, outer) - e) + e + 0.01;
+  // a side that sticks out past the rooms across it by a wall's thickness: that end is the wall's between them, and stays
+  const start = Math.max(0, facing?.from ?? 0) + e;
+  const end = Math.min(l, facing?.to ?? l) - e;
+  const A = [a[0] + u[0] * start, a[1] + u[1] * start];
+  const B = [a[0] + u[0] * end, a[1] + u[1] * end];
   return poly([
     [A[0] - n[0] * (e + 0.01), A[1] - n[1] * (e + 0.01)],
     [B[0] - n[0] * (e + 0.01), B[1] - n[1] * (e + 0.01)],

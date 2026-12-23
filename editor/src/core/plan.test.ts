@@ -28,6 +28,7 @@ import {
   cutChord,
   splitRoom,
   addCorner,
+  besideOpenings,
   mergeRooms,
   scalePlan,
   wallAt,
@@ -52,6 +53,7 @@ import {
   snapToWall,
   furnitureConflicts,
   setRoomArea,
+  splitDivision,
   autoPlaceLights,
   footRects,
   stackOf,
@@ -72,6 +74,7 @@ import type {
   Room,
   RoomZone,
   Segment,
+  Vector,
   WallSnap,
 } from './types.ts';
 
@@ -1489,4 +1492,142 @@ test("a plan the app saved by itself on opening — lights from HA, none placed 
   assert.equal(hasOwnerWork({...opened, lights: [{...light, placed: true}]} as never), true);
   assert.equal(hasOwnerWork({...opened, rooms: [{id: 'r1'}]} as never), true);
   assert.equal(hasOwnerWork({...opened, furniture: [{id: 'f1'}]} as never), true);
+});
+
+test('two rooms merged across a slanted wall: no side of a millimetre is left where it was', () => {
+  for (const wall of [undefined, {inner: 0.2}]) {
+    const plan = migrate({
+      rooms: [
+        {
+          id: 'whole',
+          name: 'Whole',
+          polygon: [
+            [0, 0],
+            [6, 0],
+            [6, 4],
+            [0, 4],
+          ],
+        },
+      ],
+      wall,
+    });
+    const [kept, added] = splitRoom(plan, plan.rooms[0], [2, 0], [4, 4])!;
+    // the outer walls stay on their lines, whatever the angle of the wall between
+    const levels = [...kept.polygon, ...added.polygon].map(p => p[1]);
+    assert.ok(
+      levels.every(y => y === 0 || y === 4),
+      `${levels}`,
+    );
+    const merged = mergeRooms(plan, wallAt(plan, added, added.polygon.length - 1, 0.5))!;
+    assert.deepEqual(validate(plan.rooms), []);
+    assert.ok(Math.abs(Math.abs(area(merged.polygon)) - 24) < 0.02);
+    if (!wall) assert.equal(merged.polygon.length, 4);
+  }
+});
+test('two rooms merged whose outer walls are 3 cm out of line: one straight wall, and none of the next room taken', () => {
+  const plan = migrate({
+    rooms: [
+      {
+        id: 'left',
+        name: 'Left',
+        polygon: [
+          [0, 0],
+          [4, 0],
+          [4, 5],
+          [0, 5],
+        ],
+        wt: [null, null, null, 0.4],
+      },
+      {
+        id: 'right',
+        name: 'Right',
+        polygon: [
+          [4, 0.03],
+          [6, 0.03],
+          [6, 5],
+          [4, 5],
+        ],
+      },
+      {
+        id: 'top',
+        name: 'Top',
+        polygon: [
+          [0, 5],
+          [6, 5],
+          [6, 8],
+          [0, 8],
+        ],
+      },
+    ],
+  });
+  const side = plan.rooms[0].polygon.findIndex(p => p[0] === 4 && p[1] === 0);
+  const merged = mergeRooms(plan, wallAt(plan, plan.rooms[0], side, 0.5))!;
+  assert.deepEqual(validate(plan.rooms), []);
+  assert.equal(merged.polygon.length, 4, 'the step is gone, and no wall has turned');
+  const isSquare = merged.polygon.every((p, k) => {
+    const q = merged.polygon[(k + 1) % 4];
+    return p[0] === q[0] || p[1] === q[1];
+  });
+  assert.ok(isSquare, JSON.stringify(merged.polygon));
+  assert.ok(merged.wt?.includes(0.4), 'the outer wall is as thick as it was');
+});
+test('a cut that would end in a window moves to beside it; one clear of the openings stays', () => {
+  const plan = migrate({
+    rooms: [
+      {
+        id: 'whole',
+        name: 'Whole',
+        polygon: [
+          [0, 0],
+          [10, 0],
+          [10, 4],
+          [0, 4],
+        ],
+      },
+    ],
+  });
+  const [whole] = plan.rooms;
+  const window = addOpening(plan, whole, 0, 5, 'window')!;
+  window.at = {...window.at, s0: 4, s1: 6};
+  const upright: Vector = [0, 1];
+  assert.deepEqual(besideOpenings(plan, whole, [2, 1], upright), [2, 1]);
+  const left = besideOpenings(plan, whole, [4.6, 1], upright);
+  assert.ok(Math.abs(left[0] - 3.95) < 1e-9, `half a wall from its left end: ${left}`);
+  const right = besideOpenings(plan, whole, [5.6, 1], upright);
+  assert.ok(Math.abs(right[0] - 6.05) < 1e-9, `half a wall from its right end: ${right}`);
+  assert.deepEqual(besideOpenings(plan, whole, [5, 2], [1, 0]), [5, 2], 'along the window');
+  const [kept, added] = splitRoom(plan, whole, [right[0], 0], [right[0], 4], {open: true})!;
+  assert.ok(kept && added);
+  const {a, b} = openingCoords(plan.rooms, plan.openings[0])!;
+  assert.ok(Math.abs(Math.abs(b[0] - a[0]) - 2) < 1e-6, 'the window is whole');
+});
+test('a room of two areas split along its border: each room is linked to the area it was', () => {
+  for (const left of [true, false]) {
+    const plan = migrate({
+      rooms: [
+        {
+          id: 'whole',
+          name: 'Living room',
+          area: 'living',
+          polygon: [
+            [0, 0],
+            [8, 0],
+            [8, 4],
+            [0, 4],
+          ],
+          zone: {a: [3, 0], b: [3, 4], area: 'kitchen', left},
+        },
+      ],
+    });
+    const [whole] = plan.rooms;
+    const division = zoneParts(whole)!;
+    const rooms = splitRoom(plan, whole, [3, 0], [3, 4], {open: true})!;
+    splitDivision(plan, rooms, division, id => id.toUpperCase());
+    const kitchen = plan.rooms.find(r => r.area === 'kitchen')!;
+    const living = plan.rooms.find(r => r.area === 'living')!;
+    assert.equal(kitchen.name, 'KITCHEN');
+    assert.equal(living.name, 'Living room');
+    assert.equal(Math.min(...kitchen.polygon.map(p => p[0])), left ? 0 : 3);
+    assert.ok(!kitchen.zone && !living.zone);
+  }
 });
