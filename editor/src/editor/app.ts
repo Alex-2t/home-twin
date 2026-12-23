@@ -712,6 +712,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.history.save(p);
     ed.plan = p;
     ed.sel = was && p.lights?.some(l => l.id === was && l.placed) ? {light: was} : {};
+    ed.view.select(null);
     if (floorChanged) {
       ed.view.reframe();
       Object.values(ed.modes).forEach(md => md.reset?.());
@@ -760,6 +761,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     syncNight();
   };
+  // Another step, Preview: nothing is selected there, and the floor of the room picked on the plan is no longer blue in the 3D.
+  const dropSelection = (): void => {
+    ed.sel = {};
+    ed.view.select(null);
+  };
   ed.setMode = id => {
     ed.cancelDrag?.();
     if (ed.mode.id !== id && ed.modes.lights.guardLeave?.(() => ed.setMode(id))) return;
@@ -767,7 +773,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const switchingEnvironment = (ed.mode.id === 'outside') !== (id === 'outside');
     ed.mode.leave?.();
     ed.mode = ed.modes[id];
-    ed.sel = {};
+    dropSelection();
     ed.capture = null;
     ed.banner();
     document
@@ -3143,7 +3149,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (bare) {
       ed.setLook(false);
       ed.cancelDrag?.();
-      ed.sel = {};
+      dropSelection();
       ed.hover = null;
       ed.furnHover = null;
       ed.furnAlso = null;
@@ -3162,7 +3168,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       if (ed.modes.lights.guardLeave?.(() => ed.setLook(true))) return;
       ed.cancelDrag?.();
       if (ed.tool !== 'select') ed.setTool('select');
-      ed.sel = {};
+      dropSelection();
       ed.mode.refresh?.();
     }
     // A home of several floors opens in Preview on the floor shown, and the editor comes back on the floor seen last in
