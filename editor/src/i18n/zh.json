@@ -2709,6 +2709,14 @@
  "Dial": "圆盘",
  "Step inside": "走进房间",
  "View from above": "俯视图",
- "Click the floor to walk, drag to look around. Keys: W A S D": "点击地板行走，拖动环顾四周。按键：W A S D",
- "Tap the floor to walk, drag to look around": "点按地板行走，拖动环顾四周"
+ "Click the floor to walk, a device to control it. Drag to look around, W A S D to go": "点击地板行走，点击设备进行控制。拖动环顾四周，W A S D 移动",
+ "Tap the floor to walk, a device to control it. Drag to look around": "点按地板行走，点按设备进行控制。拖动环顾四周",
+ "Step inside: tap, or drag onto the floor": "走进房间：点按，或拖到地板上",
+ "Walk round": "巡视一圈",
+ "Walk through the rooms where a light is on, or a window or a door is open": "走过亮着灯或开着门窗的房间",
+ "A round of the home": "家中巡视",
+ "Stop the round": "结束巡视",
+ "All rooms seen": "所有房间都看过了",
+ "{0, plural, one {# light on} other {# lights on}}": "{0, plural, other {# 盏灯亮着}}",
+ "{0, plural, one {# light turned off} other {# lights turned off}}": "{0, plural, other {已关 # 盏灯}}"
 }

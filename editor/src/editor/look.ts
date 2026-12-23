@@ -36,7 +36,7 @@ import {buttonsThatFit, tileButtons} from '../look/tile-buttons.ts';
 import {t, N, getLang, locale, num as fmtNum, clock} from '../i18n/i18n.ts';
 import {inHomeTemperature, overview} from '../core/overview.ts';
 import {thermostatState, climateCommand} from '../core/thermostat.ts';
-import {acView, coverView} from '../core/devices.ts';
+import {acView, coverView, vacuumSpots} from '../core/devices.ts';
 import {wattsText} from '../core/switches.ts';
 import {metricOf, isClimate, fitsAuto} from '../core/sensors.ts';
 import {
@@ -83,7 +83,7 @@ import {roomOfArea} from '../core/sensors.ts';
 import type {PlacedSensor} from '../core/sensors.ts';
 import {SECTIONS as STATS, availableSections, loadSection, sectionMap, energySources} from '../look/stats.ts';
 import {energyTileMarkup, sectionTilesMarkup, statsViewMarkup, statsTip} from '../look/stats-view.ts';
-import {labelPoint} from '../core/geometry.ts';
+import {centroid, labelPoint} from '../core/geometry.ts';
 import {
   BUILTIN,
   ROOM_BUILTIN,
@@ -121,6 +121,11 @@ import type {TargetAttribute} from '../look/target-wait.ts';
 import {modelTaps} from '../look/model-tap.ts';
 import {lampTipSpot, lampUnder, lampsOnScreen} from '../look/lamp-tap.ts';
 import type {LampOnScreen, ScreenSpot} from '../look/lamp-tap.ts';
+import {floorToStepOnto, littleMan, roomsToStepInto} from '../look/little-man.ts';
+import {leftIn, roundOrder, worthALook} from '../look/home-round.ts';
+import type {RoundRoom} from '../look/home-round.ts';
+import {cardSpot, entityOfThing} from '../look/thing-card.ts';
+import type {Box} from '../look/thing-card.ts';
 import {roomAt} from './ai-pins.ts';
 import type {EventItem, EventState} from '../look/home-events.ts';
 import type {
@@ -536,8 +541,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   const root = host.attachShadow({mode: 'open'});
   root.innerHTML = `<style>${CARD_CSS}\n${OWN}</style>
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
-      <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div>${NOTES_MARKUP()}</div>
-        <div class="view-controls"></div><div class="inside-bar" hidden><p class="inside-hint" hidden></p><button class="inside-btn" data-action="inside"></button></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
+      <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div><div class="man-dragged" aria-hidden="true" hidden>${icon('man')}</div>${NOTES_MARKUP()}</div>
+        <div class="view-controls"></div><div class="inside-bar" hidden><p class="inside-hint" hidden></p><button class="inside-btn" data-action="inside"></button></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><div class="round-bar" role="group" aria-label="${escape(t('A round of the home'))}" hidden></div><div class="thing-card" role="group" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
       <div class="panel-glass" aria-hidden="true"></div>
       <aside class="sidebar" aria-label="${escape(t('Home controls'))}">
@@ -549,6 +554,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           <div class="floor-row" hidden></div>
           <div class="forecast" role="list" aria-label="${escape(t('Weather forecast'))}" hidden></div></section>
         <section class="now-panel" aria-label="${escape(t('Now'))}"><div class="section-head"><span>${escape(t('Now'))}</span>
+          <button class="section-action round-start" data-action="round" title="${escape(t('Walk through the rooms where a light is on, or a window or a door is open'))}" hidden>${icon('man')}${escape(t('Walk round'))}</button>
           <button class="section-action" data-action="all-off" hidden>${icon('power')}${escape(t('Turn lights off'))}</button></div><div class="now-chips"></div></section>
         <section class="scenes-panel" aria-label="${escape(t('Scenes'))}"><div class="section-head"><span>${escape(t('Scenes'))}</span>
           <button class="section-action" data-action="scene-edit">${icon('sliders')}${escape(t('Customize'))}</button></div>
@@ -614,7 +620,12 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   addEventListener(
     'pointermove',
     e => {
+      clearTimeout(thingHover);
       if (e.pointerType !== 'mouse' || e.buttons) return;
+      if (insideShown && onModel(e)) {
+        thingHover = setTimeout(() => hoverInside(e.clientX, e.clientY), HOVER_REST_MS);
+        return;
+      }
       const over = on && onModel(e) ? tappableLampAt(e.clientX, e.clientY) : null;
       hoverLamp(over, [e.clientX, e.clientY]);
     },
@@ -1051,6 +1062,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           .join('')
       : `<p class="now-empty">${icon('check')}<span>${escape(t('Everything is off'))}</span></p>`;
     $('[data-action="all-off"]').hidden = !M.rooms.some(r => r.lamps.some(l => l.on));
+    $('.round-start').hidden = !roundOffered(M);
   }
   function rows(M: LookModel): void {
     const presence = presenceShown();
@@ -1410,17 +1422,17 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const list = id ? vac.filter(v => v.entity === id) : vac.filter(v => v.status === 'available');
     panel.classList.toggle('compact', !id);
     panel.classList.toggle('is-empty', !list.length);
-    $('.vacuum-cards').innerHTML = list
-      .map(v => {
-        const main = vacuumButton(v);
-        const busy = pend.has(v.entity);
-        const hl = v.room ? ` data-highlight="${escape(v.room)}"` : '';
-        return `<div class="vacuum-card${v.activity === 'cleaning' ? ' cleaning' : ''}"><button class="vacuum-open" data-action="vacuum-open" data-id="${escape(v.entity)}"${hl} ${!id && v.status === 'available' ? '' : 'disabled'}>
+    $('.vacuum-cards').innerHTML = list.map(v => vacuumCard(v, !id)).join('');
+  }
+  // opens: a tap on its name opens its own screen
+  function vacuumCard(v: VacuumDevice, opens: boolean): string {
+    const main = vacuumButton(v);
+    const busy = pend.has(v.entity);
+    const hl = v.room ? ` data-highlight="${escape(v.room)}"` : '';
+    return `<div class="vacuum-card${v.activity === 'cleaning' ? ' cleaning' : ''}"><button class="vacuum-open" data-action="vacuum-open" data-id="${escape(v.entity)}"${hl} ${opens && v.status === 'available' ? '' : 'disabled'}>
           <span class="tile-chip">${icon('vacuum')}</span><span class="tile-text"><strong>${escape(v.name)}</strong><small class="vacuum-status" role="status">${escape(vacuumStatus(v, busy))}</small></span></button>
         <div class="vacuum-actions"><button class="vacuum-btn" data-action="vacuum-start" data-id="${escape(v.entity)}" data-command="${main.action}" ${main.disabled || busy ? 'disabled' : ''}>${escape(main.label)}</button>
           <button class="vacuum-btn" data-action="vacuum-home" data-id="${escape(v.entity)}" ${!vacuumHomeEnabled(v) || busy ? 'disabled' : ''}>${escape(t('Return to dock'))}</button></div></div>`;
-      })
-      .join('');
   }
   function openVacuum(id: string): void {
     const v = vac.find(x => x.entity === id);
@@ -2988,11 +3000,20 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         : '';
     $('.view-controls').innerHTML =
       `${floors}<button class="icon-btn" data-action="home" title="${escape(t('Whole home'))}" aria-label="${escape(t('Whole home'))}">${icon('home')}</button>
-      ${mode === null ? '' : `<div class="divider"></div><button class="icon-btn${auto ? ' dn-auto' : ''}" data-action="night"${tipWanted() ? '' : ` title="${escape(dn)}"`} aria-label="${escape(dn)}">${icon(n ? 'moon' : 'sun')}</button>`}${pictureButton()}`;
+      ${manButton()}${mode === null ? '' : `<div class="divider"></div><button class="icon-btn${auto ? ' dn-auto' : ''}" data-action="night"${tipWanted() ? '' : ` title="${escape(dn)}"`} aria-label="${escape(dn)}">${icon(n ? 'moon' : 'sun')}</button>`}${pictureButton()}`;
     if (mode === null) return;
     const nb = $('.view-controls [data-action=night]');
     dayNightTip(nb, nb.closest('.canvas-wrap') || nb.closest('.map-card'), 'right', () => mode ?? 'auto');
     nb.addEventListener('dn-tip-off', () => strip(M));
+  }
+  // The little man: into the home at eye level, where one taps or where he is put down (look/little-man.ts); inside, the way
+  // back above in the same place.
+  function manButton(): string {
+    if (!ed.plan.rooms.length) return '';
+    const name = insideShown ? t('View from above') : t('Step inside');
+    const title = insideShown ? name : t('Step inside: tap, or drag onto the floor');
+    const off = editing || lay ? ' disabled' : '';
+    return `<div class="divider"></div><button class="icon-btn man-btn" data-action="man" title="${escape(title)}" aria-label="${escape(name)}" aria-pressed="${insideShown}"${off}>${icon(insideShown ? 'cube' : 'man')}</button>`;
   }
   // the 3D picture's button, under day / night: only where the picture can be set (the editor's Preview, the card)
   function pictureButton(): string {
@@ -3250,6 +3271,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     else if (lv === 'stats') renderStats(M);
     else $('.room-panel').innerHTML = roomPanel(M);
     pins(M);
+    if (thing) drawThing();
+    roundBar();
     strip(navigationModel);
     insideBar();
     sb.scrollTop = y;
@@ -3323,8 +3346,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const room = listedRoom(hit.inside);
     if (room && room !== cur()) selectRoom(room);
   }
-  // A climate device tapped in the 3D: its card in the panel; → whether there is one. `here`: only in the room shown.
-  function openTappedDevice(hit: PickHit, here = false): boolean {
+  // A climate device tapped in the 3D: its card in the panel; → whether there is one.
+  function openTappedDevice(hit: PickHit): boolean {
     // Follow a linked appliance to its controls even if its HA area differs from its physical room.
     const entity = hit.item && ed.plan.devices.find(record => record.furn === hit.item)?.entity;
     if (entity && !ed.outsideLook?.() && /^(climate|fan|humidifier)\./.test(entity)) {
@@ -3333,7 +3356,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           room.climate.some(device => device.id === entity) ||
           room.dev.air?.some(device => device.entity === entity),
       );
-      if (owner && (!here || owner.id === cur())) {
+      if (owner) {
         if (entity.startsWith('climate.')) expandedClimate.add(entity);
         if (owner.id !== cur()) selectRoom(owner.id);
         else render();
@@ -3348,11 +3371,13 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
 
   // ---------- the home from inside it, at eye level (core/inside-view.ts) ----------
-  // Offered on a room's screen: down into the room, and there the way back above in the same place.
-  // How to walk is told until one has walked once; kept in this browser.
+  // The way in and back above is the little man's button (manButton). Until one has walked once in this browser, a room's
+  // screen offers it in words too, and tells how to walk.
   const WALKED_KEY = 'home-twin:walked-inside';
   let insideShown = false;
   let hasWalked = readWalked();
+  // the words stay for the visit one first walks in: the way out is not taken away from under one
+  let inWords = !hasWalked;
   function readWalked(): boolean {
     try {
       return localStorage.getItem(WALKED_KEY) !== null;
@@ -3364,18 +3389,101 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const room = nav.current.level === 'room' && !editing && !lay ? cur() : null;
     const fromAbove = !!room && !ed.wholeHome?.() && !ed.outsideLook?.();
     const bar = $('.inside-bar');
-    bar.hidden = !(insideShown || (fromAbove && ed.view.inside.mayEnter(room)));
+    bar.hidden = !!round || !inWords || !(insideShown || (fromAbove && ed.view.inside.mayEnter(room)));
     if (bar.hidden) return;
     const name = insideShown ? t('View from above') : t('Step inside');
-    $('.inside-btn').innerHTML = `${icon(insideShown ? 'cube' : 'inside')}<span>${escape(name)}</span>`;
+    $('.inside-btn').innerHTML = `${icon(insideShown ? 'cube' : 'man')}<span>${escape(name)}</span>`;
     const hint = $('.inside-hint');
     hint.hidden = !insideShown || hasWalked;
     const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
     hint.textContent = mouse
-      ? t('Click the floor to walk, drag to look around. Keys: W A S D')
-      : t('Tap the floor to walk, drag to look around');
+      ? t('Click the floor to walk, a device to control it. Drag to look around, W A S D to go')
+      : t('Tap the floor to walk, a device to control it. Drag to look around');
   }
-  function stepInside(): void {
+  // The little man's tap: into the room opened; with none open, into the living room (roomsToStepInto).
+  function stepIntoHome(): void {
+    const floorSeen = !ed.wholeHome?.() && !ed.outsideLook?.();
+    const opened = nav.current.level === 'room' ? cur() : null;
+    if (floorSeen && opened && ed.view.inside.mayEnter(opened)) return stepInside();
+    const fromIsland = !!ed.island?.active && !!ed.outsideLook?.();
+    const goIn = (): void => {
+      const room = roomsToStepInto(ed.plan.rooms).find(({id}) => isListed(id) && ed.view.inside.mayEnter(id));
+      if (room) standIn(room.id, undefined, fromIsland);
+    };
+    if (floorSeen) return goIn();
+    const floor = floorToStepOnto(ed.plan);
+    const name = storeysOf(ed.plan).find(({id}) => id === floor)?.name;
+    switchView(hasStoreys(ed.plan) && name ? name : t('Inside'), () => {
+      showFloor(floor);
+      requestAnimationFrame(() => requestAnimationFrame(goIn));
+    });
+  }
+  // Opens a room and comes down into it; at: to this spot of it; facing: looking at this one.
+  function standIn(id: string, at?: Point, fromIsland = false, facing?: Point): void {
+    if (nav.current.level !== 'room' || id !== cur()) nav.room(id, ed.view.getView?.(), fromIsland);
+    ed.view.setOutline?.(id);
+    stepInside(at, facing);
+    $('.sidebar').scrollTop = 0;
+  }
+  // The little man dragged onto the 3D: the room under his feet glows, with a mark where one would stand in it.
+  const man = littleMan({
+    over: (x, y) => {
+      placeDraggedMan([x, y]);
+      const landing = landingAt(x, y);
+      ed.view.setGlow?.(landing ? [landing.room] : []);
+      ed.view.inside.showLanding(landing);
+      $('.man-dragged').classList.toggle('off', !landing && !manStepsOnFloor());
+    },
+    drop: (x, y) => {
+      if (manStepsOnFloor()) return stepIntoHome();
+      const landing = landingAt(x, y);
+      if (landing) standIn(landing.room, landing.at);
+    },
+    end: () => {
+      placeDraggedMan(null);
+      ed.view.setGlow?.([]);
+      ed.view.inside.showLanding(null);
+    },
+  });
+  onRoot('pointerdown', e => {
+    const button = (e.target as Element).closest<HTMLButtonElement>('[data-action=man]');
+    if (button && !button.disabled && !insideShown) man.down(e);
+  });
+  // on the page: he is dragged off his button, and the button may be drawn anew meanwhile
+  addEventListener('pointermove', e => man.move(e), true);
+  addEventListener('pointerup', e => man.up(e), true);
+  addEventListener('pointercancel', () => man.cancel(), true);
+  addEventListener(
+    'keydown',
+    e => {
+      // Esc puts him back, and does nothing else
+      if (e.key !== 'Escape' || $('.man-dragged').hidden) return;
+      man.cancel();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+  // From outside, or over the floors drawn one over another, no spot of the floor can be pointed at: he goes where a tap leads.
+  const manStepsOnFloor = (): boolean => !!ed.wholeHome?.() || !!ed.outsideLook?.();
+  function landingAt(x: number, y: number): {room: string; at: Point} | null {
+    if (manStepsOnFloor() || !overModel(x, y)) return null;
+    const hit = ed.view.pick(x, y);
+    const room = hit && listedRoom(hit.inside);
+    return room && ed.view.inside.mayEnter(room) ? {room, at: hit.inside} : null;
+  }
+  // over the 3D itself, not over the panel or a button on it
+  const overModel = (x: number, y: number): boolean =>
+    !(root.elementFromPoint(x, y) as Element | null)?.closest(
+      '.sidebar,.room-strip,.floor-float,.view-controls',
+    );
+  function placeDraggedMan(spot: ScreenSpot | null): void {
+    const dragged = $('.man-dragged');
+    dragged.hidden = !spot;
+    if (!spot) return;
+    const box = dragged.parentElement!.getBoundingClientRect();
+    dragged.style.transform = `translate(${spot[0] - box.left}px,${spot[1] - box.top}px) translate(-50%,-100%)`;
+  }
+  function stepInside(at?: Point, facing?: Point): void {
     const room = cur();
     if (!room) return;
     ed.view.setGlow?.([]);
@@ -3403,7 +3511,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         insideBar();
       },
     });
-    ed.view.inside.enter(room);
+    ed.view.inside.enter(room, {at, facing});
   }
   // Back above the room one is in.
   function stepOut(): void {
@@ -3418,6 +3526,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function showInside(shown: boolean): void {
     if (shown === insideShown) return;
     insideShown = shown;
+    if (!shown) {
+      inWords = !hasWalked;
+      showThing(null);
+      if (!round?.changingFloor) round = null;
+    }
     $('.shell').classList.toggle('inside-home', shown);
     ed.insets3d?.();
     if (shown) faceReadings();
@@ -3447,13 +3560,314 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const beside = floors[up ? at - 1 : at + 1];
     return beside && storeyRooms(ed.plan, beside.id).length > 0 ? beside.id : null;
   }
-  // A tap inside: a lamp is switched, an air conditioner's or a fan's card opens, anything else is walked to.
+  // ---------- a round of the home: through the rooms where something is left on or open (look/home-round.ts) ----------
+  interface HomeRound {
+    /** The rooms to see, as the whole home names them (model). */
+    rooms: string[];
+    /** The room it is in, an index into rooms; past the last one: all are seen. */
+    at: number;
+    /** How many lamps were turned off on it. */
+    turnedOff: number;
+    /** Its next room is on another floor, which is being opened. */
+    changingFloor: boolean;
+  }
+  // After the lights of a room go off, one sees it dark for a moment before going on.
+  const SEEN_DARK_MS = 1600;
+  let round: HomeRound | null = null;
+  let roundGoesOn: ReturnType<typeof setTimeout> | 0 = 0;
+  const floorOfRoom = (id: string): string | null => (id.includes('|') ? id.split('|')[0] : null);
+  const ownId = (id: string): string => id.split('|').at(-1)!;
+  // every floor's rooms: a round is of the whole home, whichever floor is shown
+  const roundRooms = (M: LookModel): RoundRoom[] =>
+    M.rooms.map(room => ({...room, floor: floorOfRoom(room.id)}));
+  const roundOffered = (M: LookModel): boolean => !editing && !lay && roundRooms(M).some(worthALook);
+  function startRound(): void {
+    const outside = ed.wholeHome?.() || ed.outsideLook?.();
+    const floors = storeysOf(ed.plan)
+      .sort((one, other) => one.level - other.level)
+      .map(({id}) => id);
+    const several = hasStoreys(ed.plan);
+    const first = !several ? null : outside ? floorToStepOnto(ed.plan) : shownStorey(ed.plan).id;
+    const rooms = roundOrder(roundRooms(model(true)), first, several ? floors : []);
+    if (!rooms.length) return;
+    round = {rooms, at: 0, turnedOff: 0, changingFloor: false};
+    goToRoundRoom();
+  }
+  const roundRoom = (): LookRoom | undefined =>
+    model(true).rooms.find(({id}) => id === round?.rooms[round.at]);
+  // The room it is at: walked to on the floor one is on, come down into from above, or on another floor.
+  function goToRoundRoom(): void {
+    const id = round?.rooms[round.at];
+    if (!round || !id) return;
+    const floor = floorOfRoom(id);
+    const own = ownId(id);
+    showThing(null);
+    const outside = !!ed.wholeHome?.() || !!ed.outsideLook?.();
+    if (outside || (floor && floor !== shownStorey(ed.plan).id)) {
+      const target = floor ?? shownStorey(ed.plan).id;
+      const name = storeysOf(ed.plan).find(found => found.id === target)?.name;
+      const fromIsland = !!ed.island?.active && outside;
+      round.changingFloor = true;
+      switchView(name || t('Inside'), () => {
+        showFloor(target);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (round) round.changingFloor = false;
+            if (round) comeToRoundRoom(own, fromIsland);
+          }),
+        );
+      });
+      return;
+    }
+    comeToRoundRoom(own, false);
+  }
+  function comeToRoundRoom(own: string, fromIsland: boolean): void {
+    // no floor to stand on there: the next one
+    if (!ed.view.inside.mayEnter(own)) return nextRoundRoom();
+    const facing = toSeeIn(own);
+    if (insideShown) {
+      nav.room(own, undefined, false);
+      ed.view.setOutline?.(own);
+      ed.view.inside.goToRoom(own, facing);
+      $('.sidebar').scrollTop = 0;
+    } else standIn(own, undefined, fromIsland, facing);
+    render();
+  }
+  // What to look at in a room of the floor shown: the window or the door left open; none: the most there is to see of the room.
+  function toSeeIn(own: string): Point | undefined {
+    const room = roundRoom();
+    if (!room) return undefined;
+    for (const entity of leftIn(room).open) {
+      const on = ed.plan.devices.find(device => device.entity === entity && device.opening)?.opening;
+      const opening = ed.plan.openings.find(({id}) => id === on);
+      if (opening?.a && opening.b) return centroid([opening.a, opening.b]);
+    }
+    return undefined;
+  }
+  function roundLightsOff(): void {
+    const room = roundRoom();
+    if (!round || !room) return;
+    const {lamps, open} = leftIn(room);
+    round.turnedOff += lamps.length;
+    turn(lamps, false);
+    // a window left open is read before one goes on
+    if (open.length) return;
+    const at = round.at;
+    clearTimeout(roundGoesOn);
+    roundGoesOn = setTimeout(() => {
+      if (round?.at === at) nextRoundRoom();
+    }, SEEN_DARK_MS);
+  }
+  // On to the next room with something still to see to: a light may have been turned off meanwhile.
+  function nextRoundRoom(): void {
+    if (!round) return;
+    clearTimeout(roundGoesOn);
+    const {rooms} = model(true);
+    const toSee = new Set(rooms.filter(worthALook).map(({id}) => id));
+    do round.at++;
+    while (round.at < round.rooms.length && !toSee.has(round.rooms[round.at]));
+    if (round.at < round.rooms.length) goToRoundRoom();
+    else render();
+  }
+  function endRound(): void {
+    clearTimeout(roundGoesOn);
+    round = null;
+    render();
+  }
+  let roundShownHtml = '';
+  function roundBar(): void {
+    const bar = $('.round-bar');
+    const html = round && insideShown ? roundHtml(round) : '';
+    if (html === roundShownHtml) return;
+    roundShownHtml = html;
+    const focused = !!root.activeElement?.closest('.round-bar');
+    bar.hidden = !html;
+    bar.innerHTML = html;
+    // by the keys the round goes on from the same button
+    if (focused) bar.querySelector<HTMLElement>('.round-main')?.focus();
+  }
+  function roundHtml({rooms, at, turnedOff}: HomeRound): string {
+    const done = at >= rooms.length;
+    const M = model(true);
+    const steps = rooms.map((_, i) => `<i${i < at ? ' class="seen"' : i === at ? ' class="now"' : ''}></i>`);
+    const track = `<span class="round-track" aria-hidden="true">${steps.join('')}</span>`;
+    const stop = `<button class="round-stop" data-action="round-stop" title="${escape(t('Stop the round'))}" aria-label="${escape(t('Stop the round'))}">${icon('close')}</button>`;
+    const stillOpen = (list: LookRoom[]): string[] =>
+      list.flatMap(({dev}) => dev.contacts.filter(({open}) => open).map(({name}) => name));
+    if (done) {
+      const open = stillOpen(M.rooms);
+      const parts = [
+        turnedOff ? t('{0, plural, one {# light turned off} other {# lights turned off}}', turnedOff) : '',
+        open.length ? t('Open: {0}', open.join(', ')) : '',
+      ].filter(Boolean);
+      return `${track}<span class="round-chip done">${icon('check')}</span>
+        <span class="round-text" role="status"><strong>${escape(t('All rooms seen'))}</strong><small>${escape(parts.join(' · '))}</small></span>
+        <span class="round-acts"><button class="round-main" data-action="round-done">${escape(t('View from above'))}</button></span>${stop}`;
+    }
+    const room = M.rooms.find(({id}) => id === rooms[at]);
+    if (!room) return '';
+    const {lamps, open} = leftIn(room);
+    const parts = [
+      lamps.length ? t('{0, plural, one {# light on} other {# lights on}}', lamps.length) : '',
+      open.length ? t('Open: {0}', stillOpen([room]).join(', ')) : '',
+    ].filter(Boolean);
+    const last = at === rooms.length - 1;
+    const onward = `<button class="round-next${lamps.length ? '' : ' round-main'}" data-action="round-next">${escape(last ? t('Done') : t('Next'))}</button>`;
+    const off = lamps.length
+      ? `<button class="round-main lit" data-action="round-off">${icon('bulb')}${escape(t('Turn off'))}</button>`
+      : '';
+    return `${track}<span class="round-chip${lamps.length ? ' lit' : ''}">${icon(lamps.length ? 'bulb' : open.length ? 'door' : 'check')}</span>
+      <span class="round-text" role="status"><strong>${escape(room.short)}</strong><small>${escape(parts.join(' · ') || t('Everything is off'))}</small></span>
+      <span class="round-acts">${off}${onward}</span>${stop}`;
+  }
+
+  // A tap inside: a lamp is switched, a curtain opens or shuts, any other device shows its controls beside it; anything else
+  // is walked to.
   function tapInside(x: number, y: number): void {
+    showThing(null);
     const hit = ed.view.pick(x, y);
-    const lamp = hit?.lamp ?? lampNear(x, y, hit);
-    if (lamp && ed.plan.lights.some(light => light.id === lamp)) return switchTappedLamp(lamp, [x, y]);
-    if (hit && openTappedDevice(hit, true)) return;
+    const {lamp, entity} = thingUnder(x, y, hit);
+    const light = ed.plan.lights.find(({id}) => id === lamp);
+    if (light) {
+      turn([light.id], !lampState(light.id).on);
+      const at = hit?.lamp ? hit.p : (light.points[0] ?? light.segments[0]?.[0]);
+      const height = hit?.lamp ? hit.height : (light.h ?? 0);
+      if (at) showThing({id: light.id, lamp: true, at, height});
+      return;
+    }
+    if (hit && entity) {
+      showThing({id: entity, lamp: false, at: hit.p, height: hit.height});
+      moveTappedCover(entity);
+      return;
+    }
     ed.view.inside.goTo(x, y, hit);
+  }
+  // What a tap there controls: the lamp hit, or the device; else a lamp within a finger's reach (its backlight, for a TV that
+  // nothing in Home Assistant switches). Of no device without controls.
+  function thingUnder(
+    x: number,
+    y: number,
+    hit: PickHit | null,
+  ): {lamp: string | null; entity: string | null} {
+    if (hit?.lamp) return {lamp: hit.lamp, entity: null};
+    const vacuums = ed.ha ? vacuumSpots(ed.plan, ed.ha) : [];
+    const entity = hit && entityOfThing(hit, {plan: ed.plan, vacuums});
+    if (entity && thingControls({id: entity, lamp: false})) return {lamp: null, entity};
+    return {lamp: lampNear(x, y, hit), entity: null};
+  }
+  // The mouse resting over a spot inside: the hand over what a tap controls. Not looked for on every move: it takes a ray
+  // through the whole home.
+  const HOVER_REST_MS = 45;
+  let thingHover: ReturnType<typeof setTimeout> | 0 = 0;
+  function hoverInside(x: number, y: number): void {
+    if (!insideShown) return;
+    const hit = ed.view.pick(x, y);
+    const {lamp, entity} = thingUnder(x, y, hit);
+    hoverLamp(lamp, [x, y]);
+    const controlled = lamp !== null || entity !== null;
+    ed.view.inside.overThing(controlled);
+    const canvas = ed.view.renderer?.domElement;
+    if (canvas) canvas.style.cursor = controlled ? 'pointer' : 'grab';
+  }
+  // A curtain or a blind tapped: open when it is shut, else shut; on its way it stops.
+  function moveTappedCover(entity: string): void {
+    const cover = model()
+      .rooms.flatMap(room => room.covers)
+      .find(found => found.entity === entity);
+    if (!cover?.ok) return;
+    const service = cover.moving ? 'stop_cover' : cover.pos! > 1 ? 'close_cover' : 'open_cover';
+    call('cover', service, {entity_id: entity});
+  }
+
+  // ---------- the controls of a thing tapped inside, beside it (look/thing-card.ts) ----------
+  interface TappedDevice {
+    /** A lamp of the plan, or a Home Assistant entity. */
+    id: string;
+    lamp: boolean;
+    /** Where it was tapped. */
+    at: Point;
+    height: number;
+  }
+  // a lamp's card goes by itself, a while after it was last touched: its lamp is switched already
+  const LAMP_CARD_MS = 4000;
+  // the editor's own bar, and Home Assistant's menu button, are at the top of the view
+  const VIEW_TOP_PX = 60;
+  let thing: TappedDevice | null = null;
+  let thingUntil = Infinity;
+  let thingFrame = 0;
+  let thingShownHtml = '';
+  // null: the card goes.
+  function showThing(next: TappedDevice | null): void {
+    thing = next;
+    thingUntil = next?.lamp ? performance.now() + LAMP_CARD_MS : Infinity;
+    thingShownHtml = '';
+    drawThing();
+  }
+  // The card as the device is now; it goes with a device that is no more.
+  function drawThing(): void {
+    const card = $('.thing-card');
+    const html = thing ? thingControls(thing) : '';
+    if (html !== thingShownHtml) {
+      thingShownHtml = html;
+      card.innerHTML = html && `<div class="tiles">${html}</div>`;
+    }
+    if (!html) thing = null;
+    if (!thingFrame) placeThing();
+  }
+  // The same controls the panel has for it, whichever room lists it.
+  function thingControls({id, lamp}: Pick<TappedDevice, 'id' | 'lamp'>): string {
+    const robot = vac.find(({entity}) => entity === id);
+    if (robot) return vacuumCard(robot, false);
+    for (const room of model().rooms) {
+      const light = lamp && room.lamps.find(found => found.id === id);
+      if (light) return lightTileOf(light, room);
+      const climate = room.climate.find(found => found.id === id);
+      if (climate) return climateDevice(id, climate.name, 'row');
+      const air = room.dev.air?.find(({entity}) => entity === id);
+      if (air) return airDevice(air);
+      const cover = room.covers.find(({entity}) => entity === id);
+      if (cover) return coverTile(cover);
+      const opener = room.dev.contacts.find(found => found.entity === id && found.opener);
+      if (opener) return garageTile(opener, room);
+      const powered = room.dev.switches.find(({entity}) => entity === id);
+      if (powered) return switchTile(powered, room);
+    }
+    return '';
+  }
+  // Kept beside its thing as one looks round.
+  function placeThing(): void {
+    thingFrame = 0;
+    const card = $('.thing-card');
+    if (!thing) {
+      card.hidden = true;
+      return;
+    }
+    if (card.matches(':hover') || dimming)
+      thingUntil = thing.lamp ? performance.now() + LAMP_CARD_MS : Infinity;
+    card.hidden = false;
+    const spot = ed.view.onPage(thing.at, thing.height);
+    const box = card.parentElement!.getBoundingClientRect();
+    const place = spot && cardSpot(spot, {width: card.offsetWidth, height: card.offsetHeight}, freeView());
+    if (!place || performance.now() > thingUntil) {
+      thing = null;
+      card.hidden = true;
+      return;
+    }
+    card.style.transform = `translate(${(place[0] - box.left).toFixed(1)}px,${(place[1] - box.top).toFixed(1)}px)`;
+    thingFrame = requestAnimationFrame(placeThing);
+  }
+  // The part of the page where the 3D is seen: beside the panel, over the room buttons.
+  function freeView(): Box {
+    const map = $('.map-card').getBoundingClientRect();
+    const beside = getComputedStyle($('.sidebar')).position === 'absolute';
+    const right = beside ? $('.sidebar').offsetWidth + floatInset() : 0;
+    const bottom = beside ? $('.room-strip').offsetHeight : 0;
+    return {
+      left: map.left,
+      top: map.top + VIEW_TOP_PX,
+      width: map.width - right,
+      height: map.height - VIEW_TOP_PX - bottom,
+    };
   }
   // The lamp of the room within a finger's reach of a spot, unless what was hit stands before it.
   function lampNear(x: number, y: number, hit: PickHit | null): string | null {
@@ -3539,7 +3953,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   // The lamp whose tip is shown: the one under the mouse, else the one tapped while its time lasts or while it is awaited.
   function lampTipLamp(): string | null {
-    if (hoveredLamp) return hoveredLamp;
+    if (hoveredLamp) return thing?.id === hoveredLamp ? null : hoveredLamp;
     if (!tappedLamp) return null;
     const wait = lampState(tappedLamp.id).wait;
     const awaited = wait !== null && wait.stage !== 'sent';
@@ -3565,9 +3979,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function listedRoom(inside: Point): string | null {
     const room = roomAt(ed.plan, inside);
     if (!room) return null;
-    const listed = model().rooms.some(r => r.id === room.id);
-    return listed ? room.id : null;
+    return isListed(room.id) ? room.id : null;
   }
+  const isListed = (id: string): boolean => model().rooms.some(room => room.id === id);
   // the camera flies to the room from a side that shows its readings too, and they come to a wall seen from there (RoomView)
   function flyToRoom(room: Room): void {
     const readings = (toCamera: Vector): PlacedSensor[] => ed.roomReadings?.(room.id, toCamera) ?? [];
@@ -3647,7 +4061,17 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     } else if (a === 'inside') {
       if (insideShown) stepOut();
       else stepInside();
-    } else if (a === 'layout-edit') openLayout();
+    } else if (a === 'man') {
+      // let go over his button again: given up
+      if (man.justDragged()) return;
+      if (insideShown) stepOut();
+      else stepIntoHome();
+    } else if (a === 'round') startRound();
+    else if (a === 'round-off') roundLightsOff();
+    else if (a === 'round-next') nextRoundRoom();
+    else if (a === 'round-stop') endRound();
+    else if (a === 'round-done') goHome();
+    else if (a === 'layout-edit') openLayout();
     else if (a === 'layout-save') saveLayout();
     else if (a === 'layout-cancel') closeLayout();
     // the layout buttons show only while “Customize panel” is open (lay)
@@ -4154,6 +4578,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       }
       if (editing) {
         closeEditor();
+        return true;
+      }
+      if (thing) {
+        showThing(null);
+        return true;
+      }
+      if (round) {
+        endRound();
         return true;
       }
       if (insideShown) {

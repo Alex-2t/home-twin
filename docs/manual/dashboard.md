@@ -121,7 +121,8 @@ something:
 - **Now**: a chip for each thing on or open: a leak and water shut off first, then **Open:** with a door or window
   sensor's name, **Air out the bedroom** (CO₂ at 1000 ppm or more), **Lights**, **Air conditioner** (**Climate** when
   a thermostat is among them), **Curtains open**, **Cleaning**, with a count when there are several. A tap on a chip opens its room, or makes its rooms glow in 3D.
-  **Turn lights off** turns off every light that is on. Nothing on: **Everything is off**.
+  **Turn lights off** turns off every light that is on, and **Walk round**
+  [leads you to them](#walk-round-the-home-before-the-night). Nothing on: **Everything is off**.
 - **Scenes**: **Home**, **Away** and **Night** (see below).
 - **Rooms**: a row per room with its temperature and a small line of its last hours, humidity and CO₂ (or **Lights on**
   / **Lights off**), and badges for someone in the room, lights on and running climate. A tap opens the room. A room is
@@ -158,9 +159,16 @@ not drawn, so it takes none either.
 
 ## See a room from inside
 
-In a room you opened, tap **Step inside** over the 3D: the view comes down into the room, to the height of your eyes, with
-the ceiling over you and, in the windows, a garden round a house or a city under a flat. The same button now reads **View from above** and takes you back up; so
-do the panel's arrow (**Back**) and Esc. A room with no free floor to stand on has no such button.
+The little man among the 3D's buttons (**Step inside**) takes you into the home, to the height of your eyes, with the ceiling
+over you and, in the windows, a garden round a house or a city under a flat:
+
+- **Tap him**: you come down into the room you opened; with none open, into the living room.
+- **Drag him onto the 3D**: a ring on the floor marks where you would stand and that room glows. Let go, and you stand
+  there. Brought back to his button, or Esc: he stays where he was.
+
+His button then reads **View from above** and takes you back up; so do the panel's arrow (**Back**) and Esc. Until you
+have walked once in this browser, a room you opened has the button in words too, and a line under your feet tells how to
+walk. A room with no free floor to stand on cannot be stepped into.
 
 | What you want                 | Mouse or trackpad                                    | Touchscreen              | Keys            |
 | ----------------------------- | ---------------------------------------------------- | ------------------------ | --------------- |
@@ -171,23 +179,48 @@ do the panel's arrow (**Back**) and Esc. A room with no free floor to stand on h
 | Go up or down the stairs      | click the staircase, or the opening it comes through | tap the same             | walk on into it |
 | Go to another room            | click its floor through the doorway                  | tap it, or a room's chip | walk there      |
 
-- A line over the button tells how to walk until you have walked once in this browser.
 - You walk round furniture and never through walls; you get to other rooms through their doorways. The panel shows the
   room you have come into.
 - A room's chip in the strip walks you to that room. When there is no way there, you are in it at once.
 - In a home of several floors a staircase takes you to the floor over or under it, and the floor switch follows. A floor
   tapped in the switch is shown from above.
-- A tap on a lamp switches it, one seen in the next room too; a tap on an air conditioner or a fan of the room opens its
-  controls. The room's readings are on the wall you came in looking at.
+- What a tap on a thing does is under [Control things from inside](#control-things-from-inside). The room's readings are
+  on the wall you came in looking at.
 - In the **Realistic** picture the light is worked out for the home as it is: the lamps throw shadows, light goes through
   open doors, comes back from the walls and shines in the floor, and mirrors show the room. It takes a second or two after
-  you come in, and again after a thing is moved. As in life, you get used to a dark room, and lamps change how all of it
-  looks. In [**Light** and **Economy**](3d-view.md#choose-the-picture-quality) the light is plainer.
+  you come in, and again after a thing is moved. As in life, a light turned off leaves the room dark, and you get used to it. In [**Light** and **Economy**](3d-view.md#choose-the-picture-quality) the light is plainer.
 - A front door with no sensor is shown shut while you are inside; one with a sensor is as it really is.
 
-A compact card opens the whole home, and there a room has the button.
+A compact card opens the whole home, and there the little man is.
 
-<!-- picture: a living room seen from inside at night, its lamps on, View from above under it -->
+<!-- picture: a living room seen from inside at night, its lamps on, a lamp's card beside it -->
+
+### Control things from inside
+
+Tap a thing, and its controls from the panel show beside it. Over such a thing the mouse is a hand.
+
+| Tap                                                           | What happens                                                        |
+| ------------------------------------------------------------- | ------------------------------------------------------------------- |
+| A lamp, one seen in the next room too                         | it is switched; drag its card sideways to dim it                    |
+| A curtain or a blind with a device                            | it opens or closes; a tap while it moves stops it                   |
+| An air conditioner, a thermostat, a fan, a purifier           | its card: on and off, the temperature                               |
+| A thing on a switch (a TV, a kettle, a towel rail), the robot | its card: tap it to turn the thing on or off, or to start the robot |
+| A garage door with an opener                                  | its card, which asks before it opens the door                       |
+
+A lamp's card goes by itself after a few seconds, the others when you tap elsewhere, look away or press Esc.
+
+### Walk round the home before the night
+
+**Walk round**, beside **Now** in the overview, is there while a light is on or a window or a door is open. It leads you
+at eye level from room to room, only through those with something to see to, the bedrooms last; in a home of several
+floors, floor by floor.
+
+- A bar tells what is on or open in the room. **Turn off** turns off its lights, and after a moment you go on; with a
+  window open too, you stay until **Next**. **Next** leaves everything as it is.
+- You can walk about, and tap things, on the way. **Next** leads on from wherever you are.
+- At the end it says how many lights you turned off and what is still open. **View from above** shows the home as you leave
+  it.
+- The cross (**Stop the round**) or Esc ends it where you are.
 
 ## A room's page
 

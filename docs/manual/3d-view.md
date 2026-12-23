@@ -54,8 +54,8 @@ open one, opens the choice of its roof (see
 [Roofs over terraces and balconies](roof.md#roofs-over-terraces-and-balconies)). Selecting a door in
 **Plan** brings the 3D close to it; when you let it go, the 3D goes back: see
 [Choose how a door looks](doors-and-windows.md#choose-how-a-door-looks). In **Preview** and on
-the dashboard a tap on a room opens it, in an open room a tap on a lamp switches it, and **Step inside** takes you into
-the room at eye level: see [The dashboard and the card](dashboard.md#see-a-room-from-inside).
+the dashboard a tap on a room opens it, in an open room a tap on a lamp switches it, and the little man (**Step inside**)
+takes you into the home at eye level: see [The dashboard and the card](dashboard.md#see-a-room-from-inside).
 
 ## Set the home view
 

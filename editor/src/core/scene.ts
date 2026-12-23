@@ -7,6 +7,7 @@ import {STOREY_SLAB, WALL, openingOut, pointIn, underStairs} from './geometry.ts
 import {closed, cutWells, openedTo, prism, toShapes} from './plan-shapes.ts';
 import {InsideView} from './inside-view.ts';
 import type {InsideControl} from './inside-view.ts';
+import {lightFor} from './eye-level.ts';
 import type {ViewFrame, ViewFromAbove} from './eye-level.ts';
 import {outline as itemOutline} from './layout.ts';
 import {doorLining, trimBoxes} from './trim.ts';
@@ -183,6 +184,8 @@ export interface PickHit {
   item: string | null;
   /** The lamp whose fitting was hit. */
   lamp: string | null;
+  /** The opening whose garage door was hit (from inside the home only). */
+  opening: string | null;
 }
 
 /** Direction to the sun or moon in world space and normalized intensities. */
@@ -979,12 +982,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let exposure = 1;
   const expose = (atEye: boolean): void => {
     renderer.toneMappingExposure = atEye ? exposure * inside.level.exposure : exposure;
+    insideLight.developed(renderer.toneMappingExposure, lightFor(inside.level.exposure, daylightNow()));
   };
   // viewMoving: the camera moved visibly a moment ago (OCCLUSION_SETTLE_MS): the frame is drawn without the occlusion
   function drawScene(view: THREE.Camera, viewMoving = false): void {
     if (lightedRealistic !== realMaterials()) applyAmb();
     expose(view === inside.camera);
-    insideLight.developed(renderer.toneMappingExposure);
     if (!realMaterials() || viewMoving) {
       renderer.render(scene, view);
       // the still frames start again once the view stops
@@ -4841,8 +4844,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       const door = buildGarageDoor(garageDoorSpot(opening.a, opening.b, into, offset, shape));
       for (const group of [door.upright, door.away])
         group.traverse(part => {
-          // a tap on the door picks the garage behind it, as a tap through a window does
-          part.raycast = () => {};
+          // from above a tap on the door picks the garage behind it, as a tap through a window does; from inside, the door
+          const hits = part.raycast.bind(part);
+          part.raycast = (ray, found) => {
+            if (inside.drawn) hits(ray, found);
+          };
+          part.userData.opening = opening.id;
         });
       (facadeOf(walls.openingSide[index]) ?? parent).add(door.upright);
       parent.add(door.away);
@@ -5592,7 +5599,6 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     sun.intensity *= windowSun() ? daylightShare : 1 - insideLight.shown;
     setWindowDaylight(daylightShare);
     expose(true);
-    insideLight.developed(renderer.toneMappingExposure);
     mirrors.take(scene, furn, String(thingsVersion), inside.camera, inside.inHome ? insideLight.shown : 0);
     drawScene(inside.camera, viewMoving);
     lensGlow.draw(insideLight.shown);
@@ -5731,6 +5737,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       inside: [r3(back.x), r3(-back.z)],
       item,
       lamp,
+      opening: hit.object.userData.opening ?? null,
     };
   }
   function lampShown(id: string): boolean {

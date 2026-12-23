@@ -81,13 +81,13 @@ panel**, goes up from inside a room to the view from above, or goes from a room 
 
 [Inside a room](dashboard.md#see-a-room-from-inside) (**Step inside**), in Preview and on the dashboard:
 
-| Keys   | What it does                      |
-| ------ | --------------------------------- |
-| W or ↑ | Walk ahead, and on to a staircase |
-| S or ↓ | Walk back                         |
-| A, D   | Step to the left, to the right    |
-| ← →    | Turn to the left, to the right    |
-| Esc    | Back to the view from above       |
+| Keys   | What it does                                                        |
+| ------ | ------------------------------------------------------------------- |
+| W or ↑ | Walk ahead, and on to a staircase                                   |
+| S or ↓ | Walk back                                                           |
+| A, D   | Step to the left, to the right                                      |
+| ← →    | Turn to the left, to the right                                      |
+| Esc    | Close a thing's card, end a round, then back to the view from above |
 
 W, A, S and D go by where the keys are, not by their letters: on a French keyboard they are Z, Q, S and D.
 

@@ -2709,6 +2709,14 @@
  "Dial": "Кольцо",
  "Step inside": "Зайти внутрь",
  "View from above": "Вид сверху",
- "Click the floor to walk, drag to look around. Keys: W A S D": "Клик по полу — идти, тяните — смотреть вокруг. Клавиши: W A S D",
- "Tap the floor to walk, drag to look around": "Коснитесь пола — идти, тяните — смотреть вокруг"
+ "Click the floor to walk, a device to control it. Drag to look around, W A S D to go": "Клик по полу — идти, по прибору — управлять. Тяните — смотреть вокруг, W A S D — ходить",
+ "Tap the floor to walk, a device to control it. Drag to look around": "Коснитесь пола — идти, прибора — управлять. Тяните — смотреть вокруг",
+ "Step inside: tap, or drag onto the floor": "Зайти внутрь: нажмите или перетащите на пол",
+ "Walk round": "Обойти дом",
+ "Walk through the rooms where a light is on, or a window or a door is open": "Пройти по комнатам, где горит свет либо открыто окно или дверь",
+ "A round of the home": "Обход дома",
+ "Stop the round": "Закончить обход",
+ "All rooms seen": "Все комнаты пройдены",
+ "{0, plural, one {# light on} other {# lights on}}": "{0, plural, one {Горит # лампа} few {Горят # лампы} many {Горит # ламп} other {Горят # лампы}}",
+ "{0, plural, one {# light turned off} other {# lights turned off}}": "{0, plural, one {Погашена # лампа} few {Погашены # лампы} many {Погашено # ламп} other {Погашено # лампы}}"
 }

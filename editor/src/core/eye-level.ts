@@ -81,17 +81,21 @@ const LAMP_BOUNCE = new THREE.Color(0xffd9ae);
 const EXPOSURE_LAMPLIT = 0.8;
 const EXPOSURE_DARK = 1.5;
 const GETS_USED_SECONDS = 0.45;
-// While the light that was worked out comes in, the eye keeps up with it: the room is never seen burnt out first.
+// To the dark more slowly, as an eye does: a light turned off is seen going, and only then what is there without it.
+const GETS_USED_TO_DARK_SECONDS = 0.9;
+// While the light that was worked out first comes in, the eye keeps up with it: the room is never seen burnt out, or black.
 const KEEPS_UP_SECONDS = 0.06;
 // By the light there is round the eye, once that is worked out: this much of it is developed as it is, by day and at night, and
-// what is lighter or darker is made even by most of the difference, so that a bright room still is brighter than a dim one.
+// what is lighter or darker is made even by a part of the difference: a bright room still is brighter than a dim one, at night
+// by much, when a lamp more or less is what one looks for.
 const EVEN_LIGHT_DAY = 0.3;
-const EVEN_LIGHT_NIGHT = 0.2;
-const GETS_USED_SHARE = 0.8;
-const LEAST_EXPOSURE = 0.08;
+const EVEN_LIGHT_NIGHT = 0.12;
+const GETS_USED_SHARE_DAY = 0.8;
+const GETS_USED_SHARE_NIGHT = 0.62;
+const LEAST_EXPOSURE = 0.05;
 // a garage with its door shut is dark, and looks it
 const MOST_EXPOSURE = 2.8;
-const EXPOSURE_SETTLED = 0.004;
+const EXPOSURE_SETTLED = 0.01;
 // The shaft over a staircase, seen going up: as high as the floor above it.
 const SHAFT_METRES = 2.6;
 // What keeps the sun out over the rooms lies this much over them: right on the walls it let a line of sun in under itself, as
@@ -119,6 +123,8 @@ export class EyeLevel {
   private flight: Flight | null = null;
   private shown = false;
   private cameAtOnce = false;
+  /** The light has been worked out once since one came in: from then on it goes out as a light does. */
+  private sawWorked = false;
 
   /** redraw: the view outside has come in between two frames. */
   constructor(redraw: () => void) {
@@ -166,6 +172,7 @@ export class EyeLevel {
     this.shown = false;
     this.group.visible = false;
     this.exposure = 1;
+    this.sawWorked = false;
   }
 
   /** One frame of the flight, `seconds` long; true while it is on. Once a flight out is over, the view is off (`on`). */
@@ -318,9 +325,14 @@ export class EyeLevel {
     const wanted = this.leaving ? 1 : exposureFor(light, room);
     // inside at once (motion reduced), it is used to it at once
     const comingIn = !this.leaving && light.worked > 0 && light.worked < 1;
-    const left = this.cameAtOnce ? 0 : Math.exp(-seconds / (comingIn ? KEEPS_UP_SECONDS : GETS_USED_SECONDS));
+    const darker = wanted > this.exposure;
+    let takes = GETS_USED_SECONDS;
+    if (comingIn && (!darker || !this.sawWorked)) takes = KEEPS_UP_SECONDS;
+    else if (darker && !this.leaving) takes = GETS_USED_TO_DARK_SECONDS;
+    if (light.worked === 1) this.sawWorked = true;
+    const left = this.cameAtOnce ? 0 : Math.exp(-seconds / takes);
     this.cameAtOnce = false;
-    // by how many times it is off, as an eye goes: from dark to light takes as long as from light to dark
+    // by how many times it is off, as an eye goes
     this.exposure = wanted * (this.exposure / wanted) ** left;
     if (Math.abs(this.exposure / wanted - 1) > EXPOSURE_SETTLED) return true;
     this.exposure = wanted;
@@ -369,10 +381,18 @@ function exposureFor({daylight, lampsOf, worked, roundEye}: EyeLight, room: stri
   const supposed = atNight + (1 - atNight) * daylight;
   if (roundEye === null || worked === 0) return supposed;
   const even = between(EVEN_LIGHT_NIGHT, EVEN_LIGHT_DAY, daylight);
-  const wanted = (even / Math.max(roundEye, 1e-3)) ** GETS_USED_SHARE;
+  const share = shareAt(daylight);
+  const wanted = (even / Math.max(roundEye, 1e-3)) ** share;
   const measured = Math.min(MOST_EXPOSURE, Math.max(LEAST_EXPOSURE, wanted));
   return supposed * (measured / supposed) ** worked;
 }
+
+// How much of a difference in light the eye makes even.
+const shareAt = (daylight: number): number => between(GETS_USED_SHARE_NIGHT, GETS_USED_SHARE_DAY, daylight);
+
+/** The light round the eye this much developing is for (exposureFor): what is lighter than that glares. */
+export const lightFor = (exposure: number, daylight: number): number =>
+  between(EVEN_LIGHT_NIGHT, EVEN_LIGHT_DAY, daylight) * Math.max(exposure, 1e-3) ** (-1 / shareAt(daylight));
 
 const BETWEEN_ROOMS = ' between';
 const SHAFT = ' shaft';

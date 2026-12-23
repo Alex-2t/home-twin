@@ -7,8 +7,8 @@ const shapes: Record<string, string> = {
   bulb: '<path d="M9 18h6m-5 3h4M8.5 14.5a6 6 0 1 1 7 0c-1 .7-1.5 1.5-1.5 3.5h-4c0-2-.5-2.8-1.5-3.5Z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
   moon: '<path d="M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z"/>',
-  // a person in a room: the home seen from inside, at eye level
-  inside: '<path d="M3 21V3h18v18"/><circle cx="12" cy="9.5" r="2.2"/><path d="M8 21v-3a4 4 0 0 1 8 0v3"/>',
+  // the little man (little-man.ts): the home seen from inside, at eye level
+  man: '<circle cx="12" cy="4.9" r="2.6"/><path d="M9.2 9.8h5.6a2 2 0 0 1 2 2v4.4h-2.1l-.6 5.3H9.9l-.6-5.3H7.2v-4.4a2 2 0 0 1 2-2Z"/>',
   cube: '<path d="m12 3 9 5v9l-9 5-9-5V8zM3 8l9 5 9-5m-9 5v9M7.5 5.5l9 5"/>',
   layers: '<path d="m12 3 10 6-10 6L2 9Zm-9 11 9 5 9-5M3 18l9 5 9-5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

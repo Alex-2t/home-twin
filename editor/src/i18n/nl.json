@@ -2709,6 +2709,14 @@
  "Dial": "Draaiknop",
  "Step inside": "Naar binnen",
  "View from above": "Bovenaanzicht",
- "Click the floor to walk, drag to look around. Keys: W A S D": "Klik op de vloer om te lopen, sleep om rond te kijken. Toetsen: W A S D",
- "Tap the floor to walk, drag to look around": "Tik op de vloer om te lopen, sleep om rond te kijken"
+ "Click the floor to walk, a device to control it. Drag to look around, W A S D to go": "Klik op de vloer om te lopen, op een apparaat om het te bedienen. Sleep om rond te kijken, W A S D om te lopen",
+ "Tap the floor to walk, a device to control it. Drag to look around": "Tik op de vloer om te lopen, op een apparaat om het te bedienen. Sleep om rond te kijken",
+ "Step inside: tap, or drag onto the floor": "Naar binnen: tik, of sleep naar de vloer",
+ "Walk round": "Rondje lopen",
+ "Walk through the rooms where a light is on, or a window or a door is open": "Langs de kamers lopen waar licht brandt, of een raam of deur openstaat",
+ "A round of the home": "Rondje door het huis",
+ "Stop the round": "Rondje stoppen",
+ "All rooms seen": "Alle kamers gezien",
+ "{0, plural, one {# light on} other {# lights on}}": "{0, plural, one {# lamp aan} other {# lampen aan}}",
+ "{0, plural, one {# light turned off} other {# lights turned off}}": "{0, plural, one {# lamp uitgezet} other {# lampen uitgezet}}"
 }

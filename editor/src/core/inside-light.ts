@@ -98,6 +98,7 @@ export class InsideLight {
       htInside: {value: 0},
       htFilm: {value: 0},
       htGlow: {value: 1},
+      htUsedTo: {value: 1},
       htWhite: {value: new THREE.Vector3(1, 1, 1)},
       htRoomMin: {value: new THREE.Vector3(-1e3, -1e3, -1e3)},
       htRoomMax: {value: new THREE.Vector3(1e3, 1e3, 1e3)},
@@ -119,9 +120,13 @@ export class InsideLight {
 
   layerOf = (light: THREE.Light): number => this.reach.layerOf(light);
 
-  /** How brightly the picture is about to be developed: what shines itself is to look as bright on it as ever. */
-  developed(exposure: number): void {
+  /**
+   * How brightly the picture is about to be developed: what shines itself is to look as bright on it as ever; and the light
+   * round the eye that is right for: another room, lighter than that, is seen through its door as the eye sees it, not white.
+   */
+  developed(exposure: number, eyeUsedTo: number): void {
     this.uniforms.htGlow.value = GLOW_SEEN / Math.max(exposure, 1e-3);
+    this.uniforms.htUsedTo.value = eyeUsedTo;
   }
 
   /** How light it is round the eye, once known. */

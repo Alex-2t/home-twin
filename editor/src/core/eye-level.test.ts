@@ -41,13 +41,19 @@ test('a room with no light at all stays dark', () => {
   assert.ok(exposure < 3, `${exposure}`);
 });
 
-test('from a bright room into a dark one the eye gets used to it in a second or two, and as long back', () => {
+test('from a bright room into a dark one the eye gets used to it in seconds, and back at once', () => {
   const level = inRoom();
-  usedTo(level, {roundEye: 2});
-  const intoDark = usedTo(level, {roundEye: 0.1}).frames;
-  const back = usedTo(level, {roundEye: 2}).frames;
-  assert.ok(intoDark > 30 && intoDark < 240, `${intoDark} frames`);
-  assert.ok(Math.abs(intoDark - back) <= 1, `${intoDark} and ${back} frames`);
+  const inBright = usedTo(level, {roundEye: 2}).exposure;
+  const inDark = usedTo(inRoom(), {roundEye: 0.1}).exposure;
+  const developedFor = (seconds: number, roundEye: number): number => {
+    for (let time = 0; time < seconds; time += FRAME_SECONDS)
+      level.adapt(light({roundEye}), 'living', FRAME_SECONDS);
+    return level.exposure;
+  };
+  // the light goes: it is dark first
+  assert.ok(developedFor(0.3, 0.1) < inDark * 0.6);
+  assert.ok(developedFor(3, 0.1) > inDark * 0.9);
+  assert.ok(developedFor(1.5, 2) < inBright * 1.1);
 });
 
 test('while the worked out light comes in, the picture is never burnt out: the eye keeps up with it', () => {

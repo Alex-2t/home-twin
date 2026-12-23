@@ -110,6 +110,7 @@ export const INSIDE_PARS_GLSL = `
 uniform float htInside;
 uniform float htFilm;
 uniform float htGlow;
+uniform float htUsedTo;
 uniform vec3 htWhite;
 ${LIGHT_GRIDS_GLSL}
 ${FILM_GLSL}
@@ -207,10 +208,15 @@ export const INSIDE_SHEER_LIGHT_GLSL = `
     }
 `;
 
+// How much of what is lighter than the light the eye is used to is made even, spot by spot.
+const EVENED_GLARE = 0.55;
 /** Before the picture is developed the eye takes the light of the room it is in for white, more or less. */
 export const INSIDE_WHITE_GLSL = `
 #if defined( TONE_MAPPING )
     gl_FragColor.rgb*=mix(vec3(1.0),htWhite,htInside);
+    // an eye looking through a door into a lighter room sees what is there, where a film shows white
+    if(htShare>0.0)
+      gl_FragColor.rgb*=mix(1.0,pow(max(htRoomMean/htUsedTo,1.0),-${EVENED_GLARE}),htShare);
     vec3 htFilmSeen=htFilm>0.0?htFilmed(gl_FragColor.rgb*toneMappingExposure):vec3(0.0);
 #include <tonemapping_fragment>
     gl_FragColor.rgb=mix(gl_FragColor.rgb,htFilmSeen,htFilm);

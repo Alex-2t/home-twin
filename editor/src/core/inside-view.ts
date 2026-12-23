@@ -10,7 +10,7 @@ import {EYE_HEIGHT_METRES, EyeWalk, LEVEL_PITCH} from './eye-walk.ts';
 import {STOREY_SLAB, pointIn} from './geometry.ts';
 import {outline as itemOutline} from './layout.ts';
 import {stairClimb} from './stairs.ts';
-import {clearestLook, seesFar, standsFree, standingPlace, walkMap, wayTo} from './walk-map.ts';
+import {clearestLook, seesFar, standsFree, standingNear, standingPlace, walkMap, wayTo} from './walk-map.ts';
 import type {EyeLight, ViewFrame, ViewFromAbove} from './eye-level.ts';
 import type {WalkKeys} from './eye-walk.ts';
 import type {Item3d} from './furniture3d.ts';
@@ -77,14 +77,18 @@ export interface InsideControl {
   isOn(): boolean;
   /** Whether there is floor to stand on in a room. */
   mayEnter(room: string): boolean;
-  /** Down into a room, smoothly from the view there is. */
-  enter(room: string): void;
+  /** Down into a room, smoothly from the view there is; at: to this spot of it; facing: looking at this one. */
+  enter(room: string, spot?: {at?: Point; facing?: Point}): void;
+  /** Marks where one would stand coming down to a spot of a room, on the view from above; null: no mark. */
+  showLanding(landing: {room: string; at: Point} | null): void;
   /** Back above, to the view from above there is now or is being flown to; not animated: at once. */
   leave(animated?: boolean): void;
-  /** Walks to a room of the floor shown, or is there at once when there is no way. */
-  goToRoom(room: string): void;
+  /** Walks to a room of the floor shown, or is there at once when there is no way; facing: to look at this spot there. */
+  goToRoom(room: string, facing?: Point): void;
   /** Walks to the spot of the page tapped (hit: what is there): on the floor, up to a thing or a wall, along a staircase. */
   goTo(x: number, y: number, hit: TappedThing | null): void;
+  /** Whether the mouse is over a thing a tap controls: no ring on the floor behind it. */
+  overThing(over: boolean): void;
   /** Whether something hit stands before a point of the home, seen from where one is. */
   hides(hit: TappedThing, point: Point, height: number): boolean;
   /** Which way one looks, on the plan: a vector 1 m long. */
@@ -136,6 +140,8 @@ const RING_OUTER_METRES = 0.2;
 const RING_INNER_METRES = 0.165;
 const RING_HOVER_OPACITY = 0.55;
 const RING_GOING_OPACITY = 0.9;
+// The mark of where one would stand, seen from above, is so many times the one on the floor before one's feet.
+const LANDING_TIMES = 1.7;
 
 export class InsideView implements InsideControl {
   /** The sky, the ceilings and the marks on the floor: scene.ts puts it in the scene. */
@@ -156,6 +162,7 @@ export class InsideView implements InsideControl {
   private room: string | null = null;
   private keys: WalkKeys = {ahead: 0, right: 0, turn: 0};
   private hovered: [number, number] | null = null;
+  private onThing = false;
   private lastStepAt = 0;
 
   constructor(home: InsideHome) {
@@ -233,18 +240,32 @@ export class InsideView implements InsideControl {
     return this.placeIn(roomId, [1, 0]) !== null;
   }
 
-  enter(roomId: string): void {
+  showLanding(landing: {room: string; at: Point} | null): void {
+    if (landing) this.keepUp();
+    const place = landing && this.placeIn(landing.room, [1, 0], landing.at);
+    const {ring} = this;
+    // seen from metres above: larger, and over the furniture
+    ring.scale.setScalar(place ? LANDING_TIMES : 1);
+    ring.material.depthTest = !place;
+    ring.material.opacity = RING_GOING_OPACITY;
+    ring.visible = !!place;
+    if (place) ring.position.set(place.p[0], ring.position.y, -place.p[1]);
+    this.home.redraw();
+  }
+
+  enter(roomId: string, {at, facing}: {at?: Point; facing?: Point} = {}): void {
     if (this.isOn()) return;
     // a floor may have been added over this one since
     this.builtFor = '';
     this.keepUp();
     const above = this.home.viewAbove(false);
     // the way the view from above looks, on the plan: coming down does not turn one round
-    const place = this.placeIn(roomId, [-Math.sin(above.theta), Math.cos(above.theta)]);
+    const place = this.placeIn(roomId, [-Math.sin(above.theta), Math.cos(above.theta)], at);
     if (!place) return;
+    if (facing) place.yaw = yawTo(facing, place);
     this.level.grounded = this.listeners?.onGround() ?? false;
     // on the way out of this very room: back to where one stood
-    if (!this.level.on || roomId !== this.room)
+    if (!this.level.on || roomId !== this.room || at || facing)
       this.walk.place({p: place.p, z: 0, yaw: place.yaw, pitch: LEVEL_PITCH});
     this.room = roomId;
     this.climb = this.awaited = null;
@@ -255,10 +276,14 @@ export class InsideView implements InsideControl {
     this.home.redraw();
   }
 
-  /** Where one stands on coming into a room looking this way; null: no such room, or no floor to stand on in it. */
-  private placeIn(roomId: string, look: Vector): StandingPlace | null {
+  /**
+   * Where one stands on coming into a room looking this way: where one sees most of it, or by the spot asked for; null: no such
+   * room, or no floor to stand on in it.
+   */
+  private placeIn(roomId: string, look: Vector, at?: Point): StandingPlace | null {
     const room = this.home.floor()?.rooms.find(found => found.id === roomId);
-    return room && this.map ? standingPlace(this.map, room.polygon, look) : null;
+    if (!room || !this.map) return null;
+    return at ? standingNear(this.map, room.polygon, at, look) : standingPlace(this.map, room.polygon, look);
   }
 
   leave(animated = true): void {
@@ -268,13 +293,14 @@ export class InsideView implements InsideControl {
     this.input.release();
     this.climb = this.awaited = null;
     this.hovered = null;
+    this.onThing = false;
     this.level.leave(this.home.viewAbove(true), animated && !this.home.reducedMotion());
     if (!this.level.on) this.home.onSwitch(false);
     if (wasInside) this.listeners?.onInside(false);
     this.home.redraw();
   }
 
-  goToRoom(roomId: string): void {
+  goToRoom(roomId: string, facing?: Point): void {
     if (!this.isOn() || this.walk.climbing()) return;
     this.keepUp();
     const room = this.home.floor()?.rooms.find(found => found.id === roomId);
@@ -283,6 +309,7 @@ export class InsideView implements InsideControl {
     const middle = middleOf(room.polygon);
     const place = this.placeIn(roomId, [middle[0] - p[0], middle[1] - p[1]]);
     if (!place) return;
+    if (facing) place.yaw = yawTo(facing, place);
     const way = wayTo(this.map, p, place.p);
     if (way) this.walk.walk(way.slice(1), {turning: true, endYaw: place.yaw});
     else this.walk.place({p: place.p, z: 0, yaw: place.yaw, pitch: LEVEL_PITCH});
@@ -293,6 +320,12 @@ export class InsideView implements InsideControl {
     const eye = this.camera.position;
     const toHit = eye.distanceTo(spotOf(hit.p, hit.height));
     return toHit < eye.distanceTo(spotOf(point, height)) - HIDDEN_BEHIND_METRES;
+  }
+
+  overThing(over: boolean): void {
+    if (over === this.onThing) return;
+    this.onThing = over;
+    this.home.redraw();
   }
 
   goTo(x: number, y: number, hit: TappedThing | null): void {
@@ -542,7 +575,7 @@ export class InsideView implements InsideControl {
     }
     if (this.walk.onWay()) return;
     this.ring.visible = false;
-    if (!this.hovered || !this.map) return;
+    if (!this.hovered || this.onThing || !this.map) return;
     const spot = this.floorUnder(...this.hovered);
     if (!spot || !standsFree(this.map, spot)) return;
     this.ring.position.set(spot[0], this.ring.position.y, -spot[1]);
@@ -587,6 +620,15 @@ function stairWays(floor: ShownFloor, floorAbove: boolean): StairWay[] {
 }
 
 const spotOf = (p: Point, height: number): THREE.Vector3 => new THREE.Vector3(p[0], height, -p[1]);
+
+// A spot nearer than this is under one's feet, or over one's head: the best look round is kept.
+const FACED_FROM_METRES = 0.8;
+
+/** The way to look from a place to have a spot straight ahead, radians. */
+function yawTo(spot: Point, {p, yaw}: StandingPlace): number {
+  const [x, y] = [spot[0] - p[0], spot[1] - p[1]];
+  return Math.hypot(x, y) < FACED_FROM_METRES ? yaw : Math.atan2(y, x);
+}
 
 const middleOf = (outline: Outline): Point => {
   const xs = outline.map(([x]) => x);

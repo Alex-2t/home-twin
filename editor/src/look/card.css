@@ -168,6 +168,205 @@ p {
   color: var(--muted);
   font-size: 11px;
 }
+/* The controls of a thing tapped in the home seen from inside, beside it (look.ts showThing): the panel's own tile on glass. */
+.thing-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  width: min(300px, calc(100% - 24px));
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 22px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 9%, transparent), transparent 55%),
+    color-mix(in srgb, var(--card) 66%, transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  backdrop-filter: blur(26px) saturate(1.5);
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent),
+    0 18px 48px rgb(0 0 0 / 40%);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.thing-card[hidden] {
+  display: none;
+}
+/* its own name leads nowhere from here, and is not dimmed for that */
+.thing-card .vacuum-open:disabled {
+  opacity: 1;
+}
+/* one device, over the whole card, however wide the page */
+.thing-card .tiles {
+  grid-template-columns: minmax(0, 1fr);
+  animation: thing-in 0.18s ease-out;
+}
+.thing-card .tiles > :is(.tile, .air-row, .ac-control, .vacuum-card) {
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+@keyframes thing-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thing-card .tiles {
+    animation: none;
+  }
+}
+/* A round of the home (look.ts roundBar): the room one is in, what is left on or open in it, and the way on. */
+.round-bar {
+  position: absolute;
+  left: calc((100% - var(--panel-w, 0px)) / 2);
+  bottom: 108px;
+  z-index: 6;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(560px, calc(100% - var(--panel-w, 0px) - 140px));
+  padding: 14px 8px 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 24px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 9%, transparent), transparent 55%),
+    color-mix(in srgb, var(--card) 68%, transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  backdrop-filter: blur(26px) saturate(1.5);
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent),
+    0 18px 48px rgb(0 0 0 / 40%);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.round-bar[hidden] {
+  display: none;
+}
+/* how far the round is: a part for each room */
+.round-track {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 5px;
+  display: flex;
+  gap: 4px;
+}
+.round-track i {
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
+  transition: background 0.4s;
+}
+.round-track i.now {
+  background: #ffb547;
+}
+.round-track i.seen {
+  background: color-mix(in srgb, #ffb547 55%, transparent);
+}
+.round-chip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  transition:
+    background 0.5s,
+    box-shadow 0.5s;
+}
+.round-chip svg {
+  width: 19px;
+  height: 19px;
+}
+.round-chip.lit {
+  background: #ffd58f;
+  color: #6b4513;
+  box-shadow: 0 0 18px 1px rgb(255 213 143 / 50%);
+}
+.round-chip.done {
+  background: color-mix(in srgb, #5fbf8a 30%, transparent);
+  color: #7fdca8;
+}
+.round-text {
+  min-width: 96px;
+}
+.round-text strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.round-text small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.round-acts {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.round-acts button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.round-acts button:hover {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.round-acts .round-main {
+  background: var(--ink);
+  color: var(--paper);
+}
+.round-acts .round-main:hover {
+  background: color-mix(in srgb, var(--ink) 88%, var(--paper));
+}
+.round-acts .round-main.lit {
+  background: #ffd58f;
+  color: #4a2f0c;
+}
+.round-acts .round-main.lit:hover {
+  background: #ffe0ab;
+}
+.round-acts svg {
+  width: 16px;
+  height: 16px;
+}
+.round-stop {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 40px;
+  background: transparent;
+  color: var(--muted);
+}
+.round-stop:hover {
+  color: var(--ink);
+}
+.round-stop svg {
+  width: 15px;
+  height: 15px;
+}
 .view-controls {
   position: absolute;
   left: 21px;
@@ -180,6 +379,49 @@ p {
   border-radius: 12px;
   background: #fffef8f7;
   border: 1px solid #e0e3d6;
+}
+/* The little man (look.ts manButton): taken from his button and dragged onto the 3D, his feet where one would stand. */
+.man-btn {
+  cursor: grab;
+  touch-action: none;
+}
+.man-btn[aria-pressed='true'] {
+  cursor: pointer;
+  background: var(--ink);
+  color: var(--paper);
+}
+.man-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.view-controls .man-btn svg {
+  width: 19px;
+  height: 19px;
+}
+.man-dragged {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  color: #ffb547;
+  filter: drop-shadow(0 3px 5px rgb(0 0 0 / 45%));
+  pointer-events: none;
+}
+.man-dragged[hidden] {
+  display: none;
+}
+.man-dragged svg {
+  display: block;
+  width: 52px;
+  height: 52px;
+  /* his feet on the spot pointed at */
+  margin-bottom: -5px;
+  fill: currentcolor;
+  stroke: rgb(0 0 0 / 35%);
+  stroke-width: 0.6;
+}
+.man-dragged.off {
+  opacity: 0.45;
 }
 /* Into the room opened, and back above it (look.ts insideBar): over the room buttons, in the middle of what the panel leaves
    of the 3D; on a phone at the right, across from the view's own buttons. */
@@ -3190,6 +3432,29 @@ div.tile:not(.wide) {
   }
   .inside-hint {
     max-width: 250px;
+  }
+  /* over the view's own buttons, as wide as the strip; the buttons in a row of their own */
+  .round-bar {
+    left: 10px;
+    right: 10px;
+    bottom: 64px;
+    transform: none;
+    width: auto;
+    max-width: none;
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .round-text {
+    flex: 1;
+  }
+  .round-acts {
+    order: 1;
+    flex: 1 0 100%;
+    padding-right: 6px;
+  }
+  .round-acts button {
+    flex: 1;
+    justify-content: center;
   }
   .view-controls .divider,
   .view-controls [data-action='plus'],

@@ -12,7 +12,7 @@ import {migrate} from './plan.ts';
 import {planWalls} from './plan-scene.ts';
 import {stairClimb} from './stairs.ts';
 import {storeyBelow, storeyFurniture, storeysOf, withStoreyShown} from './storeys.ts';
-import {clearestLook, seesFar, standingPlace, stepOnFloor, walkMap, wayTo} from './walk-map.ts';
+import {clearestLook, seesFar, standingNear, standingPlace, stepOnFloor, walkMap, wayTo} from './walk-map.ts';
 import type {WalkMap} from './walk-map.ts';
 import type {FurnitureItem, MultiPolygon, Plan, Point} from './types.ts';
 
@@ -80,6 +80,9 @@ for (const home of HOMES)
         assert.ok(place, `${name}, ${room.name}: a place to stand`);
         assert.ok(pointIn(place.p, room.polygon), `${name}, ${room.name}: in the room`);
         assert.ok(!inWalls(place.p, walls), `${name}, ${room.name}: not in a wall`);
+        // put down by the little man at its corner, one stands in it too
+        const near = standingNear(map, room.polygon, room.polygon[0], [0, 1]);
+        assert.ok(near && pointIn(near.p, room.polygon) && !inWalls(near.p, walls), `${name}, ${room.name}`);
         return {room, place};
       });
       const start = places[0];

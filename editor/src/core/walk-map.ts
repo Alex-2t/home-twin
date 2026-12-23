@@ -326,6 +326,8 @@ const SEEN_WORTH = 1.6;
 const SAME_WAY_WORTH = 0.35;
 // A place on the free floor over one in a chair.
 const OVER_LOW_COST = 0.6;
+// Free floor this much further off is still taken first.
+const OVER_LOW_METRES = 1;
 
 /**
  * The place in a room that shows most of it, and the way to look there: as far as one sees over the low things, nothing tall
@@ -356,6 +358,28 @@ export function standingPlace(map: WalkMap, room: Outline, look: Vector): Standi
     bestWorth = worth;
   }
   return best;
+}
+
+/**
+ * The free floor of a room nearest a spot, and the way to look there; `look` as for standingPlace. null: there is no floor to
+ * stand on in the room.
+ */
+export function standingNear(map: WalkMap, room: Outline, spot: Point, look: Vector): StandingPlace | null {
+  let nearest = -1;
+  let least = Infinity;
+  for (let cell = 0; cell < map.standable.length; cell++) {
+    if (!map.standable[cell]) continue;
+    const centre = centreOf(map, cell);
+    // over a chair only where there is nowhere else
+    const apart =
+      Math.hypot(centre[0] - spot[0], centre[1] - spot[1]) + (map.free[cell] ? 0 : OVER_LOW_METRES);
+    if (apart >= least || !pointIn(centre, room)) continue;
+    least = apart;
+    nearest = cell;
+  }
+  if (nearest < 0) return null;
+  const p = centreOf(map, nearest);
+  return {p, yaw: clearestLook(map, p, Math.atan2(look[1], look[0])).yaw};
 }
 
 /**

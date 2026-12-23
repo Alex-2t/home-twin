@@ -2630,6 +2630,14 @@
  "Dial": "Drejeskive",
  "Step inside": "Gå indenfor",
  "View from above": "Set oppefra",
- "Click the floor to walk, drag to look around. Keys: W A S D": "Klik på gulvet for at gå, træk for at se dig omkring. Taster: W A S D",
- "Tap the floor to walk, drag to look around": "Tryk på gulvet for at gå, træk for at se dig omkring"
+ "Click the floor to walk, a device to control it. Drag to look around, W A S D to go": "Klik på gulvet for at gå, på en enhed for at styre den. Træk for at se dig omkring, W A S D for at gå",
+ "Tap the floor to walk, a device to control it. Drag to look around": "Tryk på gulvet for at gå, på en enhed for at styre den. Træk for at se dig omkring",
+ "Step inside: tap, or drag onto the floor": "Gå indenfor: tryk, eller træk ned på gulvet",
+ "Walk round": "Gå en runde",
+ "Walk through the rooms where a light is on, or a window or a door is open": "Gå gennem de rum, hvor lyset er tændt, eller et vindue eller en dør er åben",
+ "A round of the home": "Runde i hjemmet",
+ "Stop the round": "Afslut runden",
+ "All rooms seen": "Alle rum er set",
+ "{0, plural, one {# light on} other {# lights on}}": "{0, plural, one {# lampe tændt} other {# lamper tændt}}",
+ "{0, plural, one {# light turned off} other {# lights turned off}}": "{0, plural, one {# lampe slukket} other {# lamper slukket}}"
 }

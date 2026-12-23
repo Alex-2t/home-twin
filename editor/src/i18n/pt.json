@@ -2709,6 +2709,14 @@
  "Dial": "Seletor circular",
  "Step inside": "Entrar",
  "View from above": "Vista de cima",
- "Click the floor to walk, drag to look around. Keys: W A S D": "Clique no chão para andar, arraste para olhar em volta. Teclas: W A S D",
- "Tap the floor to walk, drag to look around": "Toque no chão para andar, arraste para olhar em volta"
+ "Click the floor to walk, a device to control it. Drag to look around, W A S D to go": "Clique no chão para andar, num dispositivo para o controlar. Arraste para olhar em volta, W A S D para se mover",
+ "Tap the floor to walk, a device to control it. Drag to look around": "Toque no chão para andar, num dispositivo para o controlar. Arraste para olhar em volta",
+ "Step inside: tap, or drag onto the floor": "Entrar: toque, ou arraste para o chão",
+ "Walk round": "Dar uma volta",
+ "Walk through the rooms where a light is on, or a window or a door is open": "Passar pelas divisões com uma luz acesa, ou uma janela ou porta aberta",
+ "A round of the home": "Volta pela casa",
+ "Stop the round": "Terminar a volta",
+ "All rooms seen": "Todas as divisões vistas",
+ "{0, plural, one {# light on} other {# lights on}}": "{0, plural, one {# luz acesa} other {# luzes acesas}}",
+ "{0, plural, one {# light turned off} other {# lights turned off}}": "{0, plural, one {# luz apagada} other {# luzes apagadas}}"
 }
