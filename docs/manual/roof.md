@@ -109,11 +109,15 @@ outdoor room is one with a railing on some side (click its outer wall, then **�
 garden.
 
 At first, an outdoor room with walls all round (a covered patio, a porch, a loggia) is under the house's roof. One with
-a railing on some side, or a garden, is open. Open ones are outlined with a dashed line and marked **No roof**.
+a railing on some side, or a garden, is open. On the plan, open ones are outlined with a dashed line.
 
-1. Click (or tap) the outdoor room, on the house in 3D or on the plan. With a mouse it shows **Choose its roof** first.
-   The step opens with the 3D large and the plan in the small window: a click on that window makes the plan large.
-2. In the pictures that open beside it, pick **No roof**, **The house’s roof**, **Shed roof** or **Flat roof**.
+1. Once the house has a roof, an open terrace or balcony carries a button with a plus and the word **Roof**, on the house
+   in 3D and on the plan. Press it. One behind the house shows its button in 3D when you turn the house. A garden has no
+   button, nor has a room with walls all round that you opened with **No roof**.
+2. In the pictures that open, pick **No roof**, **The house’s roof**, **Shed roof** or **Flat roof**.
+
+To change the roof later, click (or tap) the terrace or the balcony itself, in 3D or on the plan. Every outdoor room with no
+floor over it, a garden too, is also listed in the side panel: expand **Roof** and look under **Terraces and balconies**.
 
 **Shed roof** and **Flat roof** are the room's own roof, apart from the house's:
 
@@ -217,8 +221,8 @@ Open **Environment** and pick a roof form. **Sky island** also offers **Outside*
 
 **I moved a wall. Do I have to redo the roof?** No. The roof is built from the walls each time and follows them.
 
-**How do I put a roof over the balcony?** Click the balcony in **Environment**, on the house in 3D or on the
-plan, and pick **Shed roof** or **Flat roof**. The house needs a roof first.
+**How do I put a roof over the balcony?** Give the house a roof first. Then, in **Environment**, press the button with a plus
+and the word **Roof** on the balcony, and pick **Shed roof** or **Flat roof**.
 
 **Can the garage have a different roof from the house?** Not a different form: the whole house shares one roof. The
 garage gets its own piece at its own height, and you can change its ends on the plan.

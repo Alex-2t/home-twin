@@ -49,7 +49,8 @@ split line instead.
   screen points: → to the right as you see it, ↑ away from you. See [Keyboard shortcuts](keyboard.md).
 
 In the editor, you select and change things on the plan, and dragging in the 3D moves the view. One thing is chosen in the 3D
-too: in **Environment**, once the house has a roof, a click on a terrace or a balcony opens the choice of its roof (see
+too: in **Environment**, once the house has a roof, a click on a terrace or a balcony, or on the button with a plus on an
+open one, opens the choice of its roof (see
 [Roofs over terraces and balconies](roof.md#roofs-over-terraces-and-balconies)). Selecting a door in
 **Plan** brings the 3D close to it; when you let it go, the 3D goes back: see
 [Choose how a door looks](doors-and-windows.md#choose-how-a-door-looks). In **Preview** and on

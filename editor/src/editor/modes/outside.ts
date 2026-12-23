@@ -55,8 +55,10 @@ import {coveringSample, deckSample} from '../../core/roof3d.ts';
 import {hexNum, isHex, snapColor} from '../../core/color.ts';
 import {shownStorey, storeysOf} from '../../core/storeys.ts';
 import {pointIn} from '../../core/geometry.ts';
+import {outdoorKind} from '../../core/overview.ts';
 import {modelTaps} from '../../look/model-tap.ts';
 import {$, closePop, el, esc, panelPop, find, settingTip} from '../ui.ts';
+import {createRoofInvites} from '../roof-invites.ts';
 import {icon} from '../icons.ts';
 import {FONT, pal} from '../draw.ts';
 import type {
@@ -476,6 +478,44 @@ export function outsideMode(ed: Editor): OutsideMode {
     return (plan && outdoorParts(ed.plan, plan).find(part => part.key === key)) ?? null;
   }
 
+  /**
+   * Whether an outdoor room with no roof is offered one in words ("+ Roof" on it). A garden is not, nor a room whose roof was
+   * taken off by hand (a patio's frame kept as a pergola): both take a press all the same.
+   */
+  function isOffered({room, key, own, covered}: OutdoorPart): boolean {
+    if (own || covered || outdoorKind(room.name) === 'garden') return false;
+    return roof()?.rooms?.[key] !== false;
+  }
+
+  /** The outdoor rooms by name in the panel, each with its roof now: a press opens the same choice as on the room itself. */
+  function roomRows(parts: OutdoorPart[]): HTMLElement[] {
+    const rows = parts.map(part => {
+      const now = roomRoofOf(part);
+      const [, label, picture] = ROOM_ROOFS.find(([kind]) => kind === now)!; // it has every kind
+      const name = part.room.name || t('Room');
+      const row = el(
+        `<button class="roof-room-row"><svg viewBox="0 0 32 26" width="28" height="23" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${picture}</svg><span><b>${esc(name)}</b><small>${esc(t(label))}</small></span>${icon('right', 14)}</button>`,
+      );
+      row.onclick = () => {
+        const {right, top} = row.getBoundingClientRect();
+        chooseRoomRoof(part, right + POPUP_GAP, top);
+      };
+      // which room it is: lit on the plan while the mouse is over its row
+      row.onpointerenter = () => light(part.key);
+      row.onpointerleave = () => light(null);
+      return row;
+    });
+    const title = el(`<span class="roof-label">${esc(t('Terraces and balconies'))}</span>`);
+    return [title, ...rows];
+  }
+
+  /** The outdoor room lit on the plan; null: none. */
+  function light(key: string | null): void {
+    if (key === hoveredPart) return;
+    hoveredPart = key;
+    ed.draw();
+  }
+
   /** An outdoor room pressed: its roofs as pictures beside the pointer; a slope of its own is set there too. */
   function chooseRoomRoof(pressed: OutdoorPart, x: number, y: number): void {
     const box = el(`<div class="roof-room"></div>`);
@@ -589,6 +629,16 @@ export function outsideMode(ed: Editor): OutsideMode {
     return [left, bottom];
   }
 
+  /** The shapes the buttons over the outdoor rooms were last looked at for. */
+  let invitedFor = '';
+  const invites = createRoofInvites({
+    view: () => ed.view,
+    isShown: () => !!roof() && is3dOurs() && ed.role('3d') !== 'win',
+    parts: () => outdoorParts(ed.plan, roof() ?? {form: 'flat'}),
+    isOffered,
+    choose: part => chooseRoomRoof(part, ...besideIn3d(part)),
+  });
+
   const taps = modelTaps((x, y) => {
     const part = partIn3d(x, y);
     if (!part) return;
@@ -619,10 +669,7 @@ export function outsideMode(ed: Editor): OutsideMode {
       tip.style.left = `${mouse.clientX}px`;
       tip.style.top = `${mouse.clientY}px`;
     }
-    const partKey = part?.key ?? null;
-    if (partKey === hoveredPart) return;
-    hoveredPart = partKey;
-    ed.draw();
+    light(part?.key ?? null);
   }
   addEventListener('pointermove', event => {
     const isLooking =
@@ -650,6 +697,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     hovered = null;
     hoveredPart = null;
     tip.hidden = true;
+    invites.stop();
     ed.v.cv.style.cursor = '';
     // Selecting the top storey during enter can already refresh the exterior.
     // A floor must always open cut away, even if that refresh showed the roof.
@@ -663,6 +711,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     if (top && top !== shownStorey(ed.plan).id) ed.showStorey(top);
     ed.syncEnvironment();
     fetchSkeleton();
+    invites.start();
   };
 
   // ---------- the roof plan over the plan ----------
@@ -687,6 +736,10 @@ export function outsideMode(ed: Editor): OutsideMode {
     };
     g.save();
     const shapesDrawn = currentShapes();
+    if (invitedFor !== shapesKey) {
+      invitedFor = shapesKey;
+      invites.changed();
+    }
     // what can be turned is worked out once this drawing, and the 3D's of the same change, are done
     if (turnsKey !== shapesKey && turnsAskedFor !== shapesKey) {
       turnsAskedFor = shapesKey;
@@ -772,8 +825,9 @@ export function outsideMode(ed: Editor): OutsideMode {
       g.stroke();
       g.setLineDash([]);
       const [x, y] = v.S(boxMiddle(part.room.polygon));
-      const label = lit ? t('Choose its roof') : t('No roof');
-      chip(label, x, y, lit ? pal.acc : 'rgba(20,22,26,0.82)');
+      const offered = isOffered(part);
+      const label = lit ? t('Choose its roof') : offered ? `+ ${t('Roof')}` : t('No roof');
+      chip(label, x, y, lit || offered ? pal.acc : 'rgba(20,22,26,0.82)');
     }
     g.restore();
 
@@ -845,6 +899,8 @@ export function outsideMode(ed: Editor): OutsideMode {
   // ---------- the side panel ----------
   m.refresh = () => {
     if (ed.mode !== m) return;
+    invites.changed();
+    light(null); // the rows are made again: the one under the mouse is left without a word
     const plan = roof();
     $('tools').innerHTML = '';
     const side = $('side-body');
@@ -914,6 +970,12 @@ export function outsideMode(ed: Editor): OutsideMode {
     if (!plan) {
       box.append(el(`<p class="roof-hint">${esc(t('Pick a form: the roof follows the walls.'))}</p>`));
       return;
+    }
+    const outdoor = outdoorParts(ed.plan, plan);
+    if (outdoor.length) {
+      const rooms = el(`<div class="roof-rooms"></div>`);
+      rooms.append(...roomRows(outdoor));
+      box.append(rooms);
     }
     const settings = roofSettings(plan);
     if (plan.form !== 'flat') {
@@ -1023,10 +1085,6 @@ export function outsideMode(ed: Editor): OutsideMode {
           ? ''
           : t('Click a wall on the plan to choose its shape: a gable or a slope.');
     if (hint) box.append(el(`<p class="roof-hint">${esc(hint)}</p>`));
-    if (outdoorParts(ed.plan, plan).length)
-      box.append(
-        el(`<p class="roof-hint">${esc(t('Click a terrace or a balcony to choose its roof.'))}</p>`),
-      );
     const remove = el(`<button class="roof-remove">${esc(t('Remove the roof'))}</button>`);
     remove.onclick = () => {
       ed.versions.mark('before', 'roof');

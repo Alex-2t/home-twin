@@ -10457,6 +10457,82 @@ button.pic-reload-btn {
 .roof-end-pop .roof-ends {
   width: 220px;
 }
+/* the outdoor rooms in the panel, each with its roof now, set off from the house's own settings under them */
+.roof-rooms {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+.roof-room-row {
+  height: auto;
+  min-height: 44px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--mut);
+  text-align: left;
+}
+.roof-room-row > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  white-space: normal;
+  line-height: 1.25;
+}
+.roof-room-row b {
+  color: var(--tx);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.roof-room-row small {
+  font-size: 11.5px;
+}
+.roof-room-row svg {
+  flex: none;
+}
+/* "+ Roof" over an outdoor room with none, in the 3D: moved with it, the 3D under the rest of the layer turned as always */
+.roof-invites {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.roof-invites[hidden] {
+  display: none;
+}
+.roof-invite {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 30px;
+  gap: 4px;
+  padding: 0 12px 0 9px;
+  border-radius: 15px;
+  background: var(--acc);
+  color: var(--acc-tx);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+  pointer-events: auto;
+}
+.roof-invite:hover {
+  background: color-mix(in srgb, var(--acc), #fff 14%);
+  color: var(--acc-tx);
+}
+/* a finger's reach, round the button as it is seen */
+.roof-invite::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
 /* the mouse over an outdoor room in the 3D: what a press does, beside the pointer */
 .roof-tip {
   position: fixed;
