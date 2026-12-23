@@ -964,6 +964,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.view.setGarageDoors?.(live.garages);
       sensedDoors = live.doors;
       showDoors();
+      ed.view.setWindows?.(live.windows);
       ed.view.setVacuums?.(live.vacuums);
       // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
       const present = roomsWithSomeoneNow(plan.rooms, ha);

@@ -34,6 +34,8 @@ import {DOOR_WHITE} from './door-look.ts';
 import type {ShownDoorLook} from './door-look.ts';
 import {doorMaterial, grainAcross} from './door-material.ts';
 import {doorLeaves} from './door-leaf3d.ts';
+import {windowSashes} from './window-sash3d.ts';
+import type {LeafSurroundings} from './leaf-driver.ts';
 import {DOOR_BELOW_MIDDLE, bestDoorAngle, doorAngles, doorFrame} from './door-view.ts';
 import type {DoorAngle} from './door-view.ts';
 import type {DoorLeafState} from './door-leaf.ts';
@@ -98,6 +100,7 @@ import type {
   LightForm,
   MultiPolygon,
   Outline,
+  Opening,
   PlacedOpening,
   PlanLight,
   Point,
@@ -147,6 +150,7 @@ export type ClimateSpot = {id: string; f: FurnitureItem} & Parameters<Airflow['s
 /** A contact sensor from HA (devices.ts liveScene): its entity, the opening's ends, heights and normal into the room, open or not. */
 export interface ContactSpot {
   id: string;
+  kind: Opening['kind'];
   a: Point;
   b: Point;
   /** The opening's sill and head, metres; older files may lack them (see setContacts). */
@@ -264,6 +268,8 @@ export interface SceneView {
   setGarageDoors(list: GarageDoorState[]): void;
   /** Doors with a door sensor on them (D-149): each has its leaf, open or shut; a door not in the list stays a doorway. */
   setDoors(list: DoorLeafState[]): void;
+  /** Windows with a window sensor on them (D-152): each has its frame and sashes, open or shut; another stays a pane of glass. */
+  setWindows(list: DoorLeafState[]): void;
   /** Robot vacuums: each drives round the home from its dock while HA says it is cleaning (vacuum-route.ts). */
   setVacuums(list: VacuumSpot[]): void;
   /** To a saved view, smoothly; none: home. */
@@ -1909,10 +1915,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // another home may be lighter: the next move tries the full resolution again
     resolution.reset();
     dropRoomFx();
-    // the garage doors and the doors' leaves are built again with the walls (their meshes go with the old model)
+    // the garage doors, the doors' leaves and the windows' sashes are built again with the walls (their meshes go with the old model)
     garageDoors.clear();
     stillPanes.clear();
     leaves.rebuild(null);
+    sashes.rebuild(null);
     if (model) {
       scene.remove(model);
       model.traverse(o => {
@@ -2090,10 +2097,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       m.castShadow = false;
       m.position.set((ax + bx) / 2, (bottom + top) / 2, -(ay + by) / 2);
       m.rotation.y = Math.atan2(by - ay, bx - ax);
-      if (o.kind === 'door') stillPanes.set(o.id, m);
+      stillPanes.set(o.id, m);
     });
     buildGarageDoors(roomList, openingList, plan2d, facadeOf, model);
-    leaves.rebuild({
+    const surroundings: LeafSurroundings = {
       rooms: roomList,
       openings: openingList,
       home: model,
@@ -2103,7 +2110,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       isClear: (leaf, opening) => clearForLeaf(leaf, opening, plan2d, roomList, itemsNow),
       stillPane: id => stillPanes.get(id),
       glass: glassMat,
-    });
+    };
+    leaves.rebuild(surroundings);
+    sashes.rebuild(surroundings);
     scene.add(model);
     bakeShade(plan2d);
     bakeWalls(roomList);
@@ -2161,8 +2170,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   function setFurniture(items: Item3d[], selected?: string | null): void {
     itemsNow = items;
-    // what stands in a door's way may have moved
-    if (floorChanged('items', itemsKey(items))) leaves.refit();
+    // what stands in the way of a door or a window may have moved
+    if (floorChanged('items', itemsKey(items))) {
+      leaves.refit();
+      sashes.refit();
+    }
     const keep = new Set<string>();
     for (const it of items) {
       placeItem(coverAsShown(it));
@@ -4681,7 +4693,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       // An opening without heights (older files) makes the numbers below NaN, as it always did.
       const bottom = c.bottom as number;
       const top = c.top as number;
-      const kind = bottom > 0.3 ? 'window' : 'door';
+      const {kind} = c;
       const key = [c.a, c.b, c.bottom, c.top, kind].join();
       let o = opens.get(c.id);
       if (o && o.key !== key) {
@@ -4819,12 +4831,16 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (moving) shadows.markChanged();
     return moving;
   }
-  // The leaves of the doors with a door sensor on them (D-149), built with the walls; a glazed door's still pane gives way to
-  // its leaf.
+  // The leaves of the doors with a door sensor on them (D-149) and the sashes of the windows with a window sensor (D-152), built
+  // with the walls; the still pane of a glazed door or a window gives way to them.
   const leaves = doorLeaves();
+  const sashes = windowSashes();
   const stillPanes = new Map<string, THREE.Object3D>();
   function setDoors(list: DoorLeafState[]): void {
     leaves.setStates(list, reducedMotion());
+  }
+  function setWindows(list: DoorLeafState[]): void {
+    sashes.setStates(list, reducedMotion());
   }
   // Robot vacuums (D-125). HA tells what a robot is doing, not where it is: while it says “cleaning”, the robot on the model backs
   // off its dock and sweeps the rooms in lanes on a route of its own (vacuum-route.ts), around the furniture, and comes back;
@@ -5317,7 +5333,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const ambient = animateIsland ? sceneryClock.ready(timestamp) : tickDevices() && now - drawnAt >= 41;
     const covering = stepCovers();
     const lifting = stepGarageDoors();
-    const swinging = leaves.step();
+    const doorsSwinging = leaves.step();
+    const windowsSwinging = sashes.step();
+    const swinging = doorsSwinging || windowsSwinging;
     if (swinging) shadows.markChanged();
     const driving = stepRovers();
     const fast = tweening || damping || glowing || camChanged || covering || lifting || swinging || driving;
@@ -5559,6 +5577,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     setContacts,
     setGarageDoors,
     setDoors,
+    setWindows,
     setVacuums,
     flyTo,
     lookAtDoor,
@@ -5633,7 +5652,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts']);
   // These move solid things (a curtain, an appliance's look, a door, a robot): worked out again only when they are given
   // something new; given what they were given before, one plain frame.
-  const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setDoors', 'setVacuums']);
+  const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setDoors', 'setWindows', 'setVacuums']);
   const givenBefore = new Map<string, string>();
   const sameAsBefore = (name: string, args: unknown[]): boolean => {
     if (DRAWN_OVER.has(name)) return true;

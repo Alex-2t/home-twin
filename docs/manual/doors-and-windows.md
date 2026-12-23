@@ -161,8 +161,18 @@ In 3D:
   opens it, its sections run up the tracks, round the bend and lie under the ceiling; closing, they come back down. It
   follows the position the opener reports, or moves at a usual opener's pace, about 14 seconds from shut to open. With
   no opener or sensor on it, it stays shut.
+- A window with a window sensor on it has a white frame with sashes, each with its glass and handle. While the sensor
+  says closed, the window is shut; when it says open, its sashes swing into the room in about a second, as doors do.
+  - A window up to 1 m wide has one sash. A wider one has two that open, one at each end; from 2 m wide it has fixed
+    parts between them.
+  - Where something stands too close to swing a sash, such as a monitor on a desk or a tall plant, that sash tilts
+    instead: its top leans into the room.
+  - A window between a room and its balcony opens into the room.
+  - The sashes hide together with their wall, when you look at the home from that side.
+  - When the sensor is `unavailable` or `unknown`, the window is drawn shut.
+- A window with no sensor on it is a plain pane of glass.
 - A door or window with an open sensor on it gets a label on the wall above it: **DOOR** or **WINDOW** over **Open**.
-  The label goes when it closes. A window itself does not move.
+  The label goes when it closes.
 
 On the dashboard (the Home Twin panel and card) and in the editor's **Preview**:
 
@@ -186,8 +196,8 @@ These entities belong to doors and windows:
 | Entity                                                                                   | In Home Twin                                                                        |
 | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `binary_sensor`, device class `door`                                                     | goes on a door; opens and shuts it in 3D                                            |
-| `binary_sensor`, device class `window`                                                   | goes on a window                                                                    |
-| `binary_sensor`, device class `opening`                                                  | goes on a door or a window; opens and shuts a door in 3D                            |
+| `binary_sensor`, device class `window`                                                   | goes on a window; opens and shuts it in 3D                                          |
+| `binary_sensor`, device class `opening`                                                  | goes on a door or a window; opens and shuts it in 3D                                |
 | `binary_sensor`, device class `garage_door`                                              | goes on a door; opens the garage door in 3D                                         |
 | `cover`, device class `garage`                                                           | a garage door opener: goes on a door, lifts the garage door in 3D, has its own tile |
 | `cover` with no device class or class `door`, named for a garage (such as "Garage door") | the same as class `garage`                                                          |
@@ -230,11 +240,11 @@ In the plan file, doors and windows are in `openings` (`kind`, `bottom`, `top`, 
 - In **Furniture**, a piece that stands where a door's leaf swings, or within 30 cm of the doorway on the other side, is
   marked **blocks a door**. An opening and a garage door keep only 30 cm clear on each side. Rotating a door moves its
   clear area with it. See [Furniture](furniture.md).
-- The 3D label says **DOOR** for any opening that starts lower than 30 cm above the floor, so a floor-to-ceiling window
-  with a sensor shows **DOOR**.
-- If your device is set to reduce motion, doors and garage doors in 3D jump to their new position instead of moving.
+- If your device is set to reduce motion, doors, windows and garage doors in 3D jump to their new position instead of
+  moving.
 - A robot vacuum on the 3D does not mind doors: it may be drawn driving through a shut one.
-- With the floors of a home drawn stacked, only the floor you are on has these doors; on the others, doors are doorways.
+- With the floors of a home drawn stacked, only the floor you are on has these doors and windows; on the others, doors
+  are doorways and windows plain glass.
 - The **Bungalow** and **Detached house** examples have a garage door with an opener to try.
 - An [AI build](ai-build.md) adds doors and windows for you, with the way each door opens. You change them the same way
   as your own.
@@ -246,6 +256,9 @@ of four positions.
 
 **Why is my door an empty doorway in 3D?** It has no door sensor on it, so Home Twin does not know whether it is open or
 shut. Place the sensor on the door in **Devices** and the door appears.
+
+**Why does my window not open in 3D?** Put its sensor on it in **Devices**: a window with no sensor stays a pane of
+glass. If the sensor is on it, turn the home: a window hides with its wall when you look from outside it.
 
 **The door opens the wrong way in 3D.** Select it in **Plan** and click **Rotate** until the leaf on the plan opens as
 yours does. If there is no **Rotate**, turn off **No door** under **⋯** first.
@@ -269,4 +282,4 @@ seconds to open it. Closing and stopping take one tap.
 **Can I change a door's height?** Not in the editor: a door you add is 210 cm high. A window's sill and height can be
 changed.
 
-_Checked against Home Twin 0.8.0 and later changes (22 December 2026)._
+_Checked against Home Twin 0.9.4 and later changes (23 December 2026)._
