@@ -1,4 +1,7 @@
 {
+ "0.9.1": [
+  "Les statistiques d’utilisation de Home Assistant ne sont plus liées à votre compte. Elles l’étaient une fois connecté pour créer avec l’IA. Elles restent désactivées sans votre accord, et la question cite aussi la langue et le pays."
+ ],
  "0.9.0": [
   "Les portes avec capteur s’ouvrent et se ferment en 3D, chacune avec sa forme et sa couleur. Pivoter de 90° tourne un toit à deux pans, un escalier peut être en colimaçon avec des objets dessous, et un toit plat couvre les murs à côté d’une terrasse ouverte.",
   "Thermostats, radiateurs, ventilateurs, humidificateurs et autres de Home Assistant sont sur le plan et montrent en 3D ce qu’ils font. Au tableau de bord, un climatiseur ou un thermostat prend une ligne ou le cadran, aussi sur une carte personnalisée, et les pièces se glissent dans votre ordre.",

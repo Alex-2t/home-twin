@@ -1,4 +1,7 @@
 {
+ "0.9.1": [
+  "Las estadísticas de uso de Home Assistant ya no van con tu cuenta. Antes quedaban vinculadas si habías iniciado sesión para crear con IA. Siguen desactivadas hasta que digas que sí, y la pregunta ahora menciona también tu idioma y país."
+ ],
  "0.9.0": [
   "Las puertas con sensor se abren y se cierran en el 3D, cada una con su forma y su color. Un tejado a dos aguas gira con Girar 90°, la escalera puede ser de caracol y tener cosas debajo, y un tejado plano cubre las paredes junto a una terraza abierta.",
   "Termostatos, radiadores, ventiladores, humidificadores y más de Home Assistant están en el plano y muestran en el 3D lo que hacen. En el panel, un aire acondicionado o termostato ocupa una línea o el dial, también en una tarjeta propia, y las habitaciones se arrastran a tu orden.",

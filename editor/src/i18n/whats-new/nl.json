@@ -1,4 +1,7 @@
 {
+ "0.9.1": [
+  "Gebruiksstatistieken uit Home Assistant gaan niet meer met je account mee. Voorheen waren ze gekoppeld zodra je was ingelogd om met AI te bouwen. Ze staan uit tot je ja zegt, en de vraag noemt nu ook je taal en land."
+ ],
  "0.9.0": [
   "Deuren met een deursensor gaan in 3D open en dicht, elk met een eigen vorm en kleur. Een zadeldak draait met 90° draaien dwars op het huis, een trap kan een spiltrap zijn met spullen eronder, en een plat dak bedekt de muren naast een open terras.",
   "Thermostaten, radiatoren, ventilatoren, luchtbevochtigers en meer uit Home Assistant staan op de plattegrond en tonen in 3D wat ze doen. Op het dashboard neemt een airco of thermostaat één regel of de draaiknop, ook op een eigen kaart, en kamers sleep je in je eigen volgorde.",

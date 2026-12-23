@@ -1,4 +1,7 @@
 {
+ "0.9.1": [
+  "Statystyki użycia z Home Assistant nie są już powiązane z Twoim kontem. Wcześniej były, gdy zalogowano się, aby budować z AI. Pozostają wyłączone, dopóki się nie zgodzisz, a pytanie wymienia teraz także język i kraj."
+ ],
  "0.9.0": [
   "Drzwi z czujnikiem otwierają się i zamykają w 3D, każde we własnej formie i kolorze. Dach dwuspadowy obraca się przyciskiem Obróć o 90°, schody mogą być kręcone i mieć coś pod sobą, a płaski dach przykrywa ściany przy otwartym tarasie.",
   "Termostaty, grzejniki, wentylatory, nawilżacze i inne urządzenia z Home Assistant stoją na planie i pokazują w 3D, co robią. Na pulpicie klimatyzator lub termostat zajmuje jedną linię albo pokrętło, także na własnej karcie, a pokoje przeciągasz w swojej kolejności.",

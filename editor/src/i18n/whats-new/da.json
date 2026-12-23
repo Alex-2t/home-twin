@@ -1,4 +1,7 @@
 {
+ "0.9.1": [
+  "Brugsstatistik fra Home Assistant følger ikke længere med din konto. Før var de to forbundet, når du var logget ind for at bygge med AI. Den er stadig slået fra, indtil du siger ja, og spørgsmålet nævner nu også sprog og land."
+ ],
  "0.9.0": [
   "Døre med en dørsensor åbner og lukker i 3D, hver med sin egen form og farve. Et sadeltag drejes på tværs af huset med Drej 90°, en trappe kan være en spindeltrappe med ting under, og et fladt tag dækker væggene ved siden af en åben terrasse.",
   "Termostater, radiatorer, ventilatorer, luftfugtere og mere fra Home Assistant står på plantegningen og viser i 3D, hvad de gør. På betjeningspanelet fylder en aircondition eller termostat én linje eller drejeskiven, også på et eget kort, og rum trækkes i din egen rækkefølge.",

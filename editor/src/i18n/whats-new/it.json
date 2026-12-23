@@ -1,4 +1,7 @@
 {
+ "0.9.1": [
+  "Le statistiche d’uso da Home Assistant non sono più legate al tuo account. Prima lo erano, dopo l’accesso per creare con l’IA. Restano spente finché non dici di sì, e la domanda ora cita anche la lingua e il Paese."
+ ],
  "0.9.0": [
   "Le porte con un sensore si aprono e si chiudono nel 3D, ognuna con la sua forma e il suo colore. Un tetto a due falde gira con Ruota di 90°, la scala può essere a chiocciola con oggetti sotto, e un tetto piano copre i muri accanto a una terrazza aperta.",
   "Termostati, radiatori, ventilatori, umidificatori e altro da Home Assistant sono sulla pianta e mostrano nel 3D cosa fanno. Nella dashboard un condizionatore o termostato occupa una riga o il quadrante, anche in una scheda personalizzata, e le stanze si trascinano nel tuo ordine.",

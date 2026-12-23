@@ -1,4 +1,7 @@
 {
+ "0.9.1": [
+  "Die Nutzungsstatistik aus Home Assistant ist nicht mehr mit deinem Konto verbunden. Bisher war sie es, sobald du für „Mit KI bauen“ angemeldet warst. Sie bleibt aus, bis du zustimmst; die Frage nennt jetzt auch Sprache und Land."
+ ],
  "0.9.0": [
   "Türen mit Türsensor öffnen und schließen sich im 3D, jede mit eigener Form und Farbe. Ein Satteldach dreht sich mit Um 90° drehen quer zum Haus, Treppen gibt es auch als Wendeltreppe mit Platz darunter, und ein Flachdach deckt die Wände neben einer offenen Terrasse.",
   "Thermostate, Heizkörper, Ventilatoren, Luftbefeuchter und mehr aus Home Assistant stehen im Grundriss und zeigen im 3D, was sie tun. Im Dashboard nimmt eine Klimaanlage oder ein Thermostat eine Zeile oder den Drehregler, auch auf einer eigenen Karte, und Räume ziehst du in deine Reihenfolge.",

@@ -1,4 +1,7 @@
 {
+ "0.9.1": [
+  "Usage statistics from Home Assistant no longer go with your account. Before, once you had signed in to Build with AI, the two were linked. They are still off until you say yes, and the question now also names your language and country."
+ ],
  "0.9.0": [
   "Doors with a door sensor open and shut in the 3D, each in its own form and colour. A gable roof turns across the house with Rotate 90°, a staircase can be a spiral one with things standing under it, and a flat roof covers the walls beside an open terrace.",
   "Thermostats, radiators, fans, humidifiers and more from Home Assistant stand on the plan and show in the 3D what they do. On the dashboard an air conditioner or thermostat takes one line or the dial, a custom card has their controls too, and rooms are dragged into your own order.",
