@@ -350,6 +350,8 @@ export interface SceneView {
   outsideViewOn(): boolean;
   /** Told each time the home starts or stops being seen from outside (Preview's "Outside", the "Outside" step). */
   onOutsideView(listener: (on: boolean) => void): void;
+  /** Called after each frame drawn, before it is seen: marks laid over the view are put in place here, or they shake as it turns. */
+  onDrawn(listener: () => void): void;
   /** The home's own roof (core/roof.ts), shown when the home is seen from outside; null: none. */
   setRoof(roof: THREE.Object3D | null): void;
   /**
@@ -889,6 +891,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let dirty = 2;
   let drawn: (() => void) | undefined;
   let pendingFrame: Promise<void> | undefined;
+  const drawnListeners: Array<() => void> = [];
   function nextFrame(): Promise<void> {
     if (gone) return Promise.resolve();
     dirty = Math.max(dirty, 1);
@@ -5349,6 +5352,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       if (landscape.cache) landscape.cache.render(lift, settled, running);
       else renderer.render(scene, camera);
     } else drawScene(camera, viewMoving);
+    for (const listener of drawnListeners) listener();
     if (drawn) finishFrame();
     // the frame after the settling draws the occlusion
     if (viewMoving) dirty = Math.max(dirty, 1);
@@ -5362,6 +5366,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const pickAt = new THREE.Vector2();
   function pick(clientX: number, clientY: number): PickHit | null {
     const box = renderer.domElement.getBoundingClientRect();
+    camera.updateMatrixWorld();
     pickAt.set(((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
     pickRay.setFromCamera(pickAt, camera);
     const shown = (o: THREE.Object3D): boolean => {
@@ -5453,6 +5458,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // A spot of the plan at height z, in pixels of the view (for pins drawn over it).
   const projected = new THREE.Vector3();
   function project([x, y]: Point, z = 0): [number, number] {
+    // between two frames the controls leave the camera's new place with its old turn (lookAt)
+    camera.updateMatrixWorld();
     projected.set(x, z, -y).project(camera);
     return [
       ((projected.x + 1) / 2) * (host.clientWidth || 1),
@@ -5512,6 +5519,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     outsideViewOn: () => outsideView,
     onOutsideView: (listener: (on: boolean) => void) => {
       outsideViewListeners.push(listener);
+    },
+    onDrawn: (listener: () => void) => {
+      drawnListeners.push(listener);
     },
     setRoof,
     setRoofLid,
@@ -5601,6 +5611,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     'onSlowFrames',
     'outsideViewOn',
     'onOutsideView',
+    'onDrawn',
     'pick',
     'project',
     'lampShown',
