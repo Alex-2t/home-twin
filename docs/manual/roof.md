@@ -111,7 +111,7 @@ garden.
 At first, an outdoor room with walls all round (a covered patio, a porch, a loggia) is under the house's roof. One with
 a railing on some side, or a garden, is open. Open ones are outlined with a dashed line and marked **No roof**.
 
-1. Click (or tap) the outdoor room on the plan. With a mouse it shows **Choose its roof** first.
+1. Click (or tap) the outdoor room, on the house in 3D or on the plan. With a mouse it shows **Choose its roof** first.
 2. In the pictures that open beside it, pick **No roof**, **The house’s roof**, **Shed roof** or **Flat roof**.
 
 **Shed roof** and **Flat roof** are the room's own roof, apart from the house's:
@@ -212,8 +212,8 @@ Open **Environment** and pick a roof form. **Sky island** also offers **Outside*
 
 **I moved a wall. Do I have to redo the roof?** No. The roof is built from the walls each time and follows them.
 
-**How do I put a roof over the balcony?** Click the balcony on the plan in **Environment** and pick **Shed roof** or
-**Flat roof**. The house needs a roof first.
+**How do I put a roof over the balcony?** Click the balcony in **Environment**, on the house in 3D or on the
+plan, and pick **Shed roof** or **Flat roof**. The house needs a roof first.
 
 **Can the garage have a different roof from the house?** Not a different form: the whole house shares one roof. The
 garage gets its own piece at its own height, and you can change its ends on the plan.

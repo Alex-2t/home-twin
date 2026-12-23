@@ -6,14 +6,16 @@
 // a mansard), its eaves, its covering and the covering's colour (a flat roof: its deck). A wing's end pressed on the plan
 // offers its four kinds as pictures beside it (a gable, a hip, a half-hip, a Dutch gable); on a shed roof the wall pressed
 // is the one it slopes down to. "Rotate 90°" turns a gable roof's ridge across the house (as Live Home 3D's roof orientation
-// does), and any other wall the roof can stand a gable on takes one by a press (core/roof-turn.ts). An outdoor room pressed
-// offers its roofs as pictures: none (a patio's frame left bare as a pergola), the house's, or one of its own on posts, a slope
-// away from the house or a flat one (core/roof-canopy.ts), its slope and the way it falls set beside them. As the market's planners that do roofs best (Live Home 3D's roof assistant,
-// Homestyler's "Auto Add Roof", Home Designer's per-wall gables and Dutch gables, SketchUp's Instant Roof).
+// does), and any other wall the roof can stand a gable on takes one by a press (core/roof-turn.ts). An outdoor room pressed,
+// on the plan or on the house in the 3D, offers its roofs as pictures: none (a patio's frame left bare as a pergola), the
+// house's, or one of its own on posts, a slope away from the house or a flat one (core/roof-canopy.ts), its slope and the way
+// it falls set beside them. As the market's planners that do roofs best (Live Home 3D's roof assistant, Homestyler's "Auto Add
+// Roof", Home Designer's per-wall gables and Dutch gables, SketchUp's Instant Roof).
 
 import {N, t} from '../../i18n/i18n.ts';
 import {
   coveredUsually,
+  outdoorPartAt,
   outdoorParts,
   roofShapes,
   roofTurns,
@@ -53,6 +55,7 @@ import {coveringSample, deckSample} from '../../core/roof3d.ts';
 import {hexNum, isHex, snapColor} from '../../core/color.ts';
 import {shownStorey, storeysOf} from '../../core/storeys.ts';
 import {pointIn} from '../../core/geometry.ts';
+import {modelTaps} from '../../look/model-tap.ts';
 import {$, closePop, el, esc, panelPop, find, settingTip} from '../ui.ts';
 import {icon} from '../icons.ts';
 import {FONT, pal} from '../draw.ts';
@@ -69,6 +72,11 @@ import type {Editor, OutsideMode} from '../editor-types.ts';
 
 /** How near (screen pixels) a press must be to a wall of the roof to be that wall's. */
 const EDGE_REACH = 14;
+
+/** Between an outdoor room in the 3D and the popup with its roofs, pixels: the roof chosen is seen beside it. */
+const POPUP_GAP = 24;
+/** The popup's width, pixels (styles.css: the pictures' and its padding). */
+const POPUP_WIDTH = 240;
 
 const FORMS: Array<[form: RoofForm, label: string, picture: string]> = [
   ['gable', N('Gable roof'), '<path d="M4 15 L16 5 L28 15"/><path d="M7 13 V22 H25 V13"/>'],
@@ -549,6 +557,83 @@ export function outsideMode(ed: Editor): OutsideMode {
     ed.v.cv.style.cursor = edge || part ? 'pointer' : '';
     ed.draw();
   };
+
+  // ---------- an outdoor room pressed on the home itself, in the 3D ----------
+  // The step opens on the home from outside, the plan small in the corner: a balcony is pressed where it is seen.
+  /** The outdoor room of the 3D under a point of the screen; null: none there, or the 3D does not show the home from outside. */
+  function partIn3d(x: number, y: number): OutdoorPart | null {
+    const plan = roof();
+    if (!plan || !is3dOurs()) return null;
+    const parts = outdoorParts(ed.plan, plan);
+    if (!parts.length) return null;
+    const hit = ed.view.pick(x, y);
+    return hit && outdoorPartAt(parts, hit.p, hit.height);
+  }
+  const is3dOurs = (): boolean => ed.mode === m && !ed.look() && ed.view.outsideViewOn();
+  const isOn3d = (event: PointerEvent): boolean =>
+    is3dOurs() && event.composedPath()[0] === ed.view.renderer?.domElement;
+
+  /** Where the popup goes for an outdoor room pressed in the 3D: to its right, else its left, else under it. */
+  function besideIn3d({place}: OutdoorPart): [x: number, y: number] {
+    const canvas = ed.view.renderer.domElement.getBoundingClientRect();
+    const spots = place.room.polygon.flatMap(corner => [
+      ed.view.project(corner, place.floor),
+      ed.view.project(corner, place.top),
+    ]);
+    const left = canvas.left + Math.min(...spots.map(([x]) => x));
+    const right = canvas.left + Math.max(...spots.map(([x]) => x));
+    const top = canvas.top + Math.min(...spots.map(([, y]) => y));
+    const bottom = canvas.top + Math.max(...spots.map(([, y]) => y));
+    if (right + POPUP_GAP + POPUP_WIDTH < innerWidth) return [right + POPUP_GAP, top];
+    if (left - POPUP_GAP - POPUP_WIDTH > 0) return [left - POPUP_GAP - POPUP_WIDTH, top];
+    return [left, bottom];
+  }
+
+  const taps = modelTaps((x, y) => {
+    const part = partIn3d(x, y);
+    if (!part) return;
+    chooseRoomRoof(part, ...besideIn3d(part));
+    tip.hidden = true;
+  });
+  addEventListener('pointerdown', event => isOn3d(event) && taps.down(event, false), true);
+  addEventListener('pointerup', event => taps.up(event), true);
+  addEventListener('pointercancel', event => taps.cancel(event), true);
+
+  // the mouse over it: the hand and what a press does, as on the plan, where the room is lit too
+  const tip = el(`<div class="roof-tip glass" hidden></div>`);
+  let mouse: PointerEvent | null = null;
+  let mouseFrame = 0;
+  /** The mouse at a new place, looked at once a frame: finding what is under it reads the whole model. */
+  function hoverIn3d(): void {
+    mouseFrame = 0;
+    const part = mouse && partIn3d(mouse.clientX, mouse.clientY);
+    const canvas = ed.view.renderer?.domElement;
+    if (canvas && part) canvas.style.cursor = 'pointer';
+    else if (canvas && !tip.hidden) canvas.style.cursor = 'grab'; // the view's own (scene.ts)
+    tip.hidden = !part;
+    if (mouse && part) {
+      if (!tip.isConnected) document.body.append(tip);
+      tip.textContent = t('Choose its roof');
+      tip.style.left = `${mouse.clientX}px`;
+      tip.style.top = `${mouse.clientY}px`;
+    }
+    const partKey = part?.key ?? null;
+    if (partKey === hoveredPart) return;
+    hoveredPart = partKey;
+    ed.draw();
+  }
+  addEventListener('pointermove', event => {
+    const isLooking =
+      event.pointerType === 'mouse' &&
+      !event.buttons &&
+      isOn3d(event) &&
+      !document.querySelector('.roof-end-pop'); // its roofs are being chosen: the roof is seen, not the tip
+    // off the 3D, or turning it: nothing is under the mouse, once
+    if (!isLooking && tip.hidden) return;
+    mouse = isLooking ? event : null;
+    mouseFrame ||= requestAnimationFrame(hoverIn3d);
+  });
+
   m.up = () => {};
   m.deselect = () => {};
   m.key = () => {};
@@ -562,6 +647,7 @@ export function outsideMode(ed: Editor): OutsideMode {
   m.leave = () => {
     hovered = null;
     hoveredPart = null;
+    tip.hidden = true;
     ed.v.cv.style.cursor = '';
     // Selecting the top storey during enter can already refresh the exterior.
     // A floor must always open cut away, even if that refresh showed the roof.

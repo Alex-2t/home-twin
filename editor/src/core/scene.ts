@@ -168,7 +168,10 @@ export interface ViewAngle {
 /** What is under the pointer (pick): where on the plan and how high, a point a little back towards the camera, the item hit. */
 export interface PickHit {
   p: Point;
+  /** Over the shown floor, metres; 0 for all under it. */
   z: number;
+  /** The same, below 0 for what is under the shown floor (the floors below it). */
+  height: number;
   inside: Point;
   item: string | null;
 }
@@ -5354,7 +5357,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   loop();
   // The spot under the pointer (the AI build's pins, ai-review.ts): where on the plan and how high, the furniture item hit, and a
   // point a little back towards the camera — inside the room even when the hit is on its wall. Hidden facades are seen through.
-  // → {p: [x, y], z, inside: [x, y], item: id | null} or null (nothing there)
+  // → {p: [x, y], z, height, inside: [x, y], item: id | null} or null (nothing there)
   const pickRay = new THREE.Raycaster();
   const pickAt = new THREE.Vector2();
   function pick(clientX: number, clientY: number): PickHit | null {
@@ -5380,6 +5383,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     return {
       p: [r3(hit.point.x), r3(-hit.point.z)],
       z: r3(Math.max(0, hit.point.y)),
+      height: r3(hit.point.y),
       inside: [r3(back.x), r3(-back.z)],
       item,
     };

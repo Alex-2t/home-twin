@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {buildFromPolygon, init} from '@matthewjacobson/str8';
 import {HOMES} from '../../demo/homes.ts';
 import {migrate} from './plan.ts';
-import {outdoorParts, roofShapes} from './roof.ts';
+import {outdoorPartAt, outdoorParts, roofShapes} from './roof.ts';
 import {canopyPitch, canopyTurned} from './roof-canopy.ts';
 import {firstSkeleton, signedArea, type RoofPoint, type RoofShape, type SkeletonOf} from './roof-shape.ts';
 import {storeysOf, withStoreyShown} from './storeys.ts';
@@ -153,6 +153,28 @@ test('turned by quarters it falls to each side in turn, and comes back', () => {
     own = {...own, low: canopyTurned(part.place, own)};
   }
   assert.deepEqual(ways, ['0,1', '1,0', '0,-1', '-1,0', '0,1']);
+});
+
+test('a spot of the 3D is the balcony’s where it is its floor, its railing, its roof or the wall over it', () => {
+  const kitchen: Room = {id: 'kitchen', name: 'Kitchen', polygon: BALCONY.polygon};
+  const upstairs = {...HOUSE, id: 'bedroom', name: 'Bedroom'};
+  const plan = migrate({
+    storey: {id: 'up', name: 'Upper', level: 1},
+    rooms: [upstairs, BALCONY],
+    openings: [],
+    furniture: [],
+    storeys: [{...planOf([HOUSE, kitchen]), id: 'down', name: 'Ground', level: 0}],
+  });
+  const parts = outdoorParts(plan, {form: 'gable'});
+  const roomAt = (point: Point, height: number): string | undefined =>
+    outdoorPartAt(parts, point, height)?.room.id;
+  assert.equal(roomAt([5, -1], 0), 'balcony', 'its floor');
+  assert.equal(roomAt([5, -2.15], 0.6), 'balcony', 'its railing, outside its outline');
+  assert.equal(roomAt([5, -2.4], CEILING), 'balcony', 'the eaves of its roof');
+  assert.equal(roomAt([5, 0.05], 2), undefined, 'inside the bedroom');
+  assert.equal(roomAt([5, -2.15], -1.5), undefined, 'the kitchen’s wall under it');
+  assert.equal(roomAt([8.5, -0.1], 1), undefined, 'the house’s wall away from it');
+  assert.equal(roomAt([5, 4], 5), undefined, 'the house’s roof');
 });
 
 test('every outdoor room of the typical homes can have a roof of its own, in both forms, beside any roof', async () => {

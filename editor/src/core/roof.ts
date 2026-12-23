@@ -18,6 +18,7 @@ import {outdoorKind, roomKind} from './overview.ts';
 import {openToSky} from './overhang.ts';
 import {drawableRooms, tryPlanWalls} from './plan-scene.ts';
 import {canopyShape, givenWay, type CanopyPlace} from './roof-canopy.ts';
+import {toSegment} from './roof-lines.ts';
 import {openRoomCut} from './roof-open-rooms.ts';
 import {roofObject} from './roof3d.ts';
 import {
@@ -114,6 +115,36 @@ export function outdoorParts(plan: Plan, roof: RoofPlan): OutdoorPart[] {
     upper.push(...rooms);
   });
   return parts;
+}
+
+// What of the 3D is an outdoor room's own round its outline: its railing, its roof's eaves and the house's wall behind it.
+const PART_REACH_METRES = 0.5;
+// Over its walls' top: a steep roof of its own.
+const PART_RISE_METRES = 2.5;
+
+/**
+ * The outdoor room a spot of the 3D is of: its floor, its railing, its own roof or the house's wall over it; null: none. The
+ * height is over the shown floor's, metres: what stands under a balcony is not the balcony's.
+ */
+export function outdoorPartAt(parts: OutdoorPart[], point: Point, height: number): OutdoorPart | null {
+  let nearest: OutdoorPart | null = null;
+  let nearestAway = PART_REACH_METRES;
+  for (const part of parts) {
+    const {room, house, floor, top} = part.place;
+    if (height < floor - STOREY_SLAB || height > top + PART_RISE_METRES) continue;
+    if (pointIn(point, room.polygon)) return part;
+    // the house's own roof and rooms beside it are not the outdoor room's
+    if (house.some(other => pointIn(point, other.polygon))) continue;
+    const away = Math.min(
+      ...room.polygon.map((corner, index) =>
+        toSegment(point, corner, room.polygon[(index + 1) % room.polygon.length]),
+      ),
+    );
+    if (away >= nearestAway) continue;
+    nearest = part;
+    nearestAway = away;
+  }
+  return nearest;
 }
 
 /** A point inside a room's outline: its corners' average, or, for an L that leaves it outside, the middle of its widest row. */

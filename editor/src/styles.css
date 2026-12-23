@@ -10457,6 +10457,18 @@ button.pic-reload-btn {
 .roof-end-pop .roof-ends {
   width: 220px;
 }
+/* the mouse over an outdoor room in the 3D: what a press does, beside the pointer */
+.roof-tip {
+  position: fixed;
+  z-index: 40;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(14px, 14px);
+}
 /* an outdoor room's roofs: under the pictures, a slope of its own */
 .roof-room {
   display: flex;
