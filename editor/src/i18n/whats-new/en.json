@@ -1,4 +1,9 @@
 {
+ "0.9.0": [
+  "Doors with a door sensor open and shut in the 3D, each in its own form and colour. A gable roof turns across the house with Rotate 90°, a staircase can be a spiral one with things standing under it, and a flat roof covers the walls beside an open terrace.",
+  "Thermostats, radiators, fans, humidifiers and more from Home Assistant stand on the plan and show in the 3D what they do. On the dashboard an air conditioner or thermostat takes one line or the dial, a custom card has their controls too, and rooms are dragged into your own order.",
+  "Home Twin speaks Danish. Fix with AI can now correct walls, doors and windows too: compare the two plans, then take the new one or keep yours. A roof colour in a plan file is now checked: before, a file made to harm could run a script in the editor."
+ ],
  "0.8.0": [
   "Environment replaces Outside in every home: the roof and several dashboards, each with its own view. A new home no longer asks flat or house. On Sky island each dashboard follows local time and Home Assistant’s weather or your choice, with creatures at night and festive lights on your dates.",
   "New interior styles, garden furniture and smart home models that show a device’s status; the catalog’s All tab shows its groups as tiles. Tap a lamp in the 3D to switch it. Rooms with someone in them glow, all cameras open on one screen, and the doorbell opens its own window.",

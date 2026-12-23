@@ -1,4 +1,9 @@
 {
+ "0.9.0": [
+  "Las puertas con sensor se abren y se cierran en el 3D, cada una con su forma y su color. Un tejado a dos aguas gira con Girar 90°, la escalera puede ser de caracol y tener cosas debajo, y un tejado plano cubre las paredes junto a una terraza abierta.",
+  "Termostatos, radiadores, ventiladores, humidificadores y más de Home Assistant están en el plano y muestran en el 3D lo que hacen. En el panel, un aire acondicionado o termostato ocupa una línea o el dial, también en una tarjeta propia, y las habitaciones se arrastran a tu orden.",
+  "Home Twin habla danés. Corregir con IA ahora corrige también paredes, puertas y ventanas: compara los dos planos y usa el nuevo o conserva el tuyo. El color del tejado de un archivo de plano ya se comprueba: antes, un archivo malicioso podía ejecutar un script en el editor."
+ ],
  "0.8.0": [
   "Entorno sustituye a Exterior: el tejado y varios paneles, cada uno con su vista. Una vivienda nueva ya no pregunta si es piso o casa. La isla flotante sigue la hora local y el tiempo de Home Assistant o lo que elijas; criaturas de noche y guirnaldas en las fechas elegidas.",
   "Nuevos estilos de interior, muebles de jardín y modelos inteligentes con su estado; la pestaña Todos del catálogo muestra los grupos en mosaicos. Toca una lámpara en el 3D para encenderla o apagarla. Las habitaciones con alguien brillan, las cámaras en una pantalla, el timbre abre una ventana.",

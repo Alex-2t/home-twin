@@ -1,4 +1,9 @@
 {
+ "0.9.0": [
+  "Deuren met een deursensor gaan in 3D open en dicht, elk met een eigen vorm en kleur. Een zadeldak draait met 90° draaien dwars op het huis, een trap kan een spiltrap zijn met spullen eronder, en een plat dak bedekt de muren naast een open terras.",
+  "Thermostaten, radiatoren, ventilatoren, luchtbevochtigers en meer uit Home Assistant staan op de plattegrond en tonen in 3D wat ze doen. Op het dashboard neemt een airco of thermostaat één regel of de draaiknop, ook op een eigen kaart, en kamers sleep je in je eigen volgorde.",
+  "Home Twin spreekt Deens. Verbeteren met AI corrigeert nu ook muren, deuren en ramen: vergelijk beide plannen en neem het nieuwe of houd het jouwe. De dakkleur in een planbestand wordt nu gecontroleerd: een schadelijk bestand kon eerder een script in de editor uitvoeren."
+ ],
  "0.8.0": [
   "Omgeving vervangt Buiten: het dak en meerdere dashboards, elk met een eigen weergave. Een nieuwe woning vraagt niet meer naar huis of appartement. Het zwevende eiland volgt de lokale tijd en het weer uit Home Assistant of je keuze; ’s nachts fantasiewezens, lichtslingers op jouw data.",
   "Nieuwe interieurstijlen, tuinmeubels en slimme modellen die hun status tonen; het tabblad Alle in de catalogus toont groepen als tegels. Tik op een lamp in 3D om hem te schakelen. Kamers waar iemand is lichten op, alle camera’s op één scherm, de deurbel opent een eigen venster.",

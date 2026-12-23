@@ -1,4 +1,9 @@
 {
+ "0.9.0": [
+  "Türen mit Türsensor öffnen und schließen sich im 3D, jede mit eigener Form und Farbe. Ein Satteldach dreht sich mit Um 90° drehen quer zum Haus, Treppen gibt es auch als Wendeltreppe mit Platz darunter, und ein Flachdach deckt die Wände neben einer offenen Terrasse.",
+  "Thermostate, Heizkörper, Ventilatoren, Luftbefeuchter und mehr aus Home Assistant stehen im Grundriss und zeigen im 3D, was sie tun. Im Dashboard nimmt eine Klimaanlage oder ein Thermostat eine Zeile oder den Drehregler, auch auf einer eigenen Karte, und Räume ziehst du in deine Reihenfolge.",
+  "Home Twin spricht Dänisch. Mit KI korrigieren ändert jetzt auch Wände, Türen und Fenster: Vergleiche beide Pläne und nimm den neuen oder behalte deinen. Die Dachfarbe in einer Plandatei wird geprüft: Bisher konnte eine schädliche Datei im Editor ein Skript ausführen."
+ ],
  "0.8.0": [
   "Umgebung ersetzt Außen: das Dach und mehrere Dashboards mit eigener Ansicht. Ein neues Zuhause fragt nicht mehr nach Wohnung oder Haus. Die schwebende Insel folgt Ortszeit und Wetter aus Home Assistant oder deiner Wahl; nachts Fabelwesen, zu deinen Daten Lichterketten.",
   "Neue Einrichtungsstile, Gartenmöbel und Smart-Home-Modelle mit Status; der Reiter Alle im Katalog zeigt Gruppen als Kacheln. Tippe im 3D auf eine Lampe, um sie zu schalten. Räume mit jemandem darin leuchten, alle Kameras auf einem Bildschirm, die Türklingel öffnet ein Fenster.",
