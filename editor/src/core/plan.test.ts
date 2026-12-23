@@ -774,6 +774,42 @@ test('add a corner and drag half the wall: a right-angle step, the other half st
   assert.equal(validate(p.rooms).length, 0);
   assert.ok(Math.abs(Math.abs(area(A.polygon)) - 10) < 1e-6, '4×3 minus 2×1');
 });
+test('merge two rooms: a window and a door of the room that goes stay where they are', () => {
+  const plan: PlanCore = {rooms: [], openings: [], furniture: [], lights: []};
+  const kitchen = add2(
+    plan,
+    [
+      [0, 0],
+      [6, 0],
+      [6, 3],
+      [0, 3],
+    ],
+    'Kitchen',
+  );
+  const livingRoom = add2(
+    plan,
+    [
+      [0, 3.1],
+      [6, 3.1],
+      [6, 8],
+      [0, 8],
+    ],
+    'Living room',
+  );
+  addOpening(plan, kitchen, 0, 2, 'window');
+  addOpening(plan, kitchen, 1, 1.5, 'door');
+  const placesBefore = plan.openings.map(opening => openingCoords(plan.rooms, opening)!);
+  const merged = mergeRooms(plan, wallInfo(plan, kitchen, 2), livingRoom);
+  assert.equal(merged?.id, livingRoom.id);
+  plan.openings.forEach((opening, i) => {
+    const place = openingCoords(plan.rooms, opening)!;
+    const middle = (c: {a: Point; b: Point}): Point => [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2];
+    const [x, y] = middle(place);
+    const [wasX, wasY] = middle(placesBefore[i]);
+    assert.ok(Math.hypot(x - wasX, y - wasY) < 0.02, `${opening.kind} moved to ${x}, ${y}`);
+  });
+});
+
 test('merge two rooms across a shared wall: one L-shaped room, named after the larger one', () => {
   const p: PlanCore = {rooms: [], openings: [], furniture: [], lights: []};
   const big = add2(

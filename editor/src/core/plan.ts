@@ -1307,8 +1307,10 @@ export function mergeRooms(
   if (keep.rail && (A.railGlass || B.railGlass)) keep.railGlass = true;
   else delete keep.railGlass;
   plan.rooms = plan.rooms.filter(r => r !== gone);
-  for (const o of plan.openings) if (o.at?.room === gone.id) o.at = {...o.at, room: keep.id};
+  // first by where each stood in the old rooms, under the old ids: a window of the room that goes would else be looked up on the
+  // staying room's side of the same number, and jump to another wall
   reattachOpenings(plan, before);
+  for (const o of plan.openings) if (o.at?.room === gone.id) o.at = {...o.at, room: keep.id};
   for (const L of plan.lights) if (L.room === gone.id) L.room = keep.id;
   return keep;
 }
