@@ -74,6 +74,16 @@ export function mainWallDirection(outline: Outline): Vector {
   const radians = (bestDegree * Math.PI) / 180;
   return [Math.cos(radians), Math.sin(radians)];
 }
+// Below this a wall's tilt is a drawing's inaccuracy, not a slanted wall; mainWallDirection rounds to a degree too.
+const SLANTED_WALL_DEGREES = 2;
+/** Whether a wall running along `wall` (a unit vector) is slanted in its room: neither along nor across the main walls. */
+export function isSlantedWall(wall: Vector, outline: Outline): boolean {
+  const main = mainWallDirection(outline);
+  const along = Math.abs(wall[0] * main[0] + wall[1] * main[1]);
+  const across = Math.abs(wall[0] * main[1] - wall[1] * main[0]);
+  const tilt = Math.atan2(Math.min(along, across), Math.max(along, across));
+  return (tilt * 180) / Math.PI > SLANTED_WALL_DEGREES;
+}
 // The distance from p to the segment a–b, and where along it the nearest point is (0 at a, 1 at b).
 export function segDist(p: Point, a: Point, b: Point): [number, number] {
   const dx = b[0] - a[0];

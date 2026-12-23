@@ -9,6 +9,7 @@ import {
   pointIn,
   offset,
   offsetVar,
+  isSlantedWall,
   mainWallDirection,
   WALL,
   RAIL,
@@ -302,13 +303,13 @@ interface RoomBodyDrag {
 /** What the rooms mode drags; moved: past the 3 px threshold. */
 type RoomDrag = ZoneLineDrag | ZoneHandleDrag | ThickDrag | VertexDrag | EdgeDrag | RoomBodyDrag;
 
-/** The split line through the pointer (cutAt): its room, the chord, the two parts and their areas, the wall it follows, a part too thin. */
+/** The split line through the pointer (cutAt): its room, the chord, the two parts and their areas, the slanted wall it follows, a part too thin. */
 interface CutLine {
   room: Room;
   ch: Segment;
   parts: [SplitPart, SplitPart];
   areas: number[];
-  wall: Segment;
+  slantedWall: Segment | null;
   narrow: boolean;
 }
 
@@ -1156,24 +1157,10 @@ export function roomsMode(ed: Editor): RoomsMode {
       return Math.max(...pr) - Math.min(...pr);
     });
     const narrow = Math.min(...widths) < 0.1 - 1e-6;
-    // highlight the wall the line is parallel to (the nearest such one)
-    const par: Segment =
-      dir === u
-        ? [nearest.a, nearest.b]
-        : ((): Segment => {
-            let w = null as {d: number; a: Point; b: Point} | null; // set inside the callback
-            r.polygon.forEach((a, i) => {
-              const b = r.polygon[(i + 1) % r.polygon.length];
-              const l = len(a, b);
-              if (l < 1e-6) return;
-              if (Math.abs(((b[0] - a[0]) * dir[0] + (b[1] - a[1]) * dir[1]) / l) > 0.995) {
-                const [d] = segDist(p, a, b);
-                if (!w || d < w.d) w = {d, a, b};
-              }
-            });
-            return w ? [w.a, w.b] : [nearest.a, nearest.b];
-          })();
-    return {room: r, ch, parts, areas, wall: par, narrow};
+    // At a slanted wall the line turns with it, and the wall is highlighted to show why. Along the room's main walls the
+    // line needs no explaining: there the highlight looked like something selected (the owner, 2026-12-23).
+    const slantedWall: Segment | null = atWall && isSlantedWall(u, r.polygon) ? [nearest.a, nearest.b] : null;
+    return {room: r, ch, parts, areas, slantedWall, narrow};
   }
   m.flipCut = () => {
     if (!cutDir) return;
@@ -2081,9 +2068,8 @@ export function roomsMode(ed: Editor): RoomsMode {
       }
     }
     ops.draw();
-    // the wall the split runs across is highlighted: it shows why the line is exactly like that
-    if (tool === 'split' && cut) {
-      const [wa, wb] = cut.wall;
+    if (tool === 'split' && cut?.slantedWall) {
+      const [wa, wb] = cut.slantedWall;
       ctx.strokeStyle = pal.acc;
       ctx.globalAlpha = 0.55;
       ctx.lineWidth = 5;
