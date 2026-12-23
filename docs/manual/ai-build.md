@@ -151,7 +151,9 @@ Open **Environment** to choose a [roof](roof.md) or a [dashboard view](dashboard
 finished build of your account. Furniture and finish corrections keep your own edits. When a correction also
 changes the layout, compare **Yours** and **Fixed**. **Take this version** applies the walls, openings and related
 furniture together in one step. **Keep the current one** declines the change. To review it later, close the comparison
-and reopen **Fix with AI** before sending another round of pins.
+and reopen **Fix with AI** before sending another round of pins. If you changed the same place in
+the meantime, the comparison says **The AI's fix doesn't fit your later changes**: put that place back as it was and open
+**Fix with AI** again, and the fix can be taken.
 
 When the developer fixes a pin you sent, the editor says so: **See** or **Later**. Rooms you did not touch since are
 taken at once; for rooms you changed, pick **Yours** or **Fixed**, then **Apply**. **Undo** takes the fix back.

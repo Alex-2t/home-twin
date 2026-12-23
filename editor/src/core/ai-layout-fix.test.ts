@@ -53,3 +53,37 @@ test('conflicting walls and disconnected devices block the whole proposal', () =
   fixed.furniture = [];
   assert.equal(layoutPlan(linked, base, fixed), null);
 });
+/** The sample with a door in the kitchen's lower wall, from `at` metres along it, 0.9 m wide. */
+function withDoor(at: number): Plan {
+  const plan = sample();
+  plan.furniture = [
+    {id: 'console', model: 'console', x: 1.2, y: 0.3, w: 1, d: 0.4, h: 0.8, rot: 0},
+    {id: 'sofa', model: 'sofa', x: 1.6, y: 0.6, w: 1.2, d: 0.9, h: 0.8, rot: 0},
+  ];
+  plan.openings = [
+    {id: 'door', kind: 'door', bottom: 0, top: 2.1, at: {room: 'a', edge: 0, s0: at, s1: at + 0.9, d: 0}},
+  ] as Plan['openings'];
+  return plan;
+}
+test('a thing already in the way in several ways does not stop a fix that frees one of them', () => {
+  const next = layoutPlan(withDoor(0.8), withDoor(0.8), withDoor(3));
+  assert.equal(
+    next?.openings[0].at.s0,
+    3,
+    'the door moved away; the console still overlaps the sofa, as before',
+  );
+});
+test('what stands in the way in the AI’s own version too does not stop it; what the owner put there does', () => {
+  const fixed = withDoor(0.8);
+  assert.equal(layoutPlan(withDoor(3), withDoor(3), fixed)?.openings[0].at.s0, 0.8);
+  const local = withDoor(3);
+  local.furniture = [
+    ...local.furniture,
+    {id: 'mine', model: 'console', x: 0.8, y: 1.0, w: 0.4, d: 0.3, h: 0.8, rot: 0},
+  ];
+  assert.equal(
+    layoutPlan(local, withDoor(3), fixed),
+    null,
+    'the door would open into the owner’s own console',
+  );
+});

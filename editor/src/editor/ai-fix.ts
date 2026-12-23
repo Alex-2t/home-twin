@@ -362,9 +362,15 @@ export function showLayout(
     if (!current()) return close();
     const next = layoutPlan(local, before, fixed);
     if (next) syncFurnStrips(next);
-    const title = next ? t('New version of your home available') : t('The AI changed nothing in your home');
+    // it cannot be put into this plan (core/ai-layout-fix.ts): said so, and what to do, as the fix stays on offer
+    const title = next
+      ? t('New version of your home available')
+      : t("The AI's fix doesn't fit your later changes");
+    const wayOut = next
+      ? ''
+      : `<p>${esc(t('You changed the same place. Put it back and open “Fix with AI” again.'))}</p>`;
     box = el(`<div class="fix-choice layout-choice glass" role="dialog" aria-modal="true">
-     <header><b>${esc(title)}</b><small>${esc(t('Walls and windows'))} · ${choice.pins.map(n => '#' + n).join(', ')}</small></header>
+     <header><b>${esc(title)}</b><small>${esc(t('Walls and windows'))} · ${choice.pins.map(n => '#' + n).join(', ')}</small>${wayOut}</header>
      <ol class="fix-rows"><li class="fix-row">
        <span class="fix-name">${esc(t('Walls and windows'))}</span>
        <figure><canvas></canvas><figcaption>${esc(t('Yours'))}</figcaption></figure>

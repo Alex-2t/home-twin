@@ -408,6 +408,8 @@ export function stackOf(plan: Plan, f: FurnitureItem): FurnitureItem[] {
 /** A door's zone (doorZones): the whole of it, and its two halves, the side its leaf swings to and the other, each with a
  * point a little into the room on that side. */
 interface DoorZone {
+  /** The door's id in the plan. */
+  id: string;
   top: number;
   poly: Outline;
   sides: {poly: Outline; probe: Point}[];
@@ -451,6 +453,7 @@ function doorZones(plan: Plan): DoorZone[] {
       });
       const line = [side(DOOR_LINE_HALF).poly, side(-DOOR_LINE_HALF).poly];
       return {
+        id: o.id,
         top: o.top ?? 2.1,
         poly,
         sides: [side(f), side(-b)],
@@ -494,28 +497,53 @@ function stairsBlock(plan: Plan, f: FurnitureItem, door: DoorZone): boolean {
   return slices.some(slice => slice.top < top - 0.02 && sides.some(side => overlap(slice.ring, side.poly)));
 }
 
-/**
- * The zones of the doors an item blocks (furnitureConflicts' rule): drawn on the plan so the door it blocks is seen. A
- * staircase blocks one where it is lower than the door (stairsBlock).
- */
-export function blockedDoorZones(plan: Plan, f: FurnitureItem): Outline[] {
+/** The doors an item blocks. A staircase blocks one where it is lower than the door (stairsBlock). */
+function blockedDoors(plan: Plan, f: FurnitureItem): DoorZone[] {
   if (entryOf(f)?.soft) return [];
   const rects = isRun(f)
     ? runGeo(plan, f)?.sides.map((side: {quad: Outline}) => side.quad) || []
     : footRects(f, 0.01);
-  return doorZones(plan)
-    .filter(door =>
-      isStairs(f)
-        ? stairsBlock(plan, f, door)
-        : zOf(f) < door.top - 0.02 && rects.some(rect => overlap(rect, door.poly)),
-    )
-    .map(door => door.poly);
+  return doorZones(plan).filter(door =>
+    isStairs(f)
+      ? stairsBlock(plan, f, door)
+      : zOf(f) < door.top - 0.02 && rects.some(rect => overlap(rect, door.poly)),
+  );
 }
+/** The zones of the doors an item blocks (furnitureConflicts' rule): drawn on the plan so the door it blocks is seen. */
+export const blockedDoorZones = (plan: Plan, f: FurnitureItem): Outline[] =>
+  blockedDoors(plan, f).map(door => door.poly);
 
 export function furnitureConflicts(plan: Plan): Map<string, string> {
-  // a built-in wardrobe: rectangles along each wall (by the main face; at a column the rectangle goes into it, which is not an error)
   const out = new Map<string, string>();
+  for (const [f, problems] of furnitureProblems(plan)) {
+    const first = problems.next().value;
+    if (first) out.set(f.id, first.text);
+  }
+  return out;
+}
+/**
+ * All that is wrong with where each thing stands, by its id, named by what it is about: a door or another thing keeps its
+ * name when it moves, so the problems of two versions of a plan can be compared.
+ */
+export function allFurnitureProblems(plan: Plan): Map<string, Set<string>> {
+  return new Map(
+    furnitureProblems(plan).map(([f, problems]) => [
+      f.id,
+      new Set([...problems].map(problem => problem.about)),
+    ]),
+  );
+}
+
+interface FurnitureProblem {
+  /** What it is about: 'wall', or the door's or the other thing's id. */
+  about: string;
+  /** For the user. */
+  text: string;
+}
+/** Each thing with its problems, the gravest first; each is worked out only when asked for. */
+function furnitureProblems(plan: Plan): [FurnitureItem, Generator<FurnitureProblem, undefined>][] {
   const F = plan.furniture;
+  // a built-in wardrobe: rectangles along each wall (by the main face; at a column the rectangle goes into it, which is not an error)
   const C = F.map((f): Outline[] =>
     isRun(f) ? runGeo(plan, f)?.sides.map((side: {quad: Outline}) => side.quad) || [] : footRects(f, 0.01),
   );
@@ -527,29 +555,28 @@ export function furnitureConflicts(plan: Plan): Map<string, string> {
     footRects(f, 0.02)
       .flat()
       .every(v => plan.rooms.some(room => pointIn(v, room.polygon)));
-  F.forEach((f, i) => {
-    const room = !isRun(f) && roomAt(plan, [f.x, f.y]);
-    // a built-in wardrobe's shape follows the wall faces, so it never goes into a wall; no shape means there is no room for it
-    if (
-      isRun(f)
-        ? !C[i].length
-        : isStairs(f)
-          ? !inRooms(f)
-          : !room ||
-            !footRects(f, 0.02)
-              .flat()
-              .every(v => pointIn(v, room.polygon))
-    )
-      out.set(f.id, t('goes into a wall'));
-    else if (soft(f))
-      return; // curtains hang in front of furniture and in front of a balcony door
-    else if (blockedDoorZones(plan, f).length) out.set(f.id, t('blocks a door'));
-    else {
-      const j = F.findIndex((g, k) => k !== i && !soft(g) && !above(f, g) && !tuck(f, g) && ov(C[i], C[k]));
-      if (j >= 0) out.set(f.id, t('overlaps “{0}”', nameOf(F[j])));
+  // a built-in wardrobe's shape follows the wall faces, so it never goes into a wall; no shape means there is no room for it
+  const inWall = (f: FurnitureItem, i: number): boolean => {
+    if (isRun(f)) return !C[i].length;
+    if (isStairs(f)) return !inRooms(f);
+    const room = roomAt(plan, [f.x, f.y]);
+    return (
+      !room ||
+      !footRects(f, 0.02)
+        .flat()
+        .every(v => pointIn(v, room.polygon))
+    );
+  };
+  function* problemsOf(f: FurnitureItem, i: number): Generator<FurnitureProblem, undefined> {
+    if (inWall(f, i)) yield {about: 'wall', text: t('goes into a wall')};
+    if (soft(f)) return; // curtains hang in front of furniture and in front of a balcony door
+    for (const door of blockedDoors(plan, f)) yield {about: door.id, text: t('blocks a door')};
+    for (const [k, g] of F.entries()) {
+      if (k === i || soft(g) || above(f, g) || tuck(f, g) || !ov(C[i], C[k])) continue;
+      yield {about: g.id, text: t('overlaps “{0}”', nameOf(g))};
     }
-  });
-  return out;
+  }
+  return F.map((f, i) => [f, problemsOf(f, i)]);
 }
 
 // ---------- lights ----------

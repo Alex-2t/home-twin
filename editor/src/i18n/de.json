@@ -1928,6 +1928,8 @@
  "Pin what the AI got wrong: only the furniture it fixes comes into your home": "Markiere, was die KI falsch gemacht hat: nur die korrigierten Möbel kommen in dein Zuhause",
  "{0, plural, one {The AI changed # thing in your home} other {The AI changed # things in your home}}": "{0, plural, one {Die KI hat # Möbelstück in deinem Zuhause geändert} other {Die KI hat # Möbelstücke in deinem Zuhause geändert}}",
  "The AI changed nothing in your home": "Die KI hat in deinem Zuhause nichts geändert",
+ "The AI's fix doesn't fit your later changes": "Die Korrektur der KI passt nicht zu deinen späteren Änderungen",
+ "You changed the same place. Put it back and open “Fix with AI” again.": "Du hast dieselbe Stelle geändert. Mach das rückgängig und öffne „Mit KI korrigieren“ noch einmal.",
  "{0, plural, one {# thing you changed yourself stays yours} other {# things you changed yourself stay yours}}": "{0, plural, one {# Möbelstück, das du selbst geändert hast, bleibt deins} other {# Möbelstücke, die du selbst geändert hast, bleiben deine}}",
  "Could not load the changes: check the connection and try again": "Änderungen konnten nicht geladen werden: Verbindung prüfen und erneut versuchen",
  "Not a light: back to the switches": "Kein Licht: zurück zu den Schaltern",

@@ -1928,6 +1928,8 @@
  "Pin what the AI got wrong: only the furniture it fixes comes into your home": "标出 AI 做错的地方：只有修正后的家具会进入你的家",
  "{0, plural, one {The AI changed # thing in your home} other {The AI changed # things in your home}}": "{0, plural, other {AI 修改了你家中的 # 件家具}}",
  "The AI changed nothing in your home": "AI 没有修改你家中的任何东西",
+ "The AI's fix doesn't fit your later changes": "AI 的修正与你之后的改动不相符",
+ "You changed the same place. Put it back and open “Fix with AI” again.": "你改动了同一处。请恢复原样，再次打开“用 AI 修正”。",
  "{0, plural, one {# thing you changed yourself stays yours} other {# things you changed yourself stay yours}}": "{0, plural, other {你自己改过的 # 件家具保持不变}}",
  "Could not load the changes: check the connection and try again": "无法加载修改：请检查网络连接后重试",
  "Not a light: back to the switches": "不是灯：放回开关",

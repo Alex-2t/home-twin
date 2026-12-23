@@ -1,7 +1,7 @@
 // A proposed layout may depend on moving furniture and changing openings together.
 // Rebase the whole change on the owner's plan, or leave it all for a new review.
 import {openingCoords, validate} from './geometry.ts';
-import {furnitureConflicts} from './layout.ts';
+import {allFurnitureProblems} from './layout.ts';
 import {zoneParts} from './plan.ts';
 import type {Opening, Plan, Room} from './types.ts';
 
@@ -102,7 +102,12 @@ export function layoutPlan(local: Plan, base: Plan, fixed: Plan): Plan | null {
   const lights = local.lights.map(l => (l.room ? {...l, room: roomFor(l.room)} : l));
   const sensors = local.sensors.map(s => ({...s, room: roomFor(s.room) ?? s.room}));
   const plan = {...local, rooms, openings, furniture, lights, sensors};
-  const old = furnitureConflicts(local);
-  for (const [id, problem] of furnitureConflicts(plan)) if (old.get(id) !== problem) return null;
+  // What already stood in the way is the owner's to move, and what stands so in the AI's version was seen in the comparison:
+  // only something newly in the way stops the fix. Each problem is compared by itself: a console in a doorway overlapped a
+  // sofa too, and a fix that moved the door was refused, for the overlap was now the first thing wrong with it.
+  const already = allFurnitureProblems(local);
+  const shown = allFurnitureProblems(fixed);
+  for (const [id, problems] of allFurnitureProblems(plan))
+    for (const about of problems) if (!already.get(id)?.has(about) && !shown.get(id)?.has(about)) return null;
   return plan;
 }
