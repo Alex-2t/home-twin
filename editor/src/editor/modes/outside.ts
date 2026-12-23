@@ -593,7 +593,9 @@ export function outsideMode(ed: Editor): OutsideMode {
     const part = partIn3d(x, y);
     if (!part) return;
     chooseRoomRoof(part, ...besideIn3d(part));
-    tip.hidden = true;
+    // the tip goes, also where the mouse's last move still waits for its frame
+    mouse = null;
+    hoverIn3d();
   });
   addEventListener('pointerdown', event => isOn3d(event) && taps.down(event, false), true);
   addEventListener('pointerup', event => taps.up(event), true);

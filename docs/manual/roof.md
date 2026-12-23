@@ -112,17 +112,22 @@ At first, an outdoor room with walls all round (a covered patio, a porch, a logg
 a railing on some side, or a garden, is open. Open ones are outlined with a dashed line and marked **No roof**.
 
 1. Click (or tap) the outdoor room, on the house in 3D or on the plan. With a mouse it shows **Choose its roof** first.
+   The step opens with the 3D large and the plan in the small window: a click on that window makes the plan large.
 2. In the pictures that open beside it, pick **No roof**, **The house’s roof**, **Shed roof** or **Flat roof**.
 
 **Shed roof** and **Flat roof** are the room's own roof, apart from the house's:
 
-- A shed roof slopes down away from the house. Set its **Slope** under the pictures: 5° to 30°. **Rotate 90°** turns the way
-  it falls; an arrow on the plan shows it.
+- A shed roof slopes down away from the house. It starts at 12°, or gentler over a deep terrace, so none of the steps may
+  be lit at first. Set its **Slope** under the pictures: 5° to 30°. **Rotate 90°** turns the way it falls; an arrow on the
+  plan shows it.
 - Posts stand at its open corners, and between them where they are more than 3.6 m apart. Walls up to the ceiling need none.
-- Its covering and colour are the house's roof's. Beside a flat house roof, a shed roof is standing seam.
+- A shed roof has the covering and colour of the house's roof. Beside a flat house roof it is standing seam, or the covering
+  you picked while the house's roof was sloped.
+- A flat roof has the deck of a flat house roof. Beside a sloped house roof it is bitumen, or the deck you picked while the
+  house's roof was flat.
 - Under an upper floor's wall it rises to that wall. Beside the house's roof it goes on from it, and the house's eaves end
-  there. Its low side stays at least 2.1 m over the floor, so a steep one,
-  or one over walls up to the ceiling, rises over the eaves to the house's slope.
+  there. Its low side stays at least 2.1 m over the floor, so a steep one, or one over walls up to the ceiling, rises over
+  the eaves to the house's slope.
 
 The house's walls beside an open terrace stay under the roof.
 
