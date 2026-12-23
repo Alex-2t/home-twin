@@ -11,7 +11,8 @@ import {
   openingCoords,
   WALL,
 } from '../core/geometry.ts';
-import {migrate, emptyPlan, roomById, wallDefaults, closeOuterOpen} from '../core/plan.ts';
+import {closeOuterOpen} from '../core/open-plan.ts';
+import {migrate, emptyPlan, roomById, wallDefaults} from '../core/plan.ts';
 import {furnitureConflicts} from '../core/layout.ts';
 import {syncRuns} from '../core/runs.ts';
 import {syncFurnStrips} from '../core/fixtures.ts';

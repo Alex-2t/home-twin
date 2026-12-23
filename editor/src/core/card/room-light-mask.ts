@@ -11,11 +11,15 @@ import type {
 } from 'three';
 import type {Outline} from '../types.ts';
 
-/** A room and its lamps' lights: they light only inside its outline. */
+/**
+ * A room and its lamps' lights: they light only inside its outline, or, with no wall to the next rooms (open-plan.ts), inside the
+ * outline of the whole open space: its rings, the ones round what stands in its middle among them.
+ */
 export interface RoomLights {
-  room: {polygon: Outline};
+  room: {polygon: Outline; space?: Outline[]};
   lights: Light[];
 }
+const ringsOf = ({room}: RoomLights): Outline[] => room.space ?? [room.polygon];
 
 // The mask fades over this much (m) outside the room's outline: a precision seam at the wall surface is avoided.
 const MASK_FEATHER = 0.025;
@@ -24,10 +28,10 @@ const number = (n: number): string => Number(n).toFixed(6);
 
 // Outside the room's box widened by the feather the mask is 0, exactly as the edges would give: a fragment in another room (most
 // of them, for each room) returns at once instead of measuring every edge (D-115). None for an outline without an area.
-function outsideBoxTest(polygon: Outline): string {
-  if (polygon.length < 3) return '';
-  const xs = polygon.map(([x]) => x);
-  const ys = polygon.map(([, y]) => -y);
+function outsideBoxTest(rings: Outline[]): string {
+  if (rings.some(ring => ring.length < 3)) return '';
+  const xs = rings.flat().map(([x]) => x);
+  const ys = rings.flat().map(([, y]) => -y);
   const boxMin = `vec2(${number(Math.min(...xs) - MASK_FEATHER)},${number(Math.min(...ys) - MASK_FEATHER)})`;
   const boxMax = `vec2(${number(Math.max(...xs) + MASK_FEATHER)},${number(Math.max(...ys) + MASK_FEATHER)})`;
   return `if (any(lessThan(p,${boxMin})) || any(greaterThan(p,${boxMax}))) return 0.0;`;
@@ -162,28 +166,29 @@ const MAX_EDGES = 64;
 function floorMask(active: RoomLights[]) {
   if (
     active.length > MAX_ROOMS ||
-    active.some(({room}) => room.polygon.length < 3) ||
-    active.reduce((n, g) => n + g.room.polygon.length, 0) > MAX_EDGES
+    active.some(group => ringsOf(group).some(ring => ring.length < 3)) ||
+    active.reduce((n, group) => n + ringsOf(group).flat().length, 0) > MAX_EDGES
   )
     return;
   const bounds = new Float32Array(MAX_ROOMS * 4);
   const edges = new Float32Array(MAX_EDGES * 4);
   const ranges = new Int32Array(MAX_ROOMS * 2);
   let end = 0;
-  active.forEach(({room: {polygon}}, i) => {
+  active.forEach((group, i) => {
     const start = end;
     let xmin = Infinity,
       xmax = -Infinity,
       zmin = Infinity,
       zmax = -Infinity;
-    polygon.forEach(([x, y], j) => {
-      const [bx, by] = polygon[(j + 1) % polygon.length];
-      edges.set([x, -y, bx, -by], 4 * end++);
-      xmin = Math.min(xmin, x);
-      xmax = Math.max(xmax, x);
-      zmin = Math.min(zmin, -y);
-      zmax = Math.max(zmax, -y);
-    });
+    for (const ring of ringsOf(group))
+      ring.forEach(([x, y], j) => {
+        const [bx, by] = ring[(j + 1) % ring.length];
+        edges.set([x, -y, bx, -by], 4 * end++);
+        xmin = Math.min(xmin, x);
+        xmax = Math.max(xmax, x);
+        zmin = Math.min(zmin, -y);
+        zmax = Math.max(zmax, -y);
+      });
     bounds.set([xmin - MASK_FEATHER, zmin - MASK_FEATHER, xmax + MASK_FEATHER, zmax + MASK_FEATHER], 4 * i);
     ranges.set([start, end], 2 * i);
   });
@@ -258,15 +263,17 @@ export function installRoomLightMask(
   const roomFunctions = floor
     ? FLOOR_MASK
     : active
-        .map(({room}, index) => {
-          const vertices = room.polygon.map(([x, y]) => `vec2(${number(x)},${number(-y)})`);
-          const boxTest = outsideBoxTest(room.polygon);
-          const edges = vertices
-            .map((a, i) => {
-              const b = vertices[(i + 1) % vertices.length];
-              return `{ vec2 a=${a}, b=${b};
+        .map((group, index) => {
+          const boxTest = outsideBoxTest(ringsOf(group));
+          const edges = ringsOf(group)
+            .flatMap(ring => {
+              const vertices = ring.map(([x, y]) => `vec2(${number(x)},${number(-y)})`);
+              return vertices.map((a, i) => {
+                const b = vertices[(i + 1) % vertices.length];
+                return `{ vec2 a=${a}, b=${b};
         ${EDGE_TEST}
       }`;
+              });
             })
             .join('\n');
           return `

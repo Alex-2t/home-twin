@@ -64,7 +64,6 @@ import {
   roomById,
   wallInfo,
   setWallThickness,
-  setWallOpen,
   setRail,
   settleRoom,
   cutChord,
@@ -82,6 +81,7 @@ import {
   zoneFromEdge,
   wallDefaults,
 } from '../../core/plan.ts';
+import {keepOpenPairs, openPairs, putWall, removeWall, wallRuns} from '../../core/open-plan.ts';
 import {setRoomArea} from '../../core/layout.ts';
 import {replaceAfterRelink} from '../../core/devices.ts';
 import {$, el, esc, find, fmtArea, popover, panelPop, closePop, popClosedAt} from '../ui.ts';
@@ -154,8 +154,8 @@ interface RoomsWizard extends Omit<WizardProgress, 'at'> {
   at: RoomsWizardPhase | null;
   /** The windows and doors card: shown for "has openings|what is selected". */
   opened?: string | null;
-  /** The split card: shown for "there is more than one room". */
-  splitHas?: boolean | null;
+  /** The split card: shown for "there is more than one room|no wall is put along the line". */
+  splitShown?: string | null;
   /** The link rooms card: shown for these counts. */
   named?: string | null;
   /** The link rooms step: the cell asked about (a room, or z: its zone's part); null: the next one in reading order. */
@@ -384,6 +384,12 @@ export function roomsMode(ed: Editor): RoomsMode {
   let cut: CutLine | null = null;
   let dimHits: DimHit[] = [];
   let buildPop: HTMLElement | null = null;
+  // “Split” draws a border with no wall (D-151): two rooms in one open space. Off each time the tool is picked anew.
+  let noWall = false;
+  // One such border asked for by “Several rooms here”, in this room only (null: in any); once drawn, the step goes on.
+  let borderAsk: {room: string | null} | null = null;
+  // the rooms open to each other before the drag now on: a side dragged longer opens no other wall (keepOpenPairs)
+  let openBefore = new Set<string>();
   // Typical thicknesses (for handle snapping, when per-wall thickness is enabled).
   const PRESETS = {in: [0.1, 0.12, 0.2, 0.3], out: [0.25, 0.3, 0.38, 0.51, 0.64]};
   const each = (): boolean => ed.prefs?.wallEach;
@@ -454,7 +460,9 @@ export function roomsMode(ed: Editor): RoomsMode {
     scaleButton(),
     ed.aim.photo,
   ];
-  const SPLIT_STEP = `${t('Split into rooms: a click adds a wall.')}<small>${t('The line turns as the mouse moves, or with Tab.')}</small><small>${t('Tip: a wall runs across the whole room. Split into large parts first, then each part. Delete extras later.')}</small><small>${t('Select and delete any extra area outside your home.')}</small><small>${t('You can also paint the floor and walls: select a room with the arrow.')}</small><small>${t('Windows and doors come in the next step.')}</small>`;
+  const lineTurns = t('The line turns as the mouse moves, or with Tab.');
+  const SPLIT_STEP = `${t('Split into rooms: a click adds a wall.')}<small>${lineTurns}</small><small>${t('Tip: a wall runs across the whole room. Split into large parts first, then each part. Delete extras later.')}</small><small>${t('Select and delete any extra area outside your home.')}</small><small>${t('You can also paint the floor and walls: select a room with the arrow.')}</small><small>${t('Windows and doors come in the next step.')}</small>`;
+  const NO_WALL_STEP = `${t('Open space: a click adds a border, no wall.')}<small>${t('Kitchen and living room in one space: each keeps its own lights, sensors and Home Assistant area.')}</small><small>${lineTurns}</small>`;
   // a strip above the bottom bar, does not move; after the first split — on one line (the owner)
   const SPLIT_O = (): StepOptions => ({id: 'split', fixed: true});
   const OPEN_STEP = `${t('Now windows and doors: click a wall where they are in the photo and choose “Window” or “Door”. When all are added, click “Done”.')}<small>${t('Drag an opening along the wall or by its edges. Delete extras.')}</small>`;
@@ -520,20 +528,88 @@ export function roomsMode(ed: Editor): RoomsMode {
   // “Rooms”: until split — “Skip” is unobtrusive (it was tempting to press “Done” just to make the card go away — the owner)
   function splitStep(): void {
     const has = plan().rooms.length > 1;
+    const key = `${has}|${noWall}`;
     // shown only by wizard(), while a step is on
-    if (wiz!.splitHas === has) return;
-    wiz!.splitHas = has;
+    if (wiz!.splitShown === key) {
+      syncBorderSwitch();
+      return;
+    }
+    wiz!.splitShown = key;
     ed.step(
-      SPLIT_STEP,
-      [...scaleButton(), [has ? t('Done') : t('One room'), () => ed.path.after('split'), has]],
+      noWall ? NO_WALL_STEP : SPLIT_STEP,
+      [
+        borderSwitch(),
+        ...scaleButton(),
+        [has ? t('Done') : t('One room'), () => ed.path.after('split'), has],
+      ],
       null,
       SPLIT_O(),
     );
+  }
+  // What a click with “Split” puts between two rooms: a wall, or none.
+  function borderSwitch(): HTMLElement {
+    const box = el('<div class="seg border-seg" role="group"></div>');
+    const kinds: Array<[label: string, ic: string, key: string, pick: () => void]> = [
+      [t('Wall'), 'wall', 'S', () => ed.setTool('split')],
+      [t('No wall'), 'nowall', 'N', splitWithNoWall],
+    ];
+    for (const [label, ic, key, pick] of kinds) {
+      const button = el(`<button title="${label} (${key})">${icon(ic, 15)}<span>${label}</span></button>`);
+      button.onclick = pick;
+      box.append(button);
+    }
+    syncBorderSwitch(box);
+    return box;
+  }
+  // The one that is on; with the arrow in hand a click splits nothing, so neither is.
+  function syncBorderSwitch(box: Element | null = $('banner').querySelector('.border-seg')): void {
+    if (!box) return;
+    [...box.children].forEach((button, i) => {
+      const isOn = tool === 'split' && noWall === (i === 1);
+      button.classList.toggle('on', isOn);
+      button.setAttribute('aria-pressed', String(isOn));
+    });
+  }
+  function splitWithNoWall(): void {
+    ed.setTool('split');
+    if (tool !== 'split') return; // nothing to split yet, or no splitting here (the AI build's rooms check)
+    noWall = true;
+    m.refresh();
+    ed.draw();
+  }
+  // “Several rooms here” (Link rooms, a room's panel): one border with no wall in this room, then the rooms are linked on.
+  function askBorder(roomId: string | null): void {
+    splitWithNoWall();
+    if (tool !== 'split') return;
+    borderAsk = {room: roomId};
+    m.refresh();
+    ed.draw();
+  }
+  function borderAdded(room: Room, added: Room): void {
+    ed.setTool('select'); // ends borderAsk
+    if (wiz?.at === 'names') {
+      // first what is left of the room, then the part drawn off; one linked already is asked about no more
+      wiz.cur = {id: room.area ? added.id : room.id, z: false};
+      return;
+    }
+    sel().room = added.id;
+    roomLink = added.id;
   }
   // The areas the step links rooms to: Home Assistant's, or the room names offered in their place (a build outside it). On a
   // home of several floors, the floor shown's (core/storeys.ts storeyAreas).
   const linkAreas = (): HaArea[] => ed.linkNames ?? storeyAreas(plan(), ed.ha.areas());
   function areasStep(): void {
+    if (borderAsk) {
+      if (wiz!.named === 'border') return;
+      wiz!.named = 'border';
+      ed.step(
+        `${t('Click where one room ends and the next begins.')}<small>${t('No wall is added: only a dashed border.')}</small><small>${lineTurns}</small>`,
+        [[t('Cancel'), () => ed.setTool('select')]],
+        null,
+        {id: 'names'},
+      );
+      return;
+    }
     const rs = cells();
     const n = rs.filter(cellArea).length;
     const k = rs.filter(c => !cellArea(c) && cellSkip(c)).length;
@@ -564,6 +640,11 @@ export function roomsMode(ed: Editor): RoomsMode {
     ed.step(
       `${lead}<small>${tail}${rest.length ? ' ' + t('Not on the plan: {0}.', esc(rest.join(', '))) : ''}</small>`,
       [
+        // areas with no room of their own while every room is linked: some are often parts of one open space (no splitting in
+        // the AI build's rooms check, where the circles divide a room)
+        ...(!left && rest.length && !linksOnly
+          ? [[t('Split a room'), () => askBorder(null)] as BannerButton]
+          : []),
         [
           // every room answered, some left for later: the step goes on, it is not put off (the walks of 12.12: "Finish
           // later" was the only way on and read as stopping)
@@ -722,7 +803,7 @@ export function roomsMode(ed: Editor): RoomsMode {
       ed.setTool('select');
     } else {
       sel().room = null;
-      wiz.splitHas = null;
+      wiz.splitShown = null;
       splitStep();
       ed.setTool('split');
       // the whole apartment is outlined — zoom in right away, to the full height: splitting is more precise (the owner)
@@ -731,8 +812,11 @@ export function roomsMode(ed: Editor): RoomsMode {
   }
   m.setTool = t => {
     tool = t;
+    noWall = false;
+    borderAsk = null;
     draft = null;
     cut = null;
+    ed.guides = []; // the line a cut was lined up with goes with it
     xRoom = null;
     xAway = false;
     xCut = null;
@@ -768,7 +852,8 @@ export function roomsMode(ed: Editor): RoomsMode {
     const out: ZoneHandle[] = [];
     if (tool !== 'select' || ed.mode !== m) return out;
     const cc = curCell();
-    if (cc && !sel().room && !zoneParts(cc.r)) {
+    // drawn only in the AI build's rooms check: elsewhere a room is divided by a border with no wall (askBorder)
+    if (linksOnly && cc && !sel().room && !zoneParts(cc.r)) {
       const P = cc.r.polygon;
       const s = area(P) > 0 ? 1 : -1;
       P.forEach((a, i) => {
@@ -804,13 +889,13 @@ export function roomsMode(ed: Editor): RoomsMode {
     for (const r of h ? [h.room] : plan().rooms) {
       if (r.solid) continue;
       const P = r.polygon;
-      for (let i = 0; i < P.length; i++) {
-        const [d, t] = segDist(p, P[i], P[(i + 1) % P.length]);
-        if (d < lim && (!best || d < best.d)) best = {d, room: r, i, t};
+      for (const {edge, from, a, b} of wallRuns(plan(), r)) {
+        const [d, share] = segDist(p, a, b);
+        const t = (from + share * len(a, b)) / len(P[edge], P[(edge + 1) % P.length]);
+        if (d < lim && (!best || d < best.d)) best = {d, room: r, i: edge, t};
       }
     }
-    const W = best && wallOf({room: best.room.id, i: best.i, t: best.t});
-    return W && !W.open ? best : null;
+    return best;
   }
   // while the band is visible, a ring spreads from it — once every 1.4 s, like on pulsing buttons
   let ghostTick = false;
@@ -980,6 +1065,7 @@ export function roomsMode(ed: Editor): RoomsMode {
   function cutAt(p: Point, free: boolean): CutLine | null {
     const r = [...plan().rooms]
       .sort((a, b) => +(b.id === sel().room) - +(a.id === sel().room))
+      .filter(r => !borderAsk?.room || r.id === borderAsk.room)
       .find(r => pointIn(p, r.polygon));
     if (!r) {
       cutRoom = null;
@@ -1114,7 +1200,7 @@ export function roomsMode(ed: Editor): RoomsMode {
   const ctxRoom = (): string | null | undefined =>
     hintRoom ||
     sel().room ||
-    (tool === 'split' && plan().rooms.length > 1 && !xAway && xRoom !== xCut ? xRoom : null) ||
+    (tool === 'split' && !borderAsk && plan().rooms.length > 1 && !xAway && xRoom !== xCut ? xRoom : null) ||
     (tool === 'select' && !sel().wall && !sel().opening ? curRoom()?.id : null);
   // on the “Link rooms” step rooms are clicked — the room under the pointer is tinted the same way (except the already selected one)
   let nameHover: string | null = null;
@@ -1240,7 +1326,7 @@ export function roomsMode(ed: Editor): RoomsMode {
           ed.ask(d.X, d.Y, t('Length, cm'), Math.round(len(a, b) * 100), {
             type: 'len',
             ok: m => {
-              setEdgeLength(plan(), r, d.i, m);
+              resizeSide(r, d.i, m);
               ed.commit();
             },
           });
@@ -1253,7 +1339,8 @@ export function roomsMode(ed: Editor): RoomsMode {
         ed.setTool('split');
         return true;
       } // no rooms — a rectangle first
-      const h = hit(p);
+      // a border asked for in a room: a press is only that, no wall or corner is taken
+      const h = borderAsk ? null : hit(p);
       if (!h || h.kind === 'room') {
         // a wall menu is open or a room is selected — the first click elsewhere only closes it, does not place a wall
         if (sel().wall || sel().room || sel().opening) {
@@ -1266,21 +1353,26 @@ export function roomsMode(ed: Editor): RoomsMode {
         if (!c) return true; // outside rooms or right at a wall — the click simply places nothing, without hints
         if (c.narrow) return true; // the line right at a wall is already red — the click simply places nothing
         const before = new Set(plan().rooms.map(r => r.id));
-        const res = splitRoom(plan(), c.room, ...c.ch);
+        const res = splitRoom(plan(), c.room, ...c.ch, {open: noWall});
         cut = null;
         ed.guides = [];
-        if (res) {
+        if (res && borderAsk) {
+          borderAdded(...res);
+          ed.commit();
+        } else if (res) {
           sel().room = null;
           sel().wall = null;
           xRoom = plan().rooms.find(r => pointIn(p, r.polygon))?.id ?? xRoom;
           xCut = xRoom;
-          offerSolid(
-            new Set(
-              plan()
-                .rooms.filter(q => q.id === c.room.id || !before.has(q.id))
-                .map(q => q.id),
-            ),
-          );
+          // no shaft and no column is a part of an open space
+          if (!noWall)
+            offerSolid(
+              new Set(
+                plan()
+                  .rooms.filter(q => q.id === c.room.id || !before.has(q.id))
+                  .map(q => q.id),
+              ),
+            );
           ed.commit();
         }
         return true;
@@ -1414,7 +1506,7 @@ export function roomsMode(ed: Editor): RoomsMode {
       return;
     }
     if (!drag && tool === 'split') {
-      const h = hit(p);
+      const h = borderAsk ? null : hit(p);
       hoverRoom(plan().rooms.find(r => pointIn(p, r.polygon))?.id ?? null);
       // right at a wall — it can be dragged (cursor ↔ / ↕), no split line
       if (h && h.kind !== 'room') {
@@ -1490,6 +1582,7 @@ export function roomsMode(ed: Editor): RoomsMode {
       return;
     }
     if (!drag.moved && drag.start && len(p, drag.start) * v().sc < 3) return;
+    if (!drag.moved) openBefore = openPairs(plan());
     drag.moved = true;
     cut = null;
     // the circle on a side: the border is where the pointer is (distance from the side), 5 cm step; closer than 30 cm — no division
@@ -1635,7 +1728,10 @@ export function roomsMode(ed: Editor): RoomsMode {
       } // a click on a wall selects it
       if (d.kind === 'vertex' && d.junction) tidyJunction(plan(), d.junction);
       // a wall or a corner moved past a room's division: the division goes, with its part's link
-      if (moved && d.kind !== 'zoneline' && d.kind !== 'zonehandle') dropLostZones(plan());
+      if (moved && d.kind !== 'zoneline' && d.kind !== 'zonehandle') {
+        dropLostZones(plan());
+        keepOpenPairs(plan(), openBefore);
+      }
       if (moved) ed.commit();
       else ed.draw();
     }
@@ -1651,7 +1747,7 @@ export function roomsMode(ed: Editor): RoomsMode {
       ed.ask(e.offsetX, e.offsetY, t('Length, cm'), Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * 100), {
         type: 'len',
         ok: m => {
-          setEdgeLength(plan(), h.room, h.i, m);
+          resizeSide(h.room, h.i, m);
           ed.commit();
         },
       });
@@ -1718,6 +1814,11 @@ export function roomsMode(ed: Editor): RoomsMode {
       }
       sel().vertex = null;
       ed.commit();
+      return;
+    }
+    const isNoWallKey = ['n', 'т'].includes(e.key.toLowerCase()); // allow-cyrillic: the same key on the Russian keyboard layout
+    if (!e.metaKey && !e.ctrlKey && isNoWallKey) {
+      splitWithNoWall();
       return;
     }
     const keys: Record<string, RoomTool> = {
@@ -1866,7 +1967,27 @@ export function roomsMode(ed: Editor): RoomsMode {
     sel().wall = null;
     ed.commit();
   }
-  // Remove the wall between rooms — merge them into one (zones are a separate mechanism on top of rooms, later)
+  /** A side's length typed in: rooms open to each other stay so, and no other wall opens. */
+  function resizeSide(room: Room, i: number, metres: number): void {
+    const pairs = openPairs(plan());
+    setEdgeLength(plan(), room, i, metres);
+    keepOpenPairs(plan(), pairs);
+  }
+  /** The wall under the click taken away with the rooms staying two, or put back; it stays selected, to change one's mind. */
+  function setWall(w: SelectedWall, present: boolean): void {
+    const middle: Point = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2];
+    if (present) putWall(plan(), w);
+    else removeWall(plan(), w);
+    // its side of the room may have got corners where the opening ends, or moved to the wall's axis
+    let best = {d: Infinity, i: w.i, t: w.t};
+    w.room.polygon.forEach((a, i) => {
+      const [d, t] = segDist(middle, a, w.room.polygon[(i + 1) % w.room.polygon.length]);
+      if (d < best.d) best = {d, i, t};
+    });
+    sel().wall = {room: w.room.id, i: best.i, t: best.t};
+    ed.commit();
+  }
+  // Remove the wall between rooms — merge them into one
   function removeInnerWall(w: WallInfo): void {
     ed.versions.mark('before', 'merge');
     const r = mergeRooms(plan(), w);
@@ -1907,6 +2028,7 @@ export function roomsMode(ed: Editor): RoomsMode {
     const r = W ? null : roomById(plan(), sel().room); // no room selected: none found
     const hp =
       (hintRoom && roomById(plan(), hintRoom)?.polygon) ||
+      (borderAsk?.room && roomById(plan(), borderAsk.room)?.polygon) ||
       (tool === 'select' && !sel().room ? curCell()?.poly : null);
     if (hp) {
       const k =
@@ -1930,7 +2052,7 @@ export function roomsMode(ed: Editor): RoomsMode {
           ? wallOf(hoverWall)
           : null;
     const wlabel = (w: SelectedWall): string =>
-      w.open ? t('boundary, no wall') : each() ? t('{0} cm', cm(w.t)) : t('{0} cm', cm(len(w.a, w.b)));
+      w.open ? t('No wall') : each() ? t('{0} cm', cm(w.t)) : t('{0} cm', cm(len(w.a, w.b)));
     if (H && !drag && (tool === 'select' || tool === 'split')) {
       ctx.fillStyle = pal.acc2;
       ctx.strokeStyle = 'transparent';
@@ -1976,6 +2098,16 @@ export function roomsMode(ed: Editor): RoomsMode {
     if (tool === 'split' && cut) {
       const [a, b] = cut.ch;
       ctx.strokeStyle = cut.narrow ? pal.bad : pal.acc;
+      // a wall to come shows as thick as it will be; a border with no wall is only its dashes
+      if (!noWall) {
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = Math.max(5, wallDefaults(plan()).inner * v().sc);
+        ctx.beginPath();
+        ctx.moveTo(...v().S(a));
+        ctx.lineTo(...v().S(b));
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       ctx.lineWidth = 2.5;
       ctx.setLineDash([7, 5]);
       ctx.beginPath();
@@ -2060,18 +2192,29 @@ export function roomsMode(ed: Editor): RoomsMode {
     tools.append(ed.selectButton());
     // The main action is labeled; a separate room is in the menu, without two similar squares on the panel.
     const hasRooms = !!plan().rooms.length;
-    const buildId = hasRooms && ed.tool !== 'rect' ? 'split' : 'rect';
-    const choices: Array<[tool: RoomTool, icon: string, label: string, key: string, description: string]> = [
+    const splitId = noWall ? 'nowall' : 'split';
+    const buildId = hasRooms && ed.tool !== 'rect' ? splitId : 'rect';
+    type BuildChoice = [
+      tool: RoomTool | 'nowall',
+      icon: string,
+      label: string,
+      key: string,
+      description: string,
+    ];
+    const choices: BuildChoice[] = [
       ['split', 'wall', t('Wall'), 'S', t('Split into rooms · Tab rotates the line')],
+      ['nowall', 'nowall', t('No wall'), 'N', t('Rooms in one open space: kitchen and living room')],
       ['rect', 'rectangle', hasRooms ? t('Room') : t('Outline'), 'R', t('Draw a rectangle')],
     ];
     const [id, ic, label, key, description] = choices.find(c => c[0] === buildId)!; // buildId is one of them
-    const active = ed.tool === id;
+    // “No wall” is the split tool too, with no wall put along the line
+    const toolOf = (choice: RoomTool | 'nowall'): RoomTool => (choice === 'nowall' ? 'split' : choice);
+    const active = ed.tool === toolOf(id);
     const group = el('<div class="build-tool"></div>');
     const primary = el(
-      `<button class="build-main ${active ? 'on' : ''}" data-tool="${id}" title="${description} (${key})" aria-label="${label} (${key})" aria-pressed="${active}">${icon(ic)}<span>${label}</span></button>`,
+      `<button class="build-main ${active ? 'on' : ''}" data-tool="${toolOf(id)}" title="${description} (${key})" aria-label="${label} (${key})" aria-pressed="${active}">${icon(ic)}<span>${label}</span></button>`,
     );
-    primary.onclick = () => ed.toggleTool(id);
+    primary.onclick = () => ed.toggleTool(toolOf(id));
     group.append(primary);
     tools.append(group);
     // a home of several floors: its staircase, part of the structure as the walls are (stairs-ui.ts)
@@ -2096,11 +2239,12 @@ export function roomsMode(ed: Editor): RoomsMode {
         const content = el('<div id="build-options" class="build-options"></div>');
         for (const [value, ic, label, key, description] of choices) {
           const option = el(
-            `<button aria-pressed="${ed.tool === value}">${icon(ic)}<span><b>${label}</b><small>${description}</small></span><kbd>${key}</kbd></button>`,
+            `<button aria-pressed="${active && value === id}">${icon(ic)}<span><b>${label}</b><small>${description}</small></span><kbd>${key}</kbd></button>`,
           );
           option.onclick = () => {
             closePop();
-            ed.setTool(value);
+            if (value === 'nowall') splitWithNoWall();
+            else ed.setTool(value);
             ed.v.cv.focus({preventScroll: true});
           };
           content.append(option);
@@ -2278,6 +2422,32 @@ export function roomsMode(ed: Editor): RoomsMode {
     ctxPanel();
     wizard();
   };
+  // “Remove wall”: what is left of the two rooms is asked, as the wall alone does not tell (D-151).
+  function askRemoval(button: HTMLElement): void {
+    const content = el('<div class="build-options"></div>');
+    const choices: Array<[ic: string, label: string, description: string, pick: (w: SelectedWall) => void]> =
+      [
+        [
+          'nowall',
+          t('Two rooms'),
+          t('One open space, each with its own lights and sensors'),
+          w => setWall(w, false),
+        ],
+        ['rectangle', t('One room'), t('Merges the two rooms'), removeInnerWall],
+      ];
+    for (const [ic, label, description, pick] of choices) {
+      const option = el(
+        `<button>${icon(ic)}<span><b>${label}</b><small>${description}</small></span></button>`,
+      );
+      option.onclick = () => {
+        closePop();
+        const w = selWall();
+        if (w) pick(w);
+      };
+      content.append(option);
+    }
+    panelPop(button, content, 'build-pop');
+  }
   function ctxPanel(): void {
     if (ed.mode !== m) return;
     const ol = ops.ctx(wiz?.at === 'open');
@@ -2290,13 +2460,13 @@ export function roomsMode(ed: Editor): RoomsMode {
     // thickness (only if enabled in the settings)
     const W = selWall();
     if (W) {
-      // just “Wall” (or Railing, Room boundary): where it stands is seen on the plan and in its buttons; each finish row below says
+      // just “Wall” (or Railing, No wall): where it stands is seen on the plan and in its buttons; each finish row below says
       // which side it paints (the owner)
       let title = t('Wall');
-      if (W.open) title = t('Room boundary');
+      if (W.open) title = t('No wall');
       else if (W.rail) title = t('Railing');
       const line = el(
-        `<div class="line"><b title="${W.open ? t('No wall, separate rooms') : ''}">${title}</b></div>`,
+        `<div class="line"><b title="${W.open ? t('Two rooms in one open space') : ''}">${title}</b></div>`,
       );
       const lines = [line];
       const whole = Math.abs(len(W.a, W.b) - len(W.ea, W.eb)) < 0.01;
@@ -2312,7 +2482,7 @@ export function roomsMode(ed: Editor): RoomsMode {
           ok: m => {
             const w = selWall();
             if (w) {
-              setEdgeLength(plan(), w.room, w.i, m);
+              resizeSide(w.room, w.i, m);
               ed.commit();
             }
           },
@@ -2320,22 +2490,18 @@ export function roomsMode(ed: Editor): RoomsMode {
       };
       L.onclick = askLength;
       const tog = el(
-        `<button class="soft ${W.open ? '' : 'bad'}" title="${W.open ? t('Put the wall back') : t('Merges the two rooms')}">${W.open ? t('Restore wall') : t('Remove wall')}</button>`,
+        W.open
+          ? `<button class="soft ctx-ic">${icon('wall', 14)}<span>${t('Add a wall')}</span></button>`
+          : `<button class="soft bad" aria-haspopup="menu">${t('Remove wall')}</button>`,
       );
       tog.onclick = () => {
         const w = selWall();
         if (!w) return;
-        if (!w.open && w.interior) {
-          removeInnerWall(w);
-          return;
-        }
-        setWallOpen(plan(), w, !w.open);
-        ed.commit();
+        if (w.open) setWall(w, true);
+        else askRemoval(tog);
       };
-      // an old border without a wall (the former “Remove wall” did this) — it can be removed completely
-      const mg = el(
-        `<button class="soft" title="${t('Merges the two rooms')}">${t('Remove boundary')}</button>`,
-      );
+      // a border with no wall: the two rooms can become one
+      const mg = el(`<button class="soft" title="${t('Merges the two rooms')}">${t('Merge rooms')}</button>`);
       mg.onclick = () => {
         const w = selWall();
         if (w) removeInnerWall(w);
@@ -2859,13 +3025,27 @@ export function roomsMode(ed: Editor): RoomsMode {
         ed.commit();
       };
       foot.append(un);
-    } else if (ask) tools.append(el(`<small>${t('Two areas here? Drag the circle on a side.')}</small>`));
-    const extra = el(
-      `<details class="ctx-extra"><summary>${t('Floor and room divisions')}</summary></details>`,
-    );
+    } else if (ask && linksOnly)
+      tools.append(el(`<small>${t('Two areas here? Drag the circle on a side.')}</small>`));
+    const several = el(`<div class="line foot"></div>`);
+    if (!zp && !linksOnly) {
+      const button = el(
+        `<button class="soft ctx-ic" title="${t('Kitchen and living room in one open space? Draw a border between them.')}">${icon('nowall', 15)}<span>${t('Several rooms here')}</span></button>`,
+      );
+      button.onclick = () => askBorder(r.id);
+      several.append(button);
+    }
+    const extraTitle = linksOnly ? t('Floor and room divisions') : t('Floor');
+    const extra = el(`<details class="ctx-extra"><summary>${extraTitle}</summary></details>`);
     if (ask && !z) extra.append(...floorLines(r));
     if (tools.childNodes.length) extra.append(tools);
-    return [head, ...rows, foot, ...(extra.childNodes.length > 1 ? [extra] : [])];
+    return [
+      head,
+      ...rows,
+      ...(several.childNodes.length ? [several] : []),
+      foot,
+      ...(extra.childNodes.length > 1 ? [extra] : []),
+    ];
   }
   // Finishes — the floor and walls of the room, a separate wall side — as one row of swatches: the selected one outlined; not chosen —
   // guessed (the hint says how). The row has the frequent ones; the palette button opens a popup with all options and a custom color.

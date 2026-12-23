@@ -17,6 +17,7 @@ import {
   edgeThickness,
 } from './geometry.ts';
 import pc from 'polygon-clipping';
+import {carryOpen, closeOuterOpen, openSpans, openStretchesOf, wallRuns} from './open-plan.ts';
 import {mendPlan} from './plan-mend.ts';
 import {PLAN_VERSION, upgradeFormat} from './plan-format.ts';
 import {
@@ -127,7 +128,7 @@ export function migrate(p: PlanInput): Plan {
   for (const o of plan.openings) if (!o.id) o.id = openingId(plan);
   // the project has its own id: the editor uses it to remember what it has already asked in this project (the “Shaft or column?” hint)
   if (!plan.id) plan.id = 'plan_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  closeOuterOpen(plan);
+  closeOuterOpen(plan as Plan); // every opening sits on an edge by now
   // The other floors of a home of several (core/storeys.ts) are mended as the floor shown is: each read as a plan of its own.
   if (plan.storeys?.length) plan.storeys = plan.storeys.map(storey => migrateStorey(storey, plan as Plan));
   // every opening now sits on an edge and has an id
@@ -771,7 +772,8 @@ export function* roomEdges(plan: Pick<Plan, 'rooms'>): Generator<RoomEdge, void,
 }
 // Room walls with inward normals: like roomEdges, but edges one after another on one straight line are one wall. A room keeps
 // points on a straight wall (where a cut ended, where the wall's thickness changes); for snapping furniture and a strip along
-// the whole wall such a point is not a corner. i is the wall's first edge.
+// the whole wall such a point is not a corner. i is the wall's first edge. Where there is no wall to the next room there is
+// nothing to stand against: only the rest of that side is given (open-plan.ts).
 export function* roomWalls(plan: Pick<Plan, 'rooms'>): Generator<RoomEdge, void, undefined> {
   const byRoom = new Map<Room, RoomEdge[]>();
   for (const e of roomEdges(plan)) {
@@ -779,13 +781,19 @@ export function* roomWalls(plan: Pick<Plan, 'rooms'>): Generator<RoomEdge, void,
     edges.push(e);
     byRoom.set(e.room, edges);
   }
-  for (const edges of byRoom.values()) yield* mergeStraight(edges);
+  for (const [room, edges] of byRoom) {
+    const walls = [...wallRuns(plan, room)].flatMap(run => {
+      const edge = edges.find(e => e.i === run.edge);
+      return edge ? [{...edge, a: run.a, b: run.b, l: distance(run.a, run.b)}] : [];
+    });
+    yield* mergeStraight(walls);
+  }
 }
-// The next edge goes on along the same line: the same way and no farther than 5 mm from it.
+// The next edge goes on along the same line: from where this one ends, the same way and no farther than 5 mm from it.
 function goesOn(e: RoomEdge, next: RoomEdge): boolean {
   const sameWay = e.u[0] * next.u[0] + e.u[1] * next.u[1] > 0.9999;
   const offLine = Math.abs((next.b[0] - e.a[0]) * e.n[0] + (next.b[1] - e.a[1]) * e.n[1]);
-  return sameWay && offLine < 0.005;
+  return sameWay && offLine < 0.005 && distance(e.b, next.a) < 0.005;
 }
 function mergeStraight(edges: RoomEdge[]): RoomEdge[] {
   const n = edges.length;
@@ -856,7 +864,8 @@ export function wallInfo(plan: Pick<Plan, 'rooms' | 'wall'>, room: Room, i: numb
     t: interior ? (gap ?? 0) + 2 * WALL.inner : edgeThickness(room, i, outer),
   };
 }
-const setWt = (r: Room, j: number, v: number | null): void => {
+/** Sets room.wt for one side: its thickness, 0 for no wall (open-plan.ts), null for the plan's default. */
+export const setWt = (r: Room, j: number, v: number | null): void => {
   r.wt ||= r.polygon.map(() => null);
   while (r.wt.length < r.polygon.length) r.wt.push(null);
   r.wt[j] = v;
@@ -879,12 +888,6 @@ export function setWallThickness(
     for (const [r, j] of info.A) setWt(r, j, +t.toFixed(3));
   }
 }
-// Remove a wall (kitchen-living room, open balcony) or restore it.
-export function setWallOpen(plan: Pick<Plan, 'wall'>, info: WallInfo, open: boolean): void {
-  const {outer} = wallDefaults(plan);
-  for (const [r, j] of [...info.A, ...info.B])
-    setWt(r, j, open ? 0 : info.interior ? null : info.t !== outer ? info.t : null);
-}
 // A railing instead of the exterior wall (an open balcony, a terrace) or the wall back: h — the railing's height, 0 — a wall.
 // Every edge on this side of the wall's line (info.A) changes with it.
 export function setRail(plan: PlanCore, info: WallInfo, h: number): void {
@@ -897,19 +900,6 @@ export function setRail(plan: PlanCore, info: WallInfo, h: number): void {
       delete r.railGlass;
     }
   }
-}
-// An exterior edge without a wall (the old “Remove wall” did this to exterior walls, or the neighbor across was deleted):
-// the wall comes back, since “no wall” exists only between rooms (D-021). Returns how many edges were closed.
-export function closeOuterOpen(plan: Pick<Plan, 'rooms' | 'wall'>): number {
-  let n = 0;
-  for (const r of plan.rooms)
-    (r.wt || []).forEach((t, i) => {
-      if (t === 0 && !wallInfo(plan, r, i).interior) {
-        setWt(r, i, null);
-        n++;
-      }
-    });
-  return n;
 }
 // A new room is “settled” against its neighbors and returns what it moved ([{i, d, kind}]: edge, distance along the outward normal):
 // - flush with or slightly overlapping a neighbor → backs off to the default partition (kind 'gap');
@@ -1123,12 +1113,13 @@ function copyFinish<Key extends FinishField>(from: Room, to: Room, key: Key): vo
 }
 // Split a room: two rooms flush along the split (with the default partition between them). The larger part stays this room
 // (name, HA area), or the part holding `stay`; the other one is new. Openings and lights go to the part they are in.
+// With `open`, no wall is put along the split: two rooms in one open space (D-151).
 export function splitRoom(
   plan: Pick<Plan, 'rooms' | 'openings' | 'lights' | 'wall'>,
   room: Room,
   p1: Point,
   p2: Point,
-  stay?: Point,
+  {stay, open = false}: {stay?: Point; open?: boolean} = {},
 ): [Room, Room] | null {
   const parts = splitPolygon(room.polygon, room.wt, p1, p2, room.wf, room.rail, room.wp);
   if (!parts) return null;
@@ -1162,12 +1153,12 @@ export function splitRoom(
   for (const k of FINISH_KEYS) copyFinish(room, nr, k); // the new part gets the same finish
   if (room.wt?.every(x => x == null)) delete room.wt;
   if (nr.wt?.every(x => x == null)) delete nr.wt;
-  const gap = Math.max(0, wallDefaults(plan).inner - 2 * WALL.inner);
-  if (gap > 0.001)
-    for (const r of [room, nr]) {
-      const i = r.polygon.length - 1;
-      moveEdges([[r, i]], snapshot(plan), outN(r, i), -gap / 2);
-    }
+  const gap = open ? 0 : Math.max(0, wallDefaults(plan).inner - 2 * WALL.inner);
+  for (const r of [room, nr]) {
+    const border = r.polygon.length - 1; // splitPolygon ends each part's outline with the split
+    if (open) setWt(r, border, 0);
+    if (gap > 0.001) moveEdges([[r, border]], snapshot(plan), outN(r, border), -gap / 2);
+  }
   for (const r of [room, nr]) keepFloorPiecesInside(r);
   reattachOpenings(plan, before);
   for (const L of plan.lights)
@@ -1286,6 +1277,7 @@ export function mergeRooms(
     stays === A || stays === B ? stays === A : Math.abs(area(A.polygon)) >= Math.abs(area(B.polygon));
   const [keep, gone] = firstStays ? [A, B] : [B, A];
   const before = cloneRooms(plan);
+  const openStretches = openStretchesOf([A, B]);
   // a door in the removed wall disappears
   plan.openings = plan.openings.filter(o => {
     const c = openingCoords(before, o);
@@ -1312,6 +1304,7 @@ export function mergeRooms(
   reattachOpenings(plan, before);
   for (const o of plan.openings) if (o.at?.room === gone.id) o.at = {...o.at, room: keep.id};
   for (const L of plan.lights) if (L.room === gone.id) L.room = keep.id;
+  carryOpen(plan, keep, openStretches);
   return keep;
 }
 
@@ -1372,7 +1365,9 @@ export function wallAt(plan: Pick<Plan, 'rooms' | 'wall'>, room: Room, i: number
   }).sort((p, q) => off(p) - off(q))[0];
   if (hit) {
     const nb = hit[0];
-    const Bn = W.B.filter(([r]) => r === nb);
+    // no wall at one side's edge is no wall there (open-plan.ts); the same neighbour's edge past it may have one
+    const isOpen = ([r, j]: EdgeRef): boolean => W.open || r.wt?.[j] === 0;
+    const Bn = W.B.filter(b => b[0] === nb && isOpen(b) === isOpen(hit));
     const ivs = Bn.map(iv);
     const gap = Math.min(...Bn.map(off));
     return {
@@ -1382,6 +1377,7 @@ export function wallAt(plan: Pick<Plan, 'rooms' | 'wall'>, room: Room, i: number
       neighbor: nb,
       seg: [Math.min(...ivs.map(v => v[0])), Math.max(...ivs.map(v => v[1]))],
       interior: true,
+      open: isOpen(hit),
       gap,
       t: gap + 2 * WALL.inner,
     };
@@ -1499,7 +1495,7 @@ export function joinZonePart(
   const main = roomById(draft, room.id);
   const beside = roomById(draft, other.id);
   if (!main || !beside) return null;
-  const split = splitRoom(draft, main, zp.ch[0], zp.ch[1], labelPoint(zp.main));
+  const split = splitRoom(draft, main, zp.ch[0], zp.ch[1], {stay: labelPoint(zp.main)});
   if (!split) return null;
   const part = split[1];
   delete main.zone;
@@ -1581,7 +1577,8 @@ const edgeOf = (room: Room, i: number): {a: Point; l: number; u: Vector} => {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   return {a, l, u: [(b[0] - a[0]) / l, (b[1] - a[1]) / l]};
 };
-// Occupied stretches [s0,s1] of an edge: openings on it and the neighbor's openings on the other side of the same wall.
+// Occupied stretches [s0,s1] of an edge: openings on it, the neighbor's openings on the other side of the same wall, and where
+// there is no wall to open (open-plan.ts).
 export function openingSpans(
   plan: Pick<Plan, 'rooms' | 'openings' | 'wall'>,
   room: Room,
@@ -1591,7 +1588,7 @@ export function openingSpans(
   const {a, u, l} = edgeOf(room, i);
   const n: Vector = [-u[1], u[0]];
   const t = wallInfo(plan, room, i).t + 0.05;
-  const out: Array<[number, number]> = [];
+  const out: Array<[number, number]> = openSpans(plan, room, i);
   // along the edge from its start, and across it
   const pr = (q: Point): [number, number] => [
     (q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1],

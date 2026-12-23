@@ -11,6 +11,7 @@ import {t, num} from '../i18n/i18n.ts';
 import {WALL, area, ceilingOf} from './geometry.ts';
 import {zOf} from './catalog.ts';
 import {formFor, lineForm} from './fixtures.ts';
+import {openSpans, walledSpans} from './open-plan.ts';
 import {isRun, runGeo} from './runs.ts';
 import type {
   FurnitureItem,
@@ -420,11 +421,13 @@ export function wallSpot(
     ]);
     return [corners];
   };
+  const rooms = ctx.rooms ?? [room];
   const sides: WallSide[] = [];
   for (let i = 0; i < N; i++) {
-    if (room.wt?.[i] === 0 || (room.rail?.[i] ?? 0) > 0) continue;
+    if ((room.rail?.[i] ?? 0) > 0) continue;
     const S = side(i);
-    if (S.L >= 0.6) sides.push(S);
+    const isLongEnough = walledSpans({rooms}, room, i).some(([from, to]) => to - from >= 0.6);
+    if (isLongEnough) sides.push(S);
   }
   if (!sides.length) return null;
   if (at) {
@@ -441,7 +444,8 @@ export function wallSpot(
       const lo = w / 2 + 0.05;
       const hi = S.L - w / 2 - 0.05;
       const clamp = (t: number): number => Math.max(lo, Math.min(hi, t));
-      const ks = (ctx.taken || []).filter(k => k.i === S.i);
+      const noWall = openSpans({rooms}, room, S.i).map(([t0, t1]) => ({i: S.i, t0, t1}));
+      const ks = [...(ctx.taken || []).filter(k => k.i === S.i), ...noWall];
       const free = (t: number): boolean =>
         ks.every(k => t + w / 2 <= k.t0 - 0.02 || t - w / 2 >= k.t1 + 0.02);
       if (free(clamp(t0))) return {S, w, t: clamp(t0)};
@@ -465,7 +469,7 @@ export function wallSpot(
   for (const S of sides) {
     let best: {fit: number; S: WallSide; t: number; w: number} | null = null;
     // a stretch along the edge [t0, t1] that is occupied within the label band
-    const blocks: Array<[number, number]> = [];
+    const blocks: Array<[number, number]> = openSpans({rooms}, room, S.i); // no wall there to write on
     const near = (q: Point, lim: number, back = 0.3): boolean => {
       const d = (q[0] - S.a[0]) * S.n[0] + (q[1] - S.a[1]) * S.n[1];
       return d > -back && d < lim;

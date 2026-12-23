@@ -65,6 +65,7 @@ import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 // Lighting is a copy of the card code from 3d_floor (card/), D-006.
 import {buildDeviceLights, setDeviceLighting} from './card/lighting.ts';
 import {installRoomLightMask} from './card/room-light-mask.ts';
+import {floorOutline, lightSpaces} from './open-plan.ts';
 import {
   FLOOR_KINDS,
   isFloorKind,
@@ -1445,8 +1446,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const t of old) if (!now.includes(t) && t.image?.width > 1) t.dispose();
   }
   // Pieces of the floor (pieces.ts, D-084): a tiled kitchen area in a parquet room — over the room's floor, 1 mm up,
-  // the pattern laid along the same walls as the room's.
-  function addFloorPieces(room: Room, floorMesh: THREE.Mesh, selected: boolean): void {
+  // the pattern laid along the same walls as the room's (outline: laidAlong).
+  function addFloorPieces(room: Room, outline: Outline, floorMesh: THREE.Mesh, selected: boolean): void {
     // FLOOR_KINDS: a floor finish key → the finish; any other key is none
     for (const piece of floorPieces(room, isFloorKind)) {
       const kind = FLOOR_KINDS[piece.k];
@@ -1456,7 +1457,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       for (const hole of piece.rings.slice(1)) shape.holes.push(new THREE.Path(toVectors(hole)));
       const geometry = new THREE.ShapeGeometry(shape);
       geometry.rotateX(-Math.PI / 2);
-      floorUV(geometry, room.polygon, floorRepeat(piece.k, pattern));
+      floorUV(geometry, outline, floorRepeat(piece.k, pattern));
       const material = withAO(
         new THREE.MeshStandardMaterial({
           map: floorTexture(piece.k, aniso, piece.tint, pattern),
@@ -1713,7 +1714,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       if (outdoor) {
         // a terrace as the floor shown draws one: its floor, its railings and what stands on it
         for (const room of outdoor.rooms) {
-          const floor = add(roomFloorMesh(room), roomFloorMaterial(room))!;
+          const floor = add(roomFloorMesh(room, outdoor.rooms), roomFloorMaterial(room))!;
           floor.position.y = 0.002;
           floor.userData.own = true;
         }
@@ -1766,12 +1767,17 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     stage.position.y = STAGE_Y + lowest;
     applyBelowGlow();
   }
+  /** The outline a room's floor is laid along: its own, or of all the rooms open to it with the same floor (D-151). */
+  function laidAlong(rooms: Room[], room: Room): Outline {
+    const finish = JSON.stringify(roomFloor(room));
+    return floorOutline({rooms}, room, other => JSON.stringify(roomFloor(other)) === finish);
+  }
   /** A room's floor as the floor shown lays it: its outline at floor height, textured by its finish (D-143). */
-  function roomFloorMesh(room: Room): THREE.ShapeGeometry {
+  function roomFloorMesh(room: Room, rooms: Room[]): THREE.ShapeGeometry {
     const {k: kind, ...pattern} = roomFloor(room);
     const g = new THREE.ShapeGeometry(new THREE.Shape(room.polygon.map(([x, y]) => new THREE.Vector2(x, y))));
     g.rotateX(-Math.PI / 2);
-    floorUV(g, room.polygon, floorRepeat(kind, pattern));
+    floorUV(g, laidAlong(rooms, room), floorRepeat(kind, pattern));
     return g;
   }
   /** A room's floor finish as a material of its own (the caller's mesh owns it: userData.own). */
@@ -1842,7 +1848,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const r of whole.rooms) {
       if (r.solid) continue;
       const m = roomFloorMaterial(r);
-      const mesh = add(roomFloorMesh(r), m)!;
+      const mesh = add(roomFloorMesh(r, whole.rooms), m)!;
       mesh.position.y = 0.002;
       mesh.userData.own = true;
       belowFloors.set(`${whole.id}|${r.id}`, m);
@@ -1956,7 +1962,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         ? new THREE.ShapeGeometry(toShapes(cutWells([[closed(r.polygon)]], wellsUp)))
         : new THREE.ShapeGeometry(new THREE.Shape(r.polygon.map(([x, y]) => new THREE.Vector2(x, y))));
       g.rotateX(-Math.PI / 2);
-      floorUV(g, r.polygon, floorRepeat(kind, pattern));
+      const outline = laidAlong(roomList, r);
+      floorUV(g, outline, floorRepeat(kind, pattern));
       const m = withAO(
         new THREE.MeshStandardMaterial({
           map: floorTexture(kind, aniso, tint, pattern),
@@ -1971,7 +1978,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       mesh.position.y = 0.002;
       mesh.userData.own = true;
       floors.set(r.id, mesh);
-      addFloorPieces(r, mesh, r.id === selected);
+      addFloorPieces(r, outline, mesh, r.id === selected);
     }
     glowFloors();
     add(prism(cutWells(plan2d.footprint, wellsUp), -STOREY_SLAB, 0), [slabMat, slabMat], model);
@@ -3258,12 +3265,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const t = performance.now();
     installRoomLightMask(
       scene,
-      rooms.map(r => ({
-        room: {id: r.id, polygon: r.polygon},
-        lights: [
+      lightSpaces({rooms}).map(({rooms: lamps, outline}) => ({
+        room: {polygon: lamps[0].polygon, space: outline},
+        lights: lamps.flatMap(r => [
           ...devs.filter(d => d.room.id === r.id).flatMap(d => d.lights),
           ...(windowLights.get(r.id) ?? []),
-        ],
+        ]),
       })),
       scene,
       !!reserve && renderer.capabilities.maxFragmentUniforms >= 512,

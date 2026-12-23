@@ -11,6 +11,7 @@ import {WALL, area, pointIn, openingCoords} from './geometry.ts';
 import {byId, zOf} from './catalog.ts';
 import {fitNewItem} from './ceiling.ts';
 import {roomOfArea} from './sensors.ts';
+import {openSpans} from './open-plan.ts';
 import {wallInfo, OPENING} from './plan.ts';
 import {roomKind} from './overview.ts';
 import {GARAGE_DOOR, isGarageDoor, turnGarageDoor} from './garage-door.ts';
@@ -296,12 +297,12 @@ const inRoom = (f: Pick<FurnitureItem, 'x' | 'y'>, r: Room): boolean => pointIn(
 function acSpot(plan: DevicePlan, r: Room): {e: RoomSide; t: number; len: number} | null {
   let best: {e: RoomSide; t: number; len: number} | null = null;
   for (let i = 0; i < r.polygon.length; i++) {
-    if (r.wt?.[i] === 0 || (r.rail?.[i] ?? 0) > 0) continue;
+    if ((r.rail?.[i] ?? 0) > 0) continue;
     const e = edge(r, i);
     if (e.L < 1) continue;
     const along = (q: Point): number => (q[0] - e.a[0]) * e.u[0] + (q[1] - e.a[1]) * e.u[1];
     const off = (q: Point): number => (q[0] - e.a[0]) * e.n[0] + (q[1] - e.a[1]) * e.n[1];
-    const blocks: Interval[] = [];
+    const blocks: Interval[] = openSpans(plan, r, i); // no wall there to hang on
     for (const o of plan.openings) {
       const c = openingCoords(plan.rooms, o);
       if (!c || Number(c.top) < 2.1) continue;

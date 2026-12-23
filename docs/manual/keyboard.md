@@ -38,7 +38,8 @@ thing the way the screen points: → to the right as you see it, ↑ away from y
 | R                   | **Outline** or **Room**: draw a rectangle                                                        |
 | R, then Enter       | Type a rectangle's size: the width in **Width, cm**, Enter, the depth in **Depth, cm**, Enter    |
 | S                   | **Wall**: split a room with a wall                                                               |
-| Tab                 | With **Wall** on and the pointer over the plan: turn the split line                              |
+| N                   | **No wall**: split a room with no wall between the two                                           |
+| Tab                 | With **Wall** or **No wall** on and the pointer over the plan: turn the split line               |
 | P                   | Draw a room corner by corner: click each corner                                                  |
 | Enter               | Finish the room drawn corner by corner (or click its first corner again)                         |
 | Esc                 | Stop drawing; put away the panel of the selected room, wall, door or window                      |

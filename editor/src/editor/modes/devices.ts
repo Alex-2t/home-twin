@@ -12,6 +12,7 @@
 import {num, t} from '../../i18n/i18n.ts';
 import {climateModels, suggestedModel, humidityView, humidityStatus} from '../../core/climate-models.ts';
 import {segDist, labelPoint, pointIn, openingCoords} from '../../core/geometry.ts';
+import {wallRuns} from '../../core/open-plan.ts';
 import {roomOfArea} from '../../core/sensors.ts';
 import {
   deviceKind,
@@ -494,16 +495,12 @@ export function devicesMode(ed: Editor): DevicesMode {
     const rooms = plan().rooms.filter(r => !r.solid);
     const inR = rooms.find(r => pointIn(p, r.polygon));
     let best: WallSide | null = null;
-    for (const r of inR ? [inR] : rooms) {
-      const P = r.polygon;
-      for (let i = 0; i < P.length; i++) {
-        const a = P[i];
-        const b = P[(i + 1) % P.length];
-        const [d, tt] = segDist(p, a, b);
-        if (!best || d < best.d)
-          best = {d, room: r.id, edge: i, t: tt * Math.hypot(b[0] - a[0], b[1] - a[1]), a, b};
+    for (const r of inR ? [inR] : rooms)
+      for (const {edge, from, a, b} of wallRuns(plan(), r)) {
+        const [d, share] = segDist(p, a, b);
+        const t = from + share * Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (!best || d < best.d) best = {d, room: r.id, edge, t, a, b};
       }
-    }
     return best && (inR || best.d < 1.2) ? best : null;
   } // inside a room — to its nearest wall, outside — no farther than 1.2 m
   // where the device icon is on the plan: for an object — its middle, for a sensor — the middle of the opening, slightly into the room

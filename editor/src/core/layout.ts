@@ -2,6 +2,7 @@
 import {t} from '../i18n/i18n.ts';
 import pc from 'polygon-clipping';
 import {WALL, area, openingCoords, openingOut, pointIn, centroid, poly} from './geometry.ts';
+import {spaceRings} from './open-plan.ts';
 import {roomWalls, roomAt, uniqueName, swingOf} from './plan.ts';
 import {isGarageDoor} from './garage-door.ts';
 import {byId, isStairs, zOf, lArms, nameOf} from './catalog.ts';
@@ -595,17 +596,23 @@ function furnitureProblems(plan: Plan): [FurnitureItem, Generator<FurnitureProbl
     outline({...f, w: f.w - 0.04, d: f.d - 0.04}).pts.every(v =>
       plan.rooms.some(room => pointIn(v, room.polygon)),
     );
+  const spaces = new Map<Room, Outline[]>();
+  const isInSpaceOf = (room: Room): ((point: Point) => boolean) => {
+    let rings = spaces.get(room);
+    if (!rings) {
+      rings = spaceRings(plan, room);
+      spaces.set(room, rings);
+    }
+    const outlines = rings;
+    return point => outlines.filter(ring => pointIn(point, ring)).length % 2 === 1;
+  };
   // a built-in wardrobe's shape follows the wall faces, so it never goes into a wall; no shape means there is no room for it
   const inWall = (f: FurnitureItem, i: number): boolean => {
     if (isRun(f)) return !C[i].length;
     if (isStairs(f)) return !inRooms(f);
     const room = roomAt(plan, [f.x, f.y]);
-    return (
-      !room ||
-      !footRects(f, 0.02)
-        .flat()
-        .every(v => pointIn(v, room.polygon))
-    );
+    // with no wall to the next room a thing may stand across the border (open-plan.ts)
+    return !room || !footRects(f, 0.02).flat().every(isInSpaceOf(room));
   };
   // one of the two in the other: a staircase by its steps, any other thing by its box
   const meet = (i: number, k: number): boolean => {

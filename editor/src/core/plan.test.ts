@@ -23,7 +23,6 @@ import {
   addRoom,
   wallInfo,
   setWallThickness,
-  setWallOpen,
   settleRoom,
   rotatePlan,
   cutChord,
@@ -33,7 +32,6 @@ import {
   scalePlan,
   wallAt,
   absorbRoom,
-  closeOuterOpen,
   zoneParts,
   setZone,
   moveZone,
@@ -654,33 +652,6 @@ test('a thicker exterior wall adds wall area, rooms stay the same', () => {
   assert.equal(JSON.stringify(A.polygon), before);
   assert.ok(Math.abs(wallInfo(p, A, i).t - 0.64) < 1e-6);
   assert.ok(mpA(wallsAt(buildPlan2d(p.rooms, []))) > w0 + 0.9, 'walls grew by ~3 m × 0.34 m');
-});
-test('remove the wall between rooms and restore it', () => {
-  const p = pair();
-  const A = p.rooms[0];
-  const i = A.polygon.findIndex((v, k) => v[0] === 3 && A.polygon[(k + 1) % 4][0] === 3);
-  const w0 = mpA(wallsAt(buildPlan2d(p.rooms, [])));
-  setWallOpen(p, wallInfo(p, A, i), true);
-  const w1 = mpA(wallsAt(buildPlan2d(p.rooms, [])));
-  assert.ok(w0 - w1 > 0.25, `${w0} → ${w1}`);
-  setWallOpen(p, wallInfo(p, A, i), false);
-  assert.ok(Math.abs(mpA(wallsAt(buildPlan2d(p.rooms, []))) - w0) < 1e-3);
-  assert.equal(A.wt, undefined);
-});
-test('an exterior edge without a wall gets its wall back; between rooms it stays open', () => {
-  const p = pair();
-  const A = p.rooms[0];
-  const B = p.rooms[1];
-  const i = A.polygon.findIndex((v, k) => v[0] === 3 && A.polygon[(k + 1) % 4][0] === 3);
-  const o = A.polygon.findIndex((v, k) => v[1] === 0 && A.polygon[(k + 1) % 4][1] === 0);
-  setWallOpen(p, wallInfo(p, A, i), true);
-  A.wt![o] = 0; // the open wall gave the room its thicknesses
-  assert.equal(closeOuterOpen(p), 1);
-  assert.equal(A.wt![i], 0);
-  assert.notEqual(A.wt![o], 0);
-  p.rooms = p.rooms.filter(r => r !== B);
-  assert.equal(closeOuterOpen(p), 1);
-  assert.equal(A.wt, undefined);
 });
 test('an overlapping new room backs off to a 12 cm partition', () => {
   const p = pair();

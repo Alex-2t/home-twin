@@ -9,6 +9,7 @@
 // Wizard step: the “Sensors on walls” item in “Finishing touches” (begin, D-039) — the suggested ones are placed automatically.
 import {t} from '../../i18n/i18n.ts';
 import {segDist, pointIn, WALL} from '../../core/geometry.ts';
+import {wallRuns} from '../../core/open-plan.ts';
 import {
   METRICS,
   isClimate,
@@ -154,10 +155,7 @@ export function sensorsMode(ed: Editor): SensorsMode {
     const inR = rooms.find(r => pointIn(p, r.polygon));
     let best: SensorWall | null = null;
     for (const r of inR ? [inR] : rooms) {
-      const P = r.polygon;
-      for (let i = 0; i < P.length; i++) {
-        const a = P[i];
-        const b = P[(i + 1) % P.length];
+      for (const {a, b} of wallRuns(plan(), r)) {
         const [d, t] = segDist(p, a, b);
         if (!best || d < best.d) {
           const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
