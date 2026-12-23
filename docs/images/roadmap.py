@@ -9,20 +9,20 @@ from pathlib import Path
 
 DONE = [
     ("Floor-plan editor", "draw, furnish, light"),
-    ("Home Assistant panel", "the plan lives in HA"),
-    ("Dashboard card", "the live 3D home"),
+    ("In Home Assistant", "the panel and the card"),
     ("AI build", "from a plan and a video"),
     ("Several floors", "houses, basements, attics"),
+    ("Devices in 3D", "doors, heating, air"),
+    ("Roof and sky", "the house from outside"),
 ]
-HERE = ("First release", "open to everyone")
+HERE = ("Open beta", "for everyone")
 NEXT = [
-    ("More devices in 3D", "new kinds, finer models"),
+    ("More devices", "windows, locks, cameras"),
     ("Scan with your phone", "LiDAR, the home grows live"),
-    ("The outside", "facade, roof, garden"),
-    ("Real sun and weather", "light follows the sky"),
+    ("Garden and plot", "gates, outdoor lights"),
+    ("Real sunlight", "the sun crosses the rooms"),
     ("The day, replayed", "scrub back through history"),
     ("Climate on the plan", "heat map, energy"),
-    ("People and motion", "presence, the vacuum's path"),
 ]
 
 THEMES = {
