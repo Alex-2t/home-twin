@@ -547,7 +547,7 @@
  "No image": "Нет кадра",
  "No lights here yet.": "Здесь пока нет светильников.",
  "No lights here yet. Pick one to put here:": "Здесь пока нет светильников. Выберите, какой поставить сюда:",
- "No lights in Home Assistant yet. Click “Done”.": "В Home Assistant пока нет света. Нажмите «Готово».",
+ "No lights in Home Assistant yet.": "В Home Assistant пока нет света.",
  "No lights on": "Свет нигде не горит",
  "No motion": "Нет движения",
  "No need to add everything now — you can add more later.": "Не обязательно всю сразу — добавите потом.",

@@ -380,6 +380,66 @@ test('plan in HA: edits that did not reach HA last time — sent at the start if
   assert.equal(mark.v, null);
 });
 
+test('plan in HA: another window that only showed another floor is no conflict; one that changed the home is', async () => {
+  // a home here is its rooms; `floor` is the floor shown, which is saved with the plan too
+  interface FakePlan {
+    rooms: string[];
+    floor: string;
+  }
+  let theirs: FakePlan = {rooms: ['hall'], floor: 'ground'};
+  let rev = 1;
+  let conflicts = 0;
+  const hass = {
+    callWS: async (m: HassMessage) => {
+      if (m.type === 'home_twin/plan/get') return {plan: structuredClone(theirs), rev};
+      if (m.rev != null && m.rev !== rev) throw Object.assign(new Error('c'), {code: 'conflict'});
+      theirs = structuredClone(m.plan as FakePlan);
+      return {rev: ++rev};
+    },
+  };
+  const inOtherWindow = (plan: FakePlan): void => {
+    theirs = plan;
+    rev += 1;
+  };
+  const mark = memMark<PlanUnsent>();
+  const P = hassPlans(() => hass, {
+    mark,
+    onConflict: () => conflicts++,
+    same: (one, other) =>
+      JSON.stringify((one as FakePlan).rooms) === JSON.stringify((other as FakePlan).rooms),
+  });
+  const settle = (): Promise<void> => new Promise(done => setTimeout(done, 20));
+  await P.load(null);
+
+  inOtherWindow({rooms: ['hall'], floor: 'upper'});
+  P.save({rooms: ['hall', 'kitchen'], floor: 'ground'});
+  await P.flush();
+  await settle();
+  assert.equal(conflicts, 0);
+  assert.deepEqual(theirs, {rooms: ['hall', 'kitchen'], floor: 'ground'}, 'ours is written over it');
+  assert.equal(P.state(), 'saved');
+  assert.equal(mark.v, null);
+
+  inOtherWindow({rooms: ['hall', 'kitchen', 'study'], floor: 'ground'});
+  P.save({rooms: ['hall', 'kitchen', 'study'], floor: 'upper'});
+  await P.flush();
+  assert.equal(conflicts, 0, 'HA has the very home of ours already');
+  assert.equal(P.state(), 'saved');
+  assert.equal(mark.v, null);
+
+  inOtherWindow({rooms: ['hall'], floor: 'ground'});
+  P.save({rooms: ['hall', 'kitchen', 'study', 'attic'], floor: 'upper'});
+  await P.flush();
+  await settle();
+  assert.equal(conflicts, 1, 'the home itself was changed: asked');
+  assert.equal(P.state(), 'conflict');
+  assert.deepEqual(theirs.rooms, ['hall'], 'and nothing written over it');
+  P.keepMine();
+  await settle();
+  assert.deepEqual(theirs.rooms, ['hall', 'kitchen', 'study', 'attic']);
+  assert.equal(P.state(), 'saved');
+});
+
 // the plan photo: a fake HA (websocket + HTTP) and a fake browser store
 interface FakePhotoHa {
   photo: {id: string; type: string; place: UnderlayPlace | null} | null;

@@ -115,6 +115,8 @@ import {pressHold} from '../look/press-hold.ts';
 import {roomReorder, scrollingAncestor} from '../look/room-reorder.ts';
 import {deviceWait} from '../look/device-wait.ts';
 import type {DeviceAwaited} from '../look/device-wait.ts';
+import {targetWait} from '../look/target-wait.ts';
+import type {TargetAttribute} from '../look/target-wait.ts';
 import {modelTaps} from '../look/model-tap.ts';
 import {lampTipSpot, lampUnder, lampsOnScreen} from '../look/lamp-tap.ts';
 import type {LampOnScreen, ScreenSpot} from '../look/lamp-tap.ts';
@@ -130,6 +132,7 @@ import type {
   OverviewRoom,
   ClimateCardView,
   HaDevice,
+  HaLayer,
   PanelCard,
   Plan,
   PlanLight,
@@ -718,6 +721,19 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   });
   // A lamp's command until Home Assistant shows the lamp as asked: a slow one says “Turning on…”, a silent one “No response”.
   const waits = deviceWait(() => render());
+  // Targets set by − and + or the dial, shown and counted from before Home Assistant answers (target-wait.ts)
+  const targets = targetWait(() => render());
+  /** A climate device's state, with the target just asked for in place of Home Assistant's. */
+  const stateNow = (entity: string): HassEntityState | null =>
+    targets.over(entity, ed.ha?.entity?.(entity) ?? null);
+  function askTarget(entity: string, attribute: TargetAttribute, value: number, step: number): void {
+    const send = (target: number): void => {
+      const domain = entity.split('.')[0];
+      if (domain === 'climate') sendClimate(entity, attribute, target);
+      else call(domain, 'set_' + attribute, {entity_id: entity, [attribute]: target});
+    };
+    targets.ask(entity, {attribute, value, step, send});
+  }
   // “Security”: devices; the valve asks {entity, action}; commands in flight
   let sec: SecurityDevices = {camera: null, water: [], leaks: []};
   // every camera, the overview's first (look/cameras.ts: a tap on the tile shows them all when there are several)
@@ -861,8 +877,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       .flatMap(floor => floor.plan.lights)
       .find(lamp => lamp.id === id);
   function model(home = false): LookModel {
+    // Home Assistant's layer as it is, but for the targets just asked for
+    const ha: HaLayer | null = ed.ha ? Object.create(ed.ha, {entity: {value: stateNow}}) : null;
     const all = floorPlans(home).flatMap(floor =>
-      overview(floor.plan, ed.sensorCtx(), ed.areaName, ed.ha).map(r =>
+      overview(floor.plan, ed.sensorCtx(), ed.areaName, ha).map(r =>
         floor.id ? {...r, id: `${floor.id}|${r.id}`} : r,
       ),
     );
@@ -890,7 +908,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         const furn = ed.plan.devices.find(record => record.entity === a.entity)?.furn;
         const thermostat =
           !!furn && ed.plan.furniture.some(item => item.id === furn && item.model === 'thermostat');
-        const controls = thermostatState(ed.ha.entity(a.entity));
+        const controls = thermostatState(stateNow(a.entity));
         const s = {...controls, range: controls.low != null};
         return {
           id: a.entity,
@@ -2437,10 +2455,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     );
   }
   function climateDevice(id: string, name: string, view: ClimateCardView): string {
-    const remote = thermostatState(ed.ha.entity(id));
+    const state = stateNow(id);
+    const remote = thermostatState(state);
     const full = renderAC({id, name}, remote, false, !!ed.ha?.demo);
     if (view === 'dial') return full;
-    const a = acView(ed.ha.entity(id));
+    const a = acView(state);
     const band =
       remote.low == null || remote.high == null ? '' : ' · ' + num(remote.low) + '–' + num(remote.high) + '°';
     const current = a.current != null ? ' · ' + num(a.current) + '°' : '';
@@ -2462,7 +2481,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     return summary + (open ? full : '');
   }
   function airDevice(device: Pick<HaDevice, 'entity' | 'name' | 'domain'>): string {
-    const state = ed.ha.entity(device.entity);
+    const state = stateNow(device.entity);
     const ok = state?.state === 'on' || state?.state === 'off';
     const on = state?.state === 'on';
     const waits = state?.attributes.percentage === 0 || humidityView(state).action === 'idle';
@@ -2981,7 +3000,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     return `<div class="divider"></div><button class="icon-btn" data-action="picture" title="${escape(title)}" aria-label="${escape(title)}" aria-expanded="${pictureOpen}">${icon('sliders')}</button>`;
   }
   function theme(): void {
-    const dark = ed.themeName?.() === 'dark';
+    // At night the home stands on a dark sky and the panel's titles lie right on it: with a light theme's dark letters they
+    // could not be read. The panel is dark then, as in a dark theme. The island has colours of its own (refreshSky).
+    const onNightSky = !ed.island?.active && !!ed.night?.();
+    const dark = onNightSky || ed.themeName?.() === 'dark';
     host.classList.toggle('on-dark', dark);
     for (const [k, v] of Object.entries(DARK))
       dark ? host.style.setProperty(k, v) : host.style.removeProperty(k);
@@ -3587,9 +3609,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       if (p) turn(p.ids, p.on);
     } else if (a === 'ctile-power' || a === 'ctile-step' || a === 'ac') {
       const command = b.dataset.command;
-      if (a === 'ctile-power' || command === 'power') sendClimate(id, 'power', 0);
-      else {
-        const state = thermostatState(ed.ha.entity(id));
+      if (a === 'ctile-power' || command === 'power') {
+        targets.drop(id);
+        sendClimate(id, 'power', 0);
+      } else {
+        const state = thermostatState(stateNow(id));
         const direction = a === 'ctile-step' ? Number(b.dataset.step) : command === 'increase' ? 1 : -1;
         if (state.temperature != null) sendSetpoint(id, state.temperature + state.step * direction);
       }
@@ -3599,16 +3623,18 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       render();
     } else if (a === 'air') {
       const domain = id.split('.')[0];
-      const state = ed.ha.entity(id);
+      const state = stateNow(id);
       if (!['fan', 'humidifier'].includes(domain) || !state || !['on', 'off'].includes(state.state)) return;
       const command = b.dataset.command;
-      if (command === 'power') call(domain, state.state === 'on' ? 'turn_off' : 'turn_on', {entity_id: id});
-      else {
+      if (command === 'power') {
+        targets.drop(id);
+        call(domain, state.state === 'on' ? 'turn_off' : 'turn_on', {entity_id: id});
+      } else {
         const setting = airSetting(id, state);
         if (!setting || state.state !== 'on') return;
         const next = setting.value + (command === 'increase' ? 1 : -1) * setting.step;
         const value = Math.round(Math.max(setting.min, Math.min(setting.max, next)));
-        call(domain, 'set_' + setting.key, {entity_id: id, [setting.key]: value});
+        askTarget(id, setting.key, value, setting.step);
       }
     } else if (a === 'covers-toggle') {
       const C =
@@ -3722,8 +3748,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const command = climateCommand(thermostatState(ed.ha.entity(id)), field, value);
     if (command) call('climate', command.service, {entity_id: id, ...command.data});
   }
+  // a target past the device's own ends is its end: a press on − or + there asks for nothing
   const sendSetpoint = (id: string, temperature: number): void => {
-    sendClimate(id, 'temperature', temperature);
+    const {min, max, step} = thermostatState(stateNow(id));
+    askTarget(id, 'temperature', Math.max(min, Math.min(max, temperature)), step);
   };
   const dialAt = (node: SVGSVGElement, e: PointerEvent, range: DialRange): number => {
     const box = node.getBoundingClientRect();
@@ -3736,7 +3764,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const node = (e.target as Element).closest?.<SVGSVGElement>('svg[data-ac-dial]');
     if (!node || node.getAttribute('aria-disabled') === 'true') return;
     const id = node.dataset.acDial as string; // the dial names its air conditioner
-    const v = acView(ed.ha?.entity(id));
+    const v = acView(stateNow(id));
     if (!v.on || v.temp == null) return;
     e.preventDefault();
     node.focus({preventScroll: true});
@@ -3768,7 +3796,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const node = (e.target as Element).closest?.<SVGSVGElement>('svg[data-ac-dial]');
     if (!node || node.getAttribute('aria-disabled') === 'true') return;
     const id = node.dataset.acDial as string; // the dial names its air conditioner
-    const v = acView(ed.ha?.entity(id));
+    const v = acView(stateNow(id));
     if (v.temp == null) return;
     // with a temperature acView gives its range and step
     const min = v.min!;
@@ -3908,6 +3936,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       if (!entity_id) return;
       const state = ed.ha.entity(entity_id);
       const field = i.dataset.airOption;
+      targets.settle(entity_id);
       if (entity_id.startsWith('humidifier.') && field === 'mode' && humidityModes(state).includes(i.value))
         call('humidifier', 'set_mode', {entity_id, mode: i.value});
       if (entity_id.startsWith('fan.')) {
@@ -3921,6 +3950,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       }
       i.blur();
     } else if (i.dataset.ac && i.dataset.acField) {
+      targets.settle(i.dataset.ac);
       sendClimate(i.dataset.ac, i.dataset.acField, i instanceof HTMLInputElement ? i.valueAsNumber : i.value);
       i.blur();
     }
@@ -3976,6 +4006,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       dragStop();
       press.stop();
       waits.stop();
+      targets.stop();
       lay = null;
     },
     esc() {

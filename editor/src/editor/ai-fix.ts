@@ -363,7 +363,7 @@ export function showLayout(
     const next = layoutPlan(local, before, fixed);
     if (next) syncFurnStrips(next);
     const title = next ? t('New version of your home available') : t('The AI changed nothing in your home');
-    box = el(`<div class="fix-choice glass" role="dialog" aria-modal="true">
+    box = el(`<div class="fix-choice layout-choice glass" role="dialog" aria-modal="true">
      <header><b>${esc(title)}</b><small>${esc(t('Walls and windows'))} · ${choice.pins.map(n => '#' + n).join(', ')}</small></header>
      <ol class="fix-rows"><li class="fix-row">
        <span class="fix-name">${esc(t('Walls and windows'))}</span>

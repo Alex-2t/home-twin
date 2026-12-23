@@ -19,6 +19,7 @@ import {
   lArms,
   hexOf,
 } from '../../core/catalog.ts';
+import {takesHandle} from '../../core/furn-handles.ts';
 import {drawThumbnails} from '../../core/furniture3d.ts';
 import {isHex, cssHex, shadeHex, snapColor} from '../../core/color.ts';
 import {GRID, axes, corners, localXY, snapToWall, inFoot, stackOf} from '../../core/layout.ts';
@@ -244,8 +245,8 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       .reverse()
       .filter(f => onThing(f, p));
   }
-  // The selected thing's handles first, then the selected thing itself (it is dragged even where another stands on it), then
-  // the thing on top.
+  // The selected thing's handles first (on a small one only near its edge: core/furn-handles.ts), then the selected thing
+  // itself (it is dragged even where another stands on it), then the thing on top.
   function hit(p: Point): FurnitureHit | null {
     const tol = v().tol();
     const selected = find(sel().furn);
@@ -258,10 +259,11 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         if (near(H.d.p)) return {f: selected, handle: 'rd'};
       }
     } else if (selected && modelOf(selected).kind === 'gen') {
-      const [lx, lz] = localXY(selected, p);
+      const press = localXY(selected, p);
       const H = handlesOf(selected);
-      if (Math.hypot(lx - H.w[0], lz - H.w[1]) < tol * 1.2) return {f: selected, handle: 'w'};
-      if (Math.hypot(lx - H.d[0], lz - H.d[1]) < tol * 1.2) return {f: selected, handle: 'd'};
+      const onIt = onThing(selected, p);
+      if (takesHandle(press, [H.w[0], H.w[1]], tol * 1.2, onIt)) return {f: selected, handle: 'w'};
+      if (takesHandle(press, H.d, tol * 1.2, onIt)) return {f: selected, handle: 'd'};
     }
     const stack = stackAt(p);
     if (selected && stack.includes(selected)) return {f: selected};

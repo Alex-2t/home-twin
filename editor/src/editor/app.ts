@@ -396,12 +396,18 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.applySide?.();
   };
   ed.stepNow = () => step;
-  ed.banner = (text, buttons, aim, o) =>
-    text
-      ? show(text, buttons, aim, o)
-      : step && step.mode === ed.mode
-        ? show(step.text, step.buttons, step.aim, step.o)
-        : show();
+  // a question goes before the step: a hint shown over it, another step or Preview brings it back until it is answered
+  let question: {text: string; buttons?: BannerItem[]} | null = null;
+  ed.question = (text, buttons) => {
+    question = text ? {text, buttons} : null;
+    ed.banner();
+  };
+  ed.banner = (text, buttons, aim, o) => {
+    if (text) show(text, buttons, aim, o);
+    else if (question) show(question.text, question.buttons, null, {look: true});
+    else if (step && step.mode === ed.mode) show(step.text, step.buttons, step.aim, step.o);
+    else show();
+  };
   coach.onCalm = () => {};
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   ed.reducedMotion = () => motion.matches;
@@ -1189,6 +1195,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       c.hidden = true;
       ctxLast = null;
       ctxHold = null;
+      placePip();
       return;
     }
     c.append(...nodes);
@@ -1207,6 +1214,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     });
     c.hidden = false;
     placeCtx(keepAt);
+    placePip();
     refocusAt(c, focusAt, typing);
   };
   // dragged by the handle — the panel stays there on screen (the top-left in canvas coordinates): zooming and panning the plan do not move it
@@ -2056,9 +2064,29 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     stack.style.top = Math.round(Math.max(top, y)) + 'px';
     stack.style.transform = 'none';
   }
+  // On a phone the bottom bar takes the whole width and lay over the small window: the window stands on the bar. The selection's
+  // panel lies on that bar too (placeCtx), and the window stands on it when it is one row, or a door's looks, which are seen in
+  // 3D alone; a taller one leaves no room for both. During the setup the window stays behind the card, which needs the plan
+  // above it free.
+  const ONE_ROW_PANEL_PX = 64;
+  function placePip(): void {
+    const isSetup = !$('banner').hidden && $('banner').classList.contains('wizard-card');
+    let bottom = '';
+    if (innerWidth <= 760 && pipMode() === 'win' && !isSetup) {
+      const panel = $('ctx');
+      const isUnder =
+        innerWidth <= 640 &&
+        !panel.hidden &&
+        (panel.offsetHeight <= ONE_ROW_PANEL_PX || !!panel.querySelector('.door-forms'));
+      const overDock = 12 + $('dock').offsetHeight + 8;
+      bottom = overDock + (isUnder ? panel.offsetHeight + 10 : 0) + 'px';
+    }
+    for (const pane of Object.values(panes)) pane.style.bottom = pane.classList.contains('pip') ? bottom : '';
+  }
   ed.placeFloats = () => placeFloats();
   function placeFloats(): void {
     const W = work.clientWidth;
+    placePip();
     const R = look ? lookUI.width() + 12 : pipMode() === 'dock' ? (W * ui.view) / 100 + 5 : 0;
     const open = !look && !side.classList.contains('closed');
     const pinL = ui.pinned && open ? side.offsetWidth : 0;

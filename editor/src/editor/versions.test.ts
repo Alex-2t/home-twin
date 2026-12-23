@@ -19,6 +19,29 @@ const mem = () => {
   };
 };
 
+test('the same project opened again keeps its versions, and one on its way in is not lost', async () => {
+  const store = mem();
+  const V = createVersions({store});
+  await V.open('a');
+  await V.add(plan({id: 'a', rooms: [1]}), {kind: 'step', what: 'rect'});
+  await V.add(plan({id: 'a', rooms: [1, 2]}), {kind: 'step', what: 'split'});
+  // its own file opened: a version is kept “before”, and the plan is set without waiting for it
+  const before = V.add(plan({id: 'a', rooms: [1, 2, 3]}), {kind: 'before', what: 'file'});
+  await V.open('a');
+  await before;
+  const kept = ['file', 'split', 'rect'];
+  assert.deepEqual(
+    V.list().map(v => v.what),
+    kept,
+  );
+  const reloaded = createVersions({store});
+  await reloaded.open('a');
+  assert.deepEqual(
+    reloaded.list().map(v => v.what),
+    kept,
+  );
+});
+
 test('a snapshot is the plan as it was at call time; an identical one in a row is not written; each project has its own versions', async () => {
   let now = 1e12;
   const store = mem();

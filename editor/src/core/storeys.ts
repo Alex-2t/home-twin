@@ -142,6 +142,45 @@ export function withStoreyShown(plan: Plan, id: string): Plan {
   };
 }
 
+/** A floor's facts with its lists; an empty list says the same as none (a floor just shown gets empty ones). */
+function floorContent(facts: StoreyFacts, parts: Partial<Pick<Plan, StoreyPart>>): Record<string, unknown> {
+  const floor: Record<string, unknown> = {...factsOf(facts)};
+  for (const part of STOREY_PARTS) {
+    const list = parts[part];
+    if (Array.isArray(list) ? list.length : list !== undefined) floor[part] = list;
+  }
+  return floor;
+}
+
+/** A value as JSON with each object's keys in order: the same content gives the same text. */
+function orderedJson(value: unknown): string {
+  return JSON.stringify(value ?? null, (_key, each: unknown) =>
+    each && typeof each === 'object' && !Array.isArray(each)
+      ? Object.fromEntries(Object.entries(each).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : each,
+  );
+}
+
+/**
+ * Whether two plans hold the same home, whichever floor each of them shows: the floor shown is saved with the plan, and
+ * only looking at another floor changes nothing in the home. The plans come from outside too (Home Assistant's answer).
+ */
+export function sameHome(a: unknown, b: unknown): boolean {
+  const content = (value: unknown): string => {
+    const plan = value as Plan | null;
+    if (!Array.isArray(plan?.rooms)) return orderedJson(value);
+    const shared: Partial<Plan> = withoutParts(plan);
+    delete shared.storey;
+    delete shared.storeys;
+    const floors = [
+      floorContent(shownStorey(plan), plan),
+      ...(plan.storeys ?? []).map(storey => floorContent(storey, storey)),
+    ].sort((one, other) => (String(one.id) < String(other.id) ? -1 : 1));
+    return orderedJson({shared, floors});
+  };
+  return content(a) === content(b);
+}
+
 /**
  * A floor of the plan as a plan of its own (the dashboard card shows one floor, whichever its owner picked): the plan's
  * shared parts (walls, scenes, panel), that floor's lists. The plan itself for the floor shown.

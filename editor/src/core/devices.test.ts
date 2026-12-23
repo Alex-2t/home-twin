@@ -232,6 +232,25 @@ test('auto, only what is in the model (an AI home taken in HA): its unit and cov
   assert.notEqual(recOf(r, 'cover.k3')!.furn, 'f8');
 });
 
+test('by hand: a cooling thermostat onto a wall as the air conditioner it runs, and along that wall', () => {
+  const p = plan();
+  const thermostat: HaDevice = {
+    entity: 'climate.study',
+    name: 'Study thermostat',
+    area: 'kitchen',
+    domain: 'climate',
+    cls: '',
+  };
+  assert.equal(deviceKind(thermostat), 'heat', 'by its name alone it heats');
+  const placed = placeOn(p, thermostat, {room: 'k', edge: 3, t: 1.5});
+  assert.ok(placed, 'and it still takes the unit');
+  const unit = p.furniture.find(item => item.id === placed.furn);
+  assert.equal(unit?.model, 'aircon');
+  const before = unit?.y;
+  assert.ok(moveTo(p, thermostat, {room: 'k', edge: 3, t: 2}));
+  assert.notEqual(unit?.y, before);
+});
+
 test('by hand: an air conditioner onto a wall, a cover only onto a window, a door sensor only onto a door; removing it also removes its own item', () => {
   const p = plan();
   assert.equal(placeOn(p, devs[1], {opening: 'op_2'}), null);

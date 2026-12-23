@@ -854,6 +854,7 @@ export function devicesMode(ed: Editor): DevicesMode {
     placing = null;
     hover = null;
     listDrag = null;
+    makeRoom();
   };
   m.available = () =>
     devs().some(d => roomOfArea(plan(), d.area)) || switchesHere().some(sw => roomOfArea(plan(), sw.area));
@@ -927,7 +928,8 @@ export function devicesMode(ed: Editor): DevicesMode {
       );
       const grid = el('<div class="kind-grid"></div>');
       const models = climateModels(device);
-      const options = kind(device) === 'ac' && deviceKind(device) === 'ac' ? ['aircon', ...models] : models;
+      // whatever its name says: a thermostat that cools can stand for the air conditioner it runs
+      const options = kind(device) === 'ac' ? ['aircon', ...models] : models;
       for (const model of options) {
         const button = el<HTMLButtonElement>(
           `<button class="${model === current ? 'cur' : ''}"><span>${esc(name(model))}</span></button>`,
@@ -1021,8 +1023,13 @@ export function devicesMode(ed: Editor): DevicesMode {
   }
 
   // ---------- top row and list ----------
+  // On a phone the list lies over the plan: out of the way while a device waits for its spot, back once it has one.
+  const makeRoom = (): void => {
+    $('side').classList.toggle('aside', !!placing && ed.mode === m);
+  };
   m.refresh = () => {
     if (ed.mode !== m) return;
+    makeRoom();
     const tools = $('tools');
     tools.innerHTML = '';
     tools.appendChild(ed.selectButton());
@@ -1094,7 +1101,7 @@ export function devicesMode(ed: Editor): DevicesMode {
         const placed = !!recOf(plan(), d.entity);
         const cur = placing?.entity === d.entity || sel().device === d.entity;
         const row =
-          el(`<div class="row device ${placed ? 'on' : ''} ${cur ? 'sel' : ''}" title="${esc(placed ? t('In the model · click to select, drag to move') : t('Drag onto the plan, or click and then pick a spot'))}">
+          el(`<div class="row device two-lines ${placed ? 'on' : ''} ${cur ? 'sel' : ''}" title="${esc(placed ? t('In the model · click to select, drag to move') : t('Drag onto the plan, or click and then pick a spot'))}">
           <span class="dev-ic">${icon(iconOf(d), 15)}</span><span class="nm">${esc(d.name)}</span><small>${esc(stateText(d))}</small>${placed ? icon('check', 14) : `<em>${esc(why(d))}</em>`}</div>`);
         row.onpointerdown = e => {
           if (e.button !== 0) return;

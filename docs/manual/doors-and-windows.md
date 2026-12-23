@@ -149,7 +149,8 @@ In 3D:
 - A door with a door sensor on it has a door in its frame, in the colour and form you chose. While the sensor says closed, the door is shut; when it
   says open, the door swings open, the way it opens on the plan, in about a second. A sensor tells open from closed, not
   how far, so an open door always stands almost at a right angle to its wall.
-  - A door with **Glass** on is a glazed door. A sliding one (**Glass** and **No door**) slides its pane aside.
+  - A door with **Glass** on is a glazed door. A sliding one, two panes on the plan (**Glass** and **No door**, or a glass
+    door wider than 115 cm never turned with **Rotate**), slides its pane aside.
   - A doorway wider than 115 cm has two doors that meet in the middle.
   - Furniture or a wall in the way stops the door earlier; where there is no room at all, it only stands ajar.
   - When the sensor is `unavailable` or `unknown`, the door is drawn shut.

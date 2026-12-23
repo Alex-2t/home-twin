@@ -9,6 +9,7 @@ import {t, setFormats} from './i18n/i18n.ts';
 import {haRouter, parsePanelAi} from './editor/route.ts';
 import {buildOf, reloadPanel, showEditorUpdateNotice, watchBuild} from './frontend-build.ts';
 import {aiBuildInPanel} from './editor/ai-from-ha.ts';
+import {sameHome} from './core/storeys.ts';
 import type {Hass} from './core/types.ts';
 import type {Editor} from './editor/editor-types.ts';
 import type {PanelRoute, PanelRouter} from './editor/route.ts';
@@ -38,7 +39,8 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
       asked = true;
       return;
     }
-    ed.banner(t('The plan was changed in another window.'), [
+    // it stays until answered: nothing is saved in HA meanwhile, and a hint or another step would take it away for good
+    ed.question(t('The plan was changed in another window.'), [
       [
         t('Load from HA'),
         () => {
@@ -50,7 +52,7 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
         t('Keep mine'),
         () => {
           plans.keepMine();
-          ed!.banner(); // this banner is shown only once the editor is up
+          ed!.question(null); // asked only once the editor is up
         },
         true,
       ],
@@ -64,7 +66,12 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
     showEditorUpdateNotice(words, () => reloadPanel(hass()));
   };
   const status = (): void => ed?.syncSave?.();
-  const plans = hassPlans(hass, {onConflict: ask, onStatus: status, onOutdated: showUpdated});
+  const plans = hassPlans(hass, {
+    onConflict: ask,
+    onStatus: status,
+    onOutdated: showUpdated,
+    same: sameHome,
+  });
   // one photo store per floor of the home (D-145), the one in use switched with the floor shown
   const photos = storeyPhotos(storey =>
     hassPhotos(hass, {local: storey ? browserPhotosFor(storey) : browserPhotos, onStatus: status, storey}),

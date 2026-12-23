@@ -796,7 +796,8 @@ export function placeOn(plan: DevicePlan, d: HaDevice, target: DeviceTarget): Pl
   const prev = (plan.devices || []).find(x => x.entity === d.entity);
   if (prev) unplace(plan, prev);
   let rec: Pick<PlanDevice, 'furn' | 'opening' | 'made'> | null = null;
-  if (k === 'ac' && target.room) {
+  // a thermostat by its name can be the control of an air conditioner: the one who places it says so by choosing the unit
+  if (d.domain === 'climate' && target.room) {
     const r = plan.rooms.find(x => x.id === target.room);
     if (!r) return null;
     const e = edge(r, target.edge);
@@ -841,7 +842,7 @@ export function moveTo(plan: DevicePlan, d: HaDevice, target: DeviceTarget): boo
   if (!rec) return !!placeOn(plan, d, target);
   const k = deviceKind(d);
   const f = rec.furn && plan.furniture.find(x => x.id === rec.furn);
-  if (k === 'ac' && target.room && f) {
+  if (d.domain === 'climate' && target.room && f) {
     const r = plan.rooms.find(x => x.id === target.room);
     if (!r) return false;
     const e = edge(r, target.edge % r.polygon.length);

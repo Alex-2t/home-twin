@@ -289,7 +289,11 @@ export function outsideMode(ed: Editor): OutsideMode {
       ed.plan.roof = {form};
       ed.commit();
       m.refresh();
-    } else change({form, pitch: undefined, overhang: undefined});
+    } else {
+      // a ridge turned across is a gable roof's: kept, its two fronts stayed gables and a hip roof came out none
+      const gables = form === 'hip' && turnsNow().isAcross ? undefined : plan.gables;
+      change({form, pitch: undefined, overhang: undefined, gables});
+    }
     fetchSkeleton();
   }
 

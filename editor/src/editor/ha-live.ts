@@ -740,6 +740,8 @@ export interface HassPlansOptions {
   onOutdated?: () => void;
   onStatus?: (state: RemoteSaveState) => void;
   mark?: UnsentMark<PlanUnsent>;
+  /** Whether two plans hold the same home (core/storeys.ts sameHome): a window that only showed another floor changed nothing. */
+  same?: (one: unknown, other: unknown) => boolean;
 }
 
 /** The plan kept in HA (hassPlans). Plans are opaque here: they are sent and compared as JSON. */
@@ -760,6 +762,8 @@ export interface HassPlans {
 // No connection (HA restarts, the network dropped): the write is retried every 5 s and the state is 'offline' (onStatus). The browser
 // keeps the plan (history.ts) and a mark “not sent yet, edited from revision N”, so the next start sends it instead of losing it:
 // load(local) — the browser's plan; HA has not changed since — ours goes up, it has — ask (D-058).
+// A newer revision is not yet a change: the floor shown is saved with the plan, so another window that only looked at another
+// floor writes one too. HA's plan is read then, and the user is asked only when the home itself is not the one ours came from.
 const UNSENT = 'home-twin-editor:ha-unsent';
 const keep = <Value>(key: string): UnsentMark<Value> => ({
   get: () => {
@@ -785,7 +789,13 @@ const keep = <Value>(key: string): UnsentMark<Value> => ({
 const json = (plan: unknown): string => JSON.stringify(plan ?? null);
 export function hassPlans(
   getHass: () => Pick<Hass, 'callWS'>,
-  {onConflict, onOutdated, onStatus, mark = keep<PlanUnsent>(UNSENT)}: HassPlansOptions = {},
+  {
+    onConflict,
+    onOutdated,
+    onStatus,
+    mark = keep<PlanUnsent>(UNSENT),
+    same = (one, other) => json(one) === json(other),
+  }: HassPlansOptions = {},
 ): HassPlans {
   // base, last — snapshots (JSON) of the plan this browser started from and of the plan HA has: the editor changes its plan in place
   let rev: number | null = null;
@@ -817,6 +827,21 @@ export function hassPlans(
   // HA's answers to home_twin/plan/get and save; not checked
   const ws = (message: HassMessage): Promise<HassPlanAnswer> =>
     getHass().callWS(message) as Promise<HassPlanAnswer>;
+  // a snapshot (base, last) against a plan
+  const sameAs = (snapshot: string | undefined, plan: unknown): boolean =>
+    snapshot !== undefined && (snapshot === json(plan) || same(JSON.parse(snapshot), plan));
+  /**
+   * HA has another revision than the one ours came from: what of it. 'ours' — HA has our plan already; 'unchanged' — the home
+   * is the one we came from, ours can go over it (the revision is taken); 'changed' — another window changed the home.
+   */
+  async function newerRevision(ours: unknown): Promise<'ours' | 'unchanged' | 'changed'> {
+    const answer = await ws({type: 'home_twin/plan/get'});
+    const isOurs = sameAs(json(ours), answer.plan);
+    if (!isOurs && !sameAs(last, answer.plan)) return 'changed';
+    rev = answer.rev;
+    last = json(answer.plan);
+    return isOurs ? 'ours' : 'unchanged';
+  }
   async function send(force = false): Promise<void> {
     if (sending || !want || (stop && !force) || state === 'outdated') return;
     sending = true;
@@ -827,7 +852,7 @@ export function hassPlans(
       // the start could not read HA: read now; HA has a plan other than the one this browser started from — ask
       if (rev == null && !force) {
         const answer = await ws({type: 'home_twin/plan/get'});
-        if (answer.plan && json(answer.plan) !== base) {
+        if (answer.plan && !sameAs(base, answer.plan)) {
           want ??= plan;
           conflict();
           return;
@@ -843,12 +868,27 @@ export function hassPlans(
       else mark.clear();
       status('saved');
     } catch (e) {
-      want ??= plan;
-      if (errorCode(e) === 'conflict') conflict();
-      else if (errorCode(e) === 'newer_plan') outdated();
-      else {
-        status('offline');
-        wait = 5000;
+      if (errorCode(e) === 'conflict') {
+        // not read (no connection): asked for again with the next try
+        const theirs = await newerRevision(plan).catch(() => null);
+        if (theirs === 'ours') {
+          if (want) mark.set({rev});
+          else mark.clear();
+          status('saved');
+        } else want ??= plan;
+        if (theirs === 'changed') conflict();
+        if (theirs === 'unchanged') wait = 0;
+        if (theirs === null) {
+          status('offline');
+          wait = 5000;
+        }
+      } else {
+        want ??= plan;
+        if (errorCode(e) === 'newer_plan') outdated();
+        else {
+          status('offline');
+          wait = 5000;
+        }
       }
     } finally {
       sending = false;
@@ -866,7 +906,7 @@ export function hassPlans(
       rev = answer.rev;
       last = json(answer.plan);
       const unsent = mark.get();
-      if (!unsent || !local || base === last) {
+      if (!unsent || !local || sameAs(base, answer.plan)) {
         mark.clear();
         return answer;
       }

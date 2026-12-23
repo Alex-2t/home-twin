@@ -6410,6 +6410,17 @@ button.mini-tile:hover:not(:disabled) {
   color: var(--ink);
 }
 .air-row .ac-button:disabled { opacity: .38; }
+/* a finger gets more than the button shows: up to the next one across, and past the row's edge up and down */
+@media (pointer: coarse) {
+  .air-row .ac-button {
+    position: relative;
+  }
+  .air-row .ac-button::after {
+    content: '';
+    position: absolute;
+    inset: -6px -3px;
+  }
+}
 /* The colour of what it is doing, as on the dial: heating orange, cooling blue; grey while it waits. */
 .air-row.active > .ac-button {
   background: var(--air-color, #8f9793);

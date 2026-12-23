@@ -19,6 +19,7 @@ import {
   clampRay,
   STRIP,
   SPOTS,
+  HEIGHTS,
   LINES,
   SHADES,
   shadeOf,
@@ -271,11 +272,11 @@ export function lightsMode(ed: Editor): LightsMode {
       ? `${t('Click each light in the list and check its type and position.')}<small>${t('The position was chosen automatically. Drag the light if needed.')}</small><small>${tail}</small>`
       : all.length
         ? tail
-        : t('No lights in Home Assistant yet. Click “Done”.');
+        : t('No lights in Home Assistant yet.');
     // nothing left to place (skipped ones included) — the step's own way out, not only “Finish later”, which read as a dead end
     ed.step(text, [[left ? t('Finish later') : t('Finish placing lights'), () => finish(), !left]], null, {
       id: 'lights',
-      short: left ? t('Check each light in the list.') + ' ' + tail : tail,
+      short: left ? t('Check each light in the list.') + ' ' + tail : text,
     });
   }
   // “Finish later” and “Finish placing lights” close the step: a light standing by guess and never opened stays a draft (it is in
@@ -1634,10 +1635,11 @@ export function lightsMode(ed: Editor): LightsMode {
         ),
       ); // on furniture — if it is in the room
     else if (f === 'wall') {
-      // wall light — how many and at what height from the floor (in cm)
+      // wall light — how many and at what height from the floor (in cm); placeForm sets it, a light from another's file may
+      // have none: the usual one then
+      const heightInCm = (): string => String(Math.round((L.h ?? HEIGHTS.wall) * 100));
       const hi = el(
-        // a wall light has its height (placeForm sets it)
-        `<label class="num" title="${t('Height above floor')}">${t('Height')}<input inputmode="decimal" value="${Math.round(L.h! * 100)}"><small>${t('cm')}</small></label>`,
+        `<label class="num" title="${t('Height above floor')}">${t('Height')}<input inputmode="decimal" value="${heightInCm()}"><small>${t('cm')}</small></label>`,
       );
       const inp = hi.querySelector('input')!; // in the markup above
       inp.onfocus = () => inp.select(); // a click selects the number, typing replaces it right away
@@ -1645,14 +1647,14 @@ export function lightsMode(ed: Editor): LightsMode {
         e.stopPropagation();
         if (e.key === 'Enter') inp.blur();
         if (e.key === 'Escape') {
-          inp.value = String(Math.round(L.h! * 100));
+          inp.value = heightInCm();
           inp.blur();
         }
       };
       inp.onchange = () => {
         const h = parseLen(inp.value);
         if (h == null) {
-          inp.value = String(Math.round(L.h! * 100));
+          inp.value = heightInCm();
           return;
         }
         L.h = +Math.max(0.1, Math.min(ceilingOf(plan()) - 0.1, h)).toFixed(2);

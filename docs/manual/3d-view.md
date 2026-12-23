@@ -141,6 +141,8 @@ goes to the next mode:
 2. **Day**: always day, at any hour.
 3. **Night**: always night, at any hour.
 
+In **Standard view** the panel beside the home turns dark for the night too.
+
 The icon shows what is drawn now: a sun or a moon. With a mouse, resting on the button shows what the mode does and what
 a click turns on; **Don't show again** stops that tip.
 

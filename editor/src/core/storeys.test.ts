@@ -19,6 +19,7 @@ import {
   areaOnStorey,
   nextLevel,
   removeStorey,
+  sameHome,
   shownStorey,
   storeyAreas,
   storeyAsPlan,
@@ -349,4 +350,32 @@ test('rooms 10 cm apart whose grown corners meet a hair apart join into one floo
   const joined = joinGrown(rooms, 0.15);
   assert.equal(joined.length, 1, 'one floor');
   assert.equal(joined[0].length, 1, 'no holes');
+});
+
+test('the same home whichever floor is shown, and through JSON with its keys in another order', () => {
+  const plan = emptyPlan();
+  plan.rooms = [
+    {
+      id: 'hall',
+      name: 'Hall',
+      polygon: [
+        [0, 0],
+        [4, 0],
+        [4, 3],
+        [0, 3],
+      ],
+    },
+  ] as typeof plan.rooms;
+  const {plan: ground, id: upper} = addStorey(plan, {name: 'Upper floor', level: 1});
+  const two = withStoreyShown(ground, upper);
+  assert.notEqual(shownStorey(ground).id, shownStorey(two).id);
+  assert.ok(sameHome(two, ground), 'only another floor is shown');
+  const reversed = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(ground))).reverse());
+  assert.ok(sameHome(two, reversed), 'only the keys go in another order');
+  const moved = structuredClone(ground);
+  moved.rooms[0].polygon[1][0] = 5;
+  assert.ok(!sameHome(two, moved), 'a room changed on the floor not shown');
+  assert.ok(!sameHome(two, withStoreyFacts(two, upper, {name: 'Attic'})), 'a floor renamed');
+  assert.ok(!sameHome(two, null));
+  assert.ok(sameHome(null, undefined), 'no plan is no plan');
 });

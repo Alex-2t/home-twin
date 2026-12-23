@@ -45,7 +45,7 @@ export interface Versions {
   list(): PlanVersion[];
   /** The open project's versions are read. */
   ready(): Promise<void>;
-  /** Another project: its versions. */
+  /** Another project: its versions; the same one keeps those it has. */
   open(pid: string | null | undefined): Promise<void>;
   /** Keeps the plan as it is now; null: the same as the latest, or another project. Only its id is read; the rest is kept as JSON. */
   add(plan: Pick<Plan, 'id'>, o?: VersionOptions): Promise<PlanVersion | null>;
@@ -94,9 +94,12 @@ export function createVersions({
     ready: () => ready,
     // another project — its versions
     open(pid) {
+      editsSince = 0;
+      // the same project again (its own file opened, a floor built by the AI): its versions are here, and one may still be on
+      // its way in; read anew, the list was emptied under it and saved with that one alone
+      if (pid && pid === id) return ready;
       id = pid || null;
       list = [];
-      editsSince = 0;
       ready =
         store && id
           ? store

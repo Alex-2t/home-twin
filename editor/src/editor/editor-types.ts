@@ -783,6 +783,8 @@ export interface Editor {
   // ---------- the step card and the guided path ----------
   /** A hint on the card (none: the current step, or nothing). */
   banner(text?: string | null, buttons?: BannerItem[], aim?: Aim | null, o?: StepOptions): void;
+  /** A question that waits for its answer: on the card whenever no hint is, in every step and in Preview; null: answered. */
+  question(text: string | null, buttons?: BannerItem[]): void;
   /** A guided step that stays until its button; null: none. */
   step(text: string | null, buttons?: BannerItem[], aim?: Aim | null, o?: WizardStepOptions): void;
   stepNow(): WizardStep | null;

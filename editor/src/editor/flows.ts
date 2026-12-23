@@ -2351,13 +2351,14 @@ export function createFlows(
       plan = readPlan(await file.text());
     } catch (error) {
       const text = error instanceof NewerPlanError ? newerPlanText() : t("This isn't a plan file.");
-      ed.banner(text, [[t('Got it'), () => ed.banner()]]);
+      ed.banner(text, [[t('Got it'), () => ed.banner()]], null, {look: true});
       return;
     }
     await f.takePlan(plan, 'file');
   };
   f.takePlan = async (plan, why) => {
-    ed.versions.mark('before', why);
+    // kept before the plan changes: a version of another project than the open one is not taken
+    await ed.versions.mark('before', why);
     // Another project has no photo in its JSON. The previous plan photo must not end up under the new home.
     if (plan.id !== ed.plan.id) {
       await keepPrev();

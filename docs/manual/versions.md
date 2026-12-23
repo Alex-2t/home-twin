@@ -142,6 +142,8 @@ At its next save the editor says **The plan was changed in another window.**:
 - **Load from HA**: reloads the editor with the plan Home Assistant has. What you changed here since is dropped.
 - **Keep mine**: writes this editor's plan over the one in Home Assistant.
 
+The question stays until you answer it. A window that only showed another floor changed nothing and does not bring it up.
+
 The same question comes when the editor opens with changes that never reached Home Assistant (no connection, or the tab
 was closed) and the plan in Home Assistant has changed since. When it has not changed, those changes are sent.
 

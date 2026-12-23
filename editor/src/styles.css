@@ -5883,6 +5883,9 @@ body:not([data-look='on']) #board-btn {
   .work.pinned.side-open .pane.main {
     left: 0;
   }
+  .side.aside .side-body {
+    display: none;
+  }
   .topr .saved {
     font-size: 11px;
     max-width: 155px;
@@ -6085,6 +6088,34 @@ body[data-look='on']
    way ("Washing mach…"). The chip is a block, so a word too long for it ends in "…" (a flex button cuts both ends). */
 .row.device.switch small {
   flex-shrink: 0;
+}
+/* the name whole on the first line; what it says and whether it is in the model on the second */
+.row.device.two-lines {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 3px 7px;
+  height: auto;
+  padding-block: 7px;
+}
+.row.device.two-lines .dev-ic {
+  grid-row: span 2;
+}
+.row.device.two-lines .nm {
+  grid-area: 1 / 2 / 2 / 4;
+}
+.row.device.two-lines.on .nm {
+  grid-area: 1 / 2;
+}
+.row.device.two-lines small {
+  grid-area: 2 / 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row.device.two-lines em {
+  grid-area: 2 / 3;
+}
+.row.device.two-lines > .ic:last-child {
+  grid-area: 1 / 3;
 }
 .row.device.appliance {
   display: grid;
@@ -9328,6 +9359,13 @@ button.aib-big {
   width: 100%;
   height: 120px;
   display: block;
+}
+/* a layout is looked at for a wall or a window moved: at the rows' height it could not be seen */
+.layout-choice {
+  width: min(760px, calc(100vw - 32px));
+}
+.layout-choice .fix-row canvas {
+  height: min(300px, 40vh);
 }
 .fix-row figcaption {
   font-size: 12px;
