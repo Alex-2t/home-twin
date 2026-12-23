@@ -18,13 +18,26 @@ interface AiKey {
   key: string;
   /** The proxy's address, the key goes after it. */
   base: string;
+  /** The integration sends the statistics without the account's session; none from one older than 0.9.1. */
+  visits_without_account?: boolean;
 }
 
-/** The proxy's address for this panel, or null where the integration has no AI build (an older one, before a restart). */
-async function proxyAddress(hass: Hass): Promise<string | null> {
+/** The way from this panel to our service, through the integration. */
+interface Proxy {
+  /** The proxy's address with the key in it. */
+  api: string;
+  /** Whether the statistics go through it without the account. */
+  visitsWithoutAccount: boolean;
+}
+
+/** The proxy for this panel, or null where the integration has no AI build (an older one, before a restart). */
+async function proxyOf(hass: Hass): Promise<Proxy | null> {
   try {
     const answer = (await hass.callWS({type: 'home_twin/ai/key'})) as AiKey;
-    return answer.base + encodeURIComponent(answer.key);
+    return {
+      api: answer.base + encodeURIComponent(answer.key),
+      visitsWithoutAccount: answer.visits_without_account === true,
+    };
   } catch {
     return null;
   }
@@ -35,20 +48,24 @@ async function proxyAddress(hass: Hass): Promise<string | null> {
  * at: the AI build's page the panel's path names (a reload on it): opened again.
  */
 export async function aiBuildInPanel(ed: Editor, hass: Hass, at: AiPage | null = null): Promise<void> {
-  const api = await proxyAddress(hass);
-  if (!api || !(await aiService(api))) {
+  const proxy = await proxyOf(hass);
+  if (!proxy || !(await aiService(proxy.api))) {
     // no AI build here (now): the path goes back to the editor's page
     if (at) ed.flows.aiLeft();
     return;
   }
+  const api = proxy.api;
   ed.flows.offerAi(card => aiStartCard(ed, card, {api, inHa: true}));
   // "Report a problem" beside "Saved": the same service takes the reports
   offerProblemReports(ed, {api, inHa: true});
   // a newer release of Home Twin, told once in the editor (never on the dashboards), where this one is a release
   void tellOfNewerRelease(api);
-  // the statistics only after a yes, asked once in this browser; Settings turns them on or off
-  startVisits({api, inHa: true});
-  offerStatsChoice();
+  // The statistics only after a yes, asked once in this browser; Settings turns them on or off. After an update the older
+  // integration runs until Home Assistant is restarted, and it would add the account to them: none go, and none are asked for.
+  if (proxy.visitsWithoutAccount) {
+    startVisits({api, inHa: true});
+    offerStatsChoice();
+  }
   // a floor of a home of several built with AI on its own (D-145)
   offerFloorBuilds(ed, {api, inHa: true});
   // the AI build's page by its address: a reload on it, Forward back to it

@@ -1,10 +1,12 @@
 // What people do in the editor, told to the AI build's service (POST <api>/api/visits, the ai-build repository's
 // tools/visits.ts) for the developer's statistics: where a visitor came from and how far they got (opened the editor, an
 // example, their own plan, the 3D view, furniture placed, the AI build, sign-in, the payment, a click on "Star on
-// GitHub"). Most never sign in, so a visitor is a random id this browser keeps; the service ties it to an account when the
-// browser is signed in. Nothing of the plan goes: no names of rooms, no pictures, no devices, no places. On our site the
-// first event also says which site linked here (its domain only) and the link's ref or utm_source; in Home Assistant's
-// panel neither (the address there is the owner's own).
+// GitHub"). Most never sign in, so a visitor is a random id this browser keeps. Nothing of the plan goes: no names of rooms,
+// no pictures, no devices, no places. On our site the first event also says which site linked here (its domain only) and the
+// link's ref or utm_source; in Home Assistant's panel neither (the address there is the owner's own).
+// From Home Assistant's panel the events never go with the account: the integration sends them without its session
+// (custom_components/home_twin/ai.py PATHS_WITHOUT_ACCOUNT), and the panel starts them only when the integration says that it
+// does (ai-from-ha.ts). On our site the browser sends its session with them, so a signed-in visitor's are tied to the account.
 // Each kind is told once per page load, but 'furniture': it goes at the first piece placed by hand, then with the pieces
 // placed since, every HEARTBEAT_SECONDS and when the page goes out of sight. A piece is told only as its catalog card and
 // the kind of room it went into (a bedroom, a kitchen), never the room's own name or where in it.
@@ -80,8 +82,11 @@ export interface VisitNote {
 /** This browser's answer to "Share usage statistics?" in Home Assistant's panel. */
 export type StatsChoice = 'yes' | 'no';
 
-// Where this browser keeps its visitor id.
+// Where this browser keeps its visitor id on our site.
 const VISITOR_STORE = 'home-twin:visitor';
+// And in Home Assistant's panel. Releases before 0.9.1 kept it under the site's name there and sent it with the account's
+// session, so the service may know whose that id is: the panel has a new id of its own, and the old one is forgotten.
+const PANEL_VISITOR_STORE = 'home-twin:stats-visitor';
 // Where this browser keeps its answer to "Share usage statistics?".
 const CHOICE_STORE = 'home-twin:stats';
 const VISITOR_ID = /^[A-Za-z0-9_-]{8,40}$/;
@@ -116,13 +121,18 @@ function newVisitorId(): string {
     .replace(/\//g, '_');
 }
 
-/** This browser's visitor id, made the first time; null when storage is closed (a private window). */
-export function visitorId(): string | null {
+/**
+ * This browser's visitor id on our site or in Home Assistant's panel, made the first time; null when storage is closed (a
+ * private window).
+ */
+export function visitorId(inHa: boolean): string | null {
+  const store = inHa ? PANEL_VISITOR_STORE : VISITOR_STORE;
   try {
-    const kept = localStorage.getItem(VISITOR_STORE);
+    if (inHa) localStorage.removeItem(VISITOR_STORE);
+    const kept = localStorage.getItem(store);
     if (kept && VISITOR_ID.test(kept)) return kept;
     const made = newVisitorId();
-    localStorage.setItem(VISITOR_STORE, made);
+    localStorage.setItem(store, made);
     return made;
   } catch {
     return null;
@@ -144,7 +154,10 @@ export function statsChoice(): StatsChoice | null {
 export function setStatsChoice(choice: StatsChoice): void {
   try {
     localStorage.setItem(CHOICE_STORE, choice);
-    if (choice === 'no') localStorage.removeItem(VISITOR_STORE);
+    if (choice === 'no') {
+      localStorage.removeItem(VISITOR_STORE);
+      localStorage.removeItem(PANEL_VISITOR_STORE);
+    }
   } catch {
     // storage closed: the answer holds for this page load only
   }
@@ -173,7 +186,7 @@ export function linkRef(search: string): string | undefined {
 
 /** The event as it is sent: with where the visitor came from on our site's first event. */
 export function visitNote(event: VisitEvent, inHa: boolean, lang: string, first: boolean): VisitNote {
-  const note: VisitNote = {visitor: visitorId(), event, lang};
+  const note: VisitNote = {visitor: visitorId(inHa), event, lang};
   if (inHa || !first) return note;
   const from = referrerDomain(document.referrer, location.hostname);
   const ref = linkRef(location.search);

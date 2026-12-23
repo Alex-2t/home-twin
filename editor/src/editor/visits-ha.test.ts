@@ -8,6 +8,10 @@ import type {VisitNote} from './visits.ts';
 
 type Visits = typeof import('./visits.ts');
 
+/** Where the panel keeps its visitor id, and where releases before 0.9.1 kept it (sent with the account's session). */
+const PANEL_VISITOR = 'home-twin:stats-visitor';
+const OLD_VISITOR = 'home-twin:visitor';
+
 /** This browser's storage, as the statistics read it. */
 const store = new Map<string, string>();
 /** What went to the service. */
@@ -86,7 +90,7 @@ test('in the panel nothing goes before a yes; a yes starts, a no stops at once a
   onSight!();
   assert.equal(sent.length, 0, 'not asked yet: nothing');
   assert.equal(timers.size, 0, 'no heartbeat');
-  assert.equal(store.has('home-twin:visitor'), false, 'no visitor id made');
+  assert.equal(store.has(PANEL_VISITOR), false, 'no visitor id made');
 
   visits.setStatsChoice('yes');
   assert.equal(store.get('home-twin:stats'), 'yes');
@@ -109,7 +113,7 @@ test('in the panel nothing goes before a yes; a yes starts, a no stops at once a
   visits.setStatsChoice('no');
   assert.equal(store.get('home-twin:stats'), 'no');
   assert.equal(timers.size, 0, 'the heartbeat stopped');
-  assert.equal(store.has('home-twin:visitor'), false, 'the visitor id is forgotten');
+  assert.equal(store.has(PANEL_VISITOR), false, 'the visitor id is forgotten');
   visits.noteVisit('3d');
   visits.notePlaced('sofa', 'living');
   onSight!();
@@ -138,10 +142,26 @@ test('a browser that said yes before tells as the panel opens', async () => {
   visits.setStatsChoice('no');
 });
 
+test('the visitor id of a release before 0.9.1, which the service may know with an account, is never sent again', async () => {
+  store.clear();
+  store.set('home-twin:stats', 'yes');
+  store.set(OLD_VISITOR, 'kept-from-before');
+  sent.length = 0;
+  const visits = await freshVisits('older-id');
+  visits.startVisits({api: 'https://proxy', inHa: true});
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].visitor);
+  assert.notEqual(sent[0].visitor, 'kept-from-before');
+  assert.equal(store.get(PANEL_VISITOR), sent[0].visitor, 'a new id, kept for the panel');
+  assert.equal(store.has(OLD_VISITOR), false, 'the old one is forgotten');
+  visits.setStatsChoice('no');
+  assert.equal(store.has(PANEL_VISITOR), false);
+});
+
 test('a browser that said no is not told', async () => {
   store.clear();
   store.set('home-twin:stats', 'no');
-  store.set('home-twin:visitor', 'kept-from-before');
+  store.set(OLD_VISITOR, 'kept-from-before');
   sent.length = 0;
   const visits = await freshVisits('said-no');
   visits.startVisits({api: 'https://proxy', inHa: true});

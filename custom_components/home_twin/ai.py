@@ -6,8 +6,9 @@ cookie there), but this integration is a client of the service like any other, s
 .storage/home_twin.ai, for the whole home: every browser and phone of this HA is signed in once one is.
 
   /api/home_twin/ai/<key>/<path>   the service's /<path> (api/…, pay/… and showcase/… only), the method, query and body as they came;
-                                   the session goes with it, a session the service sets or clears comes back here, never to the
-                                   browser. Bodies are streamed both ways: a video goes in chunks of 16 MB, HA's own limit.
+                                   the session goes with it (but never with PATHS_WITHOUT_ACCOUNT, the usage statistics first
+                                   of all), a session the service sets or clears comes back here, never to the browser. Bodies
+                                   are streamed both ways: a video goes in chunks of 16 MB, HA's own limit.
   home_twin/ai/key                 a key for those addresses (administrators): the editor's images and uploads use plain
                                    addresses, which carry no HA token, so the key is in the address, as HA's camera proxy does.
                                    A key lapses after KEY_IDLE of not being used.
@@ -51,6 +52,9 @@ KEY_IDLE = timedelta(hours=12)  # a key not used for this long no longer opens t
 ALLOWED_PREFIXES = ("api/", "pay/", "showcase/")
 # Never through the panel: the developer's statistics (the proxy holds the session for everyone who may open the panel).
 REFUSED_PREFIXES = ("pay/admin",)
+# Sent without the session, though the home is signed in: the service needs no account to answer these, and the usage statistics
+# are asked for as anonymous ("Share anonymous usage statistics?"), so nothing may tie them to one.
+PATHS_WITHOUT_ACCOUNT = ("api/health", "api/problems/answers", "api/visits", "api/whats-new")
 # How many times a path is decoded to see what the service will make of it: %252e is %2e once, "." twice.
 DECODE_ROUNDS = 4
 # the request headers that go on to the service, and the answer headers that come back
@@ -147,7 +151,7 @@ class AiProxyView(HomeAssistantView):
         if not path_allowed(path):
             return web.Response(status=HTTPStatus.NOT_FOUND)
         headers = {name: value for name in REQUEST_HEADERS if (value := request.headers.get(name))}
-        if self.ai.session:
+        if self.ai.session and path not in PATHS_WITHOUT_ACCOUNT:
             headers["cookie"] = f"{SESSION_COOKIE}={self.ai.session}"
         body = request.content.iter_chunked(STREAM_PIECE_BYTES) if request.body_exists else None
         try:
@@ -197,12 +201,19 @@ class AiProxyView(HomeAssistantView):
 @websocket_api.websocket_command({vol.Required("type"): "home_twin/ai/key"})
 @callback
 def ws_ai_key(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """A key for the proxy's addresses, and where they lead (the panel shows the service's name nowhere; for diagnostics)."""
+    """A key for the proxy's addresses, and where they lead (the panel shows the service's name nowhere; for diagnostics).
+
+    visits_without_account: the panel sends its statistics only through an integration that says so. After an update Home
+    Assistant serves the new panel at once but runs the old integration, which adds the session, until it is restarted.
+    """
     ai: AiBuild | None = hass.data.get(DATA_AI)
     if ai is None:
         connection.send_error(msg["id"], "not_ready", "Home Twin is not set up")
         return
-    connection.send_result(msg["id"], {"key": ai.new_key(), "base": f"{AI_URL}/", "service": ai.service})
+    connection.send_result(
+        msg["id"],
+        {"key": ai.new_key(), "base": f"{AI_URL}/", "service": ai.service, "visits_without_account": True},
+    )
 
 
 async def async_setup_ai(hass: HomeAssistant) -> None:

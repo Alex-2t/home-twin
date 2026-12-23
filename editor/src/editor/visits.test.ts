@@ -24,6 +24,7 @@ function freshPage(referrer: string, href: string): void {
   const storage = {
     getItem: (name: string) => store.get(name) ?? null,
     setItem: (name: string, value: string) => void store.set(name, value),
+    removeItem: (name: string) => void store.delete(name),
   };
   const address = new URL(href);
   Object.assign(globalThis, {
@@ -38,9 +39,9 @@ beforeEach(() => {
 });
 
 test('a visitor id is made once and kept; with storage closed there is none', () => {
-  const first = visitorId();
+  const first = visitorId(false);
   assert.match(first!, /^[A-Za-z0-9_-]{16}$/);
-  assert.equal(visitorId(), first);
+  assert.equal(visitorId(false), first);
   Object.assign(globalThis, {
     localStorage: {
       getItem: () => {
@@ -48,7 +49,7 @@ test('a visitor id is made once and kept; with storage closed there is none', ()
       },
     },
   });
-  assert.equal(visitorId(), null);
+  assert.equal(visitorId(false), null);
 });
 
 test('the site that linked here is told by its domain only; our own site and no referrer tell nothing', () => {

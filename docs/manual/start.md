@@ -206,10 +206,11 @@ previous plan is kept in Home Assistant, and the dashboard shows it while a new 
   Assistant profile, or the browser's on twin.sync.md. The dashboard card always follows Home Assistant.
 - **Share usage statistics**, in Home Assistant only: anonymous counts of the steps you take, the catalog furniture you
   place, how many rooms, lights and devices your plan has, how long the editor is open and a click on **Star on
-  GitHub**; never names, places or photos. The first time the editor opens in a browser, it asks **Share anonymous
-  usage statistics?** with **Share** and **Don't share**; × or Esc count as no, and a panel closed before an answer asks
-  again next time. Nothing is sent before a yes, and this box turns them on or off at any time. On twin.sync.md the same
-  counts are sent without the question, and there is no box.
+  GitHub**, with your language and country; never your account, even when you are signed in, and never names or photos.
+  The first time the editor opens in a browser, it asks **Share anonymous usage statistics?** with **Share** and
+  **Don't share**; × or Esc count as no, and a panel closed before an answer asks again next time. Nothing is sent before
+  a yes, and this box turns them on or off at any time. On twin.sync.md the same counts are sent without the question,
+  there is no box, and once you sign in there they go with your account.
 - **Star on GitHub** opens the project's page on GitHub.
 
 The same menu sets the walls' thickness and the ceiling height ([Walls and rooms](walls-and-rooms.md)) and opens the
