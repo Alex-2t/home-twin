@@ -8,7 +8,8 @@ import {byId, isStairs, zOf, lArms, nameOf} from './catalog.ts';
 import {isRun, runGeo} from './runs.ts';
 import {giveSeenBack} from './seen-lamps.ts';
 import {partBoxes} from './part-bounds.ts';
-import {stairSlices} from './stairs.ts';
+import {hasClosedSteps, stairSlices, stairSteps} from './stairs.ts';
+import type {StairStep} from './stairs.ts';
 import type {
   CatalogEntry,
   ClipPolygon,
@@ -387,20 +388,64 @@ export const tuck = (f: FurnitureItem, g: FurnitureItem): boolean | number | und
     (U(f) && T(g) && u(f) <= t(g) - 0.03 && deep(f, g)) || (U(g) && T(f) && u(g) <= t(f) - 0.03 && deep(g, f))
   );
 }; // table as a number: the tabletop height (a dressing table has a mirror above it)
+/** How far two things may reach into each other and still only touch, metres. */
+const TOUCHING = 0.005;
+/** An item's outlines on the plan, 1 cm in: its rectangles, or a built-in run's along each wall. */
+const outlinesOf = (plan: Pick<Plan, 'rooms'>, f: FurnitureItem): Outline[] =>
+  isRun(f) ? runGeo(plan, f)?.sides.map((side: {quad: Outline}) => side.quad) || [] : footRects(f, 0.01);
+/**
+ * Whether a thing stands in one of a staircase's steps. Under the steps there is room, and over them too: a vacuum's dock or
+ * a cabinet as low as the steps over it fits, a picture may hang along the way up. The staircase used to count as one box
+ * from the floor to its top, and anything under it was marked (a user's report of 2026-12-23).
+ */
+function standsInSteps(steps: StairStep[], thing: FurnitureItem, outlines: Outline[]): boolean {
+  const [bottom, top] = zr(thing);
+  return steps.some(
+    step =>
+      top > step.under + TOUCHING &&
+      bottom < step.top - TOUCHING &&
+      outlines.some(shape => overlap(shape, step.ring)),
+  );
+}
+/** A thing no higher than this lies flat (a mat): a closed staircase stands on it, no room is left for it. */
+export const FLAT_THING = 0.03;
+/**
+ * The steps of a closed staircase that a thing stands under, by their order in stairSlices: the 3D leaves room under these
+ * instead of closing them down to the floor, or the thing would be inside them, unseen.
+ */
+export function stepsOverThings(plan: Pick<Plan, 'rooms' | 'furniture'>, stairs: FurnitureItem): number[] {
+  if (!hasClosedSteps(stairs)) return [];
+  const steps = stairSteps(stairs);
+  const open = new Set<number>();
+  for (const thing of plan.furniture) {
+    if (isStairs(thing) || entryOf(thing)?.soft) continue;
+    const [bottom, top] = zr(thing);
+    if (top <= FLAT_THING) continue;
+    const outlines = outlinesOf(plan, thing);
+    steps.forEach((step, i) => {
+      const isUnder = top <= step.under + TOUCHING && bottom < step.under;
+      if (isUnder && outlines.some(shape => overlap(shape, step.ring))) open.add(i);
+    });
+  }
+  return [...open].sort((a, b) => a - b);
+}
 // Items stacked above each other (wall cabinets above base cabinets, a TV above a TV stand, a range hood above a cooktop, a microwave on
-// the countertop): they overlap f on the plan but not in height. Bottom to top, including f; the item panel lets you switch to any of them.
+// the countertop, a dock under the stairs): they overlap f on the plan but not in height. Bottom to top, including f; the item panel lets you switch to any of them.
 export function stackOf(plan: Plan, f: FurnitureItem): FurnitureItem[] {
   const soft = (g: FurnitureItem): boolean => !!entryOf(g)?.soft;
   if (soft(f)) return [f];
-  // the item's rectangles on the plan (a built-in run: along each wall)
-  const R = (g: FurnitureItem): Outline[] =>
-    isRun(g) ? runGeo(plan, g)?.sides.map((side: {quad: Outline}) => side.quad) || [] : footRects(g, 0.01);
-  const A = R(f);
+  const A = outlinesOf(plan, f);
+  const isClear = (g: FurnitureItem, B: Outline[]): boolean => {
+    if (isStairs(f) === isStairs(g)) return above(f, g);
+    return isStairs(f) ? !standsInSteps(stairSteps(f), g, B) : !standsInSteps(stairSteps(g), f, A);
+  };
   return [
     f,
-    ...plan.furniture.filter(
-      g => g !== f && !soft(g) && above(f, g) && R(g).some(b => A.some(a => overlap(a, b))),
-    ),
+    ...plan.furniture.filter(g => {
+      if (g === f || soft(g)) return false;
+      const B = outlinesOf(plan, g);
+      return B.some(b => A.some(a => overlap(a, b))) && isClear(g, B);
+    }),
   ].sort((a, b) => zOf(a) - zOf(b));
 }
 // The door zone: on the side the leaf opens to, as deep as the door width (the leaf sweeps it); on the other side and for an opening
@@ -475,8 +520,7 @@ const clipArea = (shape: MultiPolygon): number =>
 function isCupboardUnder(room: Room, f: FurnitureItem): boolean {
   const whole = Math.abs(area(room.polygon));
   if (!whole) return false;
-  const steps = pc.union(...(footRects(f).map(rect => poly(rect)) as [ClipPolygon, ...ClipPolygon[]]));
-  return clipArea(pc.intersection(poly(room.polygon), steps)) >= UNDER_STAIRS_SHARE * whole;
+  return clipArea(pc.intersection(poly(room.polygon), poly(outline(f).pts))) >= UNDER_STAIRS_SHARE * whole;
 }
 /**
  * Whether a staircase blocks a door: lower than the door over the door's zone (stairs.ts stairSlices: its underside). A
@@ -500,9 +544,7 @@ function stairsBlock(plan: Plan, f: FurnitureItem, door: DoorZone): boolean {
 /** The doors an item blocks. A staircase blocks one where it is lower than the door (stairsBlock). */
 function blockedDoors(plan: Plan, f: FurnitureItem): DoorZone[] {
   if (entryOf(f)?.soft) return [];
-  const rects = isRun(f)
-    ? runGeo(plan, f)?.sides.map((side: {quad: Outline}) => side.quad) || []
-    : footRects(f, 0.01);
+  const rects = outlinesOf(plan, f);
   return doorZones(plan).filter(door =>
     isStairs(f)
       ? stairsBlock(plan, f, door)
@@ -543,18 +585,16 @@ interface FurnitureProblem {
 /** Each thing with its problems, the gravest first; each is worked out only when asked for. */
 function furnitureProblems(plan: Plan): [FurnitureItem, Generator<FurnitureProblem, undefined>][] {
   const F = plan.furniture;
-  // a built-in wardrobe: rectangles along each wall (by the main face; at a column the rectangle goes into it, which is not an error)
-  const C = F.map((f): Outline[] =>
-    isRun(f) ? runGeo(plan, f)?.sides.map((side: {quad: Outline}) => side.quad) || [] : footRects(f, 0.01),
-  );
+  const C = F.map(f => outlinesOf(plan, f));
+  const steps = new Map(F.filter(isStairs).map(f => [f, stairSteps(f)]));
   const ov = (A: Outline[], B: Outline[]): boolean => A.some(a => B.some(b => overlap(a, b)));
   const soft = (f: FurnitureItem): boolean => !!entryOf(f)?.soft;
   // A staircase may span rooms (D-145): it goes over the cupboard under it, and a landing is often a room of its own; it is
   // in a wall only where it leaves the home's rooms.
   const inRooms = (f: FurnitureItem): boolean =>
-    footRects(f, 0.02)
-      .flat()
-      .every(v => plan.rooms.some(room => pointIn(v, room.polygon)));
+    outline({...f, w: f.w - 0.04, d: f.d - 0.04}).pts.every(v =>
+      plan.rooms.some(room => pointIn(v, room.polygon)),
+    );
   // a built-in wardrobe's shape follows the wall faces, so it never goes into a wall; no shape means there is no room for it
   const inWall = (f: FurnitureItem, i: number): boolean => {
     if (isRun(f)) return !C[i].length;
@@ -567,12 +607,20 @@ function furnitureProblems(plan: Plan): [FurnitureItem, Generator<FurnitureProbl
         .every(v => pointIn(v, room.polygon))
     );
   };
+  // one of the two in the other: a staircase by its steps, any other thing by its box
+  const meet = (i: number, k: number): boolean => {
+    const [f, g] = [F[i], F[k]];
+    const [ofF, ofG] = [steps.get(f), steps.get(g)];
+    if (ofF && !ofG) return standsInSteps(ofF, g, C[k]);
+    if (ofG && !ofF) return standsInSteps(ofG, f, C[i]);
+    return !above(f, g) && ov(C[i], C[k]);
+  };
   function* problemsOf(f: FurnitureItem, i: number): Generator<FurnitureProblem, undefined> {
     if (inWall(f, i)) yield {about: 'wall', text: t('goes into a wall')};
     if (soft(f)) return; // curtains hang in front of furniture and in front of a balcony door
     for (const door of blockedDoors(plan, f)) yield {about: door.id, text: t('blocks a door')};
     for (const [k, g] of F.entries()) {
-      if (k === i || soft(g) || above(f, g) || tuck(f, g) || !ov(C[i], C[k])) continue;
+      if (k === i || soft(g) || tuck(f, g) || !meet(i, k)) continue;
       yield {about: g.id, text: t('overlaps “{0}”', nameOf(g))};
     }
   }

@@ -226,7 +226,8 @@ In **Furniture**, a piece drawn red has one of these:
 - **blocks a door:** it stands where a door's leaf swings (as deep as the door is wide, up to 1 m, plus 5 cm), or within
   30 cm of the doorway on the other side. An opening with no door and a garage door keep 30 cm clear on each side. A
   piece hung above the top of the door does not block it.
-- **overlaps “…”:** it stands in another piece at the same height.
+- **overlaps “…”:** it stands in another piece at the same height. Under a staircase it may stand where the steps are
+  higher than it.
 
 Rugs, curtains, blinds and a parasol overlap nothing. Pieces one above the other do not overlap. A chair, a stool or an
 office chair may stand partly under a table or desk, as a real one does.

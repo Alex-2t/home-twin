@@ -5,8 +5,9 @@
 // What a robot can drive under (a wall-hung cabinet, a radiator, a TV on the wall) is not in its way; a rug and curtains are not
 // either. Balconies, shafts and the street are not cleaned. Data only: scene.ts drives the robot along the route.
 import {pointIn} from './geometry.ts';
-import {byId, zOf} from './catalog.ts';
-import {axes, footRects, isRound} from './layout.ts';
+import {byId, isStairs, zOf} from './catalog.ts';
+import {axes, footRects, isRound, stepsOverThings} from './layout.ts';
+import {hasClosedSteps, stairSteps} from './stairs.ts';
 import {isRun, runGeo} from './runs.ts';
 import {roomKind} from './overview.ts';
 import {formFor} from './fixtures.ts';
@@ -171,6 +172,15 @@ function obstacles(plan: VacuumPlan, dock: FurnitureItem): Obstacle[] {
     if (isRun(item)) {
       const geo = item.geo ?? runGeo(plan, item);
       for (const side of geo?.sides || []) list.push(polygon(side.quad));
+      continue;
+    }
+    // a staircase: the steps closed down to the floor, or too low to drive under
+    if (isStairs(item)) {
+      const roomUnder = new Set(stepsOverThings(plan, item));
+      stairSteps(item).forEach((step, i) => {
+        const isClosed = hasClosedSteps(item) && !roomUnder.has(i);
+        if (isClosed || step.under < ROBOT_HEIGHT_M) list.push(polygon(step.ring));
+      });
       continue;
     }
     if (isRound(item)) {

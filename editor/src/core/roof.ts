@@ -17,6 +17,7 @@ import {wallDefaults} from './plan.ts';
 import {outdoorKind, roomKind} from './overview.ts';
 import {openToSky} from './overhang.ts';
 import {drawableRooms, tryPlanWalls} from './plan-scene.ts';
+import {openRoomCut} from './roof-open-rooms.ts';
 import {roofObject} from './roof3d.ts';
 import {
   atEnd,
@@ -107,25 +108,6 @@ function middleOf(polygon: Point[]): Point {
   return polygon[0];
 }
 
-/** A room's outline grown by `by` all round (its copies moved every way, joined): with its own walls. */
-function withItsWalls(room: Room, by: number): MultiPolygon {
-  const ring = [...room.polygon, room.polygon[0]].map(([x, y]): [number, number] => [x, y]);
-  const moved = (dx: number, dy: number): MultiPolygon => [
-    [ring.map(([x, y]): [number, number] => [x + dx, y + dy])],
-  ];
-  const ways: Array<[number, number]> = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-    [1, 1],
-    [1, -1],
-    [-1, 1],
-    [-1, -1],
-  ];
-  return pc.union(moved(0, 0), ...ways.map(([dx, dy]) => moved(dx * by, dy * by)));
-}
-
 /** A ring's length, metres. */
 function ringLength(ring: Point[]): number {
   let total = 0;
@@ -155,11 +137,12 @@ export function roofParts(plan: Plan, roof: RoofPlan): RoofPart[] {
     if (!walls) return;
     let covered: MultiPolygon = walls.g.footprint;
     try {
-      // an outdoor room left open, with its own walls (a patio's low walls, posts): the house's wall beside it goes too, its
-      // eaves cover it
+      // an outdoor room left open, with its own walls (a patio's low walls, posts); the house's wall beside it stays covered
+      const isOpen = (room: Room): boolean => outdoorRoom(room) && !covers(roof, facts.id, room);
+      const roofed = rooms.filter(room => !isOpen(room));
       const outdoors = rooms
-        .filter(room => outdoorRoom(room) && !covers(roof, facts.id, room))
-        .map(room => withItsWalls(room, wallDefaults(storey).outer + 0.02));
+        .filter(isOpen)
+        .map(room => openRoomCut(room, roofed, wallDefaults(storey).outer));
       if (outdoors.length) covered = pc.difference(covered, ...outdoors);
       if (above.length) covered = pc.difference(covered, above);
       above = above.length ? pc.union(above, walls.g.footprint) : walls.g.footprint;

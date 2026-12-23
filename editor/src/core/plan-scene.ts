@@ -11,7 +11,7 @@ import type {LiveScene} from './devices.ts';
 import type {SwitchPower} from './switches.ts';
 import type {RunGeo} from './runs.ts';
 import type {PlacedSensor, RoomView} from './sensors.ts';
-import {outline as itemOutline} from './layout.ts';
+import {outline as itemOutline, stepsOverThings} from './layout.ts';
 import {isStairs} from './catalog.ts';
 import {stairSlices} from './stairs.ts';
 import {doorLook} from './door-look.ts';
@@ -45,6 +45,8 @@ export type SceneItem = FurnitureItem & {
   heading?: 1 | -1;
   power?: SwitchPower;
   passLength?: number;
+  /** A closed staircase's steps with a thing under them (layout.ts stepsOverThings): room is left there. */
+  hollow?: number[];
 };
 
 // The rooms the dashboard card can build walls for: a room the plan check finds a problem in (its outline crosses itself, a side
@@ -93,6 +95,11 @@ export function tryPlanWalls(plan: WallsInput): PlanWalls | null {
     return null;
   }
 }
+/** A staircase as the 3D view takes it: with the room it leaves for the things under it. */
+function withRoomUnder(plan: Pick<Plan, 'rooms' | 'furniture'>, stairs: FurnitureItem): SceneItem {
+  const hollow = stepsOverThings(plan, stairs);
+  return hollow.length ? {...stairs, hollow} : stairs;
+}
 // furniture as the view takes it: built-in runs with their shape, curtains and doors as open as HA says (live — devices.ts:
 // liveScene), an item a switch powers with the switch's state (switches.ts switchScene)
 export const planFurniture = (
@@ -101,6 +108,7 @@ export const planFurniture = (
 ): SceneItem[] =>
   plan.furniture.map((f): SceneItem => {
     if (isRun(f)) return {...f, geo: runGeo(plan, f)};
+    if (isStairs(f)) return withRoomUnder(plan, f);
     const power = live.power?.get(f.id);
     const powered: SceneItem = power ? {...f, power} : f;
     if (f.model === 'mower' && power?.mowing) powered.passLength = mowerPass(plan, f);
@@ -203,7 +211,7 @@ export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): 
     if (!rooms.length) continue;
     const walls = tryPlanWalls({...storey, rooms});
     if (!walls) continue;
-    const stairs = storey.furniture.filter(isStairs);
+    const stairs = storey.furniture.filter(isStairs).map(item => withRoomUnder(storey, item));
     const filler = apart ? [] : overhang(over, walls.g.footprint);
     const wing = whole ? [] : notUnder(walls.g.footprint, over);
     if (!apart) over = joined(roofedFootprint(walls.g, rooms), filler);
@@ -263,7 +271,7 @@ function itemsIn(storey: Plan, rooms: Room[]): SceneItem[] {
   );
 }
 
-/** A staircase (catalog "stairs", "stairsL", "stairsU"): it goes up through the floor over it, which has an opening there (D-145). */
+/** A staircase (catalog STAIR_MODELS): it goes up through the floor over it, which has an opening there (D-145). */
 export {isStairs};
 
 /** Where a staircase comes through the floor: its outline on the plan (the floor over it is open there). */

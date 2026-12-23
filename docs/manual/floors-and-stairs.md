@@ -132,20 +132,23 @@ added, the plan is kept in [Version history](versions.md) (**Before adding a sta
 
 Select the staircase. Its panel has:
 
-- **Shape**: **Straight**, **L-shaped** (a quarter turn with a landing) or **U-shaped** (a half turn). Another shape
-  takes that shape's usual size; its foot stays where it was.
+- **Shape**: **Straight**, **L-shaped** (a quarter turn with a landing), **U-shaped** (a half turn) or **Spiral** (round
+  a post in the middle, up to a landing). Another shape takes that shape's usual size; its foot stays where it was.
 - **Type**: **Solid steps** or **Open steps**. **Color** and the material.
-- **Mirror: left or right**: the side an L or U turns to.
-- **Rotate 90° (R)**, and **Exact size** (⋯): the width (W) and the length (D) in cm.
+- **Mirror: left or right**: the side an L or U turns to, and the way round a spiral goes.
+- **Rotate 90° (R)**, and **Exact size** (⋯): the width (W) and the length (D) in cm. A spiral staircase stays round: its
+  width and its length change together.
 
 | Shape    | Usual size   | Width      | Length     |
 | -------- | ------------ | ---------- | ---------- |
 | Straight | 90 × 320 cm  | 60–160 cm  | 120–600 cm |
 | L-shaped | 200 × 260 cm | 140–320 cm | 140–500 cm |
 | U-shaped | 190 × 240 cm | 140–320 cm | 160–500 cm |
+| Spiral   | 160 × 160 cm | 120–300 cm | as wide    |
 
 A staircase rises to the floor over it: its floor's ceiling height plus the 22 cm slab, and it follows the ceiling when
-you change it. Its steps are about 18 cm high (at least four): 16 steps under the usual 2.6 m ceiling.
+you change it. Its steps are about 18 cm high (at least four): 16 steps under the usual 2.6 m ceiling. A spiral
+staircase's are about 21 cm high: 13 steps.
 
 ## In 3D and on the dashboard
 
@@ -217,6 +220,9 @@ by AI keeps in `source.shift` and `source.turn` how far it was moved and turned.
   Upstairs: that step was there.**
 - A small room drawn under a staircase, a cupboard under the stairs, has its walls cut to the underside of the steps in
   3D. A staircase lower than a door over the door's way through is marked **blocks a door**.
+- A thing can stand under a staircase where the steps are higher than it: a robot vacuum's station, a washing machine, a
+  cabinet. Where it goes through the steps, both are marked **overlaps “…”**. Under solid steps, 3D leaves room for it. A
+  picture can hang on the wall over the steps.
 - The Furniture catalog's **Stairs** card has the **Staircase** and a **Stair railing**: a see-through railing round a
   stairwell or along a gallery.
 - The **Detached house**, **Modern family house**, **Scandinavian townhouse** and **Country house** examples have two

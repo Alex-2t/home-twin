@@ -7,7 +7,8 @@
 // then of the other rooms, until a place is found where it blocks no door and stands in nothing.
 
 import {WALL, area} from './geometry.ts';
-import {axes, furnitureConflicts} from './layout.ts';
+import {byId} from './catalog.ts';
+import {FLAT_THING, axes, footRects, furnitureConflicts, isRound, overlap} from './layout.ts';
 import {roomWalls} from './plan.ts';
 import {openingRooms} from './devices.ts';
 import {roomKind} from './overview.ts';
@@ -30,14 +31,16 @@ const GAP = 0.003;
 
 /** How far the staircase reaches from its middle towards a wall with this inward normal. */
 function reachTowards(item: FurnitureItem, normal: [number, number]): number {
+  if (isRound(item)) return Math.max(item.w, item.d) / 2;
   const [across, front] = axes(item);
   const acrossShare = Math.abs(across[0] * normal[0] + across[1] * normal[1]);
   const frontShare = Math.abs(front[0] * normal[0] + front[1] * normal[1]);
   return (acrossShare * item.w) / 2 + (frontShare * item.d) / 2;
 }
 
-/** Whether one of the staircase's sides is square to the wall (it can lie flush against it). */
+/** Whether one of the staircase's sides is square to the wall (it can lie flush against it); a round one touches any wall. */
 function squareTo(item: FurnitureItem, wall: RoomEdge): boolean {
+  if (isRound(item)) return true;
   const [across, front] = axes(item);
   const acrossShare = Math.abs(across[0] * wall.n[0] + across[1] * wall.n[1]);
   const frontShare = Math.abs(front[0] * wall.n[0] + front[1] * wall.n[1]);
@@ -83,6 +86,17 @@ export function snapKeepingTurn(
   return {x: +x.toFixed(4), y: +y.toFixed(4), walls};
 }
 
+/** Whether a new staircase would stand over a thing already there, though it fits under the steps: its place is chosen by us. */
+function standsOverThings(plan: Plan, stairs: FurnitureItem): boolean {
+  const outlines = footRects(stairs, 0.01);
+  return plan.furniture.some(
+    thing =>
+      !byId(thing.model)?.soft &&
+      thing.h > FLAT_THING &&
+      footRects(thing, 0.01).some(rect => outlines.some(shape => overlap(rect, shape))),
+  );
+}
+
 // How far apart the places along a wall a new staircase is tried at, metres.
 const STEP = 0.1;
 
@@ -117,7 +131,8 @@ export function placeNewStairs(
           const y = +(wall.a[1] + wall.u[1] * along + wall.n[1] * out).toFixed(4);
           const tried: FurnitureItem = {...item, x, y, rot};
           const conflicts = furnitureConflicts({...plan, furniture: [...plan.furniture, tried]});
-          if (!conflicts.has(tried.id)) best = {x, y, rot, fromCorner};
+          if (conflicts.has(tried.id) || standsOverThings(plan, tried)) continue;
+          best = {x, y, rot, fromCorner};
         }
       }
       // the longest wall with a place wins in its room; a shorter one only when the longer had none

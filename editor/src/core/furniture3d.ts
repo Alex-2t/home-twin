@@ -26,7 +26,7 @@ import type {SoftPiece} from './soft.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries, mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {CATALOG, COLORS, TOPS, isWorktop, byId, zOf, lArms, extOf, hexOf} from './catalog.ts';
-import {stairLayout, TREAD} from './stairs.ts';
+import {arcTurns, spiralPoint, stairLayout, TREAD} from './stairs.ts';
 import type {StairFlight, StairShape} from './stairs.ts';
 import {isHex} from './color.ts';
 import {runShape} from './runs.ts';
@@ -65,6 +65,7 @@ export type Item3d = FurnitureItem & {
   heading?: 1 | -1;
   power?: SwitchPower;
   passLength?: number;
+  hollow?: number[];
 };
 
 /** What the shared builders read of an item: its size, its colour, its worktop, its variant and a kitchen unit's fronts. */
@@ -11756,7 +11757,8 @@ const RAIL_HEIGHT = 0.9;
 
 /**
  * A staircase in its own axes (x along its width, z towards its front, y up), laid out as core/stairs.ts lays it (the plan
- * draws the same flights): each flight's steps closed down to the floor (solid) or floating on two stringers (open), a handrail
+ * draws the same flights): each flight's steps closed down to the floor (solid; `hollow`: with room left under these) or
+ * floating on two stringers (open), a handrail
  * on the right of the way up, a landing at a turn.
  */
 function staircase(
@@ -11769,6 +11771,7 @@ function staircase(
     open,
     shape,
     arms = null,
+    hollow = [],
   }: {
     w: number;
     d: number;
@@ -11777,6 +11780,7 @@ function staircase(
     open: boolean;
     shape: StairShape;
     arms?: {back: number; side: number} | null;
+    hollow?: number[];
   },
 ): void {
   const c = hexOf(color);
@@ -11787,6 +11791,10 @@ function staircase(
   const post = open ? steel : white;
   const layout = stairLayout(shape, w, d, h, arms);
   const rise = layout.rise;
+  // the closed steps with a thing under them (layout.ts stepsOverThings) go down to the tread before them only
+  const hollowSteps = new Set(hollow);
+  let drawn = 0;
+  const footOf = (top: number): number => (hollowSteps.has(drawn++) ? Math.max(0, top - TREAD - rise) : 0);
   const flight = ({foot, dir, n, run, width, from}: StairFlight): void => {
     const along = dir[0] !== 0;
     for (let i = 0; i < n; i++) {
@@ -11795,7 +11803,8 @@ function staircase(
       const cz = foot[1] + dir[1] * run * (i + 0.5);
       const sx = along ? run : width;
       const sz = along ? width : run;
-      if (!open) part(g, sx, top - TREAD, sz, white, cx, 0, cz, 0.002);
+      const low = footOf(top);
+      if (!open) part(g, sx, top - TREAD - low, sz, white, cx, low, cz, 0.002);
       // the tread reaches over the step below by its nosing
       const nose = 0.025;
       part(
@@ -11845,10 +11854,142 @@ function staircase(
   // a landing: a step as large as the turn, at the height of the steps before it
   for (const {x0, x1, z0, z1, at} of layout.landings) {
     const top = at * rise;
-    if (!open) part(g, x1 - x0, top - TREAD, z1 - z0, white, (x0 + x1) / 2, 0, (z0 + z1) / 2, 0.002);
+    const low = footOf(top);
+    if (!open) part(g, x1 - x0, top - TREAD - low, z1 - z0, white, (x0 + x1) / 2, low, (z0 + z1) / 2, 0.002);
     part(g, x1 - x0, TREAD, z1 - z0, tread, (x0 + x1) / 2, top - TREAD, (z0 + z1) / 2, 0.004);
     if (open) part(g, 0.08, top - TREAD, 0.08, steel, x0 + 0.06, 0, z1 - 0.06, 0.004);
   }
+}
+
+/** A spiral staircase's parts, metres. */
+const SPIRAL = {
+  /** The post's radius: a steel tube (open steps), a plastered column (closed ones). */
+  tube: 0.055,
+  column: 0.09,
+  /** A tread reaches over the one below it by this. */
+  nose: 0.03,
+  /** The handrail and its balusters stand this far in from the rim. */
+  railInset: 0.045,
+  railRadius: 0.021,
+};
+
+/** A spiral staircase's slab between two turns, from the post to the rim, `thickness` thick on height `y`. */
+function wedgeSlab(
+  g: THREE.Object3D,
+  size: {w: number; d: number},
+  wedge: {from: number; to: number},
+  y: number,
+  thickness: number,
+  m: THREE.Material,
+  ease: number,
+): void {
+  const at = (turn: number, share: number): THREE.Vector2 => {
+    const [x, z] = spiralPoint(size.w - 2 * ease, size.d - 2 * ease, turn, share);
+    return new THREE.Vector2(x, z);
+  };
+  const outline = new THREE.Shape([
+    at(wedge.from, 0),
+    ...arcTurns(wedge.from, wedge.to).map(turn => at(turn, 1)),
+  ]);
+  const geometry = new THREE.ExtrudeGeometry(outline, {
+    depth: thickness - 2 * ease,
+    bevelEnabled: ease > 0,
+    bevelThickness: ease,
+    bevelSize: ease,
+    bevelSegments: 2,
+  });
+  // the outline lies in x–y and is pushed along z: turned to lie flat, its y the staircase's z, its bottom on y
+  geometry.rotateX(Math.PI / 2);
+  geometry.translate(0, y + thickness - ease, 0);
+  const mesh = new THREE.Mesh(geometry, m);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
+}
+
+/**
+ * A spiral staircase in its own axes, laid out as core/stairs.ts lays it (the plan draws the same wedges): treads round a
+ * post, floating on steel arms (open) or closed by a white riser down to the tread before (solid), a handrail along the rim
+ * on a baluster for every tread, and a landing at the top with a rail on the side of the drop.
+ */
+function spiralStaircase(
+  g: THREE.Object3D,
+  {w, d, h, color, open}: {w: number; d: number; h: number; color?: string; open: boolean},
+): void {
+  const c = hexOf(color);
+  const tread = mat(c, 0.55);
+  const white = mat(0xeeebe6, 0.6);
+  const steel = mat(0x26272a, 0.4, 0.45);
+  const rail = open ? steel : mat(c, 0.5);
+  const postMaterial = open ? steel : white;
+  const baluster = open ? steel : white;
+  const {rise, wedges} = stairLayout('spiral', w, d, h);
+  const radius = Math.min(w, d) / 2;
+  const postRadius = open ? SPIRAL.tube : SPIRAL.column;
+  const postTop = h + RAIL_HEIGHT;
+  cyl(g, postRadius, postTop, postMaterial, 0, 0, 0, {seg: 28});
+  cyl(g, postRadius + 0.012, 0.02, rail, 0, postTop, 0, {seg: 28});
+  if (open) cyl(g, 0.13, 0.012, steel, 0, 0, 0, {seg: 32});
+
+  const railShare = 1 - SPIRAL.railInset / radius;
+  const onRim = (turn: number, y: number): Vec3 => {
+    const [x, z] = spiralPoint(w, d, turn, railShare);
+    return [x, y, z];
+  };
+  const noseTurn = SPIRAL.nose / radius;
+  const landing = wedges[wedges.length - 1];
+  const climbing = wedges.slice(0, -1);
+  wedges.forEach((wedge, i) => {
+    const top = wedge.at * rise;
+    const over = {from: i ? wedge.from - noseTurn : wedge.from, to: wedge.to};
+    wedgeSlab(g, {w, d}, over, top - TREAD, TREAD, tread, 0.004);
+    const under = Math.max(0, top - TREAD - rise);
+    if (!open) wedgeSlab(g, {w: w - 0.01, d: d - 0.01}, wedge, under, top - TREAD - under, white, 0);
+    if (!open) return;
+    // the arm that carries the tread, from its collar on the post out to the rim
+    cyl(g, postRadius + 0.014, 0.09, steel, 0, top - TREAD - 0.09, 0, {seg: 24});
+    const middles = wedge === landing ? [wedge.from + noseTurn, wedge.to - noseTurn] : [middleTurn(wedge)];
+    for (const turn of middles) {
+      const [x, z] = spiralPoint(w, d, turn, 0.94);
+      rod(g, [0, top - TREAD - 0.045, 0], [x, top - TREAD - 0.014, z], 0.014, steel, 6);
+    }
+  });
+
+  // the handrail climbs with the treads from the first one to the landing, a baluster on every tread
+  const railAt = climbing.map(wedge => onRim(middleTurn(wedge), wedge.at * rise + RAIL_HEIGHT));
+  const landingEdge = onRim(landing.from, landing.at * rise + RAIL_HEIGHT);
+  const path = new THREE.CatmullRomCurve3([...railAt, landingEdge].map(([x, y, z]) => V3(x, y, z)));
+  addTube(g, path, climbing.length * 6, SPIRAL.railRadius, rail);
+  climbing.forEach((wedge, i) => {
+    const [x, y, z] = railAt[i];
+    const isFirst = i === 0;
+    rod(g, [x, wedge.at * rise, z], [x, y, z], isFirst ? 0.02 : 0.011, isFirst ? rail : baluster, 8);
+  });
+  const [endX, endY, endZ] = landingEdge;
+  rod(g, [endX, endY - RAIL_HEIGHT, endZ], [endX, endY + 0.03, endZ], 0.02, rail, 10);
+  // the landing's far side is over the first steps: a rail from the post to the rim
+  const drop = onRim(landing.to - noseTurn, h + RAIL_HEIGHT);
+  rod(g, [0, h + RAIL_HEIGHT - 0.02, 0], drop, SPIRAL.railRadius, rail, 10);
+  for (const share of [0.4, 0.7]) {
+    const [x, z] = [drop[0] * share, drop[2] * share];
+    rod(g, [x, h, z], [x, h + RAIL_HEIGHT - 0.02, z], 0.011, baluster, 8);
+  }
+  rod(g, [drop[0], h, drop[2]], [drop[0], drop[1] + 0.03, drop[2]], 0.02, rail, 10);
+}
+
+/** The middle of a wedge, as a turn. */
+const middleTurn = ({from, to}: {from: number; to: number}): number => (from + to) / 2;
+
+/** A round tube along a curve. */
+function addTube(
+  g: THREE.Object3D,
+  curve: THREE.Curve<THREE.Vector3>,
+  segments: number,
+  radius: number,
+  m: THREE.Material,
+): void {
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, segments, radius, 10, false), m);
+  mesh.castShadow = mesh.receiveShadow = true;
+  g.add(mesh);
 }
 
 // A soft diagonal window reflection with no extra scene render.
@@ -15746,19 +15887,23 @@ const GEN: Record<string, Generator> = {
   // Staircase (D-145): a straight flight rising from the front (+z) to the back, steps ~18 cm high. Solid: steps closed down to
   // the floor in white with treads in the color, a wooden handrail on white balusters; open: floating treads on black steel
   // stringers and a black rail. The rail is on the right (mirrored: the left).
-  stairs(g, {w, d, h, color, v = 'solid'}) {
-    staircase(g, {w, d, h, color, open: v === 'open', shape: 'straight'});
+  stairs(g, {w, d, h, color, v = 'solid', hollow}) {
+    staircase(g, {w, d, h, color, open: v === 'open', shape: 'straight', hollow});
   },
   // An L-shaped staircase (a quarter turn): up the left arm from the front, a square landing in the back corner, on along the
   // back to the right (mirrored: the other way round). Its footprint is the catalog's L (foot).
-  stairsL(g, {w, d, h, color, v = 'solid'}) {
+  stairsL(g, {w, d, h, color, v = 'solid', hollow}) {
     const arms = lArms({model: 'stairsL', w, d});
-    staircase(g, {w, d, h, color, open: v === 'open', shape: 'L', arms});
+    staircase(g, {w, d, h, color, open: v === 'open', shape: 'L', arms, hollow});
   },
   // A U-shaped staircase (a half turn): up the left half from the front, a landing across the back, back towards the front up
   // the right half.
-  stairsU(g, {w, d, h, color, v = 'solid'}) {
-    staircase(g, {w, d, h, color, open: v === 'open', shape: 'U'});
+  stairsU(g, {w, d, h, color, v = 'solid', hollow}) {
+    staircase(g, {w, d, h, color, open: v === 'open', shape: 'U', hollow});
+  },
+  // A spiral staircase: up from the front of its left side, round by the back, one turn (mirrored: the other way round).
+  stairsSpiral(g, {w, d, h, color, v = 'solid'}) {
+    spiralStaircase(g, {w, d, h, color, open: v === 'open'});
   },
   // Stair railing (D-145): a handrail in the color on posts at the ends and about every 1.2 m, a bottom rail, and between them white
   // spindles (spindles), glass panels in steel clamps (glass) or thin black bars (bars). See-through: the stairs show through it.

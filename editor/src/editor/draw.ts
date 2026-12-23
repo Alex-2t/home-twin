@@ -387,9 +387,10 @@ function drawStairwells(ed: Editor): void {
     ctx.fillStyle = pal.cv;
     ctx.fill();
     ctx.stroke();
-    // the cross, corner to corner of each part (an L's two arms each crossed)
+    // the cross, corner to corner of each part (an L's two arms each crossed); a spiral's round opening from rim to rim
     ctx.beginPath();
-    for (const part of footRects(item))
+    const parts = isRound(item) ? [[4, 12, 20, 28].map(i => well[i])] : footRects(item);
+    for (const part of parts)
       for (const [from, to] of [
         [0, 2],
         [1, 3],

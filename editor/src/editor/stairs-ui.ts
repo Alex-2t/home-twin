@@ -1,7 +1,7 @@
 // The staircase of a home of several floors (D-145): part of the home's structure, not a piece of furniture to look for in the
 // catalog (the owner, 2026-12-11: "nobody will think of it as furniture"). The plan's tools have "Staircase" on a home of
 // several floors, and the windows-and-doors step of a floor with one over it offers it: it puts a straight staircase against a
-// wall of the hall (or the largest room) and opens its panel, where its shape (straight, L, U), side and steps are chosen. On
+// wall of the hall (or the largest room) and opens its panel, where its shape (straight, L, U, spiral), side and steps are chosen. On
 // the floor over it the opening comes by itself (draw.ts drawStairwells, the 3D slab).
 //
 // A staircase is kept on the floor it starts from, but people see it on the plan of the floor it comes up to as well, and may
@@ -18,7 +18,7 @@ import {axes, snapToWall} from '../core/layout.ts';
 import {roomAt} from '../core/plan.ts';
 import {stairsToFloorBelow} from '../core/floor-build.ts';
 import {modelOfShape, shapeOf} from '../core/stairs.ts';
-import {placeNewStairs, roomsForStairs} from '../core/stairs-place.ts';
+import {placeNewStairs, roomsForStairs, snapKeepingTurn} from '../core/stairs-place.ts';
 import {shownStorey, storeyFurniture, storeysOf} from '../core/storeys.ts';
 import {el, esc} from './ui.ts';
 import {icon} from './icons.ts';
@@ -208,11 +208,13 @@ const SHAPES: [shape: StairShape, label: string, icon: string][] = [
   ['straight', N('Straight|stairs'), 'stairsStraight'],
   ['L', N('L-shaped'), 'stairsL'],
   ['U', N('U-shaped'), 'stairsU'],
+  ['spiral', N('Spiral|stairs'), 'stairsSpiral'],
 ];
 
 /**
- * A staircase's shape in its panel (furniture.ts): straight, L (a quarter turn), U (a half turn). Another shape takes that
- * shape's usual size, its foot where the old one's was (the first step stays where one comes to it).
+ * A staircase's shape in its panel (furniture.ts): straight, L (a quarter turn), U (a half turn), spiral. Another shape takes
+ * that shape's usual size, its foot where the old one's was (the first step stays where one comes to it), out of the walls
+ * the old one stood against.
  */
 export function stairsShapeLine(ed: Editor, item: FurnitureItem): HTMLElement {
   const line = el(`<div class="line opts stairs-shape"><small>${esc(t('Shape'))}</small></div>`);
@@ -231,8 +233,11 @@ export function stairsShapeLine(ed: Editor, item: FurnitureItem): HTMLElement {
       item.model = entry.id;
       item.w = entry.w;
       item.d = entry.d;
-      item.x = +(footX - (front[0] * item.d) / 2).toFixed(4);
-      item.y = +(footY - (front[1] * item.d) / 2).toFixed(4);
+      const x = footX - (front[0] * item.d) / 2;
+      const y = footY - (front[1] * item.d) / 2;
+      const placed = snapKeepingTurn(ed.plan, item, [x, y], 0);
+      item.x = placed.x;
+      item.y = placed.y;
       ed.commit();
     };
     line.append(chip);

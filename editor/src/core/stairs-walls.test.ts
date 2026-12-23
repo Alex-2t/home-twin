@@ -97,6 +97,7 @@ test('every staircase shape keeps the walls under its steps and landing', () => 
   for (const [model, w, d] of [
     ['stairsL', 2.0, 2.6],
     ['stairsU', 1.9, 2.4],
+    ['stairsSpiral', 1.6, 1.6],
   ] as const) {
     const plan = cupboardUnderStairs(model, w, d);
     const {g} = planWalls(plan);

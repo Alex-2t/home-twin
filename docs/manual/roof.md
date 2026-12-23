@@ -110,7 +110,7 @@ railing on some side, or a garden, is open. Open ones are outlined with a dashed
 
 1. Click (or tap) the outdoor room on the plan. With a mouse it shows **Leave it open** or **Put under the roof** first.
 
-Tap it again to turn it back.
+Tap it again to turn it back. The house's walls beside an open terrace stay under the roof.
 
 ## Remove the roof
 

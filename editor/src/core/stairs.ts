@@ -1,16 +1,29 @@
 // A staircase's layout (D-145): its flights and landing in its own axes, the same for the 3D steps (furniture3d.ts staircase)
 // and for the plan's drawing of it (draw.ts: the treads and the arrow up). Its own axes: x along its width, z towards its front;
-// it rises from its front. A mirrored one (mx) is the same laid the other way round, as every item is.
+// it rises from its front (a spiral: from the front of its left side, then round by the back). A mirrored one (mx) is the same laid the other way round, as every item is.
 
 import {lArms} from './catalog.ts';
 import {axes} from './layout.ts';
 import type {FurnitureItem, Point, StairSlice} from './types.ts';
 
-/** A staircase's shape: one straight flight, or two at a quarter (L) or a half turn (U) with a landing between. */
-export type StairShape = 'straight' | 'L' | 'U';
+/**
+ * A staircase's shape: one straight flight, two at a quarter (L) or a half turn (U) with a landing between, or a spiral: steps
+ * round a post, one whole turn of them.
+ */
+export type StairShape = 'straight' | 'L' | 'U' | 'spiral';
 
 /** How high one step rises, about: a staircase's number of steps is its height over this. */
 export const STEP_RISE = 0.18;
+/** A spiral staircase's steps are higher, as real ones are: fewer, wider wedges in the one turn. */
+const SPIRAL_STEP_RISE = 0.21;
+/** A spiral staircase's landing at the top takes this much of the turn, its steps the rest, radians. */
+const SPIRAL_LANDING_TURN = Math.PI / 3;
+/** A step of a spiral staircase takes no more of the turn than this (a low staircase goes round only a part), radians. */
+const SPIRAL_WIDEST_STEP = Math.PI / 6;
+/** Where one walks on a spiral staircase: this share of the way from its middle to its rim. */
+const SPIRAL_WALK_SHARE = 0.62;
+/** A spiral staircase's rim is drawn as straight pieces no longer than this, radians. */
+const RIM_PIECE = Math.PI / 18;
 /** The gap between the two halves of a U-shaped staircase, metres. */
 const U_GAP = 0.08;
 
@@ -33,21 +46,79 @@ export interface StairLanding {
   at: number;
 }
 
-/** A staircase laid out: its steps' number and rise, its flights in the order one goes up, its landing. */
+/**
+ * A step of a spiral staircase, a wedge between two turns round its middle (radians from its left side, the way up: left,
+ * back, right, front), its top at the height of `at` steps. The last one is the landing.
+ */
+export interface StairWedge {
+  from: number;
+  to: number;
+  at: number;
+}
+
+/** A staircase laid out: its steps' number and rise, its flights in the order one goes up, its landing; a spiral's wedges. */
 export interface StairLayout {
   steps: number;
   rise: number;
   flights: StairFlight[];
   landings: StairLanding[];
+  wedges: StairWedge[];
 }
 
 /** The shape of a staircase model. */
 export const shapeOf = (model: string): StairShape =>
-  model === 'stairsL' ? 'L' : model === 'stairsU' ? 'U' : 'straight';
+  model === 'stairsL' ? 'L' : model === 'stairsU' ? 'U' : model === 'stairsSpiral' ? 'spiral' : 'straight';
 
+/** Whether an item is a spiral staircase: round, so always as long as it is wide. */
+export const isSpiral = (f: Pick<FurnitureItem, 'model'>): boolean => shapeOf(f.model) === 'spiral';
+
+/** A spiral staircase stretched by a handle to `size` across, from what it was: its left and its back stay where they were. */
+export function growRound(f: FurnitureItem, before: FurnitureItem, size: number): void {
+  const [across, front] = axes(before);
+  const shiftX = (size - before.w) / 2;
+  const shiftZ = (size - before.d) / 2;
+  f.w = size;
+  f.d = size;
+  f.x = before.x + across[0] * shiftX + front[0] * shiftZ;
+  f.y = before.y + across[1] * shiftX + front[1] * shiftZ;
+}
+
+/** The model of each staircase shape. */
+const MODEL_OF_SHAPE: Record<StairShape, string> = {
+  straight: 'stairs',
+  L: 'stairsL',
+  U: 'stairsU',
+  spiral: 'stairsSpiral',
+};
 /** The model of a staircase shape. */
-export const modelOfShape = (shape: StairShape): string =>
-  shape === 'L' ? 'stairsL' : shape === 'U' ? 'stairsU' : 'stairs';
+export const modelOfShape = (shape: StairShape): string => MODEL_OF_SHAPE[shape];
+
+/** A spiral staircase laid out, rising `h`: its steps go once round, the landing beside the first step, right over the floor's level. */
+function spiralLayout(h: number): StairLayout {
+  const steps = Math.max(4, Math.round(h / SPIRAL_STEP_RISE));
+  const climbing = steps - 1;
+  const turn = Math.min(SPIRAL_WIDEST_STEP, (2 * Math.PI - SPIRAL_LANDING_TURN) / climbing);
+  const wedges = Array.from({length: climbing}, (_, i): StairWedge => ({
+    from: i * turn,
+    to: (i + 1) * turn,
+    at: i + 1,
+  }));
+  const top = climbing * turn;
+  wedges.push({from: top, to: top + SPIRAL_LANDING_TURN, at: steps});
+  return {steps, rise: h / steps, flights: [], landings: [], wedges};
+}
+
+/** A point of a spiral staircase `w` × `d` in its own axes: at a turn round it, a share of the way from its middle to its rim. */
+export const spiralPoint = (w: number, d: number, turn: number, share: number): [number, number] => [
+  (-w / 2) * Math.cos(turn) * share,
+  (-d / 2) * Math.sin(turn) * share,
+];
+
+/** The turns a spiral's arc is drawn through, from one to another: straight pieces no longer than RIM_PIECE. */
+export function arcTurns(from: number, to: number): number[] {
+  const pieces = Math.max(1, Math.ceil((to - from) / RIM_PIECE - 1e-6));
+  return Array.from({length: pieces + 1}, (_, i) => from + ((to - from) * i) / pieces);
+}
 
 /** A staircase's flights and landing, `w` wide, `d` deep, rising `h`; an L's arms as its footprint has them (lArms). */
 export function stairLayout(
@@ -57,6 +128,7 @@ export function stairLayout(
   h: number,
   arms: {back: number; side: number} | null = null,
 ): StairLayout {
+  if (shape === 'spiral') return spiralLayout(h);
   const steps = Math.max(4, Math.round(h / STEP_RISE));
   const rise = h / steps;
   const W = w / 2;
@@ -67,6 +139,7 @@ export function stairLayout(
       rise,
       flights: [{foot: [0, D], dir: [0, -1], n: steps, run: d / steps, width: w, from: 0}],
       landings: [],
+      wedges: [],
     };
   if (shape === 'L') {
     const side = arms?.side ?? Math.min(w, d) * 0.42;
@@ -83,6 +156,7 @@ export function stairLayout(
         {foot: [-W + side, -D + back / 2], dir: [1, 0], n: n2, run: upper / n2, width: back, from: n1 + 1},
       ],
       landings: [{x0: -W, x1: -W + side, z0: -D, z1: -D + back, at: n1 + 1}],
+      wedges: [],
     };
   }
   const half = (w - U_GAP) / 2;
@@ -97,6 +171,7 @@ export function stairLayout(
       {foot: [W - half / 2, -D + half], dir: [0, 1], n: n2, run: run / n2, width: half, from: n1 + 1},
     ],
     landings: [{x0: -W, x1: W, z0: -D, z1: -D + half, at: n1 + 1}],
+    wedges: [],
   };
 }
 
@@ -119,6 +194,18 @@ export function stairLines(f: FurnitureItem): {treads: [Point, Point][]; walk: P
   const layout = itemStairLayout(f);
   const treads: [Point, Point][] = [];
   const walk: Point[] = [];
+  if (layout.wedges.length) {
+    const onPlan = (turn: number, share: number): Point =>
+      stairPoint(f, ...spiralPoint(f.w, f.d, turn, share));
+    const first = layout.wedges[0];
+    const last = layout.wedges[layout.wedges.length - 1];
+    const edges = [...layout.wedges.map(wedge => wedge.from), last.to];
+    for (const turn of edges) treads.push([onPlan(turn, 0), onPlan(turn, 1)]);
+    const start = (first.from + first.to) / 2;
+    const end = (last.from + last.to) / 2;
+    walk.push(...arcTurns(start, end).map(turn => onPlan(turn, SPIRAL_WALK_SHARE)));
+    return {treads, walk};
+  }
   let before: StairFlight | null = null;
   for (const flight of layout.flights) {
     // over the landing from the flight before: on along its way to the landing's middle, then across to this flight's foot
@@ -206,5 +293,28 @@ export function stairSlices(f: FurnitureItem): StairSlice[] {
     ];
     slices.push({ring, top: landing.at * layout.rise - TREAD});
   }
+  for (const wedge of layout.wedges) {
+    const rim = arcTurns(wedge.from, wedge.to).map(turn => stairPoint(f, ...spiralPoint(f.w, f.d, turn, 1)));
+    slices.push({ring: [stairPoint(f, 0, 0), ...rim], top: wedge.at * layout.rise - TREAD});
+  }
   return slices;
+}
+
+/** Whether a staircase's steps are closed (its first variant, "Solid steps"), not floating treads. */
+export const hasClosedSteps = (f: Pick<FurnitureItem, 'v'>): boolean => (f.v ?? 'solid') !== 'open';
+
+/** A step or a landing of a staircase as a body: where it is on the plan, its underside and its top over the floor, metres. */
+export interface StairStep {
+  ring: Point[];
+  under: number;
+  top: number;
+}
+
+/**
+ * A staircase's steps as bodies, in the order of stairSlices: what may stand under each and hang over it. An open tread is
+ * as thick as the board; a closed step reaches down to the tread before it.
+ */
+export function stairSteps(f: FurnitureItem): StairStep[] {
+  const riser = hasClosedSteps(f) ? itemStairLayout(f).rise : 0;
+  return stairSlices(f).map(({ring, top}) => ({ring, under: Math.max(0, top - riser), top: top + TREAD}));
 }

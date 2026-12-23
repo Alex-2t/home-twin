@@ -73,6 +73,7 @@ import type {HomeCard} from '../home-furniture.ts';
 import type {ThumbnailSubject} from '../../core/furniture3d.ts';
 import {stairsShapeLine} from '../stairs-ui.ts';
 import {isStairs} from '../../core/catalog.ts';
+import {growRound, isSpiral} from '../../core/stairs.ts';
 import {snapKeepingTurn} from '../../core/stairs-place.ts';
 import {searchCatalog} from '../../core/catalog-search.ts';
 import {catalogCards, catalogGroups, modelCard, popularCards, tileCards} from '../../core/catalog-cards.ts';
@@ -530,6 +531,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         f.x = B[0] + (fz[0] * d) / 2;
         f.y = B[1] + (fz[1] * d) / 2;
       }
+      if (isSpiral(f)) growRound(f, o, drag.handle === 'w' ? f.w : f.d);
     }
     ed.update();
   };
@@ -1775,6 +1777,8 @@ export function furnitureMode(ed: Editor): FurnitureMode {
               if (g) runSet(plan(), f, g.room, g.R, g.sa, g.L + val - f.w);
             } else {
               f[k] = val;
+              // round: as long as it is wide
+              if (isSpiral(f) && k !== 'h') f.w = f.d = val;
               if (isRun(f)) syncRun(plan(), f);
             }
             ed.commit();

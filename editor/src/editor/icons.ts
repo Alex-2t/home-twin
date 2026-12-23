@@ -66,6 +66,8 @@ const P: Record<string, string> = {
   // a staircase's shapes, seen from above: one flight, a quarter turn, a half turn
   stairsStraight: '<rect width="8" height="18" x="8" y="3" rx="1"/><path d="M8 7h8M8 11h8M8 15h8"/>',
   stairsL: '<path d="M4 21V4h16v7H11v10z"/><path d="M4 16h7M4 12h7M15 4v7M18 4v7"/>',
+  stairsSpiral:
+    '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.8"/><path d="M12 10.2V3M13.6 11.1l6.2-3.6M13.6 12.9l6.2 3.6M12 13.8V21M10.4 12.9l-6.2 3.6"/>',
   stairsU: '<path d="M4 21V4h16v17h-6V10h-4v11z"/><path d="M4 15h6M4 18h6M14 15h6M14 18h6"/>',
   wall: '<rect width="18" height="16" x="3" y="4" rx="1.5"/><path d="M3 9h18M3 15h18M12 4v5M8 9v6M16 9v6M12 15v5"/>',
   pen: '<path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z"/><path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18"/><path d="m2.3 2.3 7.286 7.286"/><circle cx="11" cy="11" r="2"/>',

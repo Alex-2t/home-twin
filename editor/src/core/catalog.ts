@@ -312,7 +312,7 @@ export const CATALOG: CatalogEntry[] = [
       ['solid', N('Solid steps')],
       ['open', N('Open steps')],
     ],
-    tags: N('stairs staircase steps flight banister handrail second floor'),
+    tags: N('stairs staircase steps flight spiral banister handrail second floor'),
     min: [0.6, 1.2, 0.6],
     max: [1.6, 6, 4.8],
   },
@@ -357,6 +357,27 @@ export const CATALOG: CatalogEntry[] = [
     ],
     min: [1.4, 1.6, 0.6],
     max: [3.2, 5, 4.8],
+  },
+  {
+    id: 'stairsSpiral',
+    hidden: true,
+    cat: N('Hallway'),
+    name: N('Spiral staircase'),
+    kind: 'gen',
+    free: true,
+    round: true,
+    w: 1.6,
+    d: 1.6,
+    h: 2.6,
+    color: 'oak',
+    colors: [...WOOD, 'black'],
+    mirror: true,
+    vars: [
+      ['solid', N('Solid steps')],
+      ['open', N('Open steps')],
+    ],
+    min: [1.2, 1.2, 0.6],
+    max: [3, 3, 4.8],
   },
   // A railing round a stairwell or along a gallery (D-145): see-through, so the stairs show through it; the color is the handrail's.
   {
@@ -2910,8 +2931,8 @@ export const extOf = (f: Pick<FurnitureItem, 'model' | 'v'>): number | VariantSi
 }; // how far it is unfolded (sofa bed)
 export const KENNEY = CATALOG.filter(c => c.kind === 'kenney').map(c => c.id);
 
-/** The staircase's shapes, by model (D-145): one straight flight, an L (a quarter turn), a U (a half turn). */
-export const STAIR_MODELS = ['stairs', 'stairsL', 'stairsU'] as const;
+/** The staircase's shapes, by model (D-145): one straight flight, an L (a quarter turn), a U (a half turn), a spiral. */
+export const STAIR_MODELS = ['stairs', 'stairsL', 'stairsU', 'stairsSpiral'] as const;
 /** A staircase of any shape: it goes up through the floor over it, which has an opening there. */
 export const isStairs = (item: Pick<FurnitureItem, 'model'>): boolean =>
   (STAIR_MODELS as readonly string[]).includes(item.model);
