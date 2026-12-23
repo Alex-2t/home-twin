@@ -140,7 +140,7 @@ const RING_GOING_OPACITY = 0.9;
 export class InsideView implements InsideControl {
   /** The sky, the ceilings and the marks on the floor: scene.ts puts it in the scene. */
   readonly group = new THREE.Group();
-  readonly level = new EyeLevel();
+  readonly level: EyeLevel;
 
   private readonly home: InsideHome;
   private readonly walk: EyeWalk;
@@ -160,6 +160,7 @@ export class InsideView implements InsideControl {
 
   constructor(home: InsideHome) {
     this.home = home;
+    this.level = new EyeLevel(home.redraw);
     this.walk = new EyeWalk(() => this.map, home.reducedMotion);
     this.group.add(this.level.group, this.ring);
     this.input = new EyeInput(home.canvas, {
@@ -202,8 +203,17 @@ export class InsideView implements InsideControl {
   /** Whether the camera is in the home, not over it or behind its walls on the way: they are all shown then. */
   get inHome(): boolean {
     if (!this.level.flying) return true;
+    return this.camera.position.distanceTo(this.eyeAt) < AT_EYE_METRES;
+  }
+
+  /** The room the eye is over now, its id; null: none (a doorway). */
+  get roomNow(): string | null {
+    return this.roomUnder()?.id ?? null;
+  }
+  /** Where the eye is, or will be once the flight is over. */
+  get eyeAt(): THREE.Vector3 {
     const {p, z} = this.walk.eye;
-    return this.camera.position.distanceTo(spotOf(p, z + EYE_HEIGHT_METRES)) < AT_EYE_METRES;
+    return spotOf(p, z + EYE_HEIGHT_METRES);
   }
 
   listen(listeners: InsideListeners): void {
@@ -467,8 +477,9 @@ export class InsideView implements InsideControl {
     this.placeRing();
     const light = this.home.light();
     this.level.setLight(light);
-    const adapting = this.level.adapt(light, this.roomUnder()?.id ?? null, seconds);
-    return moving || adapting;
+    const adapting = this.level.adapt(light, this.roomNow, seconds);
+    const coming = this.level.outside.step(seconds);
+    return moving || adapting || coming;
   }
 
   /** The room one stands in. */

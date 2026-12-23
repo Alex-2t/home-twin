@@ -508,6 +508,9 @@ export function surfaceMaterial(
     return material;
   }
   material.color = tintOver(tintColor, pictures);
+  // what of the light it gives back on the whole (home-proxy.ts)
+  const [meanRed, meanGreen, meanBlue] = pictures?.mean ?? [0.5, 0.5, 0.5];
+  material.userData.averageColor = tintColor ?? new THREE.Color(meanRed, meanGreen, meanBlue);
   if (look.sheen)
     material.sheenColor = (tintColor ?? new THREE.Color(0xffffff))
       .clone()

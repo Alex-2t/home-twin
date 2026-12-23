@@ -159,7 +159,7 @@ not drawn, so it takes none either.
 ## See a room from inside
 
 In a room you opened, tap **Step inside** over the 3D: the view comes down into the room, to the height of your eyes, with
-the ceiling over you and the sky in the windows. The same button now reads **View from above** and takes you back up; so
+the ceiling over you and, in the windows, a garden round a house or a city under a flat. The same button now reads **View from above** and takes you back up; so
 do the panel's arrow (**Back**) and Esc. A room with no free floor to stand on has no such button.
 
 | What you want                 | Mouse or trackpad                                    | Touchscreen              | Keys            |
@@ -179,6 +179,10 @@ do the panel's arrow (**Back**) and Esc. A room with no free floor to stand on h
   tapped in the switch is shown from above.
 - A tap on a lamp switches it, one seen in the next room too; a tap on an air conditioner or a fan of the room opens its
   controls. The room's readings are on the wall you came in looking at.
+- In the **Realistic** picture the light is worked out for the home as it is: the lamps throw shadows, light goes through
+  open doors, comes back from the walls and shines in the floor, and mirrors show the room. It takes a second or two after
+  you come in, and again after a thing is moved. As in life, you get used to a dark room, and lamps change how all of it
+  looks. In [**Light** and **Economy**](3d-view.md#choose-the-picture-quality) the light is plainer.
 - A front door with no sensor is shown shut while you are inside; one with a sensor is as it really is.
 
 A compact card opens the whole home, and there a room has the button.

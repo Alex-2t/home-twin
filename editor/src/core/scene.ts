@@ -68,6 +68,10 @@ import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 // Lighting is a copy of the card code from 3d_floor (card/), D-006.
 import {buildDeviceLights, setDeviceLighting} from './card/lighting.ts';
 import {installRoomLightMask} from './card/room-light-mask.ts';
+import {InsideLight} from './inside-light.ts';
+import {LensGlow} from './lens-glow.ts';
+import {Mirrors} from './mirrors.ts';
+import type {ReachingLamp} from './lamp-reach.ts';
 import {
   FLOOR_KINDS,
   isFloorKind,
@@ -608,6 +612,28 @@ const WINDOW_DAYLIGHT_COLOR = 0xf1f5ff;
 const WINDOW_DAYLIGHT = 5;
 // how far inside the wall's middle line the panel hangs: inside the room, past the wall's face
 const WINDOW_LIGHT_INSET_METRES = 0.14;
+// how large a window is for the shadows of what stands before it, radians: their edges are soft
+const WINDOW_LIGHT_SIZE = 0.2;
+// By day a room is lit by its windows, its lamps hardly show; seen from above, with no roof, there is light enough.
+const INSIDE_DAYLIGHT = 2.6;
+// The light outside at night, and how much of the sky's comes back from the ground.
+const NIGHT_SKY_LIGHT = new THREE.Color(0.07, 0.095, 0.17);
+const GROUND_SHARE = new THREE.Color(0.3, 0.3, 0.26);
+// How a floor or a table lamp's shade parts its light (inside-light.ts): what goes through the cloth and what goes past it,
+// up and down, against a bare bulb's; how high and how low its openings are seen from the bulb, as sines. The looks not named
+// here glow all round.
+const DRUM_SHADE = {through: 0.3, past: 1.3, up: 0.8, down: 0.55};
+const LAMP_SHADES: Record<string, {through: number; past: number; up: number; down: number}> = {
+  drum: DRUM_SHADE,
+  pleated: DRUM_SHADE,
+  tripod: DRUM_SHADE,
+  task: {through: 0.02, past: 1.3, up: 2, down: 0.5},
+};
+const FLOOR_LAMP_MODELS = new Set(['lampRoundFloor']);
+const LAMP_TWIN_METRES = 0.25;
+// The even light of a room whose lamps are on where they light nothing themselves (the economy picture).
+const UNLIT_LAMPS_LIGHT = 1.5;
+const UNLIT_LAMPS_COLOR = new THREE.Color(0xffdcb4);
 const SUN = {up: 14, back: 6.5, turn: THREE.MathUtils.degToRad(40)};
 // The sun through the windows (the realistic quality by day): it stands still, low over the side of the home with the most
 // window, a little round from straight on, and only the windows let it in: an unseen ceiling over the rooms and an unseen copy
@@ -692,6 +718,10 @@ const GTAO_STRENGTH = 1;
  */
 const GTAO_AT_EYE = {...GTAO, radius: 0.3, thickness: 0.35};
 const GTAO_AT_EYE_STRENGTH = 0.75;
+// With the light worked out for the home as it is, corners are darker by themselves: the occlusion is for what is too small for
+// that, a book on a shelf, a chair's foot.
+const GTAO_IN_LIGHT = {...GTAO, radius: 0.2, thickness: 0.25};
+const GTAO_IN_LIGHT_STRENGTH = 0.55;
 /**
  * The occlusion is worked out at this share of the frame's width and height: all of it. At half the size each of its pixels
  * spans four of the picture's, and along an edge (a throw's hem on a duvet, a lampshade's rim, a pillow's side) the shade of
@@ -954,6 +984,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   function drawScene(view: THREE.Camera, viewMoving = false): void {
     if (lightedRealistic !== realMaterials()) applyAmb();
     expose(view === inside.camera);
+    insideLight.developed(renderer.toneMappingExposure);
     if (!realMaterials() || viewMoving) {
       renderer.render(scene, view);
       // the still frames start again once the view stops
@@ -976,8 +1007,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       setOcclusionCamera(occlusion, perspective);
     }
     const atEye = view === inside.camera;
-    occlusion.updateGtaoMaterial(atEye ? GTAO_AT_EYE : GTAO);
-    occlusionParts.blendMaterial.uniforms.intensity.value = atEye ? GTAO_AT_EYE_STRENGTH : GTAO_STRENGTH;
+    const worked = atEye ? insideLight.shown : 0;
+    occlusion.updateGtaoMaterial(worked > 0.5 ? GTAO_IN_LIGHT : atEye ? GTAO_AT_EYE : GTAO);
+    const eyeStrength = GTAO_AT_EYE_STRENGTH + (GTAO_IN_LIGHT_STRENGTH - GTAO_AT_EYE_STRENGTH) * worked;
+    occlusionParts.blendMaterial.uniforms.intensity.value = atEye ? eyeStrength : GTAO_STRENGTH;
     occlusion.camera = view;
     const size = renderer.getDrawingBufferSize(occlusionSize);
     const occlusionWidth = Math.max(1, Math.round(size.x * OCCLUSION_SCALE));
@@ -1158,7 +1191,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   scene.add(sun, sun.target);
   // real materials (D-143): their pictures are sharp at a slant, and the view draws again as each surface is decoded
   setSurfaceAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
-  const stopSurfaces = onSurfaceLoad(redraw);
+  // what the light falls on in the home, and stands in its way: its version (inside-light.ts)
+  let thingsVersion = 0;
+  const stopSurfaces = onSurfaceLoad(() => {
+    thingsVersion++;
+    redraw();
+  });
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = DAY.e;
@@ -1525,9 +1563,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const light of previous) light.dispose();
     setWindowDaylight();
   }
+  const windowDaylight = (): number => WINDOW_DAYLIGHT * amb * (skyLight?.brightness ?? (night ? 0 : 1));
   /** The windows' daylight as the light is now: by day in the realistic quality, darkened with the scene for a lamp. */
-  function setWindowDaylight(): void {
-    const strength = WINDOW_DAYLIGHT * amb * (skyLight?.brightness ?? (night ? 0 : 1));
+  function setWindowDaylight(share = 1): void {
+    const strength = windowDaylight() * share;
     for (const lights of windowLights.values()) for (const light of lights) light.intensity = strength;
   }
   // The floors under the one shown (D-145): quiet blocks, never picked, lit but casting and taking no shadow (the sun's shadow
@@ -2157,6 +2196,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (detail?.full) running.delete(detail.full);
     climateDetails.delete(object);
     furn.remove(object);
+    thingsVersion++;
     running.delete(object);
     furnitureModels.release(object);
   }
@@ -2176,6 +2216,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         coverMotions.delete(id);
         coverShown.delete(id);
       }
+    markLampTwins();
     // an item built again has its robot back on the dock: put each robot where it is
     for (const rover of rovers.values()) showRover(rover);
   }
@@ -2196,6 +2237,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       furn.add(o);
     }
     o.userData.id = it.id; // pick() names the item under the pointer
+    o.userData.model = it.model;
+    const stands = [key, it.x, it.y, it.rot, it.open, it.passLength].join('|');
+    if (o.userData.stands !== stands) {
+      o.userData.stands = stands;
+      thingsVersion++;
+    }
     // curtains and blinds are not built again as they move: they are set to where they have got to (D-122)
     o.userData.setOpen?.(it.open);
     o.userData.setPass?.(it.passLength ?? 0);
@@ -3166,6 +3213,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       metalness: form === 'strip' ? 0.3 : 0,
       side: THREE.DoubleSide,
     });
+    // cloth or glass round a lamp, large enough to be looked at; a strip and a spot are the light itself
+    mat.userData.shade = !lineForm(form) && form !== 'spots';
     const meshes = fixtureMeshes(L, form, mat, r.polygon);
     meshes.forEach(m => {
       // whose fitting it is (lampShown)
@@ -3241,7 +3290,20 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       solo: was.get(L0.id) ?? soloOf({L: L0, room}),
     });
   }
+  // A floor lamp from the catalog under a light of one's own: the light has a floor lamp's body of its own there, the one that
+  // shows whether it is on. From above the two are one; from inside, two lamps grown into each other, and the catalog's is left out.
+  function markLampTwins(): void {
+    for (const object of furn.children) {
+      if (!FLOOR_LAMP_MODELS.has(object.userData.model)) continue;
+      const {x, z} = object.position;
+      object.userData.lampTwin = devs.some(
+        ({form, src}) =>
+          form === 'lamp' && src.points.some(p => Math.hypot(p[0] - x, -p[1] - z) < LAMP_TWIN_METRES),
+      );
+    }
+  }
   function lightsAdopted(): void {
+    markLampTwins();
     // fresh sources are only a calculation: the scene gets objects from the fixed set
     const fresh = devs.flatMap(d => d.lights.map((l, j) => ({fresh: l, key: d.L.id + ':' + j})));
     const got = adopt(fresh);
@@ -3275,6 +3337,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       })),
       scene,
       !!reserve && renderer.capabilities.maxFragmentUniforms >= 512,
+      realMaterials() ? insideLight : null,
     );
     return performance.now() - t;
   }
@@ -5221,6 +5284,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     objs.clear();
     furnitureModels.clearIdle();
     inside.dispose();
+    insideLight.dispose();
+    lensGlow.dispose();
+    mirrors.forget();
     controls.dispose();
     occlusion.dispose();
     renderer.dispose();
@@ -5262,7 +5328,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const listener of slowListeners) listener();
   }
   function fitPixelRatio(now: number): boolean {
-    const sinceDrawnMs = drewLastLoop ? now - lastLoopAt : null;
+    // the light inside being worked out takes of the frames what it needs: they say nothing of how fast the home is drawn
+    const busy = inside.drawn && lightBusy;
+    const sinceDrawnMs = drewLastLoop && !busy ? now - lastLoopAt : null;
     const moving = cameraVisiblyMoved();
     if (moving) lastVisibleMoveAt = now;
     watchSlowFrames(moving, sinceDrawnMs);
@@ -5344,7 +5412,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const faces = (t: number): boolean => showAll || -(Math.sin(t) * along.x + Math.cos(t) * along.z) > -0.5;
     for (const items of [furn.children, belowItems])
       for (const o of items) {
-        if (o.userData.tall) showForView(o, faces(o.rotation.y));
+        const {tall, lampTwin} = o.userData;
+        if (tall || lampTwin !== undefined)
+          showForView(o, (!tall || faces(o.rotation.y)) && !(eyeLevel && lampTwin));
         for (const q of o.userData.parts || []) showForView(q, faces(q.userData.ry));
       }
     if (syncClimateDetail() || detailChanged) {
@@ -5363,7 +5433,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // The home from inside it (inside-view.ts): its own camera, drawn in place of the view from above while it is on.
   const eyeAlong = new THREE.Vector3();
   let eyeMoving = false;
-  const inside = new InsideView({
+  const inside: InsideView = new InsideView({
     canvas: renderer.domElement,
     floor: () =>
       model && plan2dNow
@@ -5379,17 +5449,105 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     floorVersion: () => String(floorVersion),
     viewAbove,
     frame: () => coveredParts(host.clientWidth || 1, host.clientHeight || 1),
-    light: () => ({daylight: (skyLight?.brightness ?? (night ? 0 : 1)) * amb, lampsOf: lampsLit}),
+    light: () => ({
+      daylight: daylightNow(),
+      lampsOf: lampsLit,
+      worked: insideLight.shown,
+      roundEye: insideLight.lightAt(inside.eyeAt),
+    }),
     reducedMotion,
     redraw,
     onSwitch: on => {
       controls.enabled = !on;
       showSurroundings();
       showDoors(true);
+      // the roof over the rooms that keeps the sun out comes and goes with the view
+      shadows.markChanged();
+      if (!on) {
+        lensGlow.forget();
+        mirrors.forget();
+      }
       redraw();
     },
   });
   scene.add(inside.group);
+  /** The light outside: 0 at night, 1 by day; less while the scene is darkened for a lamp. */
+  function daylightNow(): number {
+    return (skyLight?.brightness ?? (night ? 0 : 1)) * amb;
+  }
+  // The light inside, worked out for the home as it is (inside-light.ts): what stands in its way, and where it comes from.
+  const lampSizes: Record<LightForm, {clear: number; size: number}> = {
+    ceiling: {clear: 0.14, size: 0.09},
+    pendant: {clear: 0.24, size: 0.07},
+    spots: {clear: 0.08, size: 0.035},
+    wall: {clear: 0.2, size: 0.07},
+    lamp: {clear: 0.36, size: 0.08},
+    line: {clear: 0.1, size: 0.1},
+    strip: {clear: 0.1, size: 0.1},
+  };
+  const insideLight: InsideLight = new InsideLight(renderer, scene, pmrem, AOU, {
+    roomsVersion: () => String(wallsBuilt),
+    thingsVersion: () => String(thingsVersion),
+    rooms: () =>
+      plan2dNow && {
+        rooms: roomsNow
+          .filter(room => !room.solid)
+          .map(room => ({
+            polygon: room.polygon,
+            open: (room.rail ?? []).some(height => (height ?? 0) > 0),
+          })),
+        height: plan2dNow.height,
+      },
+    things: () => ({
+      roots: [...(model ? [model] : []), furn, inside.level.group],
+      skip: object => object === sunShell || object.userData.lampTwin === true,
+      isWall: material => material === wallMat || material === facadeMat,
+    }),
+    lights: () => [
+      ...Object.values(pool)
+        .flat()
+        .map(light => ({light, strength: light.intensity})),
+      ...[...windowLights.values()]
+        .flat()
+        .map(light => ({light, strength: windowDaylight() * INSIDE_DAYLIGHT})),
+    ],
+    reaching: reachingLamps,
+    outside: () => {
+      const daylight = daylightNow();
+      const above = new THREE.Color(WINDOW_DAYLIGHT_COLOR).multiplyScalar(
+        WINDOW_DAYLIGHT * INSIDE_DAYLIGHT * daylight,
+      );
+      above.add(NIGHT_SKY_LIGHT);
+      return {
+        sun: windowSun()
+          ? {
+              way: windowSunWay.clone(),
+              light: sun.color.clone().multiplyScalar(sun.intensity * INSIDE_DAYLIGHT),
+            }
+          : null,
+        above,
+        below: above.clone().multiply(GROUND_SHARE),
+      };
+    },
+  });
+  const lampShade = (lamp: PlacedLamp, form: LightForm): ReachingLamp['shade'] =>
+    form === 'lamp' ? (LAMP_SHADES[lampStyleOf(lamp)] ?? null) : null;
+  inside.level.developLike(insideLight.uniforms);
+  /** The lamps and windows whose light things stand in the way of, those near the eye and lit first. */
+  function reachingLamps(eye: THREE.Vector3): ReachingLamp[] {
+    const lamps: ReachingLamp[] = [];
+    for (const dev of devs) {
+      if (lineForm(dev.form)) continue;
+      const shade = lampShade(dev.src, dev.form);
+      for (const light of dev.lights)
+        lamps.push({light, at: light.position.clone(), ...lampSizes[dev.form], shade});
+    }
+    for (const lights of windowLights.values())
+      for (const light of lights)
+        lamps.push({light, at: light.position.clone(), clear: 0.02, size: WINDOW_LIGHT_SIZE, shade: null});
+    const order = ({light, at}: ReachingLamp): number => at.distanceTo(eye) + (light.intensity > 0 ? 0 : 100);
+    return lamps.sort((a, b) => order(a) - order(b));
+  }
   /** The camera the view is drawn with now. */
   const viewCamera = (): THREE.Camera => (inside.drawn ? inside.camera : camera);
   /** How brightly a room is lit by its lamps, 0 to 1. */
@@ -5407,7 +5565,59 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // the platform the home stands on from above goes as the sky comes; a flat has no ground under its windows either
     stage.material.uniforms.fade.value = 1 - inside.level.skyShown;
     ground.visible = !landscape && (inside.level.grounded || inside.level.skyShown < 1);
+    // the sky island has its own land; the light picture qualities have the plain sky
+    const {outside, grounded} = inside.level;
+    outside.want(landscape || !realMaterials() ? null : grounded ? 'garden' : 'city');
+    outside.turnTo(windowSunWay, sunAt);
+    // with the light worked out for the home as it is, the room's own reflections, and no moon through the ceiling
+    const {environment} = scene;
+    const environmentStrength = scene.environmentIntensity;
+    const sunStrength = sun.intensity;
+    const hemiStrength = hemi.intensity;
+    const hemiColor = hemi.color.clone();
+    const hemiBounce = hemi.groundColor.clone();
+    // where the lamps only glow (quality.ts), a room with its lamps on is lit evenly instead
+    if (!lampLight) {
+      const lit = lampsLit(inside.roomNow ?? '') * (1 - 0.6 * daylightNow());
+      hemi.intensity += UNLIT_LAMPS_LIGHT * lit;
+      hemi.color.lerp(UNLIT_LAMPS_COLOR, 0.8 * lit);
+      hemi.groundColor.lerp(UNLIT_LAMPS_COLOR, 0.6 * lit);
+    }
+    const own = insideLight.environment;
+    if (own) {
+      scene.environment = own;
+      scene.environmentIntensity += (1 - environmentStrength) * insideLight.shown;
+    }
+    const daylightShare = 1 + (INSIDE_DAYLIGHT - 1) * insideLight.shown;
+    sun.intensity *= windowSun() ? daylightShare : 1 - insideLight.shown;
+    setWindowDaylight(daylightShare);
+    expose(true);
+    insideLight.developed(renderer.toneMappingExposure);
+    mirrors.take(scene, furn, String(thingsVersion), inside.camera, inside.inHome ? insideLight.shown : 0);
     drawScene(inside.camera, viewMoving);
+    lensGlow.draw(insideLight.shown);
+    setWindowDaylight();
+    scene.environment = environment;
+    scene.environmentIntensity = environmentStrength;
+    sun.intensity = sunStrength;
+    hemi.intensity = hemiStrength;
+    hemi.color.copy(hemiColor);
+    hemi.groundColor.copy(hemiBounce);
+  }
+  const lensGlow = new LensGlow(renderer);
+  const mirrors = new Mirrors(renderer);
+  Object.assign(insideLight.uniforms, mirrors.uniforms);
+  let insideLitAt = 0;
+  let lightBusy = false;
+  /** One frame's share of the light inside; true: the picture changes with it. */
+  function stepInsideLight(now: number): boolean {
+    const seconds = Math.min(0.1, (now - insideLitAt) / 1000);
+    insideLitAt = now;
+    if (!inside.drawn || !realMaterials()) return false;
+    const {inHome} = inside;
+    const stepping = insideLight.step({eye: inside.eyeAt, inside: inside.isOn(), inHome, seconds, now});
+    lightBusy = insideLight.working;
+    return stepping;
   }
   function loop(timestamp = performance.now()): void {
     if (paused) {
@@ -5432,6 +5642,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const lifting = stepGarageDoors();
     const swinging = leaves.step();
     if (swinging) shadows.markChanged();
+    if (swinging || lifting) thingsVersion++;
     const driving = stepRovers();
     const devicesMove = covering || lifting || swinging || driving;
     const fast = tweening || damping || glowing || camChanged || eyeMoving || devicesMove;
@@ -5441,6 +5652,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     dir.normalize();
     const turning = grab || tweening || damping || camChanged || eyeLevel;
     if (!turning && sunToward(dir)) dirty = Math.max(dirty, 1);
+    if (stepInsideLight(now)) dirty = Math.max(dirty, 1);
     const unchanged = !dirty && !fast;
     if (fast || ambient) dirty = Math.max(dirty, 1);
     const resized = fitPixelRatio(now);

@@ -3,6 +3,8 @@
 // this camera while it is on, every wall and tall thing shown.
 import * as THREE from 'three';
 import {EYE_HEIGHT_METRES, halfTurn} from './eye-walk.ts';
+import {FILM_GLSL} from './inside-glsl.ts';
+import {OUTSIDE_VIEW_GLSL, OutsideView} from './outside-view.ts';
 import {closed, cutWells, openedTo, prism, toShapes} from './plan-shapes.ts';
 import type {Eye} from './eye-walk.ts';
 import type {MultiPolygon, Outline, Room, WallPlan} from './types.ts';
@@ -48,6 +50,10 @@ export interface EyeLight {
   daylight: number;
   /** How brightly a room is lit by its lamps, 0 to 1. */
   lampsOf: (room: string) => number;
+  /** How much of the light is worked out for the home as it is (inside-light.ts), 0 to 1. */
+  worked: number;
+  /** How light it is round the eye by it; null: not known. */
+  roundEye: number | null;
 }
 
 // How much of the free part of the view the eye takes in: its height, and at least and at most this much across.
@@ -75,9 +81,22 @@ const LAMP_BOUNCE = new THREE.Color(0xffd9ae);
 const EXPOSURE_LAMPLIT = 0.8;
 const EXPOSURE_DARK = 1.5;
 const GETS_USED_SECONDS = 0.45;
+// While the light that was worked out comes in, the eye keeps up with it: the room is never seen burnt out first.
+const KEEPS_UP_SECONDS = 0.06;
+// By the light there is round the eye, once that is worked out: this much of it is developed as it is, by day and at night, and
+// what is lighter or darker is made even by most of the difference, so that a bright room still is brighter than a dim one.
+const EVEN_LIGHT_DAY = 0.3;
+const EVEN_LIGHT_NIGHT = 0.2;
+const GETS_USED_SHARE = 0.8;
+const LEAST_EXPOSURE = 0.08;
+// a garage with its door shut is dark, and looks it
+const MOST_EXPOSURE = 2.8;
 const EXPOSURE_SETTLED = 0.004;
 // The shaft over a staircase, seen going up: as high as the floor above it.
 const SHAFT_METRES = 2.6;
+// What keeps the sun out over the rooms lies this much over them: right on the walls it let a line of sun in under itself, as
+// a shadow begins only a little way behind what casts it.
+const SUN_ROOF_OVER_METRES = 0.08;
 
 const tangentOf = (degrees: number): number => Math.tan((degrees * Math.PI) / 360);
 
@@ -90,7 +109,10 @@ export class EyeLevel {
   /** The home stands on the ground (a house); else it is a flat high over it. */
   grounded = false;
 
-  private readonly sky = skyMesh();
+  /** What there is outside the windows besides the sky. */
+  readonly outside: OutsideView;
+
+  private readonly sky: SkyMesh;
   private readonly ceilings = new THREE.Group();
   private readonly ceilingOf = new Map<string, THREE.MeshStandardMaterial>();
   private frame: ViewFrame = {width: 1, height: 1, left: 0, right: 0, top: 0, bottom: 0};
@@ -98,7 +120,10 @@ export class EyeLevel {
   private shown = false;
   private cameAtOnce = false;
 
-  constructor() {
+  /** redraw: the view outside has come in between two frames. */
+  constructor(redraw: () => void) {
+    this.outside = new OutsideView(redraw);
+    this.sky = skyMesh(this.outside.uniforms);
     this.group.add(this.sky, this.ceilings);
     this.group.visible = false;
   }
@@ -254,16 +279,34 @@ export class EyeLevel {
     }
     const between = openedTo(walls.footprint, drawn.flatMap(outlineOf));
     add(facingDown(cutWells(between, wells), walls.height), BETWEEN_ROOMS);
+    this.addSunRoof([...drawn.filter(room => !hasRailing(room)).map(outlineOf), between], walls.height);
     for (const [index, well] of wells.entries()) add(shaftOver(well, walls.height), `${SHAFT}${index}`);
   }
 
+  /** Never drawn: it only casts the sun's shadow, over the rooms and the walls between them. */
+  private addSunRoof(outlines: MultiPolygon[], height: number): void {
+    for (const outline of outlines) {
+      const material = new THREE.MeshBasicMaterial({
+        colorWrite: false,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const roof = new THREE.Mesh(facingDown(outline, height + SUN_ROOF_OVER_METRES), material);
+      roof.castShadow = true;
+      roof.raycast = () => {};
+      this.ceilings.add(roof);
+    }
+  }
+
   /** The sky and the ceilings in the light there is now. */
-  setLight({daylight, lampsOf}: EyeLight): void {
+  setLight({daylight, lampsOf, worked}: EyeLight): void {
     this.sky.material.uniforms.daylight.value = daylight;
+    // the light the room does throw back takes this one's place
+    const stand = 1 - worked;
     const day = CEILING_NIGHT + (CEILING_DAY - CEILING_NIGHT) * daylight;
     for (const [name, material] of this.ceilingOf) {
-      const lamps = lampsOf(name) * CEILING_LAMPS * (1 - 0.6 * daylight);
-      material.emissive.copy(DAY_BOUNCE).multiplyScalar(day);
+      const lamps = lampsOf(name) * CEILING_LAMPS * (1 - 0.6 * daylight) * stand;
+      material.emissive.copy(DAY_BOUNCE).multiplyScalar(day * stand);
       material.emissive.r += LAMP_BOUNCE.r * lamps;
       material.emissive.g += LAMP_BOUNCE.g * lamps;
       material.emissive.b += LAMP_BOUNCE.b * lamps;
@@ -271,16 +314,15 @@ export class EyeLevel {
   }
 
   /** The eye gets used to the light of the room it is in, and to the view from above's on the way out; true: not yet. */
-  adapt({daylight, lampsOf}: EyeLight, room: string | null, seconds: number): boolean {
-    // one lamp makes most of the difference, the next ones less
-    const lit = Math.sqrt(room === null ? 0 : lampsOf(room));
-    const atNight = between(EXPOSURE_DARK, EXPOSURE_LAMPLIT, lit);
-    const wanted = this.leaving ? 1 : atNight + (1 - atNight) * daylight;
+  adapt(light: EyeLight, room: string | null, seconds: number): boolean {
+    const wanted = this.leaving ? 1 : exposureFor(light, room);
     // inside at once (motion reduced), it is used to it at once
-    const left = this.cameAtOnce ? 0 : Math.exp(-seconds / GETS_USED_SECONDS);
+    const comingIn = !this.leaving && light.worked > 0 && light.worked < 1;
+    const left = this.cameAtOnce ? 0 : Math.exp(-seconds / (comingIn ? KEEPS_UP_SECONDS : GETS_USED_SECONDS));
     this.cameAtOnce = false;
-    this.exposure = wanted + (this.exposure - wanted) * left;
-    if (Math.abs(this.exposure - wanted) > EXPOSURE_SETTLED) return true;
+    // by how many times it is off, as an eye goes: from dark to light takes as long as from light to dark
+    this.exposure = wanted * (this.exposure / wanted) ** left;
+    if (Math.abs(this.exposure / wanted - 1) > EXPOSURE_SETTLED) return true;
     this.exposure = wanted;
     return false;
   }
@@ -296,6 +338,10 @@ export class EyeLevel {
   setGround(y: number): void {
     this.sky.material.uniforms.groundY.value = y;
   }
+  /** The sky is developed as the home is (inside-light.ts): its uniforms, before the first frame. */
+  developLike({htInside, htFilm}: Record<string, THREE.IUniform>): void {
+    Object.assign(this.sky.material.uniforms, {htInside, htFilm});
+  }
   /** How far the sky has come out of the studio, 0 to 1. */
   get skyShown(): number {
     return this.sky.material.uniforms.amount.value;
@@ -305,15 +351,27 @@ export class EyeLevel {
     uniforms.amount.value = amount;
     uniforms.grounded.value = this.grounded ? 1 : 0;
     uniforms.aspect.value = this.frame.width / this.frame.height;
-    uniforms.eye.value.copy(this.camera.position);
-    uniforms.fromScreen.value.multiplyMatrices(this.camera.matrixWorld, this.camera.projectionMatrixInverse);
   }
 
   dispose(): void {
     this.setCeilings(null);
+    this.outside.dispose();
     this.sky.geometry.dispose();
     this.sky.material.dispose();
   }
+}
+
+/** How brightly the light there is should be developed, against the view from above. */
+function exposureFor({daylight, lampsOf, worked, roundEye}: EyeLight, room: string | null): number {
+  // one lamp makes most of the difference, the next ones less
+  const lit = Math.sqrt(room === null ? 0 : lampsOf(room));
+  const atNight = between(EXPOSURE_DARK, EXPOSURE_LAMPLIT, lit);
+  const supposed = atNight + (1 - atNight) * daylight;
+  if (roundEye === null || worked === 0) return supposed;
+  const even = between(EVEN_LIGHT_NIGHT, EVEN_LIGHT_DAY, daylight);
+  const wanted = (even / Math.max(roundEye, 1e-3)) ** GETS_USED_SHARE;
+  const measured = Math.min(MOST_EXPOSURE, Math.max(LEAST_EXPOSURE, wanted));
+  return supposed * (measured / supposed) ** worked;
 }
 
 const BETWEEN_ROOMS = ' between';
@@ -388,15 +446,22 @@ const signedArea = (ring: [number, number][]): number => {
   return sum / 2;
 };
 
+type SkyMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+
+// By day it is lighter outside than in the rooms: seen from them the sky and the garden are a little burnt out, as in a photo.
+// What shines in the room from the windows shines much more than what one sees through them.
+const OUTSIDE_LIGHT = 2.3;
+const OUTSIDE_REFLECTED = 5;
+
 /**
  * What is outside the windows: a plain sky, light at the horizon, with a few stars at night; under it the ground a house
- * stands on, or a haze far down for a flat. Drawn over the whole view behind everything, by where each pixel looks.
+ * stands on, or a haze far down for a flat, and before them the view there is (outside-view.ts). Drawn over the whole picture
+ * behind everything, by where each pixel looks, whichever camera it is.
  */
-function skyMesh(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+function skyMesh(outside: Record<string, THREE.IUniform>): SkyMesh {
   const material = new THREE.ShaderMaterial({
     depthTest: false,
     depthWrite: false,
-    toneMapped: false,
     uniforms: {
       daylight: {value: 1},
       amount: {value: 1},
@@ -407,6 +472,9 @@ function skyMesh(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
       fromScreen: {value: new THREE.Matrix4()},
       studioIn: {value: new THREE.Color()},
       studioOut: {value: new THREE.Color()},
+      htInside: {value: 0},
+      htFilm: {value: 0},
+      ...outside,
     },
     vertexShader: 'varying vec2 at;void main(){at=position.xy;gl_Position=vec4(position.xy,1.,1.);}',
     fragmentShader: `
@@ -414,6 +482,9 @@ varying vec2 at;
 uniform float daylight, amount, grounded, groundY, aspect;
 uniform vec3 eye, studioIn, studioOut;
 uniform mat4 fromScreen;
+uniform float htInside,htFilm;
+${OUTSIDE_VIEW_GLSL}
+${FILM_GLSL}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){
   vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -444,6 +515,14 @@ void main(){
     haze=mix(horizon,lawn,exp(-max(reach,0.)/26.));
   }
   vec3 outside=mix(haze,sky,smoothstep(-.012,.012,up));
+  vec4 view=htOutside(look,eye,groundY,daylight);
+  outside=outside*(1.-view.a)+view.rgb;
+  if(htInside>0.){
+    vec3 bright=outside*mix(1.,${OUTSIDE_LIGHT.toFixed(2)},daylight);
+    // taken for the reflections (room-reflections.ts) it is developed as the home then is
+    vec3 taken=NeutralToneMapping(outside*mix(1.,${OUTSIDE_REFLECTED.toFixed(1)},daylight));
+    outside=mix(outside,htFilm>0.?htFilmed(bright):taken,htInside);
+  }
   // the studio the home stands in seen from above: scene.ts backdrop
   vec2 p=(at*.5+.5-vec2(.5,.6))*vec2(aspect,1.)/(.5*max(aspect,1.));
   vec3 studio=mix(studioIn,studioOut,smoothstep(.1,1.4,length(p)));
@@ -453,6 +532,11 @@ void main(){
 }`,
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    material.uniforms.eye.value.setFromMatrixPosition(camera.matrixWorld);
+    material.uniforms.fromScreen.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    material.uniformsNeedUpdate = true;
+  };
   mesh.frustumCulled = false;
   mesh.renderOrder = -1e3;
   mesh.raycast = () => {};

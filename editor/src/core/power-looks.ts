@@ -768,6 +768,44 @@ export function flame(): THREE.CanvasTexture | null {
   });
 }
 
+/** A fire burning along a firebox, 2 : 1: tongues torn by the draught out of a bed of embers. */
+export function fire(): THREE.CanvasTexture | null {
+  const width = 256;
+  const height = 128;
+  return picture('fire', width, height, context => {
+    const pixels = context.createImageData(width, height);
+    const {data} = pixels;
+    const cell = (x: number, y: number): number => {
+      const spread = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return spread - Math.floor(spread);
+    };
+    const smooth = (share: number): number => share * share * (3 - 2 * share);
+    const noise = (x: number, y: number): number => {
+      const [column, row] = [Math.floor(x), Math.floor(y)];
+      const [across, down] = [smooth(x - column), smooth(y - row)];
+      const over = cell(column, row) + (cell(column + 1, row) - cell(column, row)) * across;
+      const under = cell(column, row + 1) + (cell(column + 1, row + 1) - cell(column, row + 1)) * across;
+      return over + (under - over) * down;
+    };
+    for (let i = 0; i < width * height; i++) {
+      const x = (i % width) / width;
+      const up = 1 - Math.floor(i / width) / height;
+      // the draught bends the tongues, more the higher they are
+      const bent = x + (noise(x * 5 + 3, up * 3) - 0.5) * 0.16 * up;
+      const tongue = 0.42 + 0.58 * noise(bent * 9, up * 0.9 + 4);
+      const middle = 1 - Math.abs(2 * x - 1) ** 2.6;
+      const torn = noise(bent * 16, up * 4.5 + 9) * 0.34;
+      const heat = Math.max(0, Math.min(1, 1.55 * (tongue * middle - up * 0.92 - torn * up + 0.12)));
+      const glow = Math.min(1, heat * 1.5);
+      data[i * 4] = 255;
+      data[i * 4 + 1] = 40 + 205 * glow ** 1.35;
+      data[i * 4 + 2] = 8 + 165 * glow ** 3.4;
+      data[i * 4 + 3] = 255 * smooth(Math.min(1, heat * 1.9));
+    }
+    context.putImageData(pixels, 0, 0);
+  });
+}
+
 /** A heating display's picture: amber digits and a flame beside them (heating now), on its dark glass. */
 function heatingDigits(text: string, aspect: number): THREE.CanvasTexture | null {
   const width = 384;

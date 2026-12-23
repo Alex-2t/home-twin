@@ -95,8 +95,9 @@ The 3D picture can be rich or light. A slow tablet draws faster with a lighter o
 | **Smooth edges**             | on            | on        | off         |
 | **Sharp picture**            | on            | on        | off         |
 
-- **Real materials and shade:** photo-scanned surfaces, a soft shade in corners and the sun through the windows. Off:
-  flat colours.
+- **Real materials and shade:** photo-scanned surfaces, a soft shade in corners and the sun through the windows;
+  [inside a room](dashboard.md#see-a-room-from-inside) also the lamps' shadows, light that comes back from the walls,
+  mirrors and the view from the windows. Off: flat colours.
 - **Lamps light the rooms:** off, lamps only glow. Lamps lighting rooms are the heaviest part for a weak device.
 - **Smooth edges:** smoothed edges. A change shows after a reload: the popover says **Smooth edges change after a
   reload** and has **Reload**.
