@@ -62,7 +62,13 @@ function consumed(s: StatSensor, x: number): number {
   );
 }
 
-// recorder/statistics_during_period: ids — sensor entities, period — hour | day | month, types — mean / min / max / change.
+/** What the demo's solar panels make at a time, W: as much as their energy meter counts in that hour (the hour's kWh). */
+export function demoSolarPower(meter: StatSensor, at: number): number {
+  return meter.daily ? Math.round(consumed(meter, at) * 1000) : 0;
+}
+
+// recorder/statistics_during_period: ids — sensor entities, period — 5minute (given by the hour here) | hour | day | month,
+// types — mean / min / max / change.
 // Numeric sensors — means, energy meters (cls energy, daily) — increments. Data starts at since; the current hour is not compiled yet.
 export function demoStatistics(
   sensors: StatSensor[],
@@ -89,7 +95,7 @@ export function demoStatistics(
   const floor = (x: number): number => {
     const d = new Date(x);
     d.setMinutes(0, 0, 0);
-    if (period !== 'hour') d.setHours(0);
+    if (period === 'day' || period === 'month') d.setHours(0);
     if (period === 'month') d.setDate(1);
     return d.getTime();
   };

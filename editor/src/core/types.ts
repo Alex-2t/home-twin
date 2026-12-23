@@ -849,6 +849,31 @@ export interface RoofPlan {
   own?: Record<string, OwnRoof>;
   /** A shed roof: it slopes down to the wall nearest to this point (none: the longest wall). */
   low?: Point;
+  /** The solar panels on it, and Home Assistant's sensors of what they make. */
+  solar?: RoofSolar;
+}
+
+/** Solar panels laid as one block on a slope or on a flat roof (core/solar-panels.ts); its place there follows the roof. */
+export interface SolarBlock {
+  /** Its middle, plan metres: it lies on the slope under this point, moved so that as many panels as can lie on it whole. */
+  at: Point;
+  /** Its rows up the slope, and the panels in a row. */
+  rows: number;
+  perRow: number;
+  /**
+   * Turned by this many quarters (none: 0). On a slope an odd number lays the panels on their long side; on a flat roof the
+   * rows face another side of the house than the one nearest to the south.
+   */
+  turn?: number;
+}
+
+/** The home's solar panels and what they make. */
+export interface RoofSolar {
+  blocks: SolarBlock[];
+  /** The sensor of the power they make now (none: Home Assistant's Energy dashboard's). */
+  power?: string;
+  /** The sensor of the energy they make (none: the Energy dashboard's). What it counted since midnight is shown. */
+  energy?: string;
 }
 
 /**
@@ -1617,7 +1642,8 @@ export interface HaWeather {
 export interface HaStatisticsQuery {
   start: number;
   end: number;
-  period: 'hour' | 'day' | 'month';
+  /** Five minutes: the ten days or so Home Assistant keeps them for. */
+  period: '5minute' | 'hour' | 'day' | 'month';
   types: Array<'mean' | 'min' | 'max' | 'change'>;
 }
 
@@ -1648,9 +1674,11 @@ export interface LogbookEntry {
   context_name?: string;
 }
 
-/** The HA "Energy" dashboard: the grid consumption statistics and the devices it lists. */
+/** The HA "Energy" dashboard: the grid consumption statistics, the solar production and the devices it lists. */
 export interface HaEnergyPrefs {
   grid: string[];
+  /** Each solar source's energy statistic, and its power sensor where the dashboard has one (since HA 2025.12). */
+  solar?: Array<{energy: string; power?: string}>;
   devices: Array<{statistic: string; name?: string; parent?: string}>;
 }
 

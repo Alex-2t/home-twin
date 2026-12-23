@@ -20,9 +20,11 @@ import {
   withStoreyShown,
 } from './core/storeys.ts';
 import {bindIsland} from './editor/island.ts';
+import {solarReader, solarSignText} from './editor/solar-output.ts';
 import {createView} from './core/scene.ts';
 import {dashboardPath} from './core/dashboards.ts';
-import {roofIn3d, roofKey, roofShapes} from './core/roof.ts';
+import {roofIn3d, roofKey, roofShapes, solarIn3d, solarKey} from './core/roof.ts';
+import type {RoofShape} from './core/roof-shape.ts';
 import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from './core/roof-skeleton.ts';
 import {migrate} from './core/plan.ts';
 import {syncRuns} from './core/runs.ts';
@@ -110,7 +112,7 @@ type SubscribePlan = (
 /** What a drawn part of the scene was last drawn from (JSON): the home view, the lights, the walls, the room mask. */
 type DrawnKeys = Partial<
   Record<
-    'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit' | 'roof' | 'presence' | 'devices',
+    'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit' | 'roof' | 'solar' | 'presence' | 'devices',
     string
   >
 >;
@@ -253,6 +255,16 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     },
     themeName: () => (themeDark ? 'dark' : 'light'),
     picture,
+    // the sign over the solar panels and the panel's chip: asked for again once Home Assistant answers
+    solarOutput: solarReader({
+      ha,
+      plan: () => ed.plan,
+      changed: () => {
+        if (!received || destroyed) return;
+        showSolar();
+        look.refresh();
+      },
+    }),
   };
   const disposeIsland = bindIsland(ed, undefined, () => config.dashboard);
   const look = createLook(ed, box);
@@ -515,6 +527,14 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   // beside this file) is fetched the first time, so a card of a home with no roof never loads it. A new outline's skeleton is
   // worked out in the background: the roof shown stays until it comes, then it is built again. A home made a flat in the
   // editor since is seen inside again.
+  let roofShown: RoofShape[] = [];
+  /** The solar panels on the roof shown: laid again when they or the roof under them changed. */
+  function syncSolar(plan: Plan): void {
+    const key = roofShown.length ? solarKey(plan) : 'none';
+    if (key === keys.solar) return;
+    keys.solar = key;
+    view.setSolar(solarIn3d(roofShown, plan));
+  }
   function syncRoof(plan: Plan): void {
     if (outsideLook && !ed.island?.active && !plan.roof) {
       ed.setOutsideLook?.(false);
@@ -523,10 +543,15 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     const wanted = view.outsideViewOn();
     const roof = plan.roof ?? null;
     const key = wanted && roof ? roofKey(plan, roof) : 'none';
-    if (key === keys.roof) return;
+    if (key === keys.roof) {
+      syncSolar(plan);
+      return;
+    }
     if (!wanted || !roof) {
       keys.roof = key;
       view.setRoof(null);
+      roofShown = [];
+      keys.solar = 'none';
       return;
     }
     // a flat or a shed roof needs no skeleton (skeletonFor)
@@ -546,6 +571,9 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     }
     keys.roof = key;
     view.setRoof(roofIn3d(shapes, roof));
+    roofShown = shapes;
+    keys.solar = '';
+    syncSolar(plan);
   }
   // The walls, as the editor builds them (editor/app.ts): if they fail to build, the card keeps the ones it has (tryPlanWalls
   // says why in the console), instead of stopping everything after them (the lights' room mask).
@@ -564,6 +592,9 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     if (lk === keys.belowLit) return;
     keys.belowLit = lk;
     view.setBelowLit?.(lit);
+  }
+  function showSolar(): void {
+    view.setSolarSign(solarSignText(ed.solarOutput.read()));
   }
   // what changes with HA states: curtains and doors open, air conditioners blow, readings on the walls
   function live(): void {
@@ -602,6 +633,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       keys.presence = presentKey;
       view.setPresence?.(present, switchesNow.heated);
     }
+    showSolar();
   }
   // no home yet: say so, and administrators get a way to the editor
   function empty(on: boolean): void {
@@ -787,6 +819,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       io.disconnect();
       ro.disconnect();
       look.close();
+      ed.solarOutput.close();
       ha.close();
       view.dispose();
       unsubPlan.then(u => u()).catch(() => {});

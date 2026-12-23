@@ -35,6 +35,7 @@ import type {ShownDoorLook} from './door-look.ts';
 import {doorMaterial, grainAcross} from './door-material.ts';
 import {doorLeaves} from './door-leaf3d.ts';
 import {windowSashes} from './window-sash3d.ts';
+import {solarSign, type SolarSign, type SolarSignText} from './solar-sign.ts';
 import type {LeafSurroundings} from './leaf-driver.ts';
 import {DOOR_BELOW_MIDDLE, bestDoorAngle, doorAngles, doorFrame} from './door-view.ts';
 import type {DoorAngle} from './door-view.ts';
@@ -179,6 +180,8 @@ export interface PickHit {
   height: number;
   inside: Point;
   item: string | null;
+  /** The solar panels on the roof were hit. */
+  isSolar: boolean;
 }
 
 /** Direction to the sun or moon in world space and normalized intensities. */
@@ -367,6 +370,10 @@ export interface SceneView {
    * covering is looked at up close there.
    */
   setRoofLid(on: boolean): void;
+  /** The solar panels on that roof (core/solar-panels3d.ts), given again after each setRoof; they come and go with it. */
+  setSolar(panels: THREE.Object3D | null): void;
+  /** What the panels make, on the sign over them; null: not known, no sign. */
+  setSolarSign(text: SolarSignText | null): void;
   /**
    * The home seen from a person's eye inside it (the AI build's check against the video: our room from where a frame was
    * filmed), drawn once and handed over at once: every wall and tall thing shown, as inside a room.
@@ -548,6 +555,9 @@ const glowShareOf = (material: THREE.Material | THREE.Material[]): number | null
 const AOU = aoUniforms();
 // The 3D frame is this much larger than what it fits: a margin round the model.
 const FRAME_MARGIN = 1.08;
+/** The solar panels' sign has its whole size in a view this high and wide, pixels, and no less than this share in a smaller one. */
+const SIGN_WHOLE_FROM_PX = 480;
+const SMALLEST_SIGN = 0.65;
 
 /** The frame to use without the editor's panels to put a pin at the same place in the picture. */
 export function canvasFrame(
@@ -4494,16 +4504,19 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     icon.rotation.y = Math.atan2(towardsCamera.x, towardsCamera.z);
   }
   type ApplianceIcon = THREE.Sprite | THREE.Mesh<THREE.LatheGeometry, THREE.MeshBasicMaterial>;
-  function keepIconPixels(icon: ApplianceIcon, cam: THREE.Camera): void {
+  /** A screen pixel's size where the object is, metres; null: a camera of another kind. */
+  function pixelSizeAt(object: THREE.Object3D, cam: THREE.Camera): number | null {
     const height = host.clientHeight || 1;
+    if (cam instanceof THREE.OrthographicCamera) return (cam.top - cam.bottom) / cam.zoom / height;
+    if (!(cam instanceof THREE.PerspectiveCamera)) return null;
+    const distance = object.getWorldPosition(new THREE.Vector3()).distanceTo(cam.position);
+    return (2 * distance * Math.tan((cam.fov * Math.PI) / 360)) / height;
+  }
+  function keepIconPixels(icon: ApplianceIcon, cam: THREE.Camera): void {
     const display = icon.userData.humidity as HumidityDisplay | undefined;
     if (display && isMesh(icon)) positionDisplay(icon, cam);
-    let worldPerPixel: number;
-    if (cam instanceof THREE.OrthographicCamera) worldPerPixel = (cam.top - cam.bottom) / cam.zoom / height;
-    else if (cam instanceof THREE.PerspectiveCamera) {
-      const distance = icon.getWorldPosition(new THREE.Vector3()).distanceTo(cam.position);
-      worldPerPixel = (2 * distance * Math.tan((cam.fov * Math.PI) / 360)) / height;
-    } else return;
+    const worldPerPixel = pixelSizeAt(icon, cam);
+    if (worldPerPixel == null) return;
     if (display) {
       const diameterPx = display.diameter / worldPerPixel;
       const texture = diameterPx < MIN_TARGET_DIAMETER_PX ? display.symbol : display.full;
@@ -5416,6 +5429,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       height: r3(hit.point.y),
       inside: [r3(back.x), r3(-back.z)],
       item,
+      isSolar: !!homeSolar?.getObjectById(hit.object.id),
     };
   }
   function lampShown(id: string): boolean {
@@ -5514,7 +5528,42 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     roofLid = on;
     if (liftRoofByZoom()) redraw();
   }
+  // The solar panels are the roof's: on its group, so they lift, hide and go with it. The sign of what they make stands on them.
+  let homeSolar: THREE.Object3D | null = null;
+  let solarText: SolarSignText | null = null;
+  let sign: SolarSign | null = null;
+  /** The sign is smaller in a small view (the editor's 3D window, a low card), or it would hide the house. */
+  const signScale = (): number =>
+    Math.max(SMALLEST_SIGN, Math.min(1, Math.min(host.clientHeight, host.clientWidth) / SIGN_WHOLE_FROM_PX));
+  function takeSolarOff(): void {
+    if (!homeSolar) return;
+    if (sign) homeSolar.remove(sign.sprite);
+    homeSolar.removeFromParent();
+    // the materials are shared by every home's panels: only their geometry goes with them
+    homeSolar.traverse(part => {
+      if (part instanceof THREE.Mesh) part.geometry.dispose();
+    });
+    homeSolar = null;
+  }
+  function setSolar(panels: THREE.Object3D | null): void {
+    takeSolarOff();
+    if (!panels || !homeRoof) return;
+    homeSolar = panels;
+    homeRoof.add(panels);
+    sign ??= solarSign((object, cam) => {
+      const pixel = pixelSizeAt(object, cam);
+      return pixel == null ? null : pixel * signScale();
+    });
+    sign.sprite.position.copy(panels.userData.signSpot as THREE.Vector3); // solarObject sets it
+    panels.add(sign.sprite);
+    sign.show(solarText);
+  }
+  function setSolarSign(text: SolarSignText | null): void {
+    solarText = text;
+    sign?.show(text);
+  }
   function setRoof(roof: THREE.Object3D | null): void {
+    takeSolarOff();
     if (homeRoof) {
       scene.remove(homeRoof);
       // its materials are shared by every roof (core/roof3d.ts): only its geometry goes with it
@@ -5550,6 +5599,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     },
     setRoof,
     setRoofLid,
+    setSolar,
+    setSolarSign,
     renderer,
     scene,
     pause,
@@ -5647,9 +5698,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // What Home Assistant's states feed: the dashboard and the editor call these again at every state change of any entity, a
   // power meter's every few seconds, and each call used to work the occlusion's still frames (OCCLUSION_STILL_FRAMES of them)
   // and the sun's shadows out again, on a wall tablet too. What they draw over the occlusion and casts no shadow (the readings
-  // on the walls, an open door's label, a switch's icon, an air conditioner's airflow: all see-through) needs one plain frame,
-  // whatever changed.
-  const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts']);
+  // on the walls, an open door's label, a switch's icon, an air conditioner's airflow, the solar panels' sign: all see-through)
+  // needs one plain frame, whatever changed.
+  const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts', 'setSolarSign']);
   // These move solid things (a curtain, an appliance's look, a door, a robot): worked out again only when they are given
   // something new; given what they were given before, one plain frame.
   const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setDoors', 'setWindows', 'setVacuums']);

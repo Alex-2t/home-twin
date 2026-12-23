@@ -382,6 +382,8 @@ export interface SensorsMode extends EditorMode {
 /** "Environment" (modes/outside.ts): the environment and optional roof, after the sensors. */
 export interface OutsideMode extends EditorMode {
   id: 'outside';
+  /** The block of solar panels chosen (its index in the plan), marked in the 3D; null: none. */
+  chosenSolar(): number | null;
 }
 
 export interface EditorModes {
@@ -613,6 +615,8 @@ export interface Editor {
 
   // ---------- Home Assistant ----------
   ha: HaLayer;
+  /** What the solar panels make now and have made today (solar-output.ts). */
+  solarOutput: import('./solar-output.ts').SolarReader;
   /** An HA area's name (or one of linkNames'); an id HA does not have (or no id) comes back as it is. */
   areaName<AreaId extends string | null | undefined>(areaId: AreaId): string | AreaId;
   /**
@@ -841,6 +845,7 @@ export type LookEditor = Pick<
   | 'sensorCtx'
   | 'night'
   | 'island'
+  | 'solarOutput'
   | 'dayMode'
   | 'toggleNight'
   | 'themeName'

@@ -137,11 +137,56 @@ The house's walls beside an open terrace stay under the roof.
 
 <!-- picture: a house with a balcony, the popup open on Shed roof, the balcony's roof on posts in 3D -->
 
+## Put solar panels on the roof
+
+The home needs a roof first.
+
+1. In **Environment**, expand **Solar panels** in the side panel and tap **Add solar panels**. Up to 12 panels appear on
+   the slope that would get the most sun with north at the top of the plan, and their settings open beside them.
+2. Set how many there are with **Rows** and **In a row**.
+3. To move them, tap them, then drag: along the slope, to another slope or to another part of the roof. On the plan they
+   can be dragged at once; in 3D a drag turns the house until the panels are tapped.
+
+Tap **Add solar panels** again for panels on another slope. Each group is listed in the panel by its number of panels.
+
+- **Rotate 90°** lays the panels on their long side. On a flat roof it turns the rows to another side of the house.
+- **Remove** takes the group away, and so does the Delete key.
+- The arrow keys move the group tapped, as they do furniture.
+
+The panels lie whole on their slope, 20 cm from its edges (40 cm from a flat roof's parapet), and never over each other. A
+group with no room where you let it go moves to the nearest place that has it. On a small or a triangular slope the panels
+that do not fit are left out. When you move a wall or change the roof, the panels stay on it; a group the new roof has no
+place for is listed with **No room on this roof**.
+
+On a slope the panels lie close to the covering. On a flat roof they stand tilted on low racks, their rows facing the bottom
+of the plan at first (its top south of the equator).
+
+### What the panels make
+
+A sign over the panels in 3D shows the power they make now and, under it, the energy since midnight. The numbers come from
+Home Assistant.
+
+If your solar panels are in Home Assistant's own Energy dashboard, there is nothing to set: **Power now** and **Energy
+today** say **From the Energy dashboard**, and all its solar sources are added up. Otherwise, or to show other sensors, pick
+them there. The energy sensor may count from zero each day or for its whole life; both are shown as today's.
+
+- With no power sensor the sign shows the energy alone, and with no energy sensor the power alone. With neither there is no
+  sign.
+- The Energy dashboard may not name a power sensor. Then the one on the same device as the energy meter is taken, if that
+  device has just one. For several inverters, the power is shown only when it is known for each of them.
+- The energy is read every five minutes, as Home Assistant records it.
+
+The panels and the sign are part of the roof: they are seen where the roof is, and lift off with it when you zoom in. On the
+[dashboard](dashboard.md), a tap on them opens their sensor in Home Assistant, and **Now** has a chip with the power while
+they make any.
+
+<!-- picture: a house from outside with 12 panels on the slope, the sign over them with the power and today's energy -->
+
 ## Remove the roof
 
 1. In **Environment**, tap **Remove the roof** at the bottom of the panel.
 
-Pick a form to put a roof on again. Every roof change can be undone. Putting a roof on and
+The solar panels go with it. Pick a form to put a roof on again. Every roof change can be undone. Putting a roof on and
 removing it also keep a copy of the plan in the version history, named **Before changing the roof** (see
 [Versions](versions.md)).
 
@@ -211,7 +256,7 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet are in the wa
   cannot be loaded (for example offline), the roof's panel says **Could not load the roof: check the connection and try
   again**, with **Try again**, which asks for the file again at once.
 - An AI build does not make the roof. Later rounds of the same build keep your roof.
-- Not there yet: chimneys, dormers and roof windows, a choice of facade colour, and the garden or plot around the house.
+- Not there yet: chimneys, dormers and roof windows (solar panels do not go round them), solar panels on the ground, a choice of facade colour, and the garden or plot around the house.
 - In the plan file the roof is `roof` (see [the plan format](../plan-format.md)).
 
 ## Questions
@@ -231,6 +276,9 @@ garage gets its own piece at its own height, and you can change its ends on the 
 
 **How do I see the rooms upstairs from outside?** Zoom in past 1.5 times: the roof lifts off. Or tap a room, or a floor
 in the floor switch, to go inside.
+
+**My panels show no numbers.** Add your solar panels to Home Assistant's Energy dashboard, or pick their sensors under
+**Solar panels** in **Environment**.
 
 **Does the AI build my roof?** No. Open **Environment** after the build and pick a roof form.
 

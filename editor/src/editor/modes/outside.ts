@@ -9,11 +9,12 @@
 // does), and any other wall the roof can stand a gable on takes one by a press (core/roof-turn.ts). An outdoor room pressed,
 // on the plan or on the house in the 3D, offers its roofs as pictures: none (a patio's frame left bare as a pergola), the
 // house's, or one of its own on posts, a slope away from the house or a flat one (core/roof-canopy.ts), its slope and the way
-// it falls set beside them. As the market's planners that do roofs best (Live Home 3D's roof assistant, Homestyler's "Auto Add
+// it falls set beside them. The solar panels on the roof have a section and a module of their own (solar-editor.ts). As the market's planners that do roofs best (Live Home 3D's roof assistant, Homestyler's "Auto Add
 // Roof", Home Designer's per-wall gables and Dutch gables, SketchUp's Instant Roof).
 
 import {N, t} from '../../i18n/i18n.ts';
 import {
+  bareRoof,
   coveredUsually,
   outdoorPartAt,
   outdoorParts,
@@ -59,6 +60,7 @@ import {outdoorKind} from '../../core/overview.ts';
 import {modelTaps} from '../../look/model-tap.ts';
 import {$, closePop, el, esc, panelPop, find, settingTip} from '../ui.ts';
 import {createRoofInvites} from '../roof-invites.ts';
+import {createSolarEditor} from '../solar-editor.ts';
 import {icon} from '../icons.ts';
 import {FONT, pal} from '../draw.ts';
 import type {
@@ -70,6 +72,7 @@ import type {
   RoofForm,
   RoofPlan,
 } from '../../core/types.ts';
+import type {LaidBlock} from '../../core/solar-panels.ts';
 import type {Editor, OutsideMode} from '../editor-types.ts';
 
 /** How near (screen pixels) a press must be to a wall of the roof to be that wall's. */
@@ -233,7 +236,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     const plan = roof();
     const skeletonOf = skeletonFor(plan);
     if (!plan || !skeletonOf) return [];
-    const key = JSON.stringify([plan, ed.plan.rooms, ed.plan.wall, ed.plan.storey?.id]);
+    const key = JSON.stringify([bareRoof(plan), ed.plan.rooms, ed.plan.wall, ed.plan.storey?.id]);
     if (key === shapesKey) return shapes;
     const worked = roofShapes(ed.plan, plan, skeletonOf);
     if (skeletonsPending()) {
@@ -244,6 +247,14 @@ export function outsideMode(ed: Editor): OutsideMode {
     shapes = worked;
     return shapes;
   }
+
+  /** The solar panels on it (solar-editor.ts). */
+  const solar = createSolarEditor({
+    ed,
+    shapes: currentShapes,
+    isIn3d: () => is3dOurs(),
+  });
+  m.chosenSolar = () => solar.chosen();
 
   /** The turns for the shapes drawn; none while they are being worked out. */
   const turnsNow = (): RoofTurns => (turnsKey === shapesKey ? turns : NO_TURNS);
@@ -267,7 +278,7 @@ export function outsideMode(ed: Editor): OutsideMode {
       onSkeletonsCome(workOutTurns);
       return;
     }
-    const worked = needsSkeleton(plan) ? roofTurns(ed.plan, plan, skeletonOf) : NO_TURNS;
+    const worked = needsSkeleton(plan) ? roofTurns(ed.plan, bareRoof(plan), skeletonOf) : NO_TURNS;
     if (skeletonsPending()) {
       onSkeletonsCome(workOutTurns);
       return;
@@ -575,6 +586,7 @@ export function outsideMode(ed: Editor): OutsideMode {
   }
 
   m.down = (event, point) => {
+    if (solar.down(event, point)) return true;
     const edge = edgeAt(point);
     if (edge) {
       const plan = roof()!; // edgeAt finds an edge only on a roof
@@ -588,26 +600,31 @@ export function outsideMode(ed: Editor): OutsideMode {
     return true;
   };
   m.move = (_event, point) => {
-    const edge = edgeAt(point);
-    const part = edge ? null : partAt(point);
+    if (ed.drag) return solar.move(point);
+    const isOnPanels = solar.isAt(point);
+    const edge = isOnPanels ? null : edgeAt(point);
+    const part = isOnPanels || edge ? null : partAt(point);
     const partKey = part?.key ?? null;
+    ed.v.cv.style.cursor = isOnPanels ? 'grab' : edge || part ? 'pointer' : '';
     if (edge === hovered && partKey === hoveredPart) return;
     hovered = edge;
     hoveredPart = partKey;
-    ed.v.cv.style.cursor = edge || part ? 'pointer' : '';
     ed.draw();
   };
 
   // ---------- an outdoor room pressed on the home itself, in the 3D ----------
   // The step opens on the home from outside, the plan small in the corner: a balcony is pressed where it is seen.
-  /** The outdoor room of the 3D under a point of the screen; null: none there, or the 3D does not show the home from outside. */
-  function partIn3d(x: number, y: number): OutdoorPart | null {
+  /** What a press on the 3D would be on: a block of solar panels or an outdoor room; neither where it is not our view. */
+  function underIn3d(x: number, y: number): {block: LaidBlock | null; part: OutdoorPart | null} {
+    const nothing = {block: null, part: null};
     const plan = roof();
-    if (!plan || !is3dOurs()) return null;
+    if (!plan || !is3dOurs()) return nothing;
     const parts = outdoorParts(ed.plan, plan);
-    if (!parts.length) return null;
+    if (!parts.length && !plan.solar?.blocks.length) return nothing;
     const hit = ed.view.pick(x, y);
-    return hit && outdoorPartAt(parts, hit.p, hit.height);
+    if (!hit) return nothing;
+    const block = solar.blockUnder(hit);
+    return {block, part: block ? null : outdoorPartAt(parts, hit.p, hit.height)};
   }
   const is3dOurs = (): boolean => ed.mode === m && !ed.look() && ed.view.outsideViewOn();
   const isOn3d = (event: PointerEvent): boolean =>
@@ -640,14 +657,24 @@ export function outsideMode(ed: Editor): OutsideMode {
   });
 
   const taps = modelTaps((x, y) => {
-    const part = partIn3d(x, y);
-    if (!part) return;
-    chooseRoomRoof(part, ...besideIn3d(part));
+    const {block, part} = underIn3d(x, y);
+    solar.tap3d(block);
+    if (part) chooseRoomRoof(part, ...besideIn3d(part));
+    if (!part && !block) return;
     // the tip goes, also where the mouse's last move still waits for its frame
     mouse = null;
     hoverIn3d();
   });
-  addEventListener('pointerdown', event => isOn3d(event) && taps.down(event, false), true);
+  addEventListener(
+    'pointerdown',
+    event => {
+      if (!isOn3d(event)) return;
+      // the block chosen is dragged: the view under it is not turned
+      if (solar.down3d(event)) event.stopPropagation();
+      else taps.down(event, false);
+    },
+    true,
+  );
   addEventListener('pointerup', event => taps.up(event), true);
   addEventListener('pointercancel', event => taps.cancel(event), true);
 
@@ -655,13 +682,17 @@ export function outsideMode(ed: Editor): OutsideMode {
   const tip = el(`<div class="roof-tip glass" hidden></div>`);
   let mouse: PointerEvent | null = null;
   let mouseFrame = 0;
+  /** The 3D's cursor is ours: over something a press would be on. */
+  let hasCursor = false;
   /** The mouse at a new place, looked at once a frame: finding what is under it reads the whole model. */
   function hoverIn3d(): void {
     mouseFrame = 0;
-    const part = mouse && partIn3d(mouse.clientX, mouse.clientY);
+    const {block, part} = mouse ? underIn3d(mouse.clientX, mouse.clientY) : {block: null, part: null};
     const canvas = ed.view.renderer?.domElement;
-    if (canvas && part) canvas.style.cursor = 'pointer';
-    else if (canvas && !tip.hidden) canvas.style.cursor = 'grab'; // the view's own (scene.ts)
+    if (canvas && block) canvas.style.cursor = block.index === solar.chosen() ? 'move' : 'pointer';
+    else if (canvas && part) canvas.style.cursor = 'pointer';
+    else if (canvas && hasCursor) canvas.style.cursor = 'grab'; // the view's own (scene.ts)
+    hasCursor = !!block || !!part;
     tip.hidden = !part;
     if (mouse && part) {
       if (!tip.isConnected) document.body.append(tip);
@@ -678,22 +709,26 @@ export function outsideMode(ed: Editor): OutsideMode {
       isOn3d(event) &&
       !document.querySelector('.roof-end-pop'); // its roofs are being chosen: the roof is seen, not the tip
     // off the 3D, or turning it: nothing is under the mouse, once
-    if (!isLooking && tip.hidden) return;
+    if (!isLooking && !hasCursor) return;
     mouse = isLooking ? event : null;
     mouseFrame ||= requestAnimationFrame(hoverIn3d);
   });
 
-  m.up = () => {};
-  m.deselect = () => {};
-  m.key = () => {};
+  m.up = () => solar.up();
+  m.deselect = () => void solar.letGo();
+  m.closeHint = () => solar.cancel3d() || solar.letGo();
+  m.key = event => solar.key(event);
+  m.nudge = step => solar.nudge(step);
   m.anchor = () => null;
   m.reset = () => {
     hovered = null;
     hoveredPart = null;
+    solar.forget();
   };
-  m.dragCursor = () => null;
-  m.cancelDrag = () => {};
+  m.dragCursor = () => 'grabbing'; // only the solar panels are dragged here
+  m.cancelDrag = () => solar.dropped();
   m.leave = () => {
+    solar.forget();
     hovered = null;
     hoveredPart = null;
     tip.hidden = true;
@@ -745,6 +780,8 @@ export function outsideMode(ed: Editor): OutsideMode {
       turnsAskedFor = shapesKey;
       setTimeout(workOutTurns);
     }
+    // the ends' names, over the solar panels
+    const ends: Array<[label: string, x: number, y: number]> = [];
     for (const shape of shapesDrawn) {
       // the roof seen from above, as a roof plan: each slope in the covering's colour, lit from the top left (the slopes
       // facing it lighter), so its shape reads at a glance; the walls under it show faintly through
@@ -808,10 +845,12 @@ export function outsideMode(ed: Editor): OutsideMode {
               : lit && plan.form !== 'shed'
                 ? t('Choose the end')
                 : t(named ?? 'Hip end');
-          chip(label, x, y - 13.5, pal.acc);
+          ends.push([label, x, y - 13.5]);
         }
       }
     }
+    solar.draw();
+    for (const [label, x, y] of ends) chip(label, x, y, pal.acc);
     // the outdoor rooms: one left open outlined and named so, the one under the pointer lit with what a press does
     for (const part of outdoorParts(ed.plan, plan)) {
       const lit = hoveredPart === part.key;
@@ -924,6 +963,8 @@ export function outsideMode(ed: Editor): OutsideMode {
       t('The roof is shared by all dashboards. Select a floor to see inside.'),
     );
     side.append(roofSection);
+    const solarSection = solar.section();
+    if (solarSection) side.append(solarSection);
     box.append(el(`<small class="roof-shared">${esc(t('The roof is shared by all dashboards.'))}</small>`));
     // the form, each with its picture; with no roof yet, picking one puts it on
     const forms = el(`<div class="roof-forms"></div>`);

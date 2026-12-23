@@ -45,7 +45,9 @@ import {drawPlan, drawGuides, readPalette} from './draw.ts';
 import {icon, fillIcons} from './icons.ts';
 import {roomsMode, drawRect} from './modes/rooms.ts';
 import {outsideMode} from './modes/outside.ts';
-import {roofIn3d, roofKey, roofShapes} from '../core/roof.ts';
+import {solarReader, solarSignText} from './solar-output.ts';
+import {roofIn3d, roofKey, roofShapes, solarIn3d, solarKey} from '../core/roof.ts';
+import type {RoofShape} from '../core/roof-shape.ts';
 import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from '../core/roof-skeleton.ts';
 import {reloadEditor} from '../frontend-build.ts';
 import {furnitureMode} from './modes/furniture.ts';
@@ -881,6 +883,20 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   ed.sensorSpots = () =>
     planSpots(ed.plan, ed.sensorCtx(), {moving: ed.drag?.S?.id, cam: ed.view.homeCam?.(), roomView});
   ha.onState?.(() => ed.update());
+  // what the solar panels make: the sign over them, the dashboard's panel, and the sensors named in the Environment step
+  let solarCounted = '';
+  ed.solarOutput = solarReader({
+    ha,
+    plan: () => ed.plan,
+    changed: () => {
+      ed.update();
+      if (look) lookUI.refresh();
+      const counted = JSON.stringify(ed.solarOutput.counted());
+      if (counted === solarCounted) return;
+      solarCounted = counted;
+      if (ed.mode.id === 'outside' && !look) ed.mode.refresh();
+    },
+  });
   // The door selected on the plan has its leaf in 3D, shut, with no door sensor on it too: its look is picked by it (D-150).
   let sensedDoors: DoorLeafState[] = [];
   let doorPicked: string | null = null;
@@ -966,6 +982,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       showDoors();
       ed.view.setWindows?.(live.windows);
       ed.view.setVacuums?.(live.vacuums);
+      ed.view.setSolarSign(solarSignText(ed.solarOutput.read()));
       // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
       const present = roomsWithSomeoneNow(plan.rooms, ha);
       const presentKey = JSON.stringify([present, switchesNow.heated]);
@@ -1047,15 +1064,31 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // skeleton's module is fetched the first time; the roof comes once it is there. A new outline's skeleton is worked out in
   // the background (core/roof-skeleton.ts): the roof shown stays until it comes, then it is built again.
   let roofBuilt = '';
+  // the shapes of the roof shown, and what its solar panels were last laid by
+  let roofShown: RoofShape[] = [];
+  let solarBuilt = '';
   const buildRoofAgain = (): void => ed.update();
+  /** The solar panels on the roof shown: laid again when they or the roof under them changed. */
+  function syncSolar(plan: Plan): void {
+    const chosen = ed.mode.id === 'outside' && !ed.look() ? ed.modes.outside.chosenSolar() : null;
+    const key = roofShown.length ? JSON.stringify([solarKey(plan), chosen]) : 'none';
+    if (key === solarBuilt) return;
+    solarBuilt = key;
+    ed.view.setSolar(solarIn3d(roofShown, plan, chosen));
+  }
   function syncRoof(plan: Plan): void {
     const wanted = ed.mode.id === 'outside' || ed.view.outsideViewOn();
     const roof = plan.roof ?? null;
     const key = wanted ? roofKey(plan, roof) : 'none';
-    if (key === roofBuilt) return;
+    if (key === roofBuilt) {
+      syncSolar(plan);
+      return;
+    }
     if (!wanted || !roof) {
       roofBuilt = key;
       ed.view.setRoof(null);
+      roofShown = [];
+      solarBuilt = 'none';
       return;
     }
     // a flat or a shed roof needs no skeleton (skeletonFor)
@@ -1075,6 +1108,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     roofBuilt = key;
     ed.view.setRoof(roofIn3d(shapes, roof));
+    roofShown = shapes;
+    solarBuilt = '';
+    syncSolar(plan);
   }
   // Every item the furniture check finds, listed over the badge: a pick selects that item.
   function listConflicts(pill: HTMLElement): void {

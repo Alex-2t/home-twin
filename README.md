@@ -40,7 +40,7 @@ Draw it over a photo of your plan, or let AI read the photo, and every light, do
 
 - Lights glow, doors and windows with a sensor open and shut, curtains move; heaters, fans and air conditioners show what they do. Temperature, humidity and CO₂ stand in their rooms, live.
 - Several floors with straight, L- and U-shaped and spiral staircases, terraces and balconies.
-- The house from outside: a gable, hip, shed or flat roof that follows your walls, a balcony or a porch with a roof of its own, a garage door that lifts with your opener, and the Sky island, where the weather and the season are yours.
+- The house from outside: a gable, hip, shed or flat roof that follows your walls, a balcony or a porch with a roof of its own, solar panels with the power they make now and today's energy, a garage door that lifts with your opener, and the Sky island, where the weather and the season are yours.
 
 **Control it**
 

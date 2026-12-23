@@ -878,10 +878,15 @@ export default async function (): Promise<DemoHomeSource> {
     ['lock.front_door', 'Front door lock', 'hall', 'locked'],
   ]);
   Object.assign(HA, {devices: K.devices, entities: K.entities, extra: K.extra});
-  HA.stats = stats(['sensor.smart_meter_energy'], ['wallbox', 'washer', 'dishwasher'], {
-    'climate.study_heating': {hours: 1.5, drops: 2},
-    'camera.driveway': {hours: 4, drops: 5},
-  });
+  HA.stats = stats(
+    ['sensor.smart_meter_energy'],
+    ['wallbox', 'washer', 'dishwasher'],
+    {
+      'climate.study_heating': {hours: 1.5, drops: 2},
+      'camera.driveway': {hours: 4, drops: 5},
+    },
+    [{energy: 'sensor.pv_energy', power: 'sensor.pv_power'}],
+  );
   HA.weather = WEATHER;
   // two floors (D-145): the ground floor is the plan's own lists, the upper floor one of its storeys
   const upper: DemoStorey = {
