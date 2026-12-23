@@ -31,6 +31,7 @@ import {
   usualOverhang,
   usualPitch,
   type RoofEdge,
+  type RoofPoint,
   type RoofShape,
 } from '../../core/roof-shape.ts';
 import {
@@ -769,6 +770,15 @@ export function outsideMode(ed: Editor): OutsideMode {
       g.lineTo(bx, by);
       g.stroke();
     };
+    /** A ring added to the path being drawn: a courtyard's with the house's round it (v.path begins a path of its own). */
+    const addRing = (ring: Array<Point | RoofPoint>): void => {
+      ring.forEach(([x, y], index) => {
+        const [screenX, screenY] = v.S([x, y]);
+        if (index) g.lineTo(screenX, screenY);
+        else g.moveTo(screenX, screenY);
+      });
+      g.closePath();
+    };
     g.save();
     const shapesDrawn = currentShapes();
     if (invitedFor !== shapesKey) {
@@ -794,22 +804,14 @@ export function outsideMode(ed: Editor): OutsideMode {
         const light = 0.78 + 0.32 * facing;
         g.fillStyle = `rgba(${Math.round(red * light)},${Math.round(green * light)},${Math.round(blue * light)},0.82)`;
         g.beginPath();
-        v.path(
-          plane.points.map(([x, y]): Point => [x, y]),
-          true,
-        );
-        for (const hole of plane.holes)
-          v.path(
-            hole.map(([x, y]): Point => [x, y]),
-            true,
-          );
+        for (const ring of [plane.points, ...plane.holes]) addRing(ring);
         g.fill('evenodd');
       }
       g.strokeStyle = 'rgba(255,255,255,0.75)';
       g.lineWidth = 1.5;
       g.setLineDash([]);
       g.beginPath();
-      for (const ring of shape.outline) v.path(ring, true);
+      for (const ring of shape.outline) addRing(ring);
       g.stroke();
       // ridges and hips solid, valleys dashed
       g.lineWidth = 1.5;
