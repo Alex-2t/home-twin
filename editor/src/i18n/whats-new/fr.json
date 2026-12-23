@@ -1,4 +1,8 @@
 {
+ "0.9.2": [
+  "« Signaler un problème » nomme tout ce qui est envoyé, et le nom de l’étage ne part qu’avec votre plan. Tant que personne n’est connecté, l’écran d’accueil n’interroge plus notre serveur. Le README liste tout ce que l’éditeur envoie, et quand.",
+  "Un plan corrigé venu de notre serveur est vérifié avant d’être affiché. Retirer l’intégration déconnecte maintenant la maison de « Créer avec l'IA »."
+ ],
  "0.9.1": [
   "Les statistiques d’utilisation de Home Assistant ne sont plus liées à votre compte. Elles l’étaient une fois connecté pour créer avec l’IA. Elles restent désactivées sans votre accord, et la question cite aussi la langue et le pays."
  ],

@@ -1,4 +1,8 @@
 {
+ "0.9.2": [
+  "„Zgłoś problem” wymienia wszystko, co zostanie wysłane, a nazwa piętra idzie tylko z Twoim planem. Dopóki nikt się nie zaloguje, ekran startowy nie pyta już naszego serwera o projekty. README wymienia wszystko, co wysyła edytor, i kiedy.",
+  "Poprawiony plan z naszego serwera jest sprawdzany przed pokazaniem. Usunięcie integracji wylogowuje teraz dom z „Zbuduj z AI”."
+ ],
  "0.9.1": [
   "Statystyki użycia z Home Assistant nie są już powiązane z Twoim kontem. Wcześniej były, gdy zalogowano się, aby budować z AI. Pozostają wyłączone, dopóki się nie zgodzisz, a pytanie wymienia teraz także język i kraj."
  ],

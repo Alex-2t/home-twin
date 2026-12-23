@@ -1,4 +1,8 @@
 {
+ "0.9.2": [
+  "»Rapportér et problem« nævner alt, hvad der sendes med, og etagens navn sendes kun sammen med din plantegning. Så længe ingen er logget ind, spørger startskærmen ikke længere vores server. README viser alt, hvad editoren sender, og hvornår.",
+  "En rettet plantegning fra vores server tjekkes, før den vises. Fjerner du integrationen, logges hjemmet nu også ud af »Byg med AI«."
+ ],
  "0.9.1": [
   "Brugsstatistik fra Home Assistant følger ikke længere med din konto. Før var de to forbundet, når du var logget ind for at bygge med AI. Den er stadig slået fra, indtil du siger ja, og spørgsmålet nævner nu også sprog og land."
  ],

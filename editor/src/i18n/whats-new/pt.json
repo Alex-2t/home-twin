@@ -1,4 +1,8 @@
 {
+ "0.9.2": [
+  "“Relatar um problema” lista tudo o que vai junto, e o nome do andar só vai com a sua planta. Enquanto ninguém entrar na conta, a tela inicial não consulta mais nosso servidor sobre projetos. O README lista tudo o que o editor envia, e quando.",
+  "Uma planta corrigida pelo nosso servidor é verificada antes de aparecer. Ao remover a integração, a casa agora sai da conta de “Criar com IA”."
+ ],
  "0.9.1": [
   "As estatísticas de uso do Home Assistant não vão mais com a sua conta. Antes ficavam vinculadas depois que você entrava para criar com IA. Continuam desligadas até você dizer sim, e a pergunta agora cita também idioma e país."
  ],

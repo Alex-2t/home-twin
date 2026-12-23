@@ -1,4 +1,8 @@
 {
+ "0.9.2": [
+  "„Problem melden“ nennt alles, was mitgesendet wird, und der Name der Etage geht nur mit deinem Grundriss mit. Solange niemand angemeldet ist, fragt der Startbildschirm unseren Server nicht mehr nach Aufträgen. Was der Editor sendet, steht in der README.",
+  "Ein korrigierter Grundriss von unserem Server wird vor dem Anzeigen geprüft. Wird die Integration entfernt, wird dein Zuhause jetzt auch von „Mit KI bauen“ abgemeldet."
+ ],
  "0.9.1": [
   "Die Nutzungsstatistik aus Home Assistant ist nicht mehr mit deinem Konto verbunden. Bisher war sie es, sobald du für „Mit KI bauen“ angemeldet warst. Sie bleibt aus, bis du zustimmst; die Frage nennt jetzt auch Sprache und Land."
  ],

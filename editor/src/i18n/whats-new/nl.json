@@ -1,4 +1,8 @@
 {
+ "0.9.2": [
+  "‘Probleem melden’ noemt alles wat meegaat, en de naam van de verdieping gaat alleen mee met je plattegrond. Zolang niemand is ingelogd, vraagt het startscherm onze server niet meer om bouwopdrachten. De README noemt alles wat de editor verstuurt, en wanneer.",
+  "Een gecorrigeerde plattegrond van onze server wordt gecontroleerd voordat je die ziet. Verwijder je de integratie, dan wordt je huis nu ook uitgelogd bij ‘Bouwen met AI’."
+ ],
  "0.9.1": [
   "Gebruiksstatistieken uit Home Assistant gaan niet meer met je account mee. Voorheen waren ze gekoppeld zodra je was ingelogd om met AI te bouwen. Ze staan uit tot je ja zegt, en de vraag noemt nu ook je taal en land."
  ],
