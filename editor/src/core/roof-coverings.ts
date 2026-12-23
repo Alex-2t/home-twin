@@ -5,6 +5,7 @@
 // Outside step offers them (editor/modes/outside.ts).
 
 import {N} from '../i18n/i18n.ts';
+import {isHex} from './color.ts';
 import type {RoofCovering, RoofDeck, RoofPlan} from './types.ts';
 
 /** A colour a covering is offered in: its name and #rrggbb. */
@@ -169,17 +170,17 @@ export const DECKS: Record<RoofDeck, DeckLook> = {
 
 export const DECK_ORDER: RoofDeck[] = ['bitumen', 'membrane', 'gravel', 'green'];
 
-/** What covers the roof's slopes: the one picked, clay tiles without one. */
+/** What covers the roof's slopes: the one picked, clay tiles without one or with one this editor does not know. */
 export function coveringOf(roof: RoofPlan): RoofCovering {
-  return roof.covering ?? 'tiles';
+  return roof.covering && Object.hasOwn(COVERINGS, roof.covering) ? roof.covering : 'tiles';
 }
 
-/** What a flat roof's deck is: the one picked, bitumen without one. */
+/** What a flat roof's deck is: the one picked, bitumen without one or with one this editor does not know. */
 export function deckOf(roof: RoofPlan): RoofDeck {
-  return roof.deck ?? 'bitumen';
+  return roof.deck && Object.hasOwn(DECKS, roof.deck) ? roof.deck : 'bitumen';
 }
 
 /** The covering's colour: the one picked, or the covering's usual one. */
 export function roofColour(roof: RoofPlan): string {
-  return roof.color ?? COVERINGS[coveringOf(roof)].colours[0][1];
+  return isHex(roof.color) ? roof.color : COVERINGS[coveringOf(roof)].colours[0][1];
 }

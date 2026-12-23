@@ -150,6 +150,7 @@ export class PlanMender {
     this.mendSensors(plan);
     this.mendDevices(plan);
     this.mendSwitches(plan);
+    this.mendRoof(plan);
     this.mendPlanFields(plan);
     return this.notes;
   }
@@ -429,6 +430,33 @@ export class PlanMender {
       this.dropField(entry, 'switches', 'at', isPoint);
       return true;
     });
+  }
+
+  // The roof: a field that is not one goes back to the form's usual; without a form there is no roof.
+  private mendRoof(plan: JsonObject): void {
+    const list = 'roof';
+    this.dropField(plan, 'plan', 'roof', x => isObject(x) && isText(x.form));
+    if (!isObject(plan.roof)) return;
+    const roof = plan.roof;
+    for (const key of ['pitch', 'overhang']) this.dropField(roof, list, key, isNumber);
+    // a #rrggbb, as the colour picker sets it: the editor puts it into an attribute
+    this.dropField(roof, list, 'color', isHex);
+    for (const key of ['covering', 'deck']) this.dropField(roof, list, key, isText);
+    this.dropField(roof, list, 'broken', x => typeof x === 'boolean');
+    this.dropField(roof, list, 'low', isPoint);
+    this.dropField(roof, list, 'gables', x => isPoints(x, 0));
+    this.dropField(
+      roof,
+      list,
+      'ends',
+      x => Array.isArray(x) && x.every(end => isObject(end) && isPoint(end.at) && isText(end.kind)),
+    );
+    this.dropField(
+      roof,
+      list,
+      'rooms',
+      x => isObject(x) && Object.values(x).every(chosen => typeof chosen === 'boolean'),
+    );
   }
 
   private mendPlanFields(plan: JsonObject): void {

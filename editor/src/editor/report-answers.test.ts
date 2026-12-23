@@ -1,8 +1,8 @@
-// The developer's answers to reported problems: this browser keeps the key of each report it sent, asks with the keys and the
-// plan open now, and is shown each answer once; what the service sends that is no answer is passed over.
+// The developer's answers to reported problems: this browser keeps the key of each report it sent, asks with the keys, and is
+// shown each answer once; what the service sends that is no answer is passed over.
 import {test, beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
-import {keepSentReport, loadAnswers, sentReports, unseen} from './report-answers.ts';
+import {keepSentReport, loadAnswers, sentReports, showProblemAnswers, unseen} from './report-answers.ts';
 import type {ProblemAnswer} from './report-answers.ts';
 
 /** This browser's storage, as the answers read it. */
@@ -31,7 +31,7 @@ test('the key of each report sent is kept, the last twenty; an answer without on
   assert.deepEqual(kept[19], {id: 'report-21', key: 'key-21'});
 });
 
-test('the answers are asked with the keys and the plan, and what is no answer is passed over', async () => {
+test('the answers are asked with the keys alone, and what is no answer is passed over', async () => {
   let asked = '';
   const answer: ProblemAnswer = {
     id: 'report-1',
@@ -46,13 +46,34 @@ test('the answers are asked with the keys and the plan, and what is no answer is
       return new Response(JSON.stringify({answers: [answer, {id: 'no answer'}, 'junk']}));
     },
   });
-  const answers = await loadAnswers('/proxy', ['key-1', 'key-2'], 'plan_own');
-  assert.equal(asked, '/proxy/api/problems/answers?keys=key-1%2Ckey-2&plan=plan_own');
+  const answers = await loadAnswers('/proxy', ['key-1', 'key-2']);
+  assert.equal(asked, '/proxy/api/problems/answers?keys=key-1%2Ckey-2');
   assert.deepEqual(answers, [answer]);
   // shown once: an answer this browser has shown is not shown again
   assert.deepEqual(unseen(answers, ['report-1']), []);
   assert.deepEqual(unseen(answers, ['report-9']), [answer]);
   // a service that does not answer (offline, an older one): no answers, no error
   Object.assign(globalThis, {fetch: async () => new Response('not found', {status: 404})});
-  assert.deepEqual(await loadAnswers('', [], 'plan_own'), []);
+  assert.deepEqual(await loadAnswers('', ['key-1']), []);
+});
+
+test('a browser that reported nothing, or was shown every answer, asks the service nothing', async () => {
+  const store = freshStorage();
+  const asked: string[] = [];
+  Object.assign(globalThis, {
+    fetch: async (address: string) => {
+      asked.push(address);
+      return new Response(JSON.stringify({answers: []}));
+    },
+  });
+  await showProblemAnswers('');
+  assert.deepEqual(asked, []);
+  keepSentReport({id: 'report-1', key: 'key-1'});
+  keepSentReport({id: 'report-2', key: 'key-2'});
+  store.set('home-twin:problem-answers-seen', JSON.stringify(['report-1']));
+  await showProblemAnswers('');
+  assert.deepEqual(asked, ['/api/problems/answers?keys=key-2']);
+  store.set('home-twin:problem-answers-seen', JSON.stringify(['report-1', 'report-2']));
+  await showProblemAnswers('');
+  assert.equal(asked.length, 1);
 });

@@ -21,11 +21,12 @@ import {drawableRooms, planFurniture, planSpots, planWalls, tryPlanWalls} from '
 import {liveScene} from './devices.ts';
 import {makeObject} from './furniture3d.ts';
 import {trimBoxes} from './trim.ts';
+import {coveringOf, deckOf, roofColour} from './roof-coverings.ts';
 import {overview} from './overview.ts';
 import {floorColor, floorKind, roomWall, sideWall, wallBase} from './surfaces.ts';
 import {CATALOG, modelOf, nameOf, UNKNOWN_KIND} from './catalog.ts';
 import {mockHA, haPlanLights, mergePlanLights} from '../editor/ha.ts';
-import type {DemoHaData, DemoHaLayer, Plan, PlanInput, PlanLight} from './types.ts';
+import type {DemoHaData, DemoHaLayer, Plan, PlanInput, PlanLight, RoofCovering, RoofDeck} from './types.ts';
 import type {Item3d} from './furniture3d.ts';
 
 /** The homes the odd plans are made from: the repository's demo and the ten typical homes. */
@@ -265,6 +266,43 @@ test("a light's color that is not a #rrggbb is left out of a plan from a file: t
   const odd = quietly(() => migrate(withColor('#fff" onfocus="alert(1)" autofocus x="')));
   assert.equal(odd.lights[0].color, undefined);
   assert.equal(migrate(withColor('#ffce87')).lights[0].color, '#ffce87');
+});
+
+test('a roof from a file keeps only what is a roof: its colour goes into an attribute', () => {
+  const withRoof = (roof: unknown): PlanInput => ({roof}) as unknown as PlanInput;
+  const markup = '#fff"><img src=x onerror=alert(1)>';
+  const odd = quietly(() =>
+    migrate(
+      withRoof({
+        form: 'gable',
+        color: markup,
+        pitch: 'steep',
+        ends: [{at: 'here', kind: 'hip'}],
+        gables: [[1]],
+        rooms: {'g/r': 'yes'},
+        low: 3,
+      }),
+    ),
+  );
+  assert.deepEqual(odd.roof, {form: 'gable'});
+  assert.equal(quietly(() => migrate(withRoof('gable'))).roof, undefined);
+  const whole = {
+    form: 'hip',
+    pitch: 30,
+    overhang: 0.5,
+    covering: 'metal',
+    color: '#7A2E25',
+    broken: true,
+    ends: [{at: [1, 2], kind: 'gable'}],
+    gables: [[3, 4]],
+    rooms: {'g/r': false},
+    low: [0, 1],
+  };
+  assert.deepEqual(migrate(withRoof(structuredClone(whole))).roof, whole);
+  // read by itself, past the file: the usual colour and covering stand in for what is none
+  assert.equal(roofColour({form: 'gable', color: markup}), roofColour({form: 'gable'}));
+  assert.equal(coveringOf({form: 'gable', covering: 'gold' as RoofCovering}), 'tiles');
+  assert.equal(deckOf({form: 'flat', deck: 'gold' as RoofDeck}), 'bitumen');
 });
 
 test('the card draws the rooms the plan check passes, not nothing, when one room is drawn wrong', async () => {

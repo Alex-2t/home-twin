@@ -1,14 +1,13 @@
 // The developer's answers to the problems reported from this editor ("Report a problem", report-problem.ts): asked of the
 // service as the editor starts (GET <api>/api/problems/answers, the ai-build repository's tools/problems.ts) and shown once,
 // over whatever is on the screen, the start screen too. Most who report are not signed in, so the answer finds them by what
-// this browser holds: the service gives each report a secret key as it is sent, kept here; a report sent before there were
-// keys is found by the plan it came with (the plan open now). The keys and the answers already shown live in this browser
-// only: without them nothing breaks, an answer may just not reach this browser, or come again.
+// this browser holds: the service gives each report a secret key as it is sent, kept here. A browser that sent no report, or
+// was shown every answer, asks nothing. The keys and the answers already shown live in this browser only: without them
+// nothing breaks, an answer may just not reach this browser, or come again.
 import {dateTime, t} from '../i18n/i18n.ts';
 import {el, esc, find} from './ui.ts';
 import {icon} from './icons.ts';
 import {holdFocus} from './keyboard.ts';
-import type {Editor} from './editor-types.ts';
 
 /** A report's answer as the service gives it (its problems.ts ProblemAnswer). */
 export interface ProblemAnswer {
@@ -81,9 +80,9 @@ function isAnswer(value: unknown): value is ProblemAnswer {
   return typeof answer?.id === 'string' && typeof answer.answer === 'string' && typeof answer.at === 'string';
 }
 
-/** The answers the service has for these keys and this plan; [] when it has none or does not answer. */
-export async function loadAnswers(api: string, keys: string[], planId: string): Promise<ProblemAnswer[]> {
-  const query = new URLSearchParams({keys: keys.join(','), plan: planId});
+/** The answers the service has for these keys; [] when it has none or does not answer. */
+export async function loadAnswers(api: string, keys: string[]): Promise<ProblemAnswer[]> {
+  const query = new URLSearchParams({keys: keys.join(',')});
   try {
     const response = await fetch(`${api}/api/problems/answers?${query}`, {cache: 'no-store'});
     if (!response.ok) return [];
@@ -94,9 +93,9 @@ export async function loadAnswers(api: string, keys: string[], planId: string): 
   }
 }
 
-/** The answers not shown in this browser yet. */
-export function unseen(answers: ProblemAnswer[], seen: string[]): ProblemAnswer[] {
-  return answers.filter(answer => !seen.includes(answer.id));
+/** The reports, or the answers to them, whose answer this browser has not shown yet. */
+export function unseen<Told extends {id: string}>(reports: Told[], seen: string[]): Told[] {
+  return reports.filter(report => !seen.includes(report.id));
 }
 
 /** One answer: when the report was sent and its words, then the developer's answer. */
@@ -133,11 +132,10 @@ function openAnswers(answers: ProblemAnswer[]): void {
   find(box, '[data-a=close]').onclick = close;
 }
 
-/** Asks the service at api for answers to what this browser reported, and shows the new ones. */
-export async function showProblemAnswers(ed: Editor, api: string): Promise<void> {
-  const keys = sentReports().map(sent => sent.key);
-  const planId = ed.plan.id || '';
-  if (!keys.length && !planId) return;
-  const answers = unseen(await loadAnswers(api, keys, planId), seenAnswers());
+/** Asks the service at api for answers to what this browser reported and was not told of yet, and shows the new ones. */
+export async function showProblemAnswers(api: string): Promise<void> {
+  const keys = unseen(sentReports(), seenAnswers()).map(report => report.key);
+  if (!keys.length) return;
+  const answers = unseen(await loadAnswers(api, keys), seenAnswers());
   if (answers.length) openAnswers(answers);
 }

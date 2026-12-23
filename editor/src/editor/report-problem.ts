@@ -343,7 +343,7 @@ export async function openProblemReport(ed: Editor, place: ReportPlace): Promise
  * browser reported before are shown first.
  */
 export function offerProblemReports(ed: Editor, place: ReportPlace): void {
-  void showProblemAnswers(ed, place.api || '');
+  void showProblemAnswers(place.api || '');
   ed.reportProblem = () => void openProblemReport(ed, place);
   // a bug beside "Saved", seen at once (the owner, 2026-12-12: in the Settings menu nobody finds it)
   const button = document.getElementById('report-btn');
