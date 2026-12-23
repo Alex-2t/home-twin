@@ -33,7 +33,7 @@ export function seeFix(build: string, round: number): void {
 
 /** What the build's status says that a fix needs: its reports. */
 interface FixStatus {
-  layoutFix?: LayoutChoice;
+  layoutFix?: unknown; // read by layoutChoiceFrom
   reports?: ReportView[];
 }
 
@@ -85,7 +85,7 @@ export function watchFixes(ed: Editor, {api = ''}: {api?: string} = {}): void {
       // signed out, another account's build, or a build gone: nothing to offer, and nothing to say
       if (!response.ok) return;
       const status = (await response.json()) as FixStatus;
-      const layout = status.layoutFix;
+      const layout = layoutChoiceFrom(status.layoutFix);
       if (
         layout &&
         canShow(source, layout) &&
@@ -306,6 +306,18 @@ export interface LayoutChoice {
   state: 'open' | 'taken' | 'kept';
 }
 
+const LAYOUT_STATES: readonly LayoutChoice['state'][] = ['open', 'taken', 'kept'];
+
+/** A corrected layout as the service's status tells of it, or null when it is not one: its values go into the page. */
+export function layoutChoiceFrom(value: unknown): LayoutChoice | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const {round, id, pins, state} = value as Record<keyof LayoutChoice, unknown>;
+  const known = LAYOUT_STATES.find(one => one === state);
+  if (!known || typeof round !== 'number' || !Number.isInteger(round) || typeof id !== 'string') return null;
+  const numbers = Array.isArray(pins) ? pins.filter(pin => Number.isInteger(pin)) : [];
+  return {round, id, pins: numbers as number[], state: known};
+}
+
 function canShow(source: PlanSource, choice: LayoutChoice): boolean {
   return (
     choice.state !== 'kept' &&
@@ -370,7 +382,7 @@ export function showLayout(
       ? ''
       : `<p>${esc(t('You changed the same place. Put it back and open “Fix with AI” again.'))}</p>`;
     box = el(`<div class="fix-choice layout-choice glass" role="dialog" aria-modal="true">
-     <header><b>${esc(title)}</b><small>${esc(t('Walls and windows'))} · ${choice.pins.map(n => '#' + n).join(', ')}</small>${wayOut}</header>
+     <header><b>${esc(title)}</b><small>${esc(t('Walls and windows'))} · ${esc(choice.pins.map(n => '#' + n).join(', '))}</small>${wayOut}</header>
      <ol class="fix-rows"><li class="fix-row">
        <span class="fix-name">${esc(t('Walls and windows'))}</span>
        <figure><canvas></canvas><figcaption>${esc(t('Yours'))}</figcaption></figure>

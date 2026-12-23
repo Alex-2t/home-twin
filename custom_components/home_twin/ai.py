@@ -9,6 +9,7 @@ cookie there), but this integration is a client of the service like any other, s
                                    the session goes with it (but never with PATHS_WITHOUT_ACCOUNT, the usage statistics first
                                    of all), a session the service sets or clears comes back here, never to the browser. Bodies
                                    are streamed both ways: a video goes in chunks of 16 MB, HA's own limit.
+                                   Removing the integration deletes the session.
   home_twin/ai/key                 a key for those addresses (administrators): the editor's images and uploads use plain
                                    addresses, which carry no HA token, so the key is in the address, as HA's camera proxy does.
                                    A key lapses after KEY_IDLE of not being used.
@@ -55,6 +56,8 @@ REFUSED_PREFIXES = ("pay/admin",)
 # Sent without the session, though the home is signed in: the service needs no account to answer these, and the usage statistics
 # are asked for as anonymous ("Share anonymous usage statistics?"), so nothing may tie them to one.
 PATHS_WITHOUT_ACCOUNT = ("api/health", "api/problems/answers", "api/visits", "api/whats-new")
+# No path of the service has them, and a browser or a server may drop them: "adm\tin" would then read as "admin".
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
 # How many times a path is decoded to see what the service will make of it: %252e is %2e once, "." twice.
 DECODE_ROUNDS = 4
 # the request headers that go on to the service, and the answer headers that come back
@@ -71,7 +74,8 @@ class AiBuild:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self.service = (os.environ.get(SERVICE_ENV) or AI_SERVICE).rstrip("/")
-        self._store: Store[dict[str, Any]] = Store(hass, AI_STORE_VERSION, AI_STORE_KEY)
+        # private: the session opens the account, so only Home Assistant's own user may read the file
+        self._store: Store[dict[str, Any]] = Store(hass, AI_STORE_VERSION, AI_STORE_KEY, private=True)
         self._session: str | None = None
         self._keys: dict[str, datetime] = {}
         # its own client: the service's cookie must not land in HA's shared cookie jar
@@ -81,6 +85,12 @@ class AiBuild:
         stored = await self._store.async_load() or {}
         session = stored.get("session")
         self._session = session if isinstance(session, str) and session else None
+
+    async def async_forget(self) -> None:
+        """The integration is removed: the sign-in goes from .storage, and the keys handed out open nothing any more."""
+        self._session = None
+        self._keys.clear()
+        await self._store.async_remove()
 
     def new_key(self) -> str:
         """A key for the proxy's addresses; the ones not used for KEY_IDLE are dropped."""
@@ -92,6 +102,8 @@ class AiBuild:
 
     def key_valid(self, given: str) -> bool:
         """Whether the key opens the addresses; using it keeps it alive."""
+        if not given.isascii():  # not a key of ours, and compare_digest takes ASCII only
+            return False
         now = dt_util.utcnow()
         for key, used in self._keys.items():
             if secrets.compare_digest(key, given) and now - used < KEY_IDLE:
@@ -122,14 +134,14 @@ class AiBuild:
 
 
 def path_allowed(path: str) -> bool:
-    """Whether the proxy may forward this path: under an allowed prefix, with no "." or ".." however often it is decoded."""
+    """Whether the proxy may forward this path: under an allowed prefix, with no ".", ".." or control character however often it is decoded."""
     decoded = path
     for _ in range(DECODE_ROUNDS):
         decoded = unquote(decoded)
     plain = re.sub(r"/+", "/", decoded.replace("\\", "/"))
     if not path.startswith(ALLOWED_PREFIXES) or not plain.startswith(ALLOWED_PREFIXES):
         return False
-    if any(segment in (".", "..") for segment in plain.split("/")):
+    if any(segment in (".", "..") for segment in plain.split("/")) or CONTROL_CHARACTERS.search(plain):
         return False
     return not plain.lower().startswith(REFUSED_PREFIXES)
 
@@ -214,6 +226,12 @@ def ws_ai_key(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
         msg["id"],
         {"key": ai.new_key(), "base": f"{AI_URL}/", "service": ai.service, "visits_without_account": True},
     )
+
+
+async def async_forget_ai(hass: HomeAssistant) -> None:
+    """The integration is removed: the home is signed out of the AI build here."""
+    ai: AiBuild = hass.data.get(DATA_AI) or AiBuild(hass)
+    await ai.async_forget()
 
 
 async def async_setup_ai(hass: HomeAssistant) -> None:

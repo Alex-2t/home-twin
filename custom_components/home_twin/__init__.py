@@ -57,7 +57,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 import voluptuous as vol
 
-from .ai import async_setup_ai
+from .ai import async_forget_ai, async_setup_ai
 from .const import (
     DOMAIN,
     PANEL_ELEMENT,
@@ -146,6 +146,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         frontend.remove_extra_js_url(hass, d["card_url"])
         await d["store"].async_save(d["data"])
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The integration is removed for good: the AI build's sign-in goes with it. The plan and the photos stay, for a reinstall."""
+    await async_forget_ai(hass)
 
 
 # ---------- the panel and the card, build by build (serve.py) ----------

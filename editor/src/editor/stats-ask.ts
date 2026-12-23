@@ -19,7 +19,7 @@ function openQuestion(afterAnswer: () => void): void {
         <b id="stats-ask-title">${icon('gauge', 17)}<span>${esc(t('Share anonymous usage statistics?'))}</span></b>
         <button type="button" class="ib" data-a="close" title="${esc(t('Close'))}">${icon('x', 16)}</button>
       </div>
-      <p>${esc(t('The steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has, how long the editor is open, and your language and country. Never your account, names or photos.'))}</p>
+      <p>${esc(t('The steps you take, the catalog furniture you place, how many rooms, lights and devices your plan has, how long the editor is open, your language and country, and a random number kept in this browser. Never your account, names or photos.'))}</p>
       <p>${esc(t('Nothing is sent without your yes. You can change it any time in Settings (⋯).'))}</p>
       <div class="area-btns">
         <button type="button" data-a="no">${esc(t("Don't share"))}</button>

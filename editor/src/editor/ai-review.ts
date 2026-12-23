@@ -1173,7 +1173,7 @@ export function openReview(
         const row = el(`<li class="aib-note" data-i="${i}">
           <span class="aib-num">${i + 1}</span>
           <span class="aib-note-body"><small></small><span></span><em class="aib-retry" hidden></em><em class="aib-understood" hidden></em><em class="aib-report-status" hidden></em>${onReport ? `<button class="soft aib-report" data-act="pin-report" hidden>${esc(t('Send to the developer'))}</button>` : ''}</span>
-          ${pin.photos?.length ? `<span class="aib-note-photos" title="${esc(t('{0, plural, one {# photo} other {# photos}}', pin.photos.length))}">${icon('image', 12)}${pin.photos.length}</span>` : ''}
+          ${pin.photos?.length ? `<span class="aib-note-photos" title="${esc(t('{0, plural, one {# photo} other {# photos}}', pin.photos.length))}">${icon('image', 12)}${esc(pin.photos.length)}</span>` : ''}
           <button class="ib" data-act="pin-delete" title="${esc(t('Delete'))}">${icon('trash', 14)}</button>
         </li>`);
         row.classList.toggle('on', i === active);

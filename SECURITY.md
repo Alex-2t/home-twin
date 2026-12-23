@@ -1,6 +1,6 @@
 # Security
 
-Home Twin runs inside your Home Assistant. Its integration stores the plan and the plan photo in HA's own storage, serves the editor and the card to signed-in users, and, for the paid AI build, forwards the editor's requests to our service and keeps the account's session for the home. A hole in any of this would touch a person's home, so reports are taken seriously.
+Home Twin runs inside your Home Assistant. Its integration stores the plan and the plan photo in HA's own storage and gives them to signed-in users only; changing them, and the editor's panel, are for administrators. The scripts of the editor and the card hold no data and are served without a sign-in, as HA's own frontend files are. The integration also forwards the panel's requests to our service at twin.sync.md (the AI build and its account, a problem report, the check for a newer Home Twin and, once the user allows them, usage statistics) and keeps the AI build account's session for the home. A hole in any of this would touch a person's home, so reports are taken seriously.
 
 ## Reporting a vulnerability
 

@@ -305,6 +305,18 @@ test('a roof from a file keeps only what is a roof: its colour goes into an attr
   assert.equal(deckOf({form: 'flat', deck: 'gold' as RoofDeck}), 'bitumen');
 });
 
+test('what the mending takes out of another floor is not brought back from the file', async () => {
+  const [home] = await homes();
+  const plan = structuredClone(home.DEMO) as PlanInput & Record<string, unknown>;
+  const upstairs = {id: 's1', name: 'Upstairs', level: 1, rooms: [], openings: [], switches: 'all of them'};
+  plan.storey = {id: 's0', name: 'Ground floor', level: 0};
+  plan.storeys = [upstairs] as unknown as Plan['storeys'];
+  const [floor] = quietly(() => migrate(plan)).storeys as NonNullable<Plan['storeys']>;
+  assert.equal(floor.name, 'Upstairs');
+  assert.equal('switches' in floor, false);
+  assert.deepEqual(floor.rooms, []);
+});
+
 test('the card draws the rooms the plan check passes, not nothing, when one room is drawn wrong', async () => {
   const [home] = await homes();
   const plan = quietly(() => migrate(structuredClone(home.DEMO)));

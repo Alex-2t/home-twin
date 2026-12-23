@@ -1,8 +1,9 @@
 // "Report a problem" (the bug beside "Saved"): one short line, the user's words, a screenshot of the editor taken as the dialog
 // opens (they may remove it or add pictures of their own: a button, a paste or a drop), an email to answer them at if they
 // give one (signed in or not: most who report are not), their plan when they leave it ticked, and Send. A few facts go with
-// it so the developer can find the problem: the editor's build, language, mode, setup step, floor, browser and the page's
-// last errors. It goes to the AI build's service (POST <api>/api/problems, the ai-build
+// it so the developer can find the problem: the editor's build, language, mode, setup step, how many rooms and floors, the
+// browser, the screen and the page's last errors; the dialog says so, and the README. The floor's name and the AI build the
+// home came from go only with the plan, which has them. It goes to the AI build's service (POST <api>/api/problems, the ai-build
 // repository's tools/problems.ts), signed in or not, so the item shows only where that service answers: our site and Home
 // Assistant's panel with the integration's AI build.
 import {getLang, t} from '../i18n/i18n.ts';
@@ -77,7 +78,7 @@ if (typeof window !== 'undefined') {
   );
 }
 
-/** The facts of where the user is now, sent with the report. */
+/** The facts of where the user is now, sent with a report that has the plan. */
 export function reportContext(ed: Editor, place: ReportPlace, errors: string[] = pageErrors): ReportContext {
   const build = buildOf(import.meta.url);
   const floors = hasStoreys(ed.plan) ? storeysOf(ed.plan).length : 0;
@@ -98,6 +99,12 @@ export function reportContext(ed: Editor, place: ReportPlace, errors: string[] =
     theme: ed.themeName(),
     errors: [...errors],
   };
+}
+
+/** The facts sent with a report without the plan: nothing in them names the home. */
+export function contextWithoutPlan(context: ReportContext): ReportContext {
+  const {floor: _floor, source: _source, ...rest} = context;
+  return rest;
 }
 
 /**
@@ -207,7 +214,7 @@ export async function openProblemReport(ed: Editor, place: ReportPlace): Promise
       <label class="report-plan" title="${esc(t('Helps find the problem. Only the developer sees it.'))}">
         <input type="checkbox" checked><span>${esc(t('Attach my plan'))}</span>
       </label>
-      <small class="report-note">${esc(t('The app version and your browser go with it.'))}</small>
+      <small class="report-note">${esc(t('Also sent: the app version, your language, browser and screen size, where you are in the editor, how many rooms and floors there are, and recent errors. If you are signed in, your account’s email too.'))}</small>
       <p class="report-error" role="alert" hidden></p>
       <div class="area-btns">
         <button type="button" class="soft" data-a="cancel">${esc(t('Cancel'))}</button>
@@ -320,7 +327,8 @@ export async function openProblemReport(ed: Editor, place: ReportPlace): Promise
     sendButton.textContent = t('Sending…');
     const plan = planBox.checked ? planText(ed) : null;
     const files = pictures.map(picture => picture.file);
-    const failed = await sendReport(api, {text, replyTo, context}, files, plan);
+    const facts = plan ? context : contextWithoutPlan(context);
+    const failed = await sendReport(api, {text, replyTo, context: facts}, files, plan);
     if (failed) {
       sendButton.disabled = false;
       sendButton.textContent = t('Send');

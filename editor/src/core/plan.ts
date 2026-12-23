@@ -137,10 +137,13 @@ export function migrate(p: PlanInput): Plan {
 /** A floor of a home of several, its lists brought into shape as migrate does the plan's own. */
 function migrateStorey(storey: Storey, plan: Plan): Storey {
   const asPlan = migrate({...emptyPlan(), wall: plan.wall, ...storey, id: plan.id, storeys: []} as PlanInput);
-  const parts = Object.fromEntries(
-    STOREY_PARTS.map(part => [part, asPlan[part]]).filter(([, value]) => value !== undefined),
-  );
-  return {...storey, ...parts};
+  const mended: Record<string, unknown> = {...storey};
+  for (const part of STOREY_PARTS) {
+    // a part the mending took out is not brought back from the file
+    if (asPlan[part] === undefined) delete mended[part];
+    else mended[part] = asPlan[part];
+  }
+  return mended as unknown as Storey;
 }
 export const roomById = (plan: Pick<Plan, 'rooms'>, id: string | null | undefined): Room | undefined =>
   plan.rooms.find(r => r.id === id);

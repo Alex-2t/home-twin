@@ -2,7 +2,7 @@
 // Preview, the floor of a home of several) and carry the page's errors.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {reportContext} from './report-problem.ts';
+import {contextWithoutPlan, reportContext} from './report-problem.ts';
 import type {Editor} from './editor-types.ts';
 import type {Plan} from '../core/types.ts';
 
@@ -50,4 +50,18 @@ test('in Home Assistant, in Preview, on a floor of two: the floor shown and the 
   assert.equal(context.rooms, 2);
   assert.equal(context.source, 'home-abc');
   assert.equal(context.step, undefined);
+});
+
+test('without the plan, the facts name nothing of the home: no floor name, no AI build', () => {
+  const plan = {
+    rooms: [{id: 'r1'}] as Plan['rooms'],
+    storey: {id: 'f0', name: "Ann's floor", level: 0},
+    storeys: [{id: 'f1', name: 'Upstairs', level: 1, rooms: []}] as unknown as Plan['storeys'],
+    source: {build: 'home-abc', round: 0},
+  };
+  const context = contextWithoutPlan(reportContext(editorWith(plan), {inHa: true}, []));
+  assert.equal(context.floor, undefined);
+  assert.equal(context.source, undefined);
+  assert.equal(context.floors, 2);
+  assert.equal(context.rooms, 1);
 });

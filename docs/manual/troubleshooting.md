@@ -8,7 +8,7 @@ picture that is missing or slow. Each part points to the page that tells more.
 1. Click the bug button beside **Saved** at the top right (**Report a problem**). It shows where the editor can reach
    Home Twin's service.
 2. Say what happened, add pictures if they help, and leave **Attach my plan** ticked so the developer sees your home.
-3. Send it.
+3. Send it. The line above **Cancel** says what else goes with it: the app version, your browser and the like.
 
 An answer from the developer shows in the editor the next time you open it, in the browser you sent the report from:
 the key to the answer is kept there. You can also open an

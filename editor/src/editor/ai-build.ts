@@ -103,7 +103,7 @@ import {
   refreshRetries,
   withoutFixed,
 } from './ai-pins.ts';
-import {editorPrints, markSource, seeFix, showLayout, type LayoutChoice} from './ai-fix.ts';
+import {editorPrints, layoutChoiceFrom, markSource, seeFix, showLayout, type LayoutChoice} from './ai-fix.ts';
 import {furnitureEdits, takeFinishesRound, takeFurnitureRound} from '../core/ai-fix.ts';
 import type {FurnitureRoundTaken} from '../core/ai-fix.ts';
 import {syncFurnStrips} from '../core/fixtures.ts';
@@ -516,7 +516,10 @@ const DRAFT_SAY_MS = 5 * 1000;
  * see the build leave in between.
  */
 const ANSWER_TAKEN_MS = 10 * 1000;
+// The start screen asks how the account's builds are going this often while one is at work, and rarely while none is (one may
+// be started on another device).
 const START_POLL_MS = 3000;
+const START_IDLE_POLL_MS = 60_000;
 // The balance is asked again every this many polls of a build's status (it changes as the build spends), and at once
 // when the build starts or stops waiting.
 const POLLS_PER_ACCOUNT = 5;
@@ -1180,8 +1183,10 @@ export function aiStartCard(
   if (continueCard) continueCard.after(cardBox);
   let shown: BuildStatus | null = null;
   let timer: ReturnType<typeof setTimeout> | number = 0;
-  // Whether the AI build has accounts here, asked once; the account's builds are offered only then.
-  let accountsHere: Promise<boolean> | null = null;
+  // A build is at work: the next look comes sooner.
+  let buildAtWork = false;
+  // The build this browser follows is an account's, and nobody is signed in here: it is not asked for until someone is.
+  let followedNeedsAccount = false;
   // The account's builds as last asked: "Version history" lists them.
   let lastBuilds: BuildStatus[] = [];
 
@@ -1253,6 +1258,8 @@ export function aiStartCard(
   // reading (or nobody is signed in yet), the furniture the package's price, or "In your package" when one is there.
   let offerNow: Offer | null = null;
   let accountNow: Account | null = null;
+  // Whether the service has said who is signed in here: until it answers it is asked again with the next look.
+  let accountKnown = false;
   function fillPrices(): void {
     if (card.dataset.state) return;
     const free = !accountNow || accountNow.freePlan === 'available';
@@ -1273,12 +1280,26 @@ export function aiStartCard(
     const signInNote = card.querySelector<HTMLElement>('.magic-note');
     if (signInNote) signInNote.hidden = !offerNow || !!accountNow;
   }
-  async function refreshPrices(): Promise<void> {
+  let lastAsk = 0;
+  async function askAccount(): Promise<void> {
+    const ask = ++lastAsk;
     try {
       offerNow ||= await accountOffer(api);
-      accountNow = offerNow ? await currentAccount(api).catch(() => null) : null;
+      const account = offerNow ? await currentAccount(api) : null;
+      if (ask !== lastAsk) return; // asked again since: that answer is the newer one
+      accountNow = account;
+      accountKnown = true;
     } catch {} // the service does not answer: the card stays as it was
     fillPrices();
+  }
+  // The asking on its way, for whoever needs its answer meanwhile.
+  let accountAsked: Promise<void> | null = null;
+  function refreshAccount(): Promise<void> {
+    const asked = askAccount().finally(() => {
+      if (accountAsked === asked) accountAsked = null;
+    });
+    accountAsked = asked;
+    return asked;
   }
   // In Home Assistant the panel has no examples of its own: the homes our site shows, under the ways to start, open there in
   // 3D (ai-showcase.ts); once they are there the plain link to them goes.
@@ -1292,40 +1313,70 @@ export function aiStartCard(
       if (link && filled) link.hidden = true;
     });
   }
-  void refreshPrices();
-  // signed in or out in the start screen's corner: the prices, the button and the note follow at once
-  addEventListener(ACCOUNT_CHANGED, () => void refreshPrices());
+  void refreshAccount();
+  // signed in or out in the start screen's corner: the prices, the button, the note and the builds follow at once
+  addEventListener(ACCOUNT_CHANGED, () => {
+    forgetAccount();
+    void refreshAccount();
+    void refresh();
+  });
 
-  // The account's builds this browser may be offered; none without accounts (local work lists every build there).
+  /** Who is signed in may have changed: the next look asks. */
+  function forgetAccount(): void {
+    accountKnown = false;
+    followedNeedsAccount = false;
+  }
+
+  // The account's builds this browser may be offered: none without accounts (local work lists every build there), and none
+  // are asked for while nobody is signed in here.
   async function accountBuilds(): Promise<BuildStatus[]> {
-    accountsHere ||= accountOffer(api)
-      .then(offer => !!offer)
-      .catch(() => false);
-    if (!(await accountsHere)) return [];
+    if (!accountKnown) await (accountAsked || refreshAccount());
+    if (!accountNow) {
+      lastBuilds = [];
+      return [];
+    }
     const res = await fetch(`${api}/api/builds`, {cache: 'no-store'});
     if (!res.ok) return [];
     lastBuilds = offeredBuilds((await res.json()) as BuildStatus[], new Set());
     return offeredBuilds(lastBuilds, seenBuilds());
   }
 
-  async function refresh(): Promise<void> {
+  function lookLater(): void {
     clearTimeout(timer);
-    timer = setTimeout(refresh, START_POLL_MS);
+    timer = setTimeout(refresh, buildAtWork ? START_POLL_MS : START_IDLE_POLL_MS);
+  }
+
+  /** The build shown, or none; the next look comes sooner while there is one at work. */
+  function showLooked(status: BuildStatus | null): void {
+    const atWork = !!status;
+    if (atWork !== buildAtWork) {
+      buildAtWork = atWork;
+      lookLater();
+    }
+    show(status);
+  }
+
+  async function refresh(): Promise<void> {
+    lookLater();
     const id = followedBuild();
     const onScreen = !startScreen?.hidden && !document.hidden;
     if (!onScreen) return;
     try {
       if (!id) {
-        show(activeBuild(await accountBuilds()));
+        showLooked(activeBuild(await accountBuilds()));
         return;
       }
+      if (followedNeedsAccount) return show(null);
       const res = await fetch(`${api}/api/builds/${encodeURIComponent(id)}`, {cache: 'no-store'});
-      // An account's build is not shown while this browser is signed out: it stays followed, and shows again once the
-      // owner signs in. Not there (or another account's): nothing to follow.
-      if (res.status === 401) return show(null);
+      // An account's build is not shown while this browser is signed out: it stays followed, and is asked for and shown again
+      // once the owner signs in. Not there (or another account's): nothing to follow.
+      if (res.status === 401) {
+        followedNeedsAccount = true;
+        return showLooked(null);
+      }
       if (res.status === 404) {
         follow(null);
-        return show(null);
+        return showLooked(null);
       }
       if (!res.ok) return;
       const status = (await res.json()) as BuildStatus;
@@ -1333,9 +1384,9 @@ export function aiStartCard(
       if (status.finished) {
         markSeen(id);
         follow(null);
-        return show(null);
+        return showLooked(null);
       }
-      show(status);
+      showLooked(status);
     } catch {
       show(shown); // no connection now: the build stays as it was, in the place the screen has for it now
     }
@@ -1346,6 +1397,12 @@ export function aiStartCard(
   new IntersectionObserver(entries => {
     if (entries.some(entry => entry.isIntersecting)) refresh();
   }).observe(startBox);
+  // Back to the page: the account may have changed in another tab, and a build moved on meanwhile.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    forgetAccount();
+    void refresh();
+  });
 
   startAccount(ed, startScreen, {api, inHa, openUpload: () => open(null)});
 
@@ -1357,7 +1414,7 @@ export function aiStartCard(
         await accountBuilds();
       } catch {} // no connection: the builds as last asked
       // each browser that drew on our site has its own plan there, the newest first
-      const keptPlans = inHa ? await fetchAccountPlans(api).catch(() => []) : [];
+      const keptPlans = inHa && accountNow ? await fetchAccountPlans(api).catch(() => []) : [];
       const sitePlans: HistoryBuild[] = keptPlans.map((kept, index) => ({
         id: `account-plan-${index}`,
         state: t('Drawn on twin.sync.md'),
@@ -4547,9 +4604,9 @@ export function openAiBuild(ed: Editor, options: AiBuildOptions = {}): AiBuildSc
     });
     // A new version of the home offered by the service: asked first, over the review (showOffer).
     if (!afterReview && status?.offer === 'open') showOffer();
-    if (afterReview && status?.layoutFix && ed.plan.source?.build === buildId) {
+    const fix = afterReview ? layoutChoiceFrom(status?.layoutFix) : null;
+    if (fix && ed.plan.source?.build === buildId) {
       const current = review;
-      const fix = status.layoutFix;
       layoutClose = showLayout(
         ed,
         base(),
