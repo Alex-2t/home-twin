@@ -62,7 +62,9 @@ With pins, the button says "Send 2 changes" (their number): the plan is read aga
 panel may point at what to check: windows marked ? that the video did not show (tap one that is not there to remove it),
 stairs marked ? that may be longer, sizes guessed because the plan has none, a plan with no bathroom or no windows. In
 Home Assistant the rooms come linked to your areas as the build thinks; **Link rooms to Home Assistant areas (R)**
-changes them as the **Link rooms** step does ([Rooms and areas](areas.md)).
+changes them as the **Link rooms** step does ([Rooms and areas](areas.md)). Here a room that is two areas is divided into
+two parts: with the room highlighted, drag the circle on one of its sides (**Two areas here? Drag the circle on a
+side.**).
 
 A free reading waits for you as long as you need. It can be read again with pins a few times; after the last, the panel
 says **No free readings left: fix the rest by hand, take the pins off, then press All correct.** Its **All correct**

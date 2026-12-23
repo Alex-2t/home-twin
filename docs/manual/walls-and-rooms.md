@@ -63,20 +63,22 @@ bottom bar turns the photo and everything drawn together: drag, then click to fi
 4. Click. The room is now two rooms, with an interior wall between them.
 
 - The line snaps to the corners of other rooms and to the 5 cm grid. Hold Shift to place it freely.
-- A line that would end in a window or a door moves beside it: no wall ends in the middle of a window.
+- A line that would end in a window or a door moves beside it, up to 2 m. In the middle of a window wider than about 4 m
+  it stays where you put it.
 - A red line means one part would be thinner than 10 cm: a click there adds nothing.
 - The larger part keeps the room's name and Home Assistant area. The other part is a new room ("Room 4") with the same
   floor and wall finishes. Doors, windows and lamps go with the part they are in.
 - Split into large parts first, then split each part. Each wall runs across the whole room under the pointer.
 - On a touchscreen there is no pointer to follow: a tap adds the wall at once. Tap close to a wall for a new wall
   parallel to it; elsewhere it runs left to right. Then drag the new wall to where it belongs.
+- Near a slanted wall, that wall is highlighted while the line runs parallel to it. It is not selected.
 - While you split, the room under the pointer shows its panel (name, finishes, delete). Esc hides it until you pick the
   tool again.
 
 On the setup step the card's button reads **One room** until the first split, then **Done**. **Back** returns to the
 outline and removes the walls, doors and windows added since (it asks first).
 
-<!-- picture: the Wall tool in a room, the dashed split line with the two areas, the wall it follows highlighted -->
+<!-- picture: the Wall tool in a room, the dashed split line with the two areas -->
 
 ## Rooms with no wall between them
 
@@ -91,10 +93,11 @@ its own, with its own name, Home Assistant area, lights, devices and readings, a
 - The plan draws the border dashed. The 3D shows one space: no wall, one floor where both rooms have the same finish, and
   a lamp lights across the border.
 - Drag the border or its corners as you would a wall. Furniture may stand across it; a door or a window cannot: one that
-  the border has grown over goes.
+  the border has grown over goes. One it covers by less than half moves back into the wall, if there is room for it.
 - When the wall is there already: click it, click **Remove wall**, then **Two rooms**.
-- Click the border for its panel, **No wall**: **Add a wall** puts a wall there, **Merge rooms** (or Delete) makes the two
-  one room.
+- Click the border for its panel, **No wall**: **Add a wall** puts a wall there; **Merge rooms** (or Delete) makes the
+  two one room. The wall is as thick as **Interior walls** in Settings; if you never set that, as most walls between rooms
+  in the plan.
 - While you link rooms to Home Assistant, **Several rooms here** draws such a border too: see
   [Rooms and areas](areas.md#several-areas-in-one-open-space).
 

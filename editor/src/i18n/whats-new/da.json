@@ -1,7 +1,7 @@
 {
  "0.9.4": [
   "Rum uden væg imellem, som køkken og stue, kan nu være hver sit rum med eget område og lys. Tryk på Ingen væg (N), og klik der, hvor det ene slutter, og det næste begynder: Der kommer kun en stiplet grænse.",
-  "Fjern væg spørger nu: To rum eller Ét rum. I Tilknyt rum deler Flere rum her et åbent rum mellem dets områder. Når rum lægges sammen, bliver vinduer og døre siddende, også ved skrå vægge, og en ny væg ender aldrig i et vindue."
+  "Fjern væg spørger nu: To rum eller Ét rum. I Tilknyt rum deler Flere rum her et åbent rum mellem dets områder. Når rum lægges sammen, bliver vinduer og døre siddende, også ved skrå vægge, og en ny væg skærer ikke længere et almindeligt vindue over."
  ],
  "0.9.3": [
   "En altan, terrasse eller veranda kan få sit eget tag. Når huset har et tag, så tryk på + Tag på den i Omgivelser, i 3D eller på planen, og vælg Ensidigt tag eller Fladt tag. Stolperne kommer af sig selv; vælg hældningen på et ensidigt tag, og hvilken vej det falder.",

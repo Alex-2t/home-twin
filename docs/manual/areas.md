@@ -83,6 +83,7 @@ of its own on the plan, with a dashed border instead of a wall. Draw the borders
 4. More than two rooms: click **Several rooms here** again on a part.
 
 - When every room is linked and an area is still not on the plan, the card has **Split a room**: the same, in any room.
+  Not in a home of several floors: there the area may be on another floor.
 - A linked room keeps its area on its larger part; the step asks about the other one.
 - Outside the setup, the button is in the room's panel under the house button.
 

@@ -1,7 +1,7 @@
 {
  "0.9.4": [
   "Rooms with no wall between them, like a kitchen and a living room, can be rooms of their own, each with its own area and lights. Press No wall (N) and click where one ends and the next begins: only a dashed border is added.",
-  "Remove wall now asks: Two rooms or One room. In Link rooms, Several rooms here divides an open space between its areas. Merging rooms keeps their windows and doors, also at slanted walls, and a new wall never ends in a window."
+  "Remove wall now asks: Two rooms or One room. In Link rooms, Several rooms here divides an open space between its areas. Merging rooms keeps their windows and doors, also at slanted walls, and a new wall no longer cuts an ordinary window."
  ],
  "0.9.3": [
   "A balcony, terrace or porch can have a roof of its own. Once the house has a roof, press + Roof on it in Environment, in 3D or on the plan, and pick Shed roof or Flat roof. Posts come by themselves; set a shed roof’s slope and which way it falls.",

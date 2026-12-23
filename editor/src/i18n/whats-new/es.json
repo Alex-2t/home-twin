@@ -1,7 +1,7 @@
 {
  "0.9.4": [
   "Las habitaciones sin pared entre ellas, como cocina y salón, ya pueden ser habitaciones propias, cada una con su área y sus luces. Pulsa Sin pared (N) y haz clic donde termina una y empieza la otra: solo se añade un límite discontinuo.",
-  "Quitar pared ahora pregunta: Dos habitaciones o Una habitación. En Vincular habitaciones, Varias habitaciones aquí reparte un espacio abierto entre sus áreas. Al unir, las ventanas y puertas se quedan, también en paredes inclinadas, y una pared nueva nunca acaba en una ventana."
+  "Quitar pared ahora pregunta: Dos habitaciones o Una habitación. En Vincular habitaciones, Varias habitaciones aquí reparte un espacio abierto entre sus áreas. Al unir, las ventanas y puertas se quedan, también en paredes inclinadas, y una pared nueva ya no corta una ventana normal."
  ],
  "0.9.3": [
   "Un balcón, una terraza o un porche pueden tener su propio tejado. Cuando la casa ya tenga tejado, pulsa + Tejado sobre él en Entorno, en 3D o en el plano, y elige A un agua o Plana. Los postes se ponen solos; si es a un agua, ajusta la pendiente y hacia dónde cae.",
