@@ -214,7 +214,7 @@ export async function openProblemReport(ed: Editor, place: ReportPlace): Promise
       <label class="report-plan" title="${esc(t('Helps find the problem. Only the developer sees it.'))}">
         <input type="checkbox" checked><span>${esc(t('Attach my plan'))}</span>
       </label>
-      <small class="report-note">${esc(t('Also sent: the app version, your language, browser and screen size, where you are in the editor, how many rooms and floors there are, and recent errors. If you are signed in, your account’s email too.'))}</small>
+      <small class="report-note">${esc(t('Also sent: the app version, your language, theme, browser and screen size, where you are in the editor, how many rooms and floors there are, and recent errors. If you are signed in, your account’s email too.'))}</small>
       <p class="report-error" role="alert" hidden></p>
       <div class="area-btns">
         <button type="button" class="soft" data-a="cancel">${esc(t('Cancel'))}</button>

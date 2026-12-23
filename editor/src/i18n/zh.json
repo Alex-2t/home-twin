@@ -1577,7 +1577,7 @@
  "Your email for a reply (optional)": "您的邮箱，方便回复（可选）",
  "Attach my plan": "附上我的平面图",
  "Helps find the problem. Only the developer sees it.": "有助于找到问题，只有开发者能看到。",
- "Also sent: the app version, your language, browser and screen size, where you are in the editor, how many rooms and floors there are, and recent errors. If you are signed in, your account’s email too.": "还会发送：应用版本、语言、浏览器和屏幕尺寸、您在编辑器中的位置、房间和楼层的数量，以及最近的错误。如果您已登录，还包括账户的邮箱。",
+ "Also sent: the app version, your language, theme, browser and screen size, where you are in the editor, how many rooms and floors there are, and recent errors. If you are signed in, your account’s email too.": "还会发送：应用版本、语言、主题、浏览器和屏幕尺寸、您在编辑器中的位置、房间和楼层的数量，以及最近的错误。如果您已登录，还包括账户的邮箱。",
  "Add a picture": "添加图片",
  "Remove the picture": "移除图片",
  "Sent, thank you!": "已发送，谢谢！",

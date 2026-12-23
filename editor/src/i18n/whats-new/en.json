@@ -1,6 +1,6 @@
 {
  "0.9.2": [
-  "Report a problem names everything that goes with it, and the floor’s name goes only with your plan. Until someone signs in, the start screen no longer asks our server for builds. The README lists all the editor sends, and when.",
+  "Report a problem now says what else goes with a report, and the floor’s name goes only with your plan. Until someone signs in, the start screen no longer asks our server for builds. The README tells what the editor sends to our server, and when.",
   "A corrected layout from our server is checked before it is shown. Removing the integration now signs the home out of Build with AI."
  ],
  "0.9.1": [

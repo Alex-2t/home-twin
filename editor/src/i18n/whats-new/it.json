@@ -1,6 +1,6 @@
 {
  "0.9.2": [
-  "«Segnala un problema» elenca tutto ciò che viene inviato, e il nome del piano parte solo con la tua pianta. Finché nessuno accede, la schermata iniziale non interroga più il nostro server sui progetti. Il README elenca tutto ciò che l’editor invia e quando.",
+  "«Segnala un problema» ora dice che cos’altro viene inviato, e il nome del piano parte solo con la tua pianta. Finché nessuno accede, la schermata iniziale non chiede più al nostro server delle costruzioni. Il README spiega che cosa invia l’editor e quando.",
   "Una pianta corretta dal nostro server viene controllata prima di essere mostrata. Se rimuovi l’integrazione, ora la casa esce dall’account di «Crea con l'IA»."
  ],
  "0.9.1": [

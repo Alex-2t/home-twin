@@ -1,6 +1,6 @@
 {
  "0.9.2": [
-  "„Problem melden“ nennt alles, was mitgesendet wird, und der Name der Etage geht nur mit deinem Grundriss mit. Solange niemand angemeldet ist, fragt der Startbildschirm unseren Server nicht mehr nach Aufträgen. Was der Editor sendet, steht in der README.",
+  "„Problem melden“ sagt jetzt, was außerdem mitgesendet wird, und der Name der Etage geht nur mit deinem Grundriss mit. Solange niemand angemeldet ist, fragt der Startbildschirm unseren Server nicht mehr nach Builds. Was der Editor wann sendet, steht in der README.",
   "Ein korrigierter Grundriss von unserem Server wird vor dem Anzeigen geprüft. Wird die Integration entfernt, wird dein Zuhause jetzt auch von „Mit KI bauen“ abgemeldet."
  ],
  "0.9.1": [

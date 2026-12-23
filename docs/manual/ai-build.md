@@ -179,14 +179,16 @@ taken at once; for rooms you changed, pick **Yours** or **Fixed**, then **Apply*
 
 The bug button beside **Saved** at the top opens **Report a problem**: write what went wrong, keep or remove the
 screenshot it attaches, add pictures (up to 4) and, if you like, your email for a reply. **Attach my plan** is ticked.
-The app version, your language, browser and screen size, where you are in the editor, how many rooms and floors there are
-and recent errors go with it; if you are signed in, your account's email too. The developer's answer shows the next time you open the editor in the same browser. Pins sent with **Send to the developer** are listed under
-**Pins sent to the developer** in the account's menu, each with where it stands.
+The app version, your language, theme, browser and screen size, where you are (Home Assistant or twin.sync.md, the
+step), how many rooms and floors there are and recent errors go with it; if you are signed in, your account's email too.
+The developer's answer shows the next time you open the editor in the same browser. Pins sent with **Send to the
+developer** are listed under **Pins sent to the developer** in the account's menu, each with where it stands.
 
 ## With Home Assistant
 
 - The Home Twin panel offers the AI build to administrators, through the integration. Signing in once signs in every
-  browser and phone of that Home Assistant.
+  browser and phone of that Home Assistant. Removing the integration signs them all out; your plan and photos stay, and
+  after a reinstall you sign in again.
 - The build is told your areas (with their floors) and your lights (name, area, the device's maker and model), so it
   links its rooms to your areas and puts your lights on the lamps it saw. The **Lights** step asks only about the rest.
 - Your plan stays in the panel until the build's plan or home first opens in the editor; the plan before is kept in

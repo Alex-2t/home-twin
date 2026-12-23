@@ -1577,7 +1577,7 @@
  "Your email for a reply (optional)": "O seu e-mail para uma resposta (opcional)",
  "Attach my plan": "Anexar a minha planta",
  "Helps find the problem. Only the developer sees it.": "Ajuda a encontrar o problema. Só o desenvolvedor a vê.",
- "Also sent: the app version, your language, browser and screen size, where you are in the editor, how many rooms and floors there are, and recent errors. If you are signed in, your account’s email too.": "Também são enviados: a versão do app, seu idioma, navegador e tamanho da tela, em que parte do editor você está, quantos cômodos e andares há e os erros recentes. Se você entrou na sua conta, o e-mail dela também.",
+ "Also sent: the app version, your language, theme, browser and screen size, where you are in the editor, how many rooms and floors there are, and recent errors. If you are signed in, your account’s email too.": "Também são enviados: a versão do app, seu idioma, tema, navegador e tamanho da tela, em que parte do editor você está, quantos cômodos e andares há e os erros recentes. Se você entrou na sua conta, o e-mail dela também.",
  "Add a picture": "Adicionar uma imagem",
  "Remove the picture": "Remover a imagem",
  "Sent, thank you!": "Enviado, obrigado!",

@@ -1,6 +1,6 @@
 {
  "0.9.2": [
-  "«Informar de un problema» nombra todo lo que se envía, y el nombre de la planta solo va con tu plano. Mientras nadie inicie sesión, la pantalla de inicio ya no pregunta a nuestro servidor. El README enumera todo lo que envía el editor y cuándo.",
+  "«Informar de un problema» dice ahora qué más se envía, y el nombre de la planta solo va con tu plano. Mientras nadie inicie sesión, la pantalla de inicio ya no pregunta a nuestro servidor por construcciones. El README cuenta qué envía el editor y cuándo.",
   "Un plano corregido por nuestro servidor se comprueba antes de mostrarse. Al quitar la integración, la casa sale ahora de la cuenta de «Crear con IA»."
  ],
  "0.9.1": [

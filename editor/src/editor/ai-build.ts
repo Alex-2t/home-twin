@@ -1185,8 +1185,6 @@ export function aiStartCard(
   let timer: ReturnType<typeof setTimeout> | number = 0;
   // A build is at work: the next look comes sooner.
   let buildAtWork = false;
-  // The build this browser follows is an account's, and nobody is signed in here: it is not asked for until someone is.
-  let followedNeedsAccount = false;
   // The account's builds as last asked: "Version history" lists them.
   let lastBuilds: BuildStatus[] = [];
 
@@ -1324,14 +1322,18 @@ export function aiStartCard(
   /** Who is signed in may have changed: the next look asks. */
   function forgetAccount(): void {
     accountKnown = false;
-    followedNeedsAccount = false;
+  }
+
+  /** Who is signed in here, asked when it is not known. */
+  async function signedInAccount(): Promise<Account | null> {
+    if (!accountKnown) await (accountAsked || refreshAccount());
+    return accountNow;
   }
 
   // The account's builds this browser may be offered: none without accounts (local work lists every build there), and none
   // are asked for while nobody is signed in here.
   async function accountBuilds(): Promise<BuildStatus[]> {
-    if (!accountKnown) await (accountAsked || refreshAccount());
-    if (!accountNow) {
+    if (!(await signedInAccount())) {
       lastBuilds = [];
       return [];
     }
@@ -1366,14 +1368,12 @@ export function aiStartCard(
         showLooked(activeBuild(await accountBuilds()));
         return;
       }
-      if (followedNeedsAccount) return show(null);
-      const res = await fetch(`${api}/api/builds/${encodeURIComponent(id)}`, {cache: 'no-store'});
       // An account's build is not shown while this browser is signed out: it stays followed, and is asked for and shown again
-      // once the owner signs in. Not there (or another account's): nothing to follow.
-      if (res.status === 401) {
-        followedNeedsAccount = true;
-        return showLooked(null);
-      }
+      // once the owner signs in. (Without accounts, in local work, there is no offer, and the build is anyone's.)
+      if (!(await signedInAccount()) && offerNow) return showLooked(null);
+      const res = await fetch(`${api}/api/builds/${encodeURIComponent(id)}`, {cache: 'no-store'});
+      // Signed out meanwhile: as above. Not there (or another account's): nothing to follow.
+      if (res.status === 401) return showLooked(null);
       if (res.status === 404) {
         follow(null);
         return showLooked(null);

@@ -1,7 +1,7 @@
 # Home Twin manual
 
-Home Twin shows your home in Home Assistant as a live 3D floor plan: lamps glow, doors and windows open, curtains,
-climate and readings sit in their rooms. You draw the plan in its editor, over a photo of your floor plan or from
+Home Twin shows your home in Home Assistant as a live 3D floor plan: lamps glow, doors open, curtains, climate
+and readings sit in their rooms. You draw the plan in its editor, over a photo of your floor plan or from
 scratch, or let its AI read the photo for you. The editor runs inside Home Assistant (the Home Twin panel) and in any
 browser at [twin.sync.md](https://twin.sync.md), with example homes and no account.
 

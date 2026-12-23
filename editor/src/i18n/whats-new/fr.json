@@ -1,6 +1,6 @@
 {
  "0.9.2": [
-  "« Signaler un problème » nomme tout ce qui est envoyé, et le nom de l’étage ne part qu’avec votre plan. Tant que personne n’est connecté, l’écran d’accueil n’interroge plus notre serveur. Le README liste tout ce que l’éditeur envoie, et quand.",
+  "« Signaler un problème » dit maintenant ce qui est aussi envoyé, et le nom de l’étage ne part qu’avec votre plan. Tant que personne n’est connecté, l’écran d’accueil n’interroge plus notre serveur sur les constructions. Le README dit ce que l’éditeur envoie, et quand.",
   "Un plan corrigé venu de notre serveur est vérifié avant d’être affiché. Retirer l’intégration déconnecte maintenant la maison de « Créer avec l'IA »."
  ],
  "0.9.1": [
