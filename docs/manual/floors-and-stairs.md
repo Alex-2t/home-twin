@@ -106,7 +106,7 @@ move a floor up or down.
 ## Add a staircase
 
 A staircase belongs to the floor it starts from. The floor over it shows its opening, a dashed box crossed corner to
-corner, and in 3D its floor is open there.
+corner (a dashed circle for a spiral one), and in 3D its floor is open there.
 
 1. Show the lower floor and open **Plan**.
 2. Click **Staircase** in the bottom bar (tooltip: **The staircase between this floor and the next**). It is there on a
@@ -133,7 +133,9 @@ added, the plan is kept in [Version history](versions.md) (**Before adding a sta
 Select the staircase. Its panel has:
 
 - **Shape**: **Straight**, **L-shaped** (a quarter turn with a landing), **U-shaped** (a half turn) or **Spiral** (round
-  a post in the middle, up to a landing). Another shape takes that shape's usual size; its foot stays where it was.
+  a post in the middle, up to a landing). Another shape takes that shape's usual size, about where the staircase
+  stood, and moves out of the walls it would cut into. Its first step may not be where it was: drag the staircase to
+  where it should start.
 - **Type**: **Solid steps** or **Open steps**. **Color** and the material.
 - **Mirror: left or right**: the side an L or U turns to, and the way round a spiral goes.
 - **Rotate 90° (R)**, and **Exact size** (⋯): the width (W) and the length (D) in cm. A spiral staircase stays round: its

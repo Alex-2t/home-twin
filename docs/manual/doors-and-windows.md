@@ -84,11 +84,13 @@ A door starts white and panelled. In **Plan**, each door can have another form a
 3. Click a colour: **White**, **Oak**, **Walnut**, **Graphite** or **Black**, or the last one, **Custom color**, for any
    other. Oak and walnut are real wood in 3D, with its grain.
 
-The colour is the door's and its frame's. An opening with **No door** on has only a frame, so it has the colours alone.
+The colour is the door's and its frame's. An opening with **No door** on has only a frame, so it has the colours alone;
+with a door sensor on it, it gets a door in 3D, and the small doors to choose from too.
 **Glass in a thin frame** is black until you click a colour; the other forms are white.
 
-Only the frame shows in 3D while a door has no door sensor on it. While a door is selected in **Plan**, 3D draws it whole
-and shut, and comes close to it from the side that shows it best, so you see what you choose. When you select nothing or
+Only the frame shows in 3D while a door has no door sensor on it. While such a door is selected in **Plan**, 3D draws it
+whole and shut, so you see what you choose; a door with a sensor stays as the sensor says. 3D also comes close to the
+selected door, from the side that shows it best. When you select nothing or
 something else, 3D goes back to the view it had; if you turned it by hand at the door, it stays where you left it, and
 **Home view** brings the whole home back. Windows, doors with **Glass** on and garage doors have no such settings: their
 frames stay white.
@@ -149,8 +151,9 @@ In 3D:
 - A door with a door sensor on it has a door in its frame, in the colour and form you chose. While the sensor says closed, the door is shut; when it
   says open, the door swings open, the way it opens on the plan, in about a second. A sensor tells open from closed, not
   how far, so an open door always stands almost at a right angle to its wall.
-  - A door with **Glass** on is a glazed door. A sliding one, two panes on the plan (**Glass** and **No door**, or a glass
-    door wider than 115 cm never turned with **Rotate**), slides its pane aside.
+  - A door with **Glass** on is a glazed door. With **Glass** and **No door** both on it is a sliding one, two panes on the
+    plan, and slides its pane aside. The wide glass doors of the example homes slide too, until you turn them with
+    **Rotate**.
   - A doorway wider than 115 cm has two doors that meet in the middle.
   - Furniture or a wall in the way stops the door earlier; where there is no room at all, it only stands ajar.
   - When the sensor is `unavailable` or `unknown`, the door is drawn shut.

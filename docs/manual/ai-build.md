@@ -179,7 +179,7 @@ taken at once; for rooms you changed, pick **Yours** or **Fixed**, then **Apply*
 
 The bug button beside **Saved** at the top opens **Report a problem**: write what went wrong, keep or remove the
 screenshot it attaches, add pictures (up to 4) and, if you like, your email for a reply. **Attach my plan** is ticked.
-The developer's answer shows the next time the editor opens. Pins sent with **Send to the developer** are listed under
+The developer's answer shows the next time you open the editor in the same browser. Pins sent with **Send to the developer** are listed under
 **Pins sent to the developer** in the account's menu, each with where it stands.
 
 ## With Home Assistant

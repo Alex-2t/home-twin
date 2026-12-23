@@ -285,7 +285,8 @@ which, and a door it blocks shows red. It is only a warning.
 
 **My kitchen cabinets do not appear.** Base and wall cabinets need a wall: drop them within 1.2 m of one.
 
-**Can I copy a piece?** No, there is no copy. Place another from the catalog and set it the same way.
+**Can I copy a piece?** Only one the AI build made: see [above](#move-or-copy-a-piece-the-ai-build-made). For any other,
+place another from the catalog and set it the same way.
 
 **The search finds nothing.** It reads the names in the editor's language. Try another word, or place the **Custom
 item** it offers, already named.

@@ -87,6 +87,9 @@ On the panel's tiles, in Preview and on the dashboard:
 | ← ↓ / → ↑  | An air conditioner's dial              | The temperature one step down or up                      |
 | Home / End | An air conditioner's dial              | The lowest or highest temperature                        |
 | ↑ ↓        | A card's handle in **Customize panel** | Move the card up or down                                 |
+| Alt+← →    | A room's button on the strip           | Move the room one place (administrators)                 |
+| Alt+↑ ↓    | A room's row in **Rooms**              | Move the room one place (administrators)                 |
+| Esc        | While you drag a room                  | Put it back where it was                                 |
 
 ## Without a mouse
 

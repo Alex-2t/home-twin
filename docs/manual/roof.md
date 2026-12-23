@@ -16,7 +16,8 @@ move them. All dashboards for the same home share it.
 The roof appears at once, over the top floor and every lower part that no floor covers. The plan shows it from above:
 the slopes in the roof's colour, ridges and hips as solid lines, valleys dashed. The step opens on the top floor.
 
-To try another form, tap it. The slope and eaves go back to the new form's usual values.
+To try another form, tap it. The slope and eaves go back to the new form's usual values, and a ridge you turned (below)
+goes back with **Hip roof**.
 
 <!-- picture: the roof panel with the four forms, Mansard (attic), Slope, Eaves, Covering and Color -->
 
@@ -39,7 +40,7 @@ turned across a long house is taller: lower **Slope** if it is too tall.
 
 The button is there when the whole roof can be turned: over a rectangular house, or one with shallow steps, bays or an
 entrance set back (up to 2 m). On a house with large wings it is not shown. There, make a gable on one wall instead, as
-below.
+below. The button turns the largest part of the roof: a smaller one with a roof of its own, a garage, keeps its ridge.
 
 <!-- picture: a rectangular house before and after **Rotate 90°**, from outside -->
 
@@ -51,7 +52,8 @@ On a gable or hip roof, a wall the roof slopes down to can be made a gable. The 
    wall shows **Choose the end** as you point at it.
 2. In the pictures that open beside it, pick **Gable end**.
 
-The walls beside it become slopes. On a rectangular house the wall opposite becomes a gable too, as with **Rotate 90°**.
+The walls beside it become slopes. With **Gable roof** on a rectangular house the wall opposite becomes a gable too, as
+with **Rotate 90°**; with **Hip roof** only the wall you clicked does.
 To make the wall a slope again, click it and pick **Hip end**.
 
 ## Make it a gambrel or mansard roof

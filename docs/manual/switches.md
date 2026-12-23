@@ -80,10 +80,10 @@ The model comes from the kind, or from the switch's name (or its Home Assistant 
 | Kitchen appliance | Kettle                | Coffee machine, microwave, stove                                             |
 | Air purifier      | Air purifier          | Humidifier, dehumidifier                                                                   |
 | Fridge or freezer | Refrigerator          | Chest freezer                                                                |
-| Network           | Wi-Fi router          | Network cabinet (a server, a NAS, a rack)                                    |
+| Network           | none: its icon        | Network cabinet (a server, a NAS, a rack)                                    |
 | Aquarium          | Aquarium              | —                                                                            |
 
-A kettle, coffee machine, microwave, router, TV, monitor, printer, speaker, soundbar or humidifier stands on top of the
+A kettle, coffee machine, microwave, TV, monitor, printer, speaker, soundbar or humidifier stands on top of the
 furniture you tap (a counter, a TV stand). Any other model, or a small one tapped on a bare spot, takes its usual height
 (a washing machine on the floor, a water heater on the wall), its back to the nearest wall when one is close. The model
 is a piece of furniture like the others in the plan.
@@ -141,7 +141,7 @@ has a tile for each switch of the room's Home Assistant area that is not a light
 - a fridge, a water heater, a router and the like: their own lights and display light up;
 - the model's own small lights (LEDs, displays) go dark while it is off.
 
-A switch placed as an icon shows it in a round chip over its spot: pale with a grey icon when off, orange with a white
+A switch placed as an icon shows it in a round chip over its spot: pale with a grey icon when off, green with a white
 icon and a glow when on, faded when Home Assistant does not answer. The chip keeps its size as you zoom. A switch that
 is unavailable shows its item as off. Items no switch powers look as they always do.
 

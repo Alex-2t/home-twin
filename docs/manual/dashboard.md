@@ -61,7 +61,8 @@ Your choices stay with this dashboard in **Environment**, **Preview** and on the
 the section or reopen the home.
 
 In **Sky island**, the panel follows the light in the scene. Its translucent cards turn pale blue by day and deep blue
-at night. Clouds soften the daytime colors. **Standard view** keeps the colors of your theme.
+at night. Clouds soften the daytime colors. **Standard view** keeps the colors of your theme by
+day; at night the panel is dark with any theme.
 
 Across the bridge, a stone fire pit lights up at dusk. Rain weakens the flames and a downpour puts them
 out. In **Economy**, the fire burns without flying sparks.
@@ -168,7 +169,7 @@ it, each only when the room has something for it:
 3. **Heating & air** groups air conditioners, thermostats, fans and humidity controls. One air conditioner or thermostat
    alone shows its dial. Several devices take a line each: the state, the target with − and + and the power button. Tap a
    thermostat or air conditioner's name to see its dial or the two limits of its target range. The line has the colour of
-   what the device does: orange heats, blue cools, grey waits. To choose the line or the dial for a device yourself, see
+   what the device does: orange heats, blue cools, violet dries, teal moves the air, grey waits. To choose the line or the dial for a device yourself, see
    [Customize the panel](#customize-the-panel).
    A thermostat shows its target on the glass. A white tick marks the room reading.
    The remote also offers presets, humidity, fan speed and swing when the device supports them.

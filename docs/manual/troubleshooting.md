@@ -10,7 +10,8 @@ picture that is missing or slow. Each part points to the page that tells more.
 2. Say what happened, add pictures if they help, and leave **Attach my plan** ticked so the developer sees your home.
 3. Send it.
 
-An answer from the developer shows in the editor the next time you open it. You can also open an
+An answer from the developer shows in the editor the next time you open it, in the browser you sent the report from:
+the key to the answer is kept there. You can also open an
 [issue on GitHub](https://github.com/Alex-2t/home-twin/issues).
 
 ## The plan is not saved

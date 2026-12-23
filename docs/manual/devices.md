@@ -14,8 +14,9 @@ The list on the left has a section for each Home Assistant area: first the areas
 then **No area**, then areas that no room is linked to. A section's count says how many of its devices are on the plan.
 
 Each row has the device's icon, its name and what it is doing now, for example “Cool · 22°”, “40% open” or **Closed**
-(**No connection** when Home Assistant has no state for it). A placed device has a tick. One not placed says **not in
-the model**, or **no window** for curtains whose room has no window or glass door.
+(**No connection** when Home Assistant has no state for it). A placed device has a tick. Curtains, blinds and door or
+window sensors not placed say **not in the model**, or **no window** for curtains whose room has no window or glass door;
+the other devices only have no tick.
 
 | Home Assistant entity                                               | In Devices                                                    |
 | ------------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -64,7 +65,8 @@ Heating follows `hvac_action` when available. Without it, only the `heat` mode s
 ### Thermostats in 3D
 
 If a thermostat also cools and appears as an air conditioner, tap its model chip in **Devices**,
-choose **Thermostat** and tap the wall.
+choose **Thermostat** and tap the wall. The other way round, a thermostat that cools can be shown as an air conditioner:
+choose **Air conditioner** there.
 
 The big number is the target. A white tick marks the room reading. The smaller line shows the room
 temperature and humidity when available. An arrow leads from measured to target humidity. With two
@@ -111,7 +113,8 @@ enabled, the lights and stationary trails still show which appliances are runnin
 The green ring on the lid stays lit while the humidifier is on. The higher the humidity target within the
 device's range, the brighter the ring. The target percentage wraps around the tank, with the action symbol
 on the base. The label turns around the tank as you orbit the room. From directly above, tilt the view to
-read the side. Zoom out far enough and only the action symbol remains. Tap the appliance to find its
+read the side. Zoom out and a simpler model takes its place: it keeps the target percentage, and from further away only
+a band in the colour of its state. Tap the appliance to find its
 controls and the measured humidity under its name.
 
 | What you see | What the device reports |
