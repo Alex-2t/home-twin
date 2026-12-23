@@ -225,6 +225,19 @@ test('history for 3 hours — 36 points 5 minutes apart; statistics and “Energ
   });
 });
 
+test('the Energy dashboard: a grid meter is read as HA kept it up to 2026.2 and as it does since 2026.3', async () => {
+  const gridOf = async (source: Record<string, unknown>): Promise<string[] | undefined> => {
+    const {h} = fakeHass({ws: () => ({energy_sources: [{type: 'grid', ...source}]})});
+    return (await liveHA(h).energy())?.grid;
+  };
+  const twoMeters = [{stat_energy_from: 'sensor.day'}, {stat_energy_from: 'sensor.night'}];
+  assert.deepEqual(await gridOf({flow_from: twoMeters, flow_to: []}), ['sensor.day', 'sensor.night']);
+  assert.deepEqual(await gridOf({stat_energy_from: 'sensor.grid', stat_energy_to: 'sensor.export'}), [
+    'sensor.grid',
+  ]);
+  assert.deepEqual(await gridOf({stat_energy_from: null, stat_energy_to: 'sensor.export'}), []);
+});
+
 test('plan in HA: written with a delay and a revision number; changed in another window — do not write, ask', async () => {
   let rev = 3;
   let conflicts = 0;
