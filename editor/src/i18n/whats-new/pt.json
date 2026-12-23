@@ -1,4 +1,8 @@
 {
+ "0.9.4": [
+  "Cômodos sem parede entre eles, como cozinha e sala, agora podem ser cômodos separados, cada um com sua área e suas luzes. Toque em Sem parede (N) e clique onde um termina e o outro começa: só um limite tracejado é adicionado.",
+  "Remover parede agora pergunta: Dois cômodos ou Um cômodo. Em Vincular cômodos, Vários cômodos aqui divide um espaço aberto entre suas áreas. Ao unir cômodos, janelas e portas ficam no lugar, mesmo em paredes inclinadas, e uma parede nova nunca termina numa janela."
+ ],
  "0.9.3": [
   "Uma varanda ou um terraço pode ter um telhado próprio. Com a casa já com telhado, toque em + Telhado em Ambiente, em 3D ou na planta, e escolha Uma água ou Plano. Os postes aparecem sozinhos; no de uma água, ajuste a inclinação e para que lado ele cai.",
   "Sob um telhado inclinado ao lado de uma varanda, o topo das paredes não aparece mais como faixas claras."

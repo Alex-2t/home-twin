@@ -1,4 +1,8 @@
 {
+ "0.9.4": [
+  "Kamers zonder muur ertussen, zoals keuken en woonkamer, kunnen nu aparte kamers zijn, elk met een eigen ruimte en lampen. Druk op Geen muur (N) en klik waar de ene eindigt en de volgende begint: er komt alleen een stippellijn.",
+  "Muur verwijderen vraagt nu: Twee kamers of Eén kamer. In Kamers koppelen verdeelt Meerdere kamers hier een open ruimte. Bij het samenvoegen blijven ramen en deuren zitten, ook bij schuine muren, en een nieuwe muur eindigt nooit in een raam."
+ ],
  "0.9.3": [
   "Een balkon, terras of veranda kan een eigen dak krijgen. Heeft het huis een dak, druk er dan in Omgeving op + Dak, in 3D of op de plattegrond, en kies Lessenaarsdak of Plat dak. De palen komen vanzelf; bij een lessenaarsdak kies je de helling en de kant waar het afloopt.",
   "Onder een schuin dak naast een balkon zijn de bovenkanten van de muren niet meer te zien als lichte stroken."
