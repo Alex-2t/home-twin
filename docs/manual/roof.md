@@ -101,18 +101,32 @@ covering's usual colour. A custom colour very close to a swatch is taken as that
 A **Flat roof** has a deck instead: under **Covering**, tap **Bitumen**, **Membrane**, **Gravel** or **Green roof**. It
 has no colour choice.
 
-## Cover a terrace or leave it open
+## Roofs over terraces and balconies
 
-Outdoor rooms with no floor over them can be under the roof or open to the sky. An outdoor room is one with a railing on
-some side (click its outer wall, then **⋯** › **Railing instead of the wall**; see [Walls and rooms](walls-and-rooms.md))
-or one named as outdoors: a balcony, terrace, patio, porch, loggia, veranda or garden.
+Outdoor rooms with no floor over them can be open to the sky, under the house's roof, or have a roof of their own. An
+outdoor room is one with a railing on some side (click its outer wall, then **⋯** › **Railing instead of the wall**; see
+[Walls and rooms](walls-and-rooms.md)) or one named as outdoors: a balcony, terrace, patio, porch, loggia, veranda or
+garden.
 
-At first, an outdoor room with walls all round (a covered patio, a porch, a loggia) is under the roof. One with a
-railing on some side, or a garden, is open. Open ones are outlined with a dashed line and marked **No roof**.
+At first, an outdoor room with walls all round (a covered patio, a porch, a loggia) is under the house's roof. One with
+a railing on some side, or a garden, is open. Open ones are outlined with a dashed line and marked **No roof**.
 
-1. Click (or tap) the outdoor room on the plan. With a mouse it shows **Leave it open** or **Put under the roof** first.
+1. Click (or tap) the outdoor room on the plan. With a mouse it shows **Choose its roof** first.
+2. In the pictures that open beside it, pick **No roof**, **The house’s roof**, **Shed roof** or **Flat roof**.
 
-Tap it again to turn it back. The house's walls beside an open terrace stay under the roof.
+**Shed roof** and **Flat roof** are the room's own roof, apart from the house's:
+
+- A shed roof slopes down away from the house. Set its **Slope** under the pictures: 5° to 30°. **Rotate 90°** turns the way
+  it falls; an arrow on the plan shows it.
+- Posts stand at its open corners, and between them where they are more than 3.6 m apart. Walls up to the ceiling need none.
+- Its covering and colour are the house's roof's. Beside a flat house roof, a shed roof is standing seam.
+- Under an upper floor's wall it rises to that wall. Beside the house's roof it goes on from it, and the house's eaves end
+  there. Its low side stays at least 2.1 m over the floor, so a steep one,
+  or one over walls up to the ceiling, rises over the eaves to the house's slope.
+
+The house's walls beside an open terrace stay under the roof.
+
+<!-- picture: a house with a balcony, the popup open on Shed roof, the balcony's roof on posts in 3D -->
 
 ## Remove the roof
 
@@ -173,7 +187,8 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet are in the wa
 
 ## Good to know
 
-- There is one roof for the whole house: one form, slope, eaves, covering and colour. A lower part that sticks out past
+- There is one roof for the whole house: one form, slope, eaves, covering and colour. Only a terrace or a balcony can have a
+  roof of its own. A lower part that sticks out past
   the floor above (a garage beside a two-storey house) gets its own piece of roof at its own wall height. What lies
   under an upper floor's terrace has no roof: the terrace is its top.
 - The roof is never saved as a shape, only as settings. Move a wall or add a room and the roof follows.
@@ -196,6 +211,9 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet are in the wa
 Open **Environment** and pick a roof form. **Sky island** also offers **Outside** for homes without a roof.
 
 **I moved a wall. Do I have to redo the roof?** No. The roof is built from the walls each time and follows them.
+
+**How do I put a roof over the balcony?** Click the balcony on the plan in **Environment** and pick **Shed roof** or
+**Flat roof**. The house needs a roof first.
 
 **Can the garage have a different roof from the house?** Not a different form: the whole house shares one roof. The
 garage gets its own piece at its own height, and you can change its ends on the plan.

@@ -280,11 +280,12 @@ test('a roof from a file keeps only what is a roof: its colour goes into an attr
         ends: [{at: 'here', kind: 'hip'}],
         gables: [[1]],
         rooms: {'g/r': 'yes'},
+        own: {'g/a': {form: 'dome'}, 'g/b': markup},
         low: 3,
       }),
     ),
   );
-  assert.deepEqual(odd.roof, {form: 'gable'});
+  assert.deepEqual(odd.roof, {form: 'gable', own: {}});
   assert.equal(quietly(() => migrate(withRoof('gable'))).roof, undefined);
   const whole = {
     form: 'hip',
@@ -296,9 +297,12 @@ test('a roof from a file keeps only what is a roof: its colour goes into an attr
     ends: [{at: [1, 2], kind: 'gable'}],
     gables: [[3, 4]],
     rooms: {'g/r': false},
+    own: {'g/t': {form: 'shed', pitch: 10, low: [2, 0]}, 'g/b': {form: 'flat'}},
     low: [0, 1],
   };
   assert.deepEqual(migrate(withRoof(structuredClone(whole))).roof, whole);
+  const oddOwn = {form: 'gable', own: {'g/t': {form: 'shed', pitch: 'steep', low: 'here'}}};
+  assert.deepEqual(quietly(() => migrate(withRoof(oddOwn))).roof?.own, {'g/t': {form: 'shed'}});
   // read by itself, past the file: the usual colour and covering stand in for what is none
   assert.equal(roofColour({form: 'gable', color: markup}), roofColour({form: 'gable'}));
   assert.equal(coveringOf({form: 'gable', covering: 'gold' as RoofCovering}), 'tiles');

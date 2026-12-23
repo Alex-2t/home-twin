@@ -800,6 +800,18 @@ export type RoofEndKind = 'gable' | 'hip' | 'halfHip' | 'dutch';
 /** What a flat roof's deck is: bitumen, a light membrane, gravel, or plants (sedum). */
 export type RoofDeck = 'bitumen' | 'membrane' | 'gravel' | 'green';
 
+/**
+ * A roof an outdoor room has of its own, on posts (core/roof-canopy.ts): one slope falling away from the house, or a flat one.
+ * Its covering is the house's roof's.
+ */
+export interface OwnRoof {
+  form: 'shed' | 'flat';
+  /** The slope, degrees (none: the usual one, gentler over a deep terrace). */
+  pitch?: number;
+  /** It slopes down to the room's side nearest to this point (none: away from the house). */
+  low?: Point;
+}
+
 /** The roof as the person sets it (modes/roof.ts); its shape follows the walls (core/roof-shape.ts). */
 export interface RoofPlan {
   form: RoofForm;
@@ -833,6 +845,8 @@ export interface RoofPlan {
    * with a railing at some edge, or a garden, open), by "floor id/room id" (core/roof.ts roomKey).
    */
   rooms?: Record<string, boolean>;
+  /** The outdoor rooms with a roof of their own (a porch's, a balcony's), by the same key; the house's roof leaves them open. */
+  own?: Record<string, OwnRoof>;
   /** A shed roof: it slopes down to the wall nearest to this point (none: the longest wall). */
   low?: Point;
 }

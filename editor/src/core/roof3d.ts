@@ -7,7 +7,14 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {COVERINGS, coveringOf, DECKS, deckOf, roofColour} from './roof-coverings.ts';
-import {OVER_WALLS, type RoofPlane, type RoofPoint, type RoofRim, type RoofShape} from './roof-shape.ts';
+import {
+  OVER_WALLS,
+  type Canopy,
+  type RoofPlane,
+  type RoofPoint,
+  type RoofRim,
+  type RoofShape,
+} from './roof-shape.ts';
 import type {RoofCovering, RoofDeck, RoofPlan} from './types.ts';
 
 /** The roofing's thickness, the board's depth under an edge, metres. */
@@ -16,6 +23,10 @@ const BOARD = 0.22;
 /** A gutter's and a ridge cap's radius, metres. */
 const GUTTER_RADIUS = 0.065;
 const CAP_RADIUS = 0.07;
+/** The posts and beams under an outdoor room's own roof, metres. */
+const POST_SIDE = 0.12;
+const BEAM_WIDTH = 0.1;
+const BEAM_HEIGHT = 0.16;
 
 /** The walls' outer finish (scene.ts facadeMat's colour), the boards' and the gutters'. */
 const WALL_COLOUR = 0xece8e0;
@@ -528,16 +539,55 @@ export function roofRims(roof: THREE.Object3D): readonly RoofRim[] {
   return rims.get(roof) ?? [];
 }
 
-/** The whole roof (every part of the home's) as one group, covered as the roof says. */
+/** A square post or beam from a to b, `width` by `height` across, its top edge along the line for a beam. */
+function timberGeometry(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  width: number,
+  height: number,
+): THREE.BufferGeometry {
+  const geometry = new THREE.BoxGeometry(width, height, a.distanceTo(b));
+  const middle = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+  geometry.applyMatrix4(new THREE.Matrix4().lookAt(b, a, new THREE.Vector3(0, 1, 0)).setPosition(middle));
+  return geometry;
+}
+
+/** An outdoor room's own roof's posts and beams, under its roofing. */
+function timbersOf({posts, beams}: Canopy): THREE.BufferGeometry[] {
+  const pieces: THREE.BufferGeometry[] = [];
+  for (const {at, from, to} of posts) {
+    const top = to - THICKNESS - BEAM_HEIGHT / 2;
+    const post = new THREE.BoxGeometry(POST_SIDE, top - from, POST_SIDE);
+    const [x, y, z] = world([at[0], at[1], (from + top) / 2]).toArray();
+    pieces.push(post.translate(x, y, z));
+  }
+  const drop = new THREE.Vector3(0, -THICKNESS - BEAM_HEIGHT / 2, 0);
+  for (const [a, b] of beams)
+    pieces.push(timberGeometry(world(a).add(drop), world(b).add(drop), BEAM_WIDTH, BEAM_HEIGHT));
+  return pieces;
+}
+
+/** The whole roof (every part of the home's, then the outdoor rooms' own ones) as one group, covered as the roof says. */
 export function roofObject(shapes: RoofShape[], roof: RoofPlan): THREE.Group {
-  const covering = coveringOf(roof);
-  const colour = roofColour(roof);
   const group = new THREE.Group();
   group.name = 'roof';
   rims.set(
     group,
     shapes.flatMap(shape => [...shape.eaves, ...shape.rakes]),
   );
+  addShapes(
+    group,
+    shapes.filter(shape => !shape.canopy),
+    roof,
+  );
+  for (const shape of shapes) if (shape.canopy) addShapes(group, [shape], shape.canopy.look);
+  return group;
+}
+
+/** Puts these shapes into the roof's group, one mesh for each finish. */
+function addShapes(group: THREE.Group, shapes: RoofShape[], roof: RoofPlan): void {
+  const covering = coveringOf(roof);
+  const colour = roofColour(roof);
   const roofing: THREE.BufferGeometry[] = [];
   const decks: THREE.BufferGeometry[] = [];
   const undersides: THREE.BufferGeometry[] = [];
@@ -546,12 +596,14 @@ export function roofObject(shapes: RoofShape[], roof: RoofPlan): THREE.Group {
   const copings: THREE.BufferGeometry[] = [];
   const bars: THREE.BufferGeometry[] = [];
   const caps: THREE.BufferGeometry[] = [];
+  const timbers: THREE.BufferGeometry[] = [];
   for (const shape of shapes) {
+    if (shape.canopy) timbers.push(...timbersOf(shape.canopy));
     for (const plane of shape.planes) {
       if (plane.slope > 0) roofing.push(planeGeometry(plane, 0, false));
       else decks.push(planeGeometry(plane, 0, false));
-      // a flat roof's deck lies inside its parapet: no underside to show
-      if (plane.slope > 0) undersides.push(planeGeometry(plane, THICKNESS, true));
+      // the house's flat deck lies inside its parapet: no underside to show
+      if (plane.slope > 0 || shape.canopy) undersides.push(planeGeometry(plane, THICKNESS, true));
     }
     for (const rim of [...shape.eaves, ...shape.rakes]) boards.push(boardGeometry(rim));
     for (const wall of shape.walls) upright.push(wallGeometry(wall));
@@ -579,8 +631,8 @@ export function roofObject(shapes: RoofShape[], roof: RoofPlan): THREE.Group {
     meshOf(copings, trim(), 'copings'),
     meshOf(bars, gutters(), 'gutters'),
     meshOf(caps, capMaterial(covering, colour), 'ridge caps'),
+    meshOf(timbers, trim(), 'posts'),
   ]) {
     if (mesh) group.add(mesh);
   }
-  return group;
 }

@@ -145,6 +145,20 @@ export interface RoofShape {
   edges: RoofEdge[];
   /** The roof's outline seen from above: its eaves. */
   outline: Point[][];
+  /** An outdoor room's own roof (core/roof-canopy.ts); none: the house's. */
+  canopy?: Canopy;
+}
+
+/** What an outdoor room's own roof has besides its planes. */
+export interface Canopy {
+  /** Its form and covering, as a roof's. */
+  look: RoofPlan;
+  /** The terrace with its own walls or railings: the house's eaves over it give way (roof-canopy.ts givenWay). */
+  over: Point[];
+  /** The posts it stands on, each from the floor up to the roofing's top. */
+  posts: {at: Point; from: number; to: number}[];
+  /** The beams from post to post, along the roofing's top. */
+  beams: [RoofPoint, RoofPoint][];
 }
 
 /** The usual slope of each form, degrees. */

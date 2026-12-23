@@ -3177,11 +3177,13 @@ html[data-theme='dark'] .ul-thumb {
   border: 3px solid var(--line);
   border-top-color: var(--acc);
   border-radius: 50%;
-  animation: storey-turn .85s linear infinite;
+  animation: storey-turn 0.85s linear infinite;
   will-change: transform;
 }
 @keyframes storey-turn {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .storey-wait i {
@@ -4424,10 +4426,13 @@ a.gcard:focus-visible {
   font-size: 14px;
   font-weight: 500;
 }
-.loading-reload, .loading[data-ex] .loading-message, .loading[data-error] .loading-bar {
+.loading-reload,
+.loading[data-ex] .loading-message,
+.loading[data-error] .loading-bar {
   display: none;
 }
-.loading[data-boot] .loading-reload, .loading[data-error] .loading-reload {
+.loading[data-boot] .loading-reload,
+.loading[data-error] .loading-reload {
   display: flex;
   margin: 12px auto 0;
   color: var(--acc);
@@ -4437,7 +4442,9 @@ a.gcard:focus-visible {
   animation: loading-retry 0s 15s forwards;
 }
 @keyframes loading-retry {
-  to { visibility: visible; }
+  to {
+    visibility: visible;
+  }
 }
 .loading-card {
   width: 132px;
@@ -10449,6 +10456,12 @@ button.pic-reload-btn {
 }
 .roof-end-pop .roof-ends {
   width: 220px;
+}
+/* an outdoor room's roofs: under the pictures, a slope of its own */
+.roof-room {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 /* an end's picture is the home seen from it: larger, so its few lines tell the kinds apart */
 .roof-end-pop .roof-ends svg {

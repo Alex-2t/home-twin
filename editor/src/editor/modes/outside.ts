@@ -6,8 +6,9 @@
 // a mansard), its eaves, its covering and the covering's colour (a flat roof: its deck). A wing's end pressed on the plan
 // offers its four kinds as pictures beside it (a gable, a hip, a half-hip, a Dutch gable); on a shed roof the wall pressed
 // is the one it slopes down to. "Rotate 90°" turns a gable roof's ridge across the house (as Live Home 3D's roof orientation
-// does), and any other wall the roof can stand a gable on takes one by a press (core/roof-turn.ts). An outdoor room pressed is covered by the roof or left open (a patio's frame left bare as a
-// pergola, an open terrace given a roof). As the market's planners that do roofs best (Live Home 3D's roof assistant,
+// does), and any other wall the roof can stand a gable on takes one by a press (core/roof-turn.ts). An outdoor room pressed
+// offers its roofs as pictures: none (a patio's frame left bare as a pergola), the house's, or one of its own on posts, a slope
+// away from the house or a flat one (core/roof-canopy.ts), its slope and the way it falls set beside them. As the market's planners that do roofs best (Live Home 3D's roof assistant,
 // Homestyler's "Auto Add Roof", Home Designer's per-wall gables and Dutch gables, SketchUp's Instant Roof).
 
 import {N, t} from '../../i18n/i18n.ts';
@@ -19,6 +20,7 @@ import {
   type OutdoorPart,
   type RoofTurns,
 } from '../../core/roof.ts';
+import {canopyPitch, canopyTurned} from '../../core/roof-canopy.ts';
 import {
   atEnd,
   middleOf,
@@ -54,7 +56,15 @@ import {pointIn} from '../../core/geometry.ts';
 import {$, closePop, el, esc, panelPop, find, settingTip} from '../ui.ts';
 import {icon} from '../icons.ts';
 import {FONT, pal} from '../draw.ts';
-import type {Point, RoofCovering, RoofDeck, RoofEndKind, RoofForm, RoofPlan} from '../../core/types.ts';
+import type {
+  OwnRoof,
+  Point,
+  RoofCovering,
+  RoofDeck,
+  RoofEndKind,
+  RoofForm,
+  RoofPlan,
+} from '../../core/types.ts';
 import type {Editor, OutsideMode} from '../editor-types.ts';
 
 /** How near (screen pixels) a press must be to a wall of the roof to be that wall's. */
@@ -110,6 +120,26 @@ const END_KINDS: Array<[kind: RoofEndKind, label: string, picture: string]> = [
       '<path d="M4 24 V15 H16 V24"/><path d="M4 15 L9.6 9.1 H15 L16 15"/><path d="M9.6 9.1 L12.3 5 L15 9.1"/><path d="M12.3 5 L22 1 L28 10 L16 15"/>',
   ],
 ];
+
+/** What an outdoor room may have over it: nothing, the house's roof, or a roof of its own of this form. */
+type RoomRoof = 'none' | 'house' | OwnRoof['form'];
+
+/** The house from the side in an outdoor room's pictures, the room on its right. */
+const HOUSE_SIDE = '<path d="M2 12 L10 4 L18 12"/><path d="M4 10.5 V23 H16 V10.5"/>';
+
+const ROOM_ROOFS: Array<[kind: RoomRoof, label: string, picture: string]> = [
+  ['none', N('No roof'), HOUSE_SIDE + '<path d="M16 17 H28 V23 H16"/><path d="M20 17 V23 M24 17 V23"/>'],
+  [
+    'house',
+    N('The house’s roof'),
+    '<path d="M2 12 L10 4 L30 14.5"/><path d="M4 10.5 V23 H28 V13.5"/><path d="M16 7.5 V23"/>',
+  ],
+  ['shed', N('Shed roof'), HOUSE_SIDE + '<path d="M16 11 L30 16"/><path d="M27.5 15.5 V23 H16"/>'],
+  ['flat', N('Flat roof'), HOUSE_SIDE + '<path d="M16 12.5 H30"/><path d="M27.5 12.5 V23 H16"/>'],
+];
+
+/** The slopes offered for an outdoor room's own roof, degrees. */
+const ROOM_PITCHES = [5, 10, 15, 20, 30];
 
 /** Nothing to turn: a flat or a shed roof, or not worked out yet. */
 const NO_TURNS: RoofTurns = {across: null, isAcross: false, walls: []};
@@ -377,11 +407,7 @@ export function outsideMode(ed: Editor): OutsideMode {
       };
       box.append(button);
     }
-    // the popup opens at a point: a mark there for it to hang from, gone once it is placed
-    const anchor = el(`<span class="roof-end-anchor" style="left:${x}px;top:${y}px"></span>`);
-    document.body.append(anchor);
-    panelPop(anchor, box, 'roof-end-pop');
-    anchor.remove();
+    popAt(box, x, y);
   }
 
   /** The wall under the pointer that a press would change; null: none there. */
@@ -404,22 +430,100 @@ export function outsideMode(ed: Editor): OutsideMode {
     return best;
   }
 
-  /** The outdoor room under the pointer that a press would cover or open; null: none there. */
+  /** The outdoor room under the pointer whose roof a press would choose; null: none there. */
   function partAt(point: Point): OutdoorPart | null {
     const plan = roof();
     if (!plan) return null;
     return outdoorParts(ed.plan, plan).find(part => pointIn(point, part.room.polygon)) ?? null;
   }
 
-  /** An outdoor room pressed: the roof covers it or leaves it open; the choice is kept only where it differs from its kind's. */
-  function turnPart(part: OutdoorPart): void {
+  /** What an outdoor room has over it now. */
+  function roomRoofOf(part: OutdoorPart): RoomRoof {
+    if (part.own) return part.own.form;
+    return part.covered ? 'house' : 'none';
+  }
+
+  /**
+   * An outdoor room given a roof, or none. The house's roof over it, or its being open, is kept only where it differs from its
+   * kind's.
+   */
+  function setRoomRoof(part: OutdoorPart, wanted: 'none' | 'house' | OwnRoof): void {
     const plan = roof();
     if (!plan) return;
-    const wanted = !part.covered;
     const rooms = {...plan.rooms};
-    if (wanted === coveredUsually(part.room)) delete rooms[part.key];
-    else rooms[part.key] = wanted;
-    change({rooms: Object.keys(rooms).length ? rooms : undefined});
+    const own = {...plan.own};
+    delete rooms[part.key];
+    delete own[part.key];
+    if (typeof wanted === 'object') own[part.key] = wanted;
+    else if ((wanted === 'house') !== coveredUsually(part.room)) rooms[part.key] = wanted === 'house';
+    change({
+      rooms: Object.keys(rooms).length ? rooms : undefined,
+      own: Object.keys(own).length ? own : undefined,
+    });
+  }
+
+  /** The outdoor room as it is now, after a change of its roof. */
+  function partAgain(key: string): OutdoorPart | null {
+    const plan = roof();
+    return (plan && outdoorParts(ed.plan, plan).find(part => part.key === key)) ?? null;
+  }
+
+  /** An outdoor room pressed: its roofs as pictures beside the pointer; a slope of its own is set there too. */
+  function chooseRoomRoof(pressed: OutdoorPart, x: number, y: number): void {
+    const box = el(`<div class="roof-room"></div>`);
+    const fill = (part: OutdoorPart): void => {
+      const now = roomRoofOf(part);
+      const forms = el(`<div class="roof-forms roof-ends"></div>`);
+      for (const [kind, label, picture] of ROOM_ROOFS) {
+        const chosen = kind === now;
+        const button = el(
+          `<button class="${chosen ? 'on' : ''}" aria-pressed="${chosen}"><svg viewBox="0 0 32 26" width="38" height="31" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">${picture}</svg><span>${esc(t(label))}</span></button>`,
+        );
+        button.onclick = () => {
+          if (kind === now) return;
+          set(kind === 'none' || kind === 'house' ? kind : {form: kind});
+        };
+        forms.append(button);
+      }
+      box.replaceChildren(forms);
+      if (part.own?.form === 'shed') box.append(...slopeOf(part, part.own));
+    };
+    const set = (wanted: 'none' | 'house' | OwnRoof): void => {
+      const before = partAgain(pressed.key);
+      if (!before) return;
+      setRoomRoof(before, wanted);
+      const after = partAgain(pressed.key);
+      if (after) fill(after);
+    };
+    /** The slope of a roof of its own: how steep, and turned by a quarter. */
+    const slopeOf = (part: OutdoorPart, own: OwnRoof): HTMLElement[] => {
+      const pitch = canopyPitch(part.place, own);
+      const steps = el(`<div class="seg roof-seg"></div>`);
+      for (const step of ROOM_PITCHES) {
+        const button = el(`<button class="${step === pitch ? 'on' : ''}">${step}°</button>`);
+        button.onclick = () => set({...own, pitch: step});
+        steps.append(button);
+      }
+      const turn = el(
+        `<button class="roof-turn">${icon('rotate', 18)}<span>${esc(t('Rotate 90°'))}</span></button>`,
+      );
+      turn.onclick = () => set({...own, low: canopyTurned(part.place, own)});
+      return [
+        el(`<div class="roof-row"><span class="roof-label">${esc(t('Slope'))}</span><b>${pitch}°</b></div>`),
+        steps,
+        turn,
+      ];
+    };
+    fill(pressed);
+    popAt(box, x, y);
+  }
+
+  /** A popup hung from a point of the screen: a mark there for it to hang from, gone once it is placed. */
+  function popAt(content: HTMLElement, x: number, y: number): void {
+    const anchor = el(`<span class="roof-end-anchor" style="left:${x}px;top:${y}px"></span>`);
+    document.body.append(anchor);
+    panelPop(anchor, content, 'roof-end-pop');
+    anchor.remove();
   }
 
   m.down = (event, point) => {
@@ -432,7 +536,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     }
     const part = partAt(point);
     if (!part) return false;
-    turnPart(part);
+    chooseRoomRoof(part, event.clientX, event.clientY);
     return true;
   };
   m.move = (_event, point) => {
@@ -504,7 +608,8 @@ export function outsideMode(ed: Editor): OutsideMode {
       // the roof seen from above, as a roof plan: each slope in the covering's colour, lit from the top left (the slopes
       // facing it lighter), so its shape reads at a glance; the walls under it show faintly through
       // (a dark covering lifted towards grey, or a slate or metal roof would vanish on the dark plan)
-      const [red, green, blue] = rgbOf(planColour(plan)).map(value => value * 0.7 + 150 * 0.3);
+      const colour = planColour(shape.canopy?.look ?? plan);
+      const [red, green, blue] = rgbOf(colour).map(value => value * 0.7 + 150 * 0.3);
       for (const plane of shape.planes) {
         const down = [-plane.up[0], -plane.up[1]];
         const facing = plane.slope ? down[0] * LIGHT[0] + down[1] * LIGHT[1] : 0.3;
@@ -535,6 +640,7 @@ export function outsideMode(ed: Editor): OutsideMode {
       g.setLineDash([5, 4]);
       for (const [a, b] of shape.valleys) line([a[0], a[1]], [b[0], b[1]]);
       g.setLineDash([]);
+      if (shape.canopy) downArrow(shape);
       // the walls a press changes: an end that is not a plain hip (or a shed's low wall) bold, the others a thin dash; the one
       // under the pointer lit
       const turnable = shape === shapesDrawn[0] ? turnsNow().walls.map(choice => choice.edge) : [];
@@ -568,19 +674,40 @@ export function outsideMode(ed: Editor): OutsideMode {
     // the outdoor rooms: one left open outlined and named so, the one under the pointer lit with what a press does
     for (const part of outdoorParts(ed.plan, plan)) {
       const lit = hoveredPart === part.key;
-      if (part.covered && !lit) continue;
+      const isRoofed = part.covered || !!part.own;
+      if (isRoofed && !lit) continue;
       g.strokeStyle = lit ? pal.acc : 'rgba(255,255,255,0.55)';
       g.lineWidth = lit ? 2.5 : 1.5;
-      g.setLineDash(part.covered ? [] : [6, 5]);
+      g.setLineDash(isRoofed ? [] : [6, 5]);
       g.beginPath();
       v.path(part.room.polygon, true);
       g.stroke();
       g.setLineDash([]);
       const [x, y] = v.S(boxMiddle(part.room.polygon));
-      const label = lit ? (part.covered ? t('Leave it open') : t('Put under the roof')) : t('No roof');
+      const label = lit ? t('Choose its roof') : t('No roof');
       chip(label, x, y, lit ? pal.acc : 'rgba(20,22,26,0.82)');
     }
     g.restore();
+
+    /** An arrow the way an outdoor room's own roof falls, in its middle. */
+    function downArrow(shape: RoofShape): void {
+      const [{up, slope}] = shape.planes;
+      if (!slope) return;
+      const [x, y] = v.S(boxMiddle(shape.outline[0]));
+      // the screen's y runs down, the plan's up
+      const way: Point = [-up[0], up[1]];
+      const tip: Point = [x + way[0] * 14, y + way[1] * 14];
+      g.strokeStyle = 'rgba(255,255,255,0.85)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(x - way[0] * 14, y - way[1] * 14);
+      g.lineTo(...tip);
+      for (const side of [1, -1]) {
+        g.moveTo(...tip);
+        g.lineTo(tip[0] - way[0] * 7 - way[1] * 5 * side, tip[1] - way[1] * 7 + way[0] * 5 * side);
+      }
+      g.stroke();
+    }
 
     /** A label in a rounded chip, its middle at x, y (screen pixels). */
     function chip(label: string, x: number, y: number, colour: string): void {
@@ -607,7 +734,7 @@ export function outsideMode(ed: Editor): OutsideMode {
 
   /** Every part of the roof stands on a square: a hip roof there comes to a point. */
   function pyramid(): boolean {
-    const all = currentShapes();
+    const all = currentShapes().filter(shape => !shape.canopy);
     if (!all.length) return false;
     return all.every(shape => {
       const ring = shape.outline[0];
@@ -810,7 +937,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     if (hint) box.append(el(`<p class="roof-hint">${esc(hint)}</p>`));
     if (outdoorParts(ed.plan, plan).length)
       box.append(
-        el(`<p class="roof-hint">${esc(t('Click a terrace or a patio to cover it or leave it open.'))}</p>`),
+        el(`<p class="roof-hint">${esc(t('Click a terrace or a balcony to choose its roof.'))}</p>`),
       );
     const remove = el(`<button class="roof-remove">${esc(t('Remove the roof'))}</button>`);
     remove.onclick = () => {

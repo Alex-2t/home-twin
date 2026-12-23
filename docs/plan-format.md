@@ -123,7 +123,10 @@ Additions within version 1, no step needed (an older plan reads as it did):
   run their usual way), on a shed roof
   `low` (a point on the wall it slopes down to), and `rooms`: an outdoor room the roof covers (`true`) or leaves open
   (`false`) against the usual (one with walls all round covered, one with a railing at some edge or a garden open), keyed
-  by `"<floor id>/<room id>"`. Its shape is not kept: it is built from the walls each time. Without it the home has no
+  by `"<floor id>/<room id>"`, and `own` (since 2026-12-23): the outdoor rooms with a roof of their own on posts, keyed the
+  same way, each `form` (`shed` or `flat`) and on a shed one optionally `pitch` (degrees) and `low` (a point on the side it
+  slopes down to; away from the house without it). An editor that does not know `own` covers such a room or leaves it open as
+  usual. Its shape is not kept: it is built from the walls each time. Without it the home has no
   roof, as before.
 - **A flat or a house (2026-12-17).** `dwelling` is `flat` (a flat in a building) or `house` (a house of its own, which
   has the "Outside" step and a roof). It is asked with the floors when a home is started and changed in the settings.

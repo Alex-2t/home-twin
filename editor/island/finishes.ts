@@ -97,7 +97,7 @@ export function chaletFinishes(): NonNullable<Landscape['finishes']> & {
         const material =
           part.name === 'gable walls'
             ? gable
-            : ['boards', 'underside', 'copings'].includes(part.name)
+            : ['boards', 'underside', 'copings', 'posts'].includes(part.name)
               ? cedar
               : null;
         if (!material) continue;

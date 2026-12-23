@@ -39,7 +39,7 @@ Draw it over a photo of your plan, or let AI read the photo, and every light, do
 - **A dashboard your way**: in the sidebar or as a card on any dashboard. Drag the rooms into your order, make cards of your own, give the hall tablet another view.
 - **A plan in minutes**: trace rooms, walls, doors and windows over a photo of your floor plan, or let AI read the photo for free.
 - **Homes of several floors**: straight, L- and U-shaped and spiral staircases, terraces and balconies; one floor at a time, stacked or side by side.
-- **From outside too**: a gable, hip, shed or flat roof that follows your walls, a garage door that lifts with your opener, day and night by the sun, and the Sky island, where the weather and the season are yours.
+- **From outside too**: a gable, hip, shed or flat roof that follows your walls, a balcony or a porch with a roof of its own on posts, a garage door that lifts with your opener, day and night by the sun, and the Sky island, where the weather and the season are yours.
 - **Furnished and yours**: furniture in many styles, a look for the whole home in one tap, and the lights, switches, curtains, climate devices and sensors you already have in Home Assistant, linked to your areas.
 - **Runs locally**: the plan lives in Home Assistant and in its backups. No account needed, and the plan goes to our server only if you build with AI or report a problem.
 - **Fast on older tablets**: the 3D picture (Auto, Realistic, Light, Economy) steps down by itself on a slow device.
@@ -131,7 +131,7 @@ All 24 projects, side by side: [3D floor plans for Home Assistant compared](http
 - Home Assistant 2024.7 or newer, and a browser with WebGL: Safari 16.2 (iOS and iPadOS 16.2), Chrome 111, Firefox 113 or newer; an older one is told so. Drawing is easiest with a mouse; watching works on any phone or tablet, and two fingers zoom the plan.
 - The editor is for administrators; the dashboard and the card are for everyone in the home (only administrators change scenes and layout).
 - Your lights are placed by you, step by step, also after an AI build: it hangs the lamps it sees, and you say which light each one is. The AI reads a plan of several floors floor by floor and takes one floor's video at a time.
-- Not there yet: a window with a sensor says it is open, but only doors move in 3D; a balcony cannot have a roof of its own; the plot around the house is not drawn.
+- Not there yet: a window with a sensor says it is open, but only doors move in 3D; the plot around the house is not drawn.
 
 ## Roadmap
 

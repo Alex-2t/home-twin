@@ -6,7 +6,7 @@
 // as its walls have it: with walls all round (a patio's posts, a porch, a loggia; the plan's outdoor rooms have walls to the
 // ceiling, their open sides wide openings) it is under the roof, as its frame would stand bare without one; with a railing in
 // place of a wall at some edge (an open terrace), or a garden, it is open. A press on it in the "Outside" step turns it the
-// other way (roof.rooms). What lies under an upper
+// other way (roof.rooms), or gives it a roof of its own (roof.own, core/roof-canopy.ts). What lies under an upper
 // floor's terrace has none. Only the top floor shown gets one: with a floor over the one shown, what is drawn has no roof of
 // its own.
 
@@ -17,6 +17,7 @@ import {wallDefaults} from './plan.ts';
 import {outdoorKind, roomKind} from './overview.ts';
 import {openToSky} from './overhang.ts';
 import {drawableRooms, tryPlanWalls} from './plan-scene.ts';
+import {canopyShape, givenWay, type CanopyPlace} from './roof-canopy.ts';
 import {openRoomCut} from './roof-open-rooms.ts';
 import {roofObject} from './roof3d.ts';
 import {
@@ -32,7 +33,7 @@ import {
 } from './roof-shape.ts';
 import {acrossChoice, gableChoices, markDistance, type AcrossChoice} from './roof-turn.ts';
 import {shownStorey, storeyAsPlan, storeysOf} from './storeys.ts';
-import type {MultiPolygon, Plan, Point, RoofPlan, Room} from './types.ts';
+import type {MultiPolygon, OwnRoof, Plan, Point, RoofPlan, Room} from './types.ts';
 
 /** A part smaller than this gets no roof, metres². */
 const SMALLEST_PART = 2;
@@ -60,8 +61,9 @@ export function roomKey(floorId: string, roomId: string): string {
   return `${floorId}/${roomId}`;
 }
 
-/** Whether the roof covers an outdoor room: as chosen, or by its kind. */
+/** Whether the house's roof covers an outdoor room: as chosen, or by its kind; one with a roof of its own is left to it. */
 function covers(roof: RoofPlan, floorId: string, room: Room): boolean {
+  if (roof.own?.[roomKey(floorId, room.id)]) return false;
   const chosen = roof.rooms?.[roomKey(floorId, room.id)];
   if (chosen !== undefined) return chosen;
   return coveredUsually(room);
@@ -72,8 +74,12 @@ export interface OutdoorPart {
   room: Room;
   /** Its key in roof.rooms (roomKey). */
   key: string;
-  /** The roof covers it now. */
+  /** The house's roof covers it now. */
   covered: boolean;
+  /** The roof of its own it has; null: none. */
+  own: OwnRoof | null;
+  /** What stands round it, for a roof of its own (core/roof-canopy.ts). */
+  place: CanopyPlace;
 }
 
 /** The outdoor rooms a press in the "Outside" step covers or opens: no floor over them, the floor shown's first. */
@@ -84,17 +90,29 @@ export function outdoorParts(plan: Plan, roof: RoofPlan): OutdoorPart[] {
     .sort((a, b) => b.level - a.level);
   const parts: OutdoorPart[] = [];
   const upper: Room[] = [];
-  for (const facts of floors) {
+  let base = 0;
+  floors.forEach((facts, index) => {
     const storey = facts.id === shown.id ? plan : storeyAsPlan(plan, facts.id);
+    if (index > 0) base -= ceilingOf(storey) + STOREY_SLAB;
     const rooms = drawableRooms(storey.rooms);
+    const house = rooms.filter(room => !outdoorRoom(room) || covers(roof, facts.id, room));
+    const above = upper.slice();
+    const isUnderFloor = (point: Point): boolean => above.some(over => pointIn(point, over.polygon));
     for (const room of rooms) {
-      if (!outdoorRoom(room)) continue;
-      const middle = middleOf(room.polygon);
-      if (upper.some(over => pointIn(middle, over.polygon))) continue;
-      parts.push({room, key: roomKey(facts.id, room.id), covered: covers(roof, facts.id, room)});
+      if (!outdoorRoom(room) || isUnderFloor(middleOf(room.polygon))) continue;
+      const key = roomKey(facts.id, room.id);
+      const place: CanopyPlace = {
+        room,
+        house: house.filter(other => other !== room),
+        outer: wallDefaults(storey).outer,
+        floor: base,
+        top: base + ceilingOf(storey) + OVER_WALLS,
+        isUnderFloor,
+      };
+      parts.push({room, key, covered: covers(roof, facts.id, room), own: roof.own?.[key] ?? null, place});
     }
     upper.push(...rooms);
-  }
+  });
   return parts;
 }
 
@@ -142,7 +160,7 @@ export function roofParts(plan: Plan, roof: RoofPlan): RoofPart[] {
       const roofed = rooms.filter(room => !isOpen(room));
       const outdoors = rooms
         .filter(isOpen)
-        .map(room => openRoomCut(room, roofed, wallDefaults(storey).outer));
+        .map(room => openRoomCut(room, roofed, wallDefaults(storey).outer, roof.form !== 'flat'));
       if (outdoors.length) covered = pc.difference(covered, ...outdoors);
       if (above.length) covered = pc.difference(covered, above);
       above = above.length ? pc.union(above, walls.g.footprint) : walls.g.footprint;
@@ -178,7 +196,23 @@ function roofByPart(parts: RoofPart[], roof: RoofPlan): RoofPlan[] {
   return own.map(gables => ({...roof, gables}));
 }
 
-/** The roof's shapes over every part; a part whose roof cannot be built is left out. */
+/** The house's roof beside the outdoor rooms with a roof of their own, and those roofs after it. */
+function withCanopies(house: RoofShape[], plan: Plan, roof: RoofPlan): RoofShape[] {
+  if (!roof.own) return house;
+  // with a floor over the one shown, what is drawn has no roof (roofParts)
+  const level = shownStorey(plan).level;
+  if (storeysOf(plan).some(floor => floor.level > level)) return house;
+  const planes = house.flatMap(shape => shape.planes);
+  const canopies: RoofShape[] = [];
+  for (const {own, place} of outdoorParts(plan, roof)) {
+    const canopy = own && canopyShape(place, own, roof, planes);
+    if (canopy) canopies.push(canopy);
+  }
+  const beside = house.map(shape => canopies.reduce(givenWay, shape));
+  return [...beside, ...canopies];
+}
+
+/** The roof's shapes over every part, then the outdoor rooms' own roofs; a part whose roof cannot be built is left out. */
 export function roofShapes(plan: Plan, roof: RoofPlan, skeletonOf: SkeletonOf): RoofShape[] {
   const shapes: RoofShape[] = [];
   const parts = roofParts(plan, roof);
@@ -187,7 +221,7 @@ export function roofShapes(plan: Plan, roof: RoofPlan, skeletonOf: SkeletonOf): 
     const shape = roofShape(part, roofs[index], skeletonOf);
     if (shape) shapes.push(shape);
   });
-  return shapes;
+  return withCanopies(shapes, plan, roof);
 }
 
 /** A wall that can be made a gable, though no ridge runs into it by itself, and the roof once it is. */

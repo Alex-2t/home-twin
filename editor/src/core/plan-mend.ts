@@ -457,6 +457,15 @@ export class PlanMender {
       'rooms',
       x => isObject(x) && Object.values(x).every(chosen => typeof chosen === 'boolean'),
     );
+    this.dropField(roof, list, 'own', isObject);
+    if (!isObject(roof.own)) return;
+    for (const key of Object.keys(roof.own)) {
+      this.dropField(roof.own, list, key, x => isObject(x) && (x.form === 'shed' || x.form === 'flat'));
+      const own = roof.own[key];
+      if (!isObject(own)) continue;
+      this.dropField(own, list, 'pitch', isNumber);
+      this.dropField(own, list, 'low', isPoint);
+    }
   }
 
   private mendPlanFields(plan: JsonObject): void {

@@ -21,13 +21,13 @@ const SHORTEST_STRETCH = 0.05;
  * A stretch of an open room's edge with the house across the wall: from and to, metres from the edge's start, as far as the
  * house's room goes (past the edge's ends too).
  */
-interface Stretch {
+export interface Stretch {
   from: number;
   to: number;
 }
 
 /** An edge of an outline: its start, its length, its direction and the way out of the room. */
-interface Edge {
+export interface Edge {
   start: Point;
   length: number;
   along: Point;
@@ -54,7 +54,7 @@ function withItsWalls(room: Room, by: number): MultiPolygon {
 }
 
 /** An outline's edges, each with the way out of the room. */
-function edgesOf(polygon: Point[]): Edge[] {
+export function edgesOf(polygon: Point[]): Edge[] {
   // the way out is to the right of an outline that goes counterclockwise
   const side = signedArea(polygon) > 0 ? 1 : -1;
   return polygon.map((start, i): Edge => {
@@ -66,13 +66,13 @@ function edgesOf(polygon: Point[]): Edge[] {
 }
 
 /** A point `s` metres along an edge and `off` metres out of the room. */
-const pointAt = ({start, along, out}: Edge, s: number, off: number): [number, number] => [
+export const pointAt = ({start, along, out}: Edge, s: number, off: number): [number, number] => [
   start[0] + along[0] * s + out[0] * off,
   start[1] + along[1] * s + out[1] * off,
 ];
 
 /** The stretches of an edge, or up to `past` metres past its ends, with one of these rooms across the wall from it. */
-function stretchesBeside(edge: Edge, rooms: Room[], past: number): Stretch[] {
+export function stretchesBeside(edge: Edge, rooms: Room[], past: number): Stretch[] {
   const stretches: Stretch[] = [];
   for (const room of rooms)
     for (const other of edgesOf(room.polygon)) {
@@ -96,9 +96,13 @@ function stretchesBeside(edge: Edge, rooms: Room[], past: number): Stretch[] {
 
 /**
  * What an open outdoor room takes out of the roof over its floor: the room with its own walls, `outer` metres thick, less the
- * walls it shares with the rooms under the roof (`roofed`).
+ * walls it shares with the rooms under the roof (`roofed`). Those walls are thinner than the house's outer ones beside them: a
+ * flat roof ends at their faces on the terrace; a sloped one (`isSloped`) at the line of the outer walls, as an eave runs
+ * straight past a balcony. Set back with the thinner wall, the slope let the tops of the walls beside it through.
  */
-export function openRoomCut(room: Room, roofed: Room[], outer: number): MultiPolygon {
+export function openRoomCut(room: Room, roofed: Room[], outer: number, isSloped = false): MultiPolygon {
+  /** How far into the terrace the roof's edge lies from the rooms' line, metres. */
+  const face = isSloped ? outer - WALL.inner : WALL.inner;
   // the terrace's own walls stand `outer` thick, WALL.inner of it on the room's side
   const grown = outer - WALL.inner + CUT_MARGIN;
   const whole = withItsWalls(room, grown);
@@ -118,7 +122,7 @@ export function openRoomCut(room: Room, roofed: Room[], outer: number): MultiPol
     const [first, second] = [edges[before], edges[after]];
     // a corner of the house standing into the terrace: its walls end at each other's faces
     const isInnerCorner = first.along[0] * second.out[0] + first.along[1] * second.out[1] < 0;
-    if (isInnerCorner) return WALL.inner;
+    if (isInnerCorner) return face;
     // the house all round this corner, or its wall longer than the edge: past everything the cut takes there
     return isBesideToo ? reach : Math.min(reach, outerFace);
   };
@@ -132,8 +136,8 @@ export function openRoomCut(room: Room, roofed: Room[], outer: number): MultiPol
       const start = -pastCorner(previous, i, from, besideBefore);
       const end = edge.length + pastCorner(i, next, edge.length - to, besideAfter);
       const corners = [
-        pointAt(edge, start, -WALL.inner),
-        pointAt(edge, end, -WALL.inner),
+        pointAt(edge, start, -face),
+        pointAt(edge, end, -face),
         pointAt(edge, end, reach),
         pointAt(edge, start, reach),
       ];
