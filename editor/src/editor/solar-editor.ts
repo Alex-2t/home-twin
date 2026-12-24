@@ -377,7 +377,7 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
       head,
       isPower
         ? t('Panels on the roof, with the power they make now and the energy today.')
-        : t('Collectors on the roof that heat water, with its temperature over them.'),
+        : t('Collectors on the roof that heat water, with its temperature on them.'),
     );
     box.append(head);
     box.append(...own.map(({index}) => blockRow(index)));

@@ -3,9 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  powerReading,
   solarPower,
   solarReader,
-  solarSignText,
   solarSources,
   solarToday,
   type SolarHa,
@@ -145,18 +145,19 @@ test('the reader asks once, then again when the energy is old or a new day begin
   assert.deepEqual(reader.read(), {power: null, today: null});
 });
 
-test('the sign says what is known', () => {
-  assert.deepEqual(solarSignText({power: 3.24, today: 14.63}), {
-    main: '3.2 kW',
+test('what is lit on the panels is what is known: the power, or the energy alone', () => {
+  assert.deepEqual(powerReading({power: 3.24, today: 14.63}), {
+    value: '3.2',
+    unit: 'kW',
     more: '14.6 kWh today',
     isOn: true,
-    picture: 'sun',
   });
-  assert.deepEqual(solarSignText({power: 0, today: null}), {
-    main: '0 kW',
-    more: null,
+  assert.deepEqual(powerReading({power: 0, today: null}), {value: '0', unit: 'kW', more: null, isOn: false});
+  assert.deepEqual(powerReading({power: null, today: 14.63}), {
+    value: '14.6',
+    unit: 'kWh',
+    more: 'Energy today',
     isOn: false,
-    picture: 'sun',
   });
-  assert.equal(solarSignText({power: null, today: null}), null);
+  assert.equal(powerReading({power: null, today: null}), null);
 });

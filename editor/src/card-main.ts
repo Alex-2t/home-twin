@@ -21,7 +21,7 @@ import {
 } from './core/storeys.ts';
 import {bindIsland} from './editor/island.ts';
 import {solarReader} from './editor/solar-output.ts';
-import {solarSigns} from './editor/solar-water.ts';
+import {solarReadings} from './editor/solar-water.ts';
 import {createView} from './core/scene.ts';
 import {dashboardPath} from './core/dashboards.ts';
 import {roofIn3d, roofKey, roofShapes, solarIn3d, solarKey} from './core/roof.ts';
@@ -267,7 +267,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     },
     themeName: () => (themeDark ? 'dark' : 'light'),
     picture,
-    // the sign over the solar panels and the panel's chip: asked for again once Home Assistant answers
+    // what is lit on the solar panels and the panel's chip: asked for again once Home Assistant answers
     solarOutput: solarReader({
       ha,
       plan: () => ed.plan,
@@ -614,7 +614,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     view.setBelowLit?.(lit);
   }
   function showSolar(): void {
-    view.setSolarSigns(solarSigns(ed.solarOutput.read(), ha, ed.plan.roof?.solar));
+    view.setSolarReadings(solarReadings(ed.solarOutput.read(), ha, ed.plan.roof?.solar));
   }
   // what changes with HA states: curtains and doors open, air conditioners blow, readings on the walls
   function live(): void {

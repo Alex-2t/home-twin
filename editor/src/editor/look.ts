@@ -121,7 +121,7 @@ import {modelTaps} from '../look/model-tap.ts';
 import {lampTipSpot, lampUnder, lampsOnScreen} from '../look/lamp-tap.ts';
 import type {LampOnScreen, ScreenSpot} from '../look/lamp-tap.ts';
 import {roomAt} from './ai-pins.ts';
-import {solarSignText} from './solar-output.ts';
+import {powerReading} from './solar-output.ts';
 import type {SolarUse} from '../core/solar-kinds.ts';
 import type {EventItem, EventState} from '../look/home-events.ts';
 import type {
@@ -1019,8 +1019,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   /** The power the solar panels make, for their chip; null: none now, or not known. */
   function solarNow(): string | null {
-    const said = solarSignText(ed.solarOutput.read());
-    return said?.isOn ? said.main : null;
+    const said = powerReading(ed.solarOutput.read());
+    return said?.isOn ? `${said.value} ${said.unit}` : null;
   }
   function nowChips(M: LookModel): void {
     chips = activeChips({

@@ -6,6 +6,8 @@ import {dashboardCopyName, dashboardPath, environmentOf} from '../core/dashboard
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {chimneySpot} from '../../island/chimney-spot.ts';
+import type {LaidBlock} from '../core/solar-panels.ts';
 import {islandFootprint} from '../../island/framing.ts';
 import {addStorey, withStoreyShown} from '../core/storeys.ts';
 import {emptyPlan} from '../core/plan.ts';
@@ -588,4 +590,30 @@ test('card skies follow the selected dashboard, home clock and live condition in
   delete ed.plan.islandCondition;
   assert.equal(sky().weather.fog, 1);
   assert.equal(sky().ground.snow, 0);
+});
+
+test('the island’s chimney stands clear of the solar panels, and where it always did without them', () => {
+  // two slopes of 10 × 4 m on the plan meeting in a ridge
+  const corners = [
+    [0, 3, 0],
+    [10, 3, 0],
+    [10, 6, -4],
+    [0, 6, -4],
+    [10, 3, -8],
+    [0, 3, -8],
+  ];
+  const faces = [0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5];
+  const roof = new THREE.BufferGeometry();
+  roof.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
+  roof.setIndex(faces);
+  const panelsAt = (y: number, up: 1 | -1, length: number): Pick<LaidBlock, 'panels'> => ({
+    panels: [{middle: [5, y, 4.5], along: [1, 0, 0], up: [0, up * 0.8, 0.6], width: 9.6, length}],
+  });
+  const bare = chimneySpot(roof, []);
+  assert.ok(bare);
+  const besidePanels = chimneySpot(roof, [panelsAt(2, 1, 4.6)]);
+  assert.ok(besidePanels && besidePanels.z < -4.3, 'on the other slope');
+  const lowOnBoth = chimneySpot(roof, [panelsAt(1.3, 1, 2), panelsAt(6.7, -1, 2)]);
+  assert.ok(lowOnBoth && lowOnBoth.y > 4.5, 'over the panels, near the ridge');
+  assert.equal(chimneySpot(roof, [panelsAt(4, 1, 40)]), null, 'no room at all: no chimney');
 });

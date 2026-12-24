@@ -165,20 +165,24 @@ of the plan at first (its top south of the equator).
 
 ### What the panels make
 
-A sign over the panels in 3D shows the power they make now and, under it, the energy since midnight. The numbers come from
-Home Assistant.
+The panels show it themselves: the power they make now is lit under their glass in 3D, with the energy since midnight in small
+type under it. At night, when they make nothing, the numbers go dim. They come from Home Assistant.
+
+The numbers turn with the house, so they are not upside down from any side, and with panels on several slopes they are on the
+group that reads best from where you look. From behind the roof, where the panels are not seen, there are none. When the house
+is small on the screen only the power is shown; zoom in for today's energy.
 
 If your solar panels are in Home Assistant's own Energy dashboard, there is nothing to set: **Power now** and **Energy
 today** say **From the Energy dashboard**, and all its solar sources are added up. Otherwise, or to show other sensors, pick
 them there. The energy sensor may count from zero each day or for its whole life; both are shown as today's.
 
-- With no power sensor the sign shows the energy alone, and with no energy sensor the power alone. With neither there is no
-  sign.
+- With no power sensor the panels show the energy alone, and with no energy sensor the power alone. With neither they show
+  nothing.
 - The Energy dashboard may not name a power sensor. Then the one on the same device as the energy meter is taken, if that
   device has just one. For several inverters, the power is shown only when it is known for each of them.
 - The energy is read every five minutes, as Home Assistant records it.
 
-The panels and the sign are part of the roof: they are seen where the roof is, and lift off with it when you zoom in. On the
+The panels and their numbers are part of the roof: they are seen where the roof is, and lift off with it when you zoom in. On the
 [dashboard](dashboard.md), a tap on them opens their sensor in Home Assistant, and **Now** has a chip with the power while
 they make any.
 
@@ -199,15 +203,16 @@ what is on your roof:
 Tubes and the kinds with a tank work one way up only, so on a slope they have no **Rotate 90°**. On a flat roof the collectors
 stand on frames, steeper than panels do.
 
-To see the water over the collectors, pick its sensors under them in the side panel:
+The collectors can show how warm the water is, lit on them as the power is on the panels. Pick the sensors under them in the
+side panel:
 
-- **Water temperature**: a temperature sensor of the tank, or a water heater. The sign says "Water 54°".
-- **Collector temperature**: the sensor on the collectors themselves. It stands under the water's: "Collector 71°".
+- **Water temperature**: a temperature sensor of the tank, or a water heater. It is the large number.
+- **Collector temperature**: the sensor on the collectors themselves. It is the small line under the water's: "Collector 71°".
 
-Either is enough; with neither there is no sign. The drop on the sign is lit while the collectors are warmer than the water,
+Either is enough; with neither there are no numbers. They are lit while the collectors are warmer than the water,
 which is when the sun can heat it. On the [dashboard](dashboard.md) a tap on the collectors opens the water's sensor.
 
-<!-- picture: a house from outside with 12 panels on the slope, the sign over them with the power and today's energy -->
+<!-- picture: a house from outside with 12 panels on the slope, the power and today's energy lit on them -->
 
 ## Remove the roof
 

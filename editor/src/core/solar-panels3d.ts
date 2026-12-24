@@ -1,7 +1,8 @@
 // The solar panels and the collectors on the roof in 3D (D-153): core/solar-panels.ts says where each lies, this file makes
 // them: a panel is a dark glass face with its cells and thin wires, a frame round it, the rails under it on a slope, a rack on
 // a flat roof; what heats water is in solar-heaters3d.ts. They are one group that stands with the roof and goes with it
-// (scene.ts setSolar), with a group of its own for what makes power and what heats water: each has its sign.
+// (scene.ts setSolar), with a group of its own for what makes power and what heats water: each has its
+// reading (solar-display3d.ts).
 
 import * as THREE from 'three';
 import {SOLAR_UNITS, type SolarKind, type SolarUse} from './solar-kinds.ts';
@@ -120,27 +121,10 @@ function addBlock(pieces: SolarPieces, block: LaidBlock, isChosen: boolean): voi
   }
 }
 
-/** How high over the middle of the largest block the sign stands, metres (core/solar-sign.ts). */
-const SIGN_OVER = 0.25;
-
-/** Where the sign of these blocks stands, in the 3D. */
-function signSpot(blocks: LaidBlock[]): THREE.Vector3 {
-  const areaOf = ({panels}: LaidBlock): number =>
-    panels.reduce((sum, {width, length: long}) => sum + width * long, 0);
-  const largest = blocks.reduce((best, block) => (areaOf(block) > areaOf(best) ? block : best));
-  const {height, use} = SOLAR_UNITS[largest.kind];
-  const [x, y, h] = largest.middle;
-  if (use === 'power') return toWorld([x, y, h + height + SIGN_OVER]);
-  // collectors are few and small, and a tank is at their top: the sign stands over their highest edge, off all of them
-  const top = largest.panels.reduce((best, panel) => (panel.middle[2] > best.middle[2] ? panel : best));
-  const half = top.length / 2;
-  return toWorld([x + top.up[0] * half, y + top.up[1] * half, top.middle[2] + top.up[2] * half + height]);
-}
-
-/** What one use's group keeps in its userData: what it is for, and where its sign stands. */
+/** What one use's group keeps in its userData: what it is for, and its blocks as they lie. */
 export interface SolarGroupFacts {
   solarUse: SolarUse;
-  signSpot: THREE.Vector3;
+  blocks: LaidBlock[];
 }
 
 /**
@@ -157,7 +141,7 @@ export function solarObject(blocks: LaidBlock[], chosen?: number | null): THREE.
     for (const block of own) addBlock(pieces, block, block.index === chosen);
     const group = new THREE.Group();
     group.name = `solar ${use}`;
-    const facts: SolarGroupFacts = {solarUse: use, signSpot: signSpot(own)};
+    const facts: SolarGroupFacts = {solarUse: use, blocks: own};
     Object.assign(group.userData, facts);
     group.add(...pieces.meshes());
     all.add(group);

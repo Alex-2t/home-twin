@@ -46,7 +46,7 @@ import {icon, fillIcons} from './icons.ts';
 import {roomsMode, drawRect} from './modes/rooms.ts';
 import {outsideMode} from './modes/outside.ts';
 import {solarReader} from './solar-output.ts';
-import {solarSigns} from './solar-water.ts';
+import {solarReadings} from './solar-water.ts';
 import {roofIn3d, roofKey, roofShapes, solarIn3d, solarKey} from '../core/roof.ts';
 import type {RoofShape} from '../core/roof-shape.ts';
 import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from '../core/roof-skeleton.ts';
@@ -888,7 +888,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   ed.sensorSpots = (plan = ed.plan, moving = ed.drag?.S?.id) =>
     planSpots(plan, ed.sensorCtx(), {moving, cam: ed.view.homeCam?.(), roomView});
   ha.onState?.(() => ed.update());
-  // what the solar panels make: the sign over them, the dashboard's panel, and the sensors named in the Environment step
+  // what the solar panels make: the numbers lit on them, the dashboard's panel, and the sensors named in the Environment step
   let solarCounted = '';
   ed.solarOutput = solarReader({
     ha,
@@ -1020,7 +1020,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       sensed = live;
       showOpenings();
       ed.view.setVacuums?.(live.vacuums);
-      ed.view.setSolarSigns(solarSigns(ed.solarOutput.read(), ha, plan.roof?.solar));
+      ed.view.setSolarReadings(solarReadings(ed.solarOutput.read(), ha, plan.roof?.solar));
       // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
       const present = roomsWithSomeoneNow(plan.rooms, ha);
       const presentKey = JSON.stringify([present, switchesNow.heated]);

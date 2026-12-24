@@ -7,7 +7,7 @@
 import {t} from '../i18n/i18n.ts';
 import type {HaEnergyPrefs, HaLayer, HaSensor, Plan, RoofSolar} from '../core/types.ts';
 import {useOf} from '../core/solar-kinds.ts';
-import type {SolarSignText} from '../core/solar-sign.ts';
+import type {SolarReading} from '../core/solar-reading.ts';
 import {formatNumber, formatPower} from '../look/stats.ts';
 import {atMinute} from './solar.ts';
 
@@ -112,16 +112,23 @@ export async function solarToday(
 /** Less than this is written as 0 kW: it would read 0.00. */
 const NO_POWER_KW = 0.005;
 
-/** The panels' sign in the 3D; null: nothing is known. */
-export function solarSignText({power, today}: SolarOutput): SolarSignText | null {
-  if (power == null && today == null) return null;
-  const written = power != null && power < NO_POWER_KW ? `0 ${t('kW')}` : power != null && formatPower(power);
-  return {
-    main: written || null,
-    more: today == null ? null : t('{0} today', `${formatNumber(today)} ${t('kWh')}`),
-    isOn: power != null && power >= NO_POWER_KW,
-    picture: 'sun',
-  };
+/** What is lit on the panels in the 3D; null: nothing is known. */
+export function powerReading({power, today}: SolarOutput): SolarReading | null {
+  const energy = today == null ? null : `${formatNumber(today)} ${t('kWh')}`;
+  if (power != null) {
+    const isOn = power >= NO_POWER_KW;
+    const [value, unit] = parted(isOn ? formatPower(power) : `0 ${t('kW')}`);
+    return {value, unit, more: energy && t('{0} today', energy), isOn};
+  }
+  if (!energy) return null;
+  const [value, unit] = parted(energy);
+  return {value, unit, more: t('Energy today'), isOn: false};
+}
+
+/** "3.2 kW" as its number and its unit: the number may have a space of its own ("1 234 kWh"). */
+function parted(written: string): [value: string, unit: string] {
+  const at = written.lastIndexOf(' ');
+  return at < 0 ? [written, ''] : [written.slice(0, at), written.slice(at + 1)];
 }
 
 /** Keeps what the panels make up to date while someone asks for it. */
