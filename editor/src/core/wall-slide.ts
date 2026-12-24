@@ -78,11 +78,14 @@ const PLACE_GLSL = `
   #endif
   vec4 htSpot = htPlace * vec4(transformed, 1.0);`;
 
-/** A solid thing: what is over the cut comes down to it, so a wall keeps its thickness and its top. */
+/**
+ * A solid thing: what is over the cut comes down to it, so a wall keeps its thickness and its top. A thousandth of its height
+ * over the cut is left: all of it in one plane, a wardrobe's top, shelves and rounded edges would blink through one another.
+ */
 const LOWERED_GLSL = `${VERTEX_START}
 {${PLACE_GLSL}
   if (htSpot.y > htCut) {
-    htSpot.y = htCut;
+    htSpot.y = htCut + (htSpot.y - htCut) * 0.001;
     transformed = (inverse(htPlace) * htSpot).xyz;
   }
 }`;
@@ -227,6 +230,8 @@ export class WallSlides {
   /** How many programs there were once all was ready: more of them, and another light or material came since. */
   private readyWith = -1;
   private readonly copies = new CutCopies();
+  /** The own materials of what is dressed now. */
+  private readonly own = new Map<THREE.Object3D, THREE.Material | THREE.Material[]>();
   private readonly nothing = new THREE.MeshBasicMaterial({visible: false});
   private readonly readBefore = new WeakSet<object>();
   private sync = 0;
@@ -316,6 +321,11 @@ export class WallSlides {
     this.moving.delete(part);
   }
 
+  /** A thing's own material (the first of several), in a frame it is dressed for too. */
+  ownMaterialOf(thing: THREE.Mesh): THREE.Material {
+    return [this.own.get(thing) ?? thing.material].flat()[0];
+  }
+
   /** The things on their way made ready for one frame. → puts them back as they were. */
   dress(): () => void {
     if (!this.moving.size) return () => {};
@@ -363,10 +373,13 @@ export class WallSlides {
     };
     for (const root of [part.object, ...part.hanging()]) {
       eachDrawn(root, thing => {
-        const {material, castShadow} = thing;
+        const material = thing.material!; // eachDrawn gives things with one only
+        const {castShadow} = thing;
+        this.own.set(thing, material);
         undo.push(() => {
           thing.material = material;
           thing.castShadow = castShadow;
+          this.own.delete(thing);
         });
         thing.material = dressed(thing);
         // its shadow is there as it starts to come, and gone as it starts to go: the shadow map is drawn once for a slide
@@ -431,8 +444,10 @@ export class WallSlides {
         const own = [material].flat();
         if (!own.every(canBeCut) || own.every(each => this.prepared.has(each))) return;
         for (const each of own) this.prepared.add(each);
+        this.own.set(thing, material);
         undo.push(() => {
           thing.material = material;
+          this.own.delete(thing);
         });
         const cut = Array.isArray(material) ? material.map(copyOf) : copyOf(material);
         if (Array.isArray(cut) && thing.userData.wallBand) cut[0] = copyOf(edge);
@@ -444,6 +459,8 @@ export class WallSlides {
       // what a frame's drawing starts with: the rooms' light mask covers the copies
       scene.onBeforeRender(renderer, scene, camera, NONE, NONE, NONE);
       renderer.compile(things, camera, scene);
+      // and what it ends with: the drawing order puts the things back (depth-order.ts)
+      scene.onAfterRender(renderer, scene, camera, NONE, NONE, NONE);
     }
     for (const back of undo) back();
   }

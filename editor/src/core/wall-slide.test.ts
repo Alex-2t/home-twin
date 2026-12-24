@@ -3,6 +3,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {drawInOrder} from './depth-order.ts';
 import {WallSlides, markWallBand, slideStep} from './wall-slide.ts';
 
 const WALL_HEIGHT = 2.7;
@@ -125,6 +126,7 @@ test('a frame draws the wall up to the cut and everything is put back after it',
   const [top, sides] = low.material as THREE.Material[];
   assert.notEqual(sides, paint);
   assert.notEqual(top, sides, "the cut has the wall's own edge, not its paint");
+  assert.equal(slides.ownMaterialOf(low), paint, 'its own is known while it is changed');
   const edgeColour = (edge as THREE.MeshStandardMaterial).color.r;
   assert.ok(
     (top as THREE.MeshStandardMaterial).color.r > edgeColour,
@@ -216,7 +218,7 @@ test('the cut is written into a shader of three.js, over what a material changes
     return shader;
   };
   const woodShader = compiled(cutWood, 'physical');
-  assert.ok(woodShader.vertexShader.includes('htSpot.y = htCut;'));
+  assert.ok(woodShader.vertexShader.includes('htSpot.y = htCut + '));
   assert.ok(woodShader.vertexShader.includes('htTriPos=transformed;'), 'its grain is cut, not squeezed');
   const readingShader = compiled(cutReading, 'basic');
   assert.ok(readingShader.vertexShader.includes('htHeight = htSpot.y;'));
@@ -257,4 +259,31 @@ test('until its shaders are ready a wall goes at once, as nothing may hold a tur
   compile();
   assert.equal(sync(slides, group, false), 0);
   assert.equal(slides.busy, false);
+});
+
+test('making the shaders ready leaves a wall where it stands, with a place in the order by its own paint', () => {
+  const programs: unknown[] = [];
+  const renderer = {info: {programs}, compile: () => {}} as unknown as THREE.WebGLRenderer;
+  const scene = new THREE.Scene();
+  const slides = new WallSlides({
+    renderer,
+    scene,
+    camera: new THREE.OrthographicCamera(),
+    shadowsChanged: () => {},
+    edge: new THREE.MeshStandardMaterial(),
+    floor: new THREE.MeshStandardMaterial(),
+  });
+  const {group, low, paint} = wall();
+  scene.add(group);
+  const paintsAskedFor: THREE.Material[] = [];
+  drawInOrder(scene, mesh => {
+    paintsAskedFor.push(slides.ownMaterialOf(mesh));
+    return 3;
+  });
+  scene.updateMatrixWorld(true);
+  const stands = [...low.matrixWorld.elements];
+  sync(slides, group, true);
+  slides.prepare('a home');
+  assert.deepEqual(paintsAskedFor, [paint, paint]);
+  assert.deepEqual([...low.matrixWorld.elements], stands);
 });

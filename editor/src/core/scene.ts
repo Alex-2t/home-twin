@@ -49,6 +49,7 @@ import type {DoorAngle} from './door-view.ts';
 import type {DoorLeafState} from './door-leaf.ts';
 import {createRoomGlow} from './room-glow.ts';
 import {WallSlides, markWallBand} from './wall-slide.ts';
+import {MaterialOrder, drawInOrder} from './depth-order.ts';
 import {zOf, byId} from './catalog.ts';
 import {COVER_TRAVEL_MS} from './devices.ts';
 import type {GarageDoorState, VacuumSpot} from './devices.ts';
@@ -2461,6 +2462,48 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const fixtures = new THREE.Group();
   scene.add(fixtures);
   let devs: Dev[] = [];
+  // Which of two surfaces in one plane is in front (depth-order.ts), from the farthest: the floors under the one shown, the
+  // home's slab, walls and trim, the furniture, each piece in the order its materials are put on, the lamps, the rest (the roof,
+  // the readings). A landscape is behind them all.
+  const SHOWN_FLOOR_PLACE = 5;
+  const FURNITURE_PLACE = SHOWN_FLOOR_PLACE + 6;
+  const FURNITURE_PLACES = 14;
+  const LAMP_PLACE = FURNITURE_PLACE + FURNITURE_PLACES + 2;
+  const LAMP_PLACES = 4;
+  const LAST_PLACE = LAMP_PLACE + LAMP_PLACES + 2;
+  const LAST_PLACES = 6;
+  const LANDSCAPE_PLACES = 6;
+  // of a floor's own parts; those of the floor shown are all in front of those under it: its slab lies on their ceiling
+  const HOME_PLACES = new Map<THREE.Material, number>([
+    [slabMat, 0],
+    [belowWallMat, 0],
+    [facadeMat, 1],
+    [wallMat, 2],
+    [capMat, 3],
+  ]);
+  const HOME_PLACE_OF_REST = 4;
+  const materialOrders = new WeakMap<THREE.Object3D, MaterialOrder>();
+  function orderIn(root: THREE.Object3D, places: number): MaterialOrder {
+    const order = materialOrders.get(root) ?? new MaterialOrder(places);
+    materialOrders.set(root, order);
+    return order;
+  }
+  drawInOrder(scene, mesh => {
+    const material = slides.ownMaterialOf(mesh);
+    // the piece of furniture or the lamp the mesh is of: what stands in the group of them all
+    let root: THREE.Object3D = mesh;
+    let isLower = false;
+    for (let object: THREE.Object3D | null = mesh; object && object !== scene; object = object.parent) {
+      if (object.parent === furn || belowItems.includes(object))
+        return FURNITURE_PLACE + orderIn(object, FURNITURE_PLACES).placeOf(material);
+      if (object.parent === fixtures) return LAMP_PLACE + orderIn(object, LAMP_PLACES).placeOf(material);
+      root = object;
+      isLower ||= object === below;
+    }
+    if (root === landscape?.group) return orderIn(root, LANDSCAPE_PLACES).placeOf(material);
+    if (root !== model && !isLower) return LAST_PLACE + orderIn(root, LAST_PLACES).placeOf(material);
+    return (HOME_PLACES.get(material) ?? HOME_PLACE_OF_REST) + (isLower ? 0 : SHOWN_FLOOR_PLACE);
+  });
   const baseOBR = scene.onBeforeRender;
   const centroid = (p: Outline): Point =>
     p.reduce<Point>((s, v) => [s[0] + v[0] / p.length, s[1] + v[1] / p.length], [0, 0]);
