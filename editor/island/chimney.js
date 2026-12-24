@@ -1,8 +1,7 @@
 import * as T from 'three';
+import {chimneySpot} from './chimney-spot.ts';
 import {halo} from './kit.js';
 
-// Pick a point inside a real roof triangle. The centre of a bounding box may be
-// over the courtyard or a notch of an L-shaped house.
 export function chimney(effects) {
   const stack = new T.Group();
   const shroud = new T.Mesh(
@@ -21,39 +20,21 @@ export function chimney(effects) {
   });
   effects.add(stack);
   let current;
-  const anchor = new T.Vector3();
-  let found = false;
+  let currentSolar;
+  let anchor = null;
   return (roof, sky, seconds) => {
     stack.visible = false;
     if (!roof?.visible || sky.season !== 0) return;
-    if (current !== roof) {
+    const solar = roof.children.find(c => c.name === 'solar');
+    if (current !== roof || currentSolar !== solar) {
       current = roof;
+      currentSolar = solar;
       const panel = roof.children.find(c => c.name === 'roofing');
-      if (!panel) return void (found = false);
-      const {
-        index,
-        attributes: {position},
-      } = panel.geometry;
-      const triangle = new T.Triangle();
-      let best = -Infinity;
-      found = false;
-      for (let i = 0; i < (index?.count ?? position.count); i += 3) {
-        const vertex = k => (index ? index.getX(i + k) : i + k);
-        triangle.a.fromBufferAttribute(position, vertex(0));
-        triangle.b.fromBufferAttribute(position, vertex(1));
-        triangle.c.fromBufferAttribute(position, vertex(2));
-        const centre = triangle.getMidpoint(new T.Vector3());
-        const area = triangle.getArea();
-        const score = centre.y + Math.log(area) * 0.32;
-        if (area > 1 && score > best) {
-          anchor.copy(centre);
-          best = score;
-          found = true;
-        }
-      }
-      panel.localToWorld(anchor);
+      const blocks = solar?.children.flatMap(group => group.userData.blocks ?? []) ?? [];
+      anchor = panel ? chimneySpot(panel.geometry, blocks) : null;
+      if (anchor) panel.localToWorld(anchor);
     }
-    if (!found) return;
+    if (!anchor) return;
     stack.visible = true;
     stack.position.copy(anchor);
     stack.position.y += 0.29;

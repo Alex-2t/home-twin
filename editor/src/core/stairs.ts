@@ -24,6 +24,8 @@ const SPIRAL_WIDEST_STEP = Math.PI / 6;
 const SPIRAL_WALK_SHARE = 0.62;
 /** A spiral staircase's rim is drawn as straight pieces no longer than this, radians. */
 const RIM_PIECE = Math.PI / 18;
+/** How far before its first step and past its last one the way up a staircase begins and ends (stairClimb), metres. */
+const STEP_OFF = 0.45;
 /** The gap between the two halves of a U-shaped staircase, metres. */
 const U_GAP = 0.08;
 
@@ -251,6 +253,66 @@ export function stairLines(f: FurnitureItem): {treads: [Point, Point][]; walk: P
     walk.push(stairPoint(f, ...to));
   }
   return {treads, walk};
+}
+
+/** A point on the way up a staircase: where it is on the plan and how high over the floor the staircase stands on, metres. */
+export interface ClimbPoint {
+  p: Point;
+  z: number;
+}
+
+/** The way up a staircase, as one's feet go: from before its first step, by its flights and landings, to past its last one. */
+export function stairClimb(f: FurnitureItem): ClimbPoint[] {
+  const layout = itemStairLayout(f);
+  const climb: ClimbPoint[] = [];
+  const add = (x: number, z: number, height: number): void => {
+    climb.push({p: stairPoint(f, x, z), z: height});
+  };
+  if (layout.wedges.length) {
+    const last = layout.wedges[layout.wedges.length - 1];
+    // from the front, in under the landing, to the edge of the first step
+    const [footX, footZ] = spiralPoint(f.w, f.d, 0, SPIRAL_WALK_SHARE);
+    add(footX, footZ + STEP_OFF, 0);
+    // the whole turn in short pieces, rising evenly to the landing
+    for (const turn of arcTurns(0, last.from))
+      add(...spiralPoint(f.w, f.d, turn, SPIRAL_WALK_SHARE), (turn / last.from) * f.h);
+    // off the landing by its edge next to the last step: the other one is over the first step
+    const off = last.from + SPIRAL_LANDING_TURN / 6;
+    add(...spiralPoint(f.w, f.d, off, SPIRAL_WALK_SHARE), f.h);
+    add(...spiralPoint(f.w, f.d, off, 1 + STEP_OFF / (f.w / 2)), f.h);
+    return climb;
+  }
+  const {flights, rise} = layout;
+  const lower = flights[0];
+  add(lower.foot[0] - lower.dir[0] * STEP_OFF, lower.foot[1] - lower.dir[1] * STEP_OFF, 0);
+  flights.forEach((flight, i) => {
+    const before = flights[i - 1];
+    // from the flight before, over the landing: on to its middle, then across to this flight's foot
+    if (before) {
+      const length = before.run * before.n + flight.width / 2;
+      const middle: [number, number] = [
+        before.foot[0] + before.dir[0] * length,
+        before.foot[1] + before.dir[1] * length,
+      ];
+      const across: [number, number] = [
+        flight.foot[0] - (flight.dir[0] * before.width) / 2,
+        flight.foot[1] - (flight.dir[1] * before.width) / 2,
+      ];
+      add(...middle, flight.from * rise);
+      add(...across, flight.from * rise);
+    }
+    const length = flight.run * flight.n;
+    add(...flight.foot, flight.from * rise);
+    add(
+      flight.foot[0] + flight.dir[0] * length,
+      flight.foot[1] + flight.dir[1] * length,
+      (flight.from + flight.n) * rise,
+    );
+  });
+  const upper = flights[flights.length - 1];
+  const past = upper.run * upper.n + STEP_OFF;
+  add(upper.foot[0] + upper.dir[0] * past, upper.foot[1] + upper.dir[1] * past, f.h);
+  return climb;
 }
 
 /** A tread's thickness: the top of a step's riser block (or the underside of an open tread) is this under the step's top. */

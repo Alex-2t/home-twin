@@ -463,12 +463,26 @@ const PANEL_BELOW = 20;
 const TRASH_SIZE = 18;
 const REMOVE_BUTTON_HEIGHT = 16;
 const REMOVE_TEXT_SIZE = 7;
+/** The menu "Remove wall" opens, under its button: the height of a row, and how far below the button its rows are. */
+const REMOVAL_ROW_HEIGHT = 15;
+const REMOVAL_MENU_BELOW = 22;
+/** "Remove wall" asks what is left: two rooms with no wall between, or, as the clip picks, one room. */
+const REMOVAL_CHOICES: Array<{part: string; label: () => string}> = [
+  {part: 'Two', label: () => t('Two rooms')},
+  {part: 'One', label: () => t('One room')},
+];
+const PICKED_REMOVAL = REMOVAL_CHOICES.findIndex(({part}) => part === 'One');
 // The moments around the pointer's exit: the still picture just after it, the loop's end after the fade and the pause.
 const STILL_AFTER_EXIT_MS = 250;
 const LOOP_AFTER_EXIT_MS = 950;
 
 /** Where the panel under a point of the view comes up. */
 const panelSeen = (point: Point): Point => [point[0], point[1] + PANEL_BELOW];
+/** The middle of a row of the "Remove wall" menu, under the panel of a wall clicked at a view point. */
+const removalRowSeen = (point: Point, row: number): Point => {
+  const [x, y] = panelSeen(point);
+  return [x, y + REMOVAL_MENU_BELOW + row * REMOVAL_ROW_HEIGHT];
+};
 /** A wall along a cut's line between two places along it, as two plan corners. */
 function cutBand(cut: SplitCut, from: number, to: number): [Point, Point] {
   const half = cut.thickness / 2;
@@ -506,8 +520,8 @@ interface SplitTimeline {
   cuts: Array<{cut: SplitCut; sweepStart: Ms; click: Ms}>;
   /** Each piece beside the balcony: when the pointer comes over it and when its bin is clicked. */
   deletes: Array<{side: 'Left' | 'Right'; hoverAt: Ms; click: Ms}>;
-  /** Each extra wall: when a click selects it and when "Remove wall" is clicked. */
-  removals: Array<{removal: WallRemoval; select: Ms; remove: Ms}>;
+  /** Each extra wall: when a click selects it, when "Remove wall" is clicked and when "One room" in its menu is. */
+  removals: Array<{removal: WallRemoval; select: Ms; ask: Ms; remove: Ms}>;
   loopMs: Ms;
   stillMs: Ms;
 }
@@ -570,8 +584,10 @@ function planSplitTimeline(): SplitTimeline {
     moveTo(wallSeen);
     const select = clickHere();
     moveTo(panelSeen(wallSeen), TO_BUTTON_MS);
+    const ask = clickHere();
+    moveTo(removalRowSeen(wallSeen, PICKED_REMOVAL), TO_BUTTON_MS);
     const remove = clickHere();
-    timeline.removals.push({removal, select, remove});
+    timeline.removals.push({removal, select, ask, remove});
   }
   moveTo(POINTER_EXIT, 700);
   timeline.stillMs = clock + STILL_AFTER_EXIT_MS;
@@ -614,6 +630,30 @@ const removeWallMarkup = (removal: WallRemoval): string => {
     `<rect class="cl-panel" x="${(left - 3).toFixed(2)}" y="${(top - 3).toFixed(2)}" width="${(width + 6).toFixed(2)}" height="${REMOVE_BUTTON_HEIGHT + 6}" rx="6"/>` +
     `<rect data-part="${removal.name}Button" class="cl-choice" x="${left.toFixed(2)}" y="${top.toFixed(2)}" width="${width.toFixed(2)}" height="${REMOVE_BUTTON_HEIGHT}" rx="4"/>` +
     `<text class="cl-bad" x="${x.toFixed(2)}" y="${(y + 2.5).toFixed(2)}" font-size="${REMOVE_TEXT_SIZE}" textLength="${textLength.toFixed(1)}" lengthAdjust="spacingAndGlyphs">${esc(label)}</text>` +
+    `</g>`
+  );
+};
+/** The menu under "Remove wall": what is left without the wall. */
+const removalMenuMarkup = (removal: WallRemoval): string => {
+  const wallSeen = seen(...removal.clickAt);
+  const labels = REMOVAL_CHOICES.map(({label}) => label());
+  const lengths = labels.map(label => textWidth(label, REMOVE_TEXT_SIZE));
+  const width = Math.max(...lengths) + 14;
+  const half = REMOVAL_ROW_HEIGHT / 2;
+  const [x, firstRow] = removalRowSeen(wallSeen, 0);
+  const left = x - width / 2;
+  const height = REMOVAL_ROW_HEIGHT * labels.length;
+  const rows = REMOVAL_CHOICES.map(({part}, row) => {
+    const [, y] = removalRowSeen(wallSeen, row);
+    return (
+      `<rect data-part="${removal.name}${part}" class="cl-choice" x="${left.toFixed(2)}" y="${(y - half + 0.5).toFixed(2)}" width="${width.toFixed(2)}" height="${REMOVAL_ROW_HEIGHT - 1}" rx="4"/>` +
+      `<text x="${x.toFixed(2)}" y="${(y + 2.5).toFixed(2)}" font-size="${REMOVE_TEXT_SIZE}" textLength="${lengths[row].toFixed(1)}" lengthAdjust="spacingAndGlyphs">${esc(labels[row])}</text>`
+    );
+  });
+  return (
+    `<g data-part="${removal.name}Menu" style="opacity:0">` +
+    `<rect class="cl-panel" x="${(left - 3).toFixed(2)}" y="${(firstRow - half - 3).toFixed(2)}" width="${(width + 6).toFixed(2)}" height="${height + 6}" rx="6"/>` +
+    rows.join('') +
     `</g>`
   );
 };
@@ -678,6 +718,7 @@ const splitClip: ClipDefinition = {
       trashMarkup('trashLeft', EXTRA_LEFT_MIDDLE) +
       trashMarkup('trashRight', EXTRA_RIGHT_MIDDLE) +
       WALL_REMOVALS.map(removeWallMarkup).join('') +
+      WALL_REMOVALS.map(removalMenuMarkup).join('') +
       RIPPLE_MARKUP('ringEven') +
       RIPPLE_MARKUP('ringOdd') +
       POINTER_MARKUP
@@ -702,7 +743,7 @@ const splitClip: ClipDefinition = {
       parts.guide.setAttribute('y2', end[1].toFixed(2));
       parts.guide.classList.toggle('snap', snap.snapped);
     }
-    // the cuts' walls: in the accent when made, then plain; an extra piece goes when "Remove wall" is clicked
+    // the cuts' walls: in the accent when made, then plain; an extra piece goes when its removal is picked
     const removedAt = new Map(timeline.removals.map(({removal, remove}) => [removal.name, remove]));
     for (const {cut, click} of timeline.cuts) {
       const made = presence(time, click) * kept;
@@ -726,11 +767,15 @@ const splitClip: ClipDefinition = {
       setOpacity(parts[`trash${side}`], presence(time, hoverAt + 120, click + 120));
       parts[`trash${side}Button`].classList.toggle('on', time >= click - PRESS_MS / 2);
     }
-    // an extra wall: selected by its click, with its panel; "Remove wall" takes both away with the wall
-    for (const {removal, select, remove} of timeline.removals) {
+    // an extra wall: selected by its click, with its panel; "Remove wall" opens its menu, and "One room" there takes it all away
+    // with the wall
+    for (const {removal, select, ask, remove} of timeline.removals) {
       setOpacity(parts[`${removal.name}Selected`], presence(time, select, remove));
       setOpacity(parts[`${removal.name}Panel`], presence(time, select + 100, remove + 120));
-      parts[`${removal.name}Button`].classList.toggle('on', time >= remove - PRESS_MS / 2);
+      setOpacity(parts[`${removal.name}Menu`], presence(time, ask + 80, remove + 120));
+      parts[`${removal.name}Button`].classList.toggle('on', time >= ask - PRESS_MS / 2);
+      const picked = parts[`${removal.name}${REMOVAL_CHOICES[PICKED_REMOVAL].part}`];
+      picked.classList.toggle('on', time >= remove - PRESS_MS / 2);
     }
     // two rings, taking turns, so a ring always has time to fade before its next click
     const rings: Array<[SVGElement, number]> = [

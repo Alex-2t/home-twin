@@ -31,23 +31,28 @@ it could have. Before it changes anything, **Version history** keeps a copy name
 
 The list on the left has a section for each area: the areas of your rooms first, then **No area**, then areas no room is
 linked to. It lists temperature, humidity, CO₂ and PM2.5 sensors. **All sensors · N more** adds every other sensor with
-a number (power, light, noise, pressure, battery…); **Climate only** goes back. Each row has a tick when the reading is
-on a wall, the sensor's name and its value now. Pointing at a climate sensor's row says why it is not placed
-automatically: **diagnostic** or **not room air**.
+a number (power, light, noise, pressure, battery…); **Climate only** goes back. Each row has an icon for what the sensor
+measures, its name, its value now, and a plus, or a tick when the reading is on a wall. An area with one temperature
+sensor calls it just “Temperature”; its whole name is in the tooltip. Pointing at a climate sensor's row also says why it
+is not placed automatically: **diagnostic** or **not room air**.
 
 1. Open **Sensors**.
-2. Click the sensor's row. The reading goes on a wall of the room linked to its area, beside the room's other readings,
-   and is selected.
-3. To take it off, click its row again, or select it on the plan and click the bin (**Remove from wall (Delete)**), or
-   press Delete or Backspace.
+2. Drag the sensor's row to a wall, of any room, on the plan or in the 3D. The reading shows on the wall as you go, on a
+   violet plate; let go where you want it. On a phone or a tablet, drag the row sideways, or hold it for a moment and then
+   drag.
+3. Or click the row. When its area is on the plan, the reading goes on a wall of that room, beside the room's other
+   readings. When it is not, or the sensor has no area, the list says **Now click a wall, on the plan or in 3D.** Click the
+   wall; Esc, **Cancel** or a second click on the row calls it off.
 
-When the sensor has no area, or no room is linked to its area, a click on its row asks **Sensor has no room. Which room
-is it in?** with a button for each room. Tap the room. The device's other temperature, humidity or CO₂ readings that
-have no room go there with it. In Home Assistant, a sensor with no area is also given that room's area, when the room
-has one (**We'll save the area to Home Assistant too.**).
+To take a reading off, click the tick in its row (**Remove from wall**), or select it and click the bin (**Remove from
+wall (Delete)**), or press Delete or Backspace. A click on the row of a reading that is on a wall selects it.
 
-**Don't show** under the question closes it and is remembered: the sensor is no longer placed along with its device's
-other readings. It stays in the list, and a click on its row asks again.
+The selected reading's panel may offer two more things:
+
+- **Same device:** the device's other temperature, humidity, CO₂ or PM2.5 readings that are on no wall. Click one and it
+  hangs below this reading.
+- **No area in Home Assistant:** the sensor has no area there. The button beside it, such as **Set to “Bedroom”**, gives
+  it the area of the room it stands in. Nothing changes in Home Assistant until you click it.
 
 ## Find a reading in 3D
 
@@ -60,9 +65,10 @@ not this close look.
 
 On the plan, a reading is a short line on the wall where it is in 3D, with a badge beside it that shows its number.
 
-- **Drag** the badge or the line along any wall, in any room. A dashed line on the wall shows where it lands. It stays
-  where you drop it; the room's other readings stay where they were, at their size.
-- **Stack:** drag it onto another reading's badge. It hangs below that one, in a column, and moves with it. Drag it on,
+- **Drag** the badge or the line along any wall, in any room, or drag its row from the list to another wall, on the plan
+  or in the 3D. A dashed line on the plan's wall shows where it lands. It stays where you drop it; the room's other
+  readings stay where they were, at their size.
+- **Stack:** drag it onto another reading's badge on the plan. It hangs below that one, in a column, and moves with it. Drag it on,
   away from that badge, to free it.
 - **Nudge:** select it; each arrow key moves it 1 cm along its room's walls and round the corners, Shift+arrow 10 cm. A
   reading in a column moves its whole column.
@@ -105,8 +111,8 @@ So save the home view first:
 2. Turn the 3D the way you want your home on the dashboard.
 3. Click **Save view**. It shows **View saved** until you turn the 3D again.
 
-The readings that stand automatically move to the walls seen from the new view. Outside the setup, while walls have
-readings and no home view is saved, **Sensors** asks once, with **Later** and **Save view**.
+The readings that stand automatically move to the walls seen from the new view. Outside the setup, while some
+reading stands automatically and no home view is saved, **Sensors** asks once, with **Later** and **Save view**.
 
 ## The setup's Sensors on walls step
 
@@ -162,8 +168,8 @@ On the dashboard (the Home Twin panel and card, and **Preview**):
 - The graphs come from Home Assistant's history of the sensor.
 - In the plan file, readings are in `sensors`: each with its `entity`, its `room`, and when set: the point you placed it
   at (`at`), the reading it hangs below (`under`), how much it was narrowed when it was pinned (`sc`), its size (`k`),
-  `label`, number colour (`c`) and backing (`bg`). Sensors closed with **Don't show** are in `sensorSkip`. See the
-  [plan format](../plan-format.md).
+  `label`, number colour (`c`) and backing (`bg`). `sensorSkip` is of older versions: sensors that were told not to show
+  when their room was asked for. See the [plan format](../plan-format.md).
 
 ## Good to know
 
@@ -176,8 +182,8 @@ On the dashboard (the Home Twin panel and card, and **Preview**):
 
 ## Questions
 
-**How do I show a room's temperature on its wall?** Link the room to its area, open **Sensors** and click the
-temperature sensor's row, or click **Place automatically** for every room.
+**How do I show a room's temperature on its wall?** Open **Sensors** and drag the temperature sensor's row to the wall.
+Or link the rooms to their areas and click **Place automatically** for every room.
 
 **The reading is on a wall I can't see.** Save the home view in **Sensors** (**Save view** on the 3D window): readings
 placed automatically move to the walls seen from it. Or drag the reading where you want it.
@@ -193,4 +199,4 @@ all** to give every reading the same.
 **Can a motion sensor show on the wall?** No. A room where someone is glows violet in 3D, and its page says when it last
 saw anyone.
 
-_Checked against Home Twin 0.7.0 and later changes (20 December 2026)._
+_Checked against Home Twin 0.9.4 and later changes (24 December 2026)._

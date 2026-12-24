@@ -1,4 +1,8 @@
 {
+ "0.9.4": [
+  "Le stanze senza parete in mezzo, come cucina e soggiorno, ora possono essere stanze a sé, ognuna con la sua area e le sue luci. Premi Senza parete (N) e fai clic dove finisce una e inizia l’altra: si aggiunge solo un confine tratteggiato.",
+  "Rimuovi parete ora chiede: Due stanze o Una stanza. In Collega stanze, Più stanze qui divide uno spazio aperto tra le sue aree. Unendo le stanze, finestre e porte restano al loro posto, anche con pareti oblique, e una nuova parete non taglia più una finestra normale."
+ ],
  "0.9.3": [
   "Un balcone, una terrazza o un portico può avere un tetto tutto suo. Quando la casa ha già un tetto, premi + Tetto in Ambiente, in 3D o sulla pianta, e scegli A una falda o Piano. I pilastri arrivano da soli; per quello a una falda scegli la pendenza e da che parte scende.",
   "Sotto un tetto inclinato accanto a un balcone, la cima dei muri non si vede più come strisce chiare."

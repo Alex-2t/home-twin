@@ -322,11 +322,12 @@ export function carryPieces(
   oldEnd: Point,
   newStart: Point,
   newEnd: Point,
+  offLine = 1e-3,
 ): WallPiece[] {
   if (!Array.isArray(list) || !list.length) return [];
   const startOn = onLine(newStart, oldStart, oldEnd);
   const endOn = onLine(newEnd, oldStart, oldEnd);
-  if (startOn.off > 1e-3 || endOn.off > 1e-3 || Math.abs(endOn.at - startOn.at) < EPSILON) return [];
+  if (startOn.off > offLine || endOn.off > offLine || Math.abs(endOn.at - startOn.at) < EPSILON) return [];
   const carried: WallPiece[] = [];
   for (const piece of list) {
     const [from, to] = piece.t || [0, 1];

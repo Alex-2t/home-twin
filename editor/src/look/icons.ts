@@ -7,6 +7,8 @@ const shapes: Record<string, string> = {
   bulb: '<path d="M9 18h6m-5 3h4M8.5 14.5a6 6 0 1 1 7 0c-1 .7-1.5 1.5-1.5 3.5h-4c0-2-.5-2.8-1.5-3.5Z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
   moon: '<path d="M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5Z"/>',
+  // the little man (little-man.ts): the home seen from inside, at eye level
+  man: '<circle cx="12" cy="4.9" r="2.6"/><path d="M9.2 9.8h5.6a2 2 0 0 1 2 2v4.4h-2.1l-.6 5.3H9.9l-.6-5.3H7.2v-4.4a2 2 0 0 1 2-2Z"/>',
   cube: '<path d="m12 3 9 5v9l-9 5-9-5V8zM3 8l9 5 9-5m-9 5v9M7.5 5.5l9 5"/>',
   layers: '<path d="m12 3 10 6-10 6L2 9Zm-9 11 9 5 9-5M3 18l9 5 9-5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -56,6 +58,8 @@ const shapes: Record<string, string> = {
   'cover-down': '<path d="M12 4v15"/><path d="m6 13 6 6 6-6"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="2.5"/>',
   expand: '<path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>',
+  // the plan beside the view from inside, folded away
+  map: '<path d="M4 4.5h16v15H4zM4 12.5h5.5m3.5 0h2v7M12 4.5V9"/>',
   collapse: '<path d="M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6"/>',
   wind: '<path d="M9.6 4.6a2 2 0 1 1 1.4 3.4H2M12.6 19.4a2 2 0 1 0 1.4-3.4H2M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/>',
   fan: '<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c0-2.6.4-6.4 3.1-6.4 2 0 2.8 2.2 1.5 3.8-1.1 1.4-3 2.2-4.6 2.6Z"/><path d="M13.6 12c2.6 0 6.4.4 6.4 3.1 0 2-2.2 2.8-3.8 1.5-1.4-1.1-2.2-3-2.6-4.6Z"/><path d="M12 13.6c0 2.6-.4 6.4-3.1 6.4-2 0-2.8-2.2-1.5-3.8 1.1-1.4 3-2.2 4.6-2.6Z"/><path d="M10.4 12c-2.6 0-6.4-.4-6.4-3.1 0-2 2.2-2.8 3.8-1.5 1.4 1.1 2.2 3 2.6 4.6Z"/>',

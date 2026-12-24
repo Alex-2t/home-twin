@@ -126,7 +126,18 @@ Additions within version 1, no step needed (an older plan reads as it did):
   by `"<floor id>/<room id>"`, and `own` (since 2026-12-23): the outdoor rooms with a roof of their own on posts, keyed the
   same way, each `form` (`shed` or `flat`) and on a shed one optionally `pitch` (degrees) and `low` (a point on the side it
   slopes down to; away from the house without it). An editor that does not know `own` covers such a room or leaves it open as
-  usual. Its shape is not kept: it is built from the walls each time. Without it the home has no
+  usual. `solar` (since 2026-12-23) is the solar panels and the collectors that heat water on it: `blocks`, each `at` (its
+  middle, `[x, y]`, metres: it lies on
+  the slope under this point, moved so that as many of its panels as can have room), `rows` (1 to 8), `perRow` (the panels in
+  a row, 1 to 16) and optionally `turn` (quarters: an odd number on a slope lays the panels on their long side; on a flat
+  roof the rows face another side of the house than the one nearest to the south) and `kind` (since 2026-12-24: `black`, all
+  black panels; the collectors that heat water `plate`, flat ones, `tubes`, vacuum tubes, `plateTank` and `tubesTank`, either
+  with its tank over it, and `pool`, mats for a pool; without it, or with one the editor does not know, the usual blue
+  panels), and optionally `power` and `energy`, the
+  Home Assistant sensors of what the panels make (its Energy dashboard's solar sources without them), `water` (since
+  2026-12-24: the temperature sensor of the water the collectors heat, or its `water_heater`) and `collector` (the
+  temperature sensor of the collectors). An editor that does not know
+  `solar` shows the roof without panels. The roof's shape is not kept: it is built from the walls each time. Without it the home has no
   roof, as before.
 - **A flat or a house (2026-12-17).** `dwelling` is `flat` (a flat in a building) or `house` (a house of its own, which
   has the "Outside" step and a roof). It is asked with the floors when a home is started and changed in the settings.

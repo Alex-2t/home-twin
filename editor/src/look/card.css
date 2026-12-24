@@ -186,6 +186,429 @@ p {
 .reading-tip.no-number b {
   font-size: 18px;
 }
+/* The glass over the 3D inside the home: light glass has to be thicker for its small dark letters to be read. Those letters are
+   darker than the panel's too, on whatever is behind. */
+:host(.on-dark) {
+  --glass-card: 66%;
+}
+.thing-card,
+.round-bar {
+  --muted: color-mix(in srgb, var(--ink) 66%, transparent);
+}
+/* The controls of a thing tapped in the home seen from inside, beside it (look.ts showThing): the panel's own tile on glass. */
+.thing-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  width: min(300px, calc(100% - 24px));
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 22px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 9%, transparent), transparent 55%),
+    color-mix(in srgb, var(--card) var(--glass-card, 86%), transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  backdrop-filter: blur(26px) saturate(1.5);
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent),
+    0 18px 48px rgb(0 0 0 / 40%);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.thing-card[hidden] {
+  display: none;
+}
+/* its own name leads nowhere from here, and is not dimmed for that */
+.thing-card .vacuum-open:disabled {
+  opacity: 1;
+}
+/* one device, over the whole card, however wide the page */
+.thing-card .tiles {
+  grid-template-columns: minmax(0, 1fr);
+  animation: thing-in 0.18s ease-out;
+}
+.thing-card .tiles > :is(.tile, .air-row, .ac-control, .vacuum-card) {
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+@keyframes thing-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thing-card .tiles {
+    animation: none;
+  }
+}
+/* The plan beside the view from inside (look.ts homeMap): the floor one is on, and the little man on it with an arrow the way
+   one looks. At the right over the room buttons, the floors' switch over it. */
+.map-card {
+  --map-size: clamp(150px, 24cqh, 230px);
+}
+.home-map {
+  position: absolute;
+  right: calc(var(--panel-w, 0px) + 14px);
+  bottom: 108px;
+  z-index: 5;
+  width: var(--map-size);
+  height: var(--map-size);
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 20px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 9%, transparent), transparent 55%),
+    color-mix(in srgb, var(--card) var(--glass-card, 86%), transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  backdrop-filter: blur(26px) saturate(1.5);
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent),
+    0 18px 48px rgb(0 0 0 / 40%);
+  pointer-events: auto;
+  animation: map-in 0.35s ease-out;
+}
+.home-map[hidden] {
+  display: none;
+}
+@keyframes map-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+.home-map.folded {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+}
+.home-map.folded .map-plan {
+  display: none;
+}
+/* important: the switch's own place is set later (look.ts OWN) */
+.inside-home .floor-float {
+  top: auto !important;
+  bottom: calc(108px + var(--map-size) + 12px);
+}
+.map-plan,
+.map-floor {
+  position: absolute;
+  inset: 0;
+}
+.map-plan {
+  cursor: pointer;
+}
+.map-floor svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.map-floor path {
+  vector-effect: non-scaling-stroke;
+}
+.map-room {
+  fill: color-mix(in srgb, var(--ink) 8%, transparent);
+  transition: fill 0.4s;
+}
+.map-room.lit {
+  fill: color-mix(in srgb, #ffc35c 46%, transparent);
+}
+@media (hover: hover) {
+  .map-room:hover {
+    fill: color-mix(in srgb, var(--ink) 20%, transparent);
+  }
+  .map-room.lit:hover {
+    fill: color-mix(in srgb, #ffc35c 66%, transparent);
+  }
+}
+.map-solid,
+.map-walls {
+  fill: color-mix(in srgb, var(--ink) 82%, var(--card));
+}
+.map-things path {
+  fill: color-mix(in srgb, var(--card) 62%, transparent);
+  stroke: color-mix(in srgb, var(--ink) 34%, transparent);
+  stroke-width: 0.7;
+}
+:host(.on-dark) .map-things path {
+  fill: color-mix(in srgb, var(--ink) 20%, transparent);
+  stroke: color-mix(in srgb, var(--ink) 46%, transparent);
+}
+.map-steps {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 45%, transparent);
+  stroke-width: 0.7;
+}
+.map-rails {
+  fill: color-mix(in srgb, var(--ink) 38%, transparent);
+}
+.map-windows {
+  fill: none;
+  stroke: #6fb3ec;
+  stroke-width: 2;
+}
+/* what one sees from where one stands: up to the walls, and through the doorways */
+.map-things,
+.map-steps,
+.map-rails,
+.map-windows,
+.map-walls,
+.map-sight {
+  pointer-events: none;
+}
+#map-sight stop {
+  stop-color: #2f8bff;
+  stop-opacity: 0.72;
+}
+#map-sight stop:last-child {
+  stop-opacity: 0;
+}
+.map-man {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 45%));
+  pointer-events: none;
+}
+.map-man svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.map-man circle {
+  fill: #fff;
+}
+.map-man .map-figure {
+  fill: #f39324;
+}
+.map-turn {
+  fill: #2f8bff;
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  transform: rotate(var(--turn, 0deg));
+}
+/* where the plan was tapped: a ring that goes by itself */
+.map-mark {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 2px solid #2f8bff;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: map-mark 1.4s ease-out;
+}
+.map-mark[hidden] {
+  display: none;
+}
+@keyframes map-mark {
+  from {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+}
+/* on the plan's corner, half off it: it covers no room */
+.map-fold {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 50%;
+  background: var(--card);
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 28%);
+}
+/* a finger needs more than it shows */
+.map-fold::after {
+  content: '';
+  position: absolute;
+  inset: -9px -5px -3px -9px;
+}
+.map-fold:hover {
+  color: var(--ink);
+}
+.map-fold svg {
+  width: 12px;
+  height: 12px;
+}
+.folded .map-fold {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.folded .map-fold svg {
+  width: 20px;
+  height: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-map {
+    animation: none;
+  }
+}
+/* A round of the home (look.ts roundBar): the room one is in, what is left on or open in it, and the way on. */
+.round-bar {
+  position: absolute;
+  left: calc((100% - var(--panel-w, 0px)) / 2);
+  bottom: 108px;
+  z-index: 6;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  /* the plan of the floor is to the right of it, and it is in the middle */
+  max-width: min(560px, calc(100% - var(--panel-w, 0px) - 2 * var(--map-size) - 56px));
+  padding: 14px 8px 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 24px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 9%, transparent), transparent 55%),
+    color-mix(in srgb, var(--card) var(--glass-card, 86%), transparent);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  backdrop-filter: blur(26px) saturate(1.5);
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent),
+    0 18px 48px rgb(0 0 0 / 40%);
+  pointer-events: auto;
+  overflow: hidden;
+}
+.round-bar[hidden] {
+  display: none;
+}
+/* how far the round is: a part for each room */
+.round-track {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 5px;
+  display: flex;
+  gap: 4px;
+}
+.round-track i {
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
+  transition: background 0.4s;
+}
+.round-track i.now {
+  background: #ffb547;
+}
+.round-track i.seen {
+  background: color-mix(in srgb, #ffb547 55%, transparent);
+}
+.round-chip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  transition:
+    background 0.5s,
+    box-shadow 0.5s;
+}
+.round-chip svg {
+  width: 19px;
+  height: 19px;
+}
+.round-chip.lit {
+  background: #ffd58f;
+  color: #6b4513;
+  box-shadow: 0 0 18px 1px rgb(255 213 143 / 50%);
+}
+.round-chip.done {
+  background: color-mix(in srgb, #5fbf8a 30%, transparent);
+  color: #7fdca8;
+}
+.round-text {
+  min-width: 96px;
+}
+.round-text strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.round-text small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.round-acts {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.round-acts button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.round-acts button:hover {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.round-acts .round-main {
+  background: var(--ink);
+  color: var(--paper);
+}
+.round-acts .round-main:hover {
+  background: color-mix(in srgb, var(--ink) 88%, var(--paper));
+}
+.round-acts .round-main.lit {
+  background: #ffd58f;
+  color: #4a2f0c;
+}
+.round-acts .round-main.lit:hover {
+  background: #ffe0ab;
+}
+.round-acts svg {
+  width: 16px;
+  height: 16px;
+}
+.round-stop {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 40px;
+  background: transparent;
+  color: var(--muted);
+}
+.round-stop:hover {
+  color: var(--ink);
+}
+.round-stop svg {
+  width: 15px;
+  height: 15px;
+}
 .view-controls {
   position: absolute;
   left: 21px;
@@ -198,6 +621,106 @@ p {
   border-radius: 12px;
   background: #fffef8f7;
   border: 1px solid #e0e3d6;
+}
+/* The little man (look.ts manButton): taken from his button and dragged onto the 3D, his feet where one would stand. */
+.man-btn {
+  cursor: grab;
+  touch-action: none;
+}
+.man-btn[aria-pressed='true'] {
+  cursor: pointer;
+  background: var(--ink);
+  color: var(--paper);
+}
+.man-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.view-controls .man-btn svg {
+  width: 19px;
+  height: 19px;
+}
+.man-dragged {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  color: #ffb547;
+  filter: drop-shadow(0 3px 5px rgb(0 0 0 / 45%));
+  pointer-events: none;
+}
+.man-dragged[hidden] {
+  display: none;
+}
+.man-dragged svg {
+  display: block;
+  width: 52px;
+  height: 52px;
+  /* his feet on the spot pointed at */
+  margin-bottom: -5px;
+  fill: currentcolor;
+  stroke: rgb(0 0 0 / 35%);
+  stroke-width: 0.6;
+}
+.man-dragged.off {
+  opacity: 0.45;
+}
+/* Into the room opened, and back above it (look.ts insideBar): over the room buttons, in the middle of what the panel leaves
+   of the 3D; on a phone at the right, across from the view's own buttons. */
+.inside-bar {
+  position: absolute;
+  left: 0;
+  right: var(--panel-w, 0px);
+  bottom: 108px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 64px;
+  pointer-events: none;
+}
+.inside-bar[hidden],
+.inside-hint[hidden] {
+  display: none;
+}
+.inside-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 22%);
+  pointer-events: auto;
+  transition: background 0.15s;
+}
+.inside-btn:hover {
+  background: var(--card);
+}
+.inside-btn svg {
+  width: 19px;
+  height: 19px;
+}
+.inside-hint {
+  /* the plan of the floor is to the right of it, and it is in the middle */
+  max-width: min(400px, 100% - 2 * var(--map-size) + 80px);
+  padding: 6px 13px;
+  border-radius: 12px;
+  background: rgb(12 16 22 / 62%);
+  color: #fff;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
 }
 .icon-btn {
   width: 31px;
@@ -3146,6 +3669,70 @@ div.tile:not(.wide) {
     padding: 4px;
     border-radius: 14px;
   }
+  .inside-bar {
+    bottom: 12px;
+    align-items: flex-end;
+    padding: 0 12px 0 0;
+  }
+  .inside-hint {
+    max-width: 250px;
+  }
+  /* the plan in the corner; over the way back up while that is in words, and over the round's bar */
+  .map-card {
+    --map-size: clamp(96px, 29cqw, 140px);
+  }
+  .home-map {
+    right: 12px;
+    bottom: 12px;
+    border-radius: 16px;
+  }
+  .inside-bar:not([hidden]) ~ .home-map {
+    bottom: 64px;
+  }
+  .round-bar:not([hidden]) ~ .home-map {
+    bottom: 204px;
+  }
+  /* beside the view's own buttons, never over them */
+  .inside-btn {
+    max-width: calc(100% - 172px);
+    gap: 7px;
+    padding: 0 14px 0 11px;
+  }
+  .inside-btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .inside-hint {
+    margin-right: calc(var(--map-size) + 10px);
+  }
+  .map-man {
+    width: 37px;
+    height: 37px;
+    margin: -18.5px 0 0 -18.5px;
+  }
+  /* over the view's own buttons, as wide as the strip; the buttons in a row of their own */
+  .round-bar {
+    left: 10px;
+    right: 10px;
+    bottom: 64px;
+    transform: none;
+    width: auto;
+    max-width: none;
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .round-text {
+    flex: 1;
+  }
+  .round-acts {
+    order: 1;
+    flex: 1 0 100%;
+    padding-right: 6px;
+  }
+  .round-acts button {
+    flex: 1;
+    justify-content: center;
+  }
   .view-controls .divider,
   .view-controls [data-action='plus'],
   .view-controls [data-action='minus'] {
@@ -3228,6 +3815,17 @@ div.tile:not(.wide) {
     flex: none;
     height: clamp(190px, min(66cqw, 46cqh), 620px);
     border-radius: 18px;
+  }
+  /* seen from inside, a room needs its height: a low strip of it shows a wall and no floor to walk on */
+  .inside-home .main {
+    --inside-map: clamp(240px, min(112cqw, 58cqh), 620px);
+    background: linear-gradient(
+      transparent calc(var(--inside-map) - 6px),
+      var(--paper) calc(var(--inside-map) + 22px)
+    );
+  }
+  .inside-home .map-card {
+    height: var(--inside-map);
   }
   .canvas-wrap {
     min-height: 0;
@@ -3736,6 +4334,7 @@ div.tile:not(.wide) {
 .now-chip.appliance {
   --k: var(--green);
 }
+.now-chip.solar,
 .now-chip.warn {
   --k: #e0a800;
 }
@@ -6221,6 +6820,12 @@ button.mini-tile:hover:not(:disabled) {
     top: -10px;
   }
 }
+/* Inside the home there is a room behind the panel, its white ceiling too, not the sky. */
+.island-view.inside-home .panel-glass {
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+  -webkit-backdrop-filter: blur(26px);
+  backdrop-filter: blur(26px);
+}
 .island-view :is(.forecast, .scene-choices, .room-list) {
   --card: var(--glass);
 }
@@ -6250,6 +6855,7 @@ button.mini-tile:hover:not(:disabled) {
 .island-view .now-chip i {
   opacity: 0.9;
 }
+.island-view .now-chip.solar,
 .island-view .now-chip.warn {
   --k: var(--warn);
 }

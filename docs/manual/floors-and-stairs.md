@@ -155,8 +155,8 @@ staircase's are about 21 cm high: 13 steps.
 ## In 3D and on the dashboard
 
 In the editor's 3D window, the floor shown is open from above, and the floors under it stand under it as plain blocks
-with their windows; terraces and open balconies on them keep their floors and railings. A staircase rises through an
-opening in the floor over it.
+with their windows (in **Environment**, whole, with their rooms); terraces and open balconies on them keep their floors
+and railings. A staircase rises through an opening in the floor over it.
 
 In **Preview** and on the dashboard (the Home Twin panel and the card), the floor switch has:
 
@@ -170,6 +170,9 @@ The overview's heading is the floor's name, or **Whole home** while the floors a
 floor's, or every floor's. A room opened from side by side opens on its own floor. On a wide screen the switch is a
 column at the right edge of the 3D, the top floor on top; on a phone or a small card, a row in the panel under the
 heading, from the ground floor up.
+
+[Inside a room](dashboard.md#see-a-room-from-inside) (**Step inside**) you can walk to another floor: tap the staircase to
+go up it, or the opening it comes through to go down.
 
 The card opens on the floor its `floor` option names, by the floor's name or its Home Assistant floor, letter case
 aside:

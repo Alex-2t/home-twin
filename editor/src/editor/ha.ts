@@ -38,14 +38,15 @@
 //   sunDown()   — the sun is below the horizon (in HA — sun.sun below_horizon; the demo — by the weather profile's sunrise and sunset;
 //                 no data — false, day). Day and night in 3D follow it (D-068);
 //   statistics(ids, {start, end, period, types}) — long-term statistics (in HA — callWS recorder/statistics_during_period;
-//                 period: hour | day | month, types: mean / min / max / change, time in ms; HA converts energy to kWh itself —
+//                 period: 5minute | hour | day | month, types: mean / min / max / change, time in ms; HA converts energy to kWh itself —
 //                 units: {energy: 'kWh'}) → Promise {id: [{start, end, mean?, min?, max?, change?}]}. HA keeps them for numeric
 //                 sensors with a state_class, indefinitely; there are none for on / off (lights, relays). Preview “Statistics”;
 //   stateHistory(ids, {start, end}) — raw state history (in HA — callWS history/history_during_period, minimal_response,
 //                 no_attributes, include_start_time_state, significant_changes_only: false) → Promise {entity: [{s, lu — seconds}]}.
 //                 HA keeps it for 10 days (purge_keep_days) — “Connectivity” in “Statistics”;
 //   energy()    — the HA “Energy” dashboard (in HA — callWS energy/get_prefs) → Promise {grid: [statistic — grid consumption,
-//                 flow_from of the grid source], devices: [{statistic — stat_consumption, name?, parent? — included_in_stat}]} or null;
+//                 the grid sources' meters], solar: [{energy — statistic, power? — sensor}], devices: [{statistic —
+//                 stat_consumption, name?, parent? — included_in_stat}]} or null;
 //   entities()  — all entities for “Favorites” in Preview: [{entity, name, area, domain, cls?, unit?}] (in HA — hass.states and
 //                 the entity registry: without hidden and service entity_category ones). Commands go through the same call(): toggle, scene / script
 //                 turn_on, button press;
@@ -55,7 +56,7 @@
 import {climateCommand, thermostatState, type Thermostat} from '../core/thermostat.ts';
 import {fanOptions, humidityModes} from '../core/climate-models.ts';
 import {giveSeenBack} from '../core/seen-lamps.ts';
-import {demoStatistics, demoStateHistory} from './ha-demo.ts';
+import {demoSolarPower, demoStatistics, demoStateHistory} from './ha-demo.ts';
 import {COVER_TRAVEL_MS, coverModel, isGarageCover} from '../core/devices.ts';
 import {GARAGE_DOOR} from '../core/garage-door.ts';
 import type {
@@ -266,6 +267,11 @@ export function mockHA({
     name,
     ...areaSensors[area_id],
   }));
+  // the solar panels make what the hour gives them: none in the evening
+  for (const {energy, power} of stats.energy?.solar ?? []) {
+    const meter = sensors.find(sensor => sensor.entity === energy);
+    if (meter && power) states[power] = demoSolarPower(meter, Date.now());
+  }
   const subs = new Set<() => void>();
   const ssubs = new Set<() => void>();
   const favoriteSwitches: HaSwitch[] = extra

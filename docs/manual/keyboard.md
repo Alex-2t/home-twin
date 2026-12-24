@@ -38,7 +38,8 @@ thing the way the screen points: → to the right as you see it, ↑ away from y
 | R                   | **Outline** or **Room**: draw a rectangle                                                        |
 | R, then Enter       | Type a rectangle's size: the width in **Width, cm**, Enter, the depth in **Depth, cm**, Enter    |
 | S                   | **Wall**: split a room with a wall                                                               |
-| Tab                 | With **Wall** on and the pointer over the plan: turn the split line                              |
+| N                   | **No wall**: split a room with no wall between the two                                           |
+| Tab                 | With **Wall** or **No wall** on and the pointer over the plan: turn the split line               |
 | P                   | Draw a room corner by corner: click each corner                                                  |
 | Enter               | Finish the room drawn corner by corner (or click its first corner again)                         |
 | Esc                 | Stop drawing; put away the panel of the selected room, wall, door or window                      |
@@ -77,7 +78,23 @@ A wall light moves only along its wall. **Environment** has no keys of its own. 
 ## Preview and the dashboard
 
 In **Preview** the editor's keys do nothing. Esc goes one step back: it closes the picture settings, leaves **Customize
-panel**, or goes from a room back to the whole home.
+panel**, goes up from inside a room to the view from above, or goes from a room back to the whole home.
+
+[Inside a room](dashboard.md#see-a-room-from-inside) (**Step inside**), in Preview and on the dashboard:
+
+| Keys            | What it does                                                        |
+| --------------- | ------------------------------------------------------------------- |
+| W or ↑          | Walk ahead, and on to a staircase                                   |
+| S or ↓          | Walk back                                                           |
+| A or ←          | Step to the left                                                    |
+| D or →          | Step to the right                                                   |
+| Two at once     | Walk at 45°: W and D go ahead and to the right                      |
+| Shift with them | Walk faster                                                         |
+| Q, E            | Turn to the left, to the right                                      |
+| Esc             | Close a thing's card, end a round, then back to the view from above |
+
+Drag the view as you walk to turn on the way. The letters go by where the keys are: on a French keyboard W, A, S, D and Q
+are Z, Q, S, D and A.
 
 On the panel's tiles, in Preview and on the dashboard:
 

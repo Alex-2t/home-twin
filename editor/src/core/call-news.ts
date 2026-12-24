@@ -10,10 +10,13 @@ import type {Item3d} from './furniture3d.ts';
  */
 export type CallNews = 'solid' | 'over' | 'again' | 'none';
 
-/** Drawn over the occlusion, casting no shadow: the readings on the walls, an open door's label, a switch's icon, airflow. */
-const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts']);
-/** These move solid things (a curtain, an appliance's look, a door, a robot). */
-const SOLID = new Set(['setYard', 'setFurniture', 'setGarageDoors', 'setDoors', 'setVacuums']);
+/**
+ * Drawn over the occlusion, casting no shadow: the readings on the walls, an open door's label, a switch's icon, airflow, the
+ * readings on the solar panels.
+ */
+const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts', 'setSolarReadings']);
+/** These move solid things (a curtain, an appliance's look, a door, a window, a robot). */
+const SOLID = new Set(['setYard', 'setFurniture', 'setGarageDoors', 'setDoors', 'setWindows', 'setVacuums']);
 /** A reading's frame on its wall: drawn over too, but by hand, so always drawn. */
 const PICKED = 'pickReading';
 

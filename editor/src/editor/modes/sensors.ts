@@ -1,14 +1,16 @@
 // The “Sensors” mode (D-033): which Home Assistant sensors to show on the walls and where — like with lights, each has its own place.
 // On the left — sensors by area: climate (temperature, humidity, CO₂, PM2.5) right away, the other numeric ones — under “All sensors”.
-// A click on a row puts it on a wall (in the room of its area, the place is automatic — next to the room's other sensors) or removes it.
-// No room on the plan — the question “Which room is it in?” with room buttons (the room is also the HA area, if the sensor had none);
-// a click on the plan does not answer the question (otherwise a random click would place the sensor), the place can be dragged later.
-// In the wizard step we ask in turn about climate sensors without a room; “Don't show” — never asked again (plan.sensorSkip). On the plan, at the wall, a marker and a badge with numbers: drag along
-// the walls of any room (the sensor moves into it and stays where it was put) or onto another one's number — it lands below it in a column (S.under);
-// a click selects it: own label, number color, size, “Auto position”, remove.
+// Any row is dragged to any wall, on the plan or in 3D; the reading shows there while it is carried. A click on a row puts it on a
+// wall of its area's room (the place is automatic — next to the room's other sensors); one with no room to go to waits for a click on
+// a wall. A question “Which room is it in?” was there before: the hint said “click a wall”, a click asked about an area (the owner,
+// 2026-12-24). The room's area goes to a sensor that has none in HA only by a button of its panel.
+// On the plan, at the wall, a marker and a badge with numbers: drag along the walls of any room (the sensor moves into it and stays
+// where it was put) or onto another one's number — it lands below it in a column (S.under); a click selects it: own label, number
+// color, size, “Auto position”, remove.
 // Wizard step: the “Sensors on walls” item in “Finishing touches” (begin, D-039) — the suggested ones are placed automatically.
 import {t} from '../../i18n/i18n.ts';
-import {segDist, pointIn, WALL} from '../../core/geometry.ts';
+import {segDist, pointIn} from '../../core/geometry.ts';
+import {wallRuns} from '../../core/open-plan.ts';
 import {
   METRICS,
   isClimate,
@@ -18,6 +20,7 @@ import {
   roomOfArea,
   whyNot,
   orphans,
+  rowNames,
   SIZES,
   INKS,
   PLATES,
@@ -26,6 +29,10 @@ import {$, el, esc, section} from '../ui.ts';
 import {icon} from '../icons.ts';
 import {FONT, pal} from '../draw.ts';
 import {roomById} from '../../core/plan.ts';
+import {listDrag} from '../list-drag.ts';
+import type {ListPointer} from '../list-drag.ts';
+import {columnOf, keepRow, keptAt, wallPointOf, withCarried} from '../sensor-carry.ts';
+import type {Carry} from '../sensor-carry.ts';
 import {separatePlates} from '../sensor-plates.ts';
 import {moved, nearestOnOutline} from '../nudge.ts';
 import type {HaSensor, Plan, PlanSensor, Point, Room, SensorContext, Vector} from '../../core/types.ts';
@@ -41,26 +48,51 @@ interface SensorWall {
   q: Point;
 }
 
-/** Where a plan sensor is placed: kept when a drag starts, put back when it comes off another one's column. */
-type SensorPlace = Pick<PlanSensor, 'room' | 'at' | 'under'>;
-
 /**
- * A sensor dragged on the plan: where the press was and where the pointer is (canvas pixels), its place before the drag, the
- * pointer's offset from its badge, the wall point under the pointer; stacked: it hangs below another one since the pointer was at
- * stackAt; skip: the one it just came off.
+ * A reading carried to a wall: its badge dragged on the plan, its row dragged from the list, or a click on a wall awaited. One from
+ * the list that is on no wall yet (S) is not in the plan until it is let go. start: where the press was; cur: where the pointer is
+ * on the plan's canvas (null: not over the plan); grab: the pointer's offset from the badge; wall: the wall it would go on; on: the
+ * reading it would hang below, since the pointer was at stackAt; skip: the one it just came off.
  */
 interface SensorDrag {
   S: PlanSensor;
   start: CanvasPoint;
-  orig: SensorPlace;
-  stacked: boolean;
   grab: CanvasPoint;
   moved?: boolean;
-  cur?: CanvasPoint;
+  cur?: CanvasPoint | null;
   wall?: SensorWall | null;
+  on?: string | null;
   stackAt?: CanvasPoint;
   skip?: string | null;
 }
+
+/** How far the pointer goes from where a reading hung itself below another, canvas pixels, before it comes off. */
+const UNSTACK_PX = 36;
+/** A point of the 3D this close to a wall (metres) is on it, though it is in no room: the wall's top or its outer face. */
+const ON_WALL_METRES = 0.5;
+/** A point of the 3D lower than this (metres) is of a floor below, or of the ground. */
+const BELOW_FLOOR_METRES = -0.1;
+/** The carried reading's plate and digits in the 3D: the editor's accent. */
+const CARRIED_PLATE = '#4f46e5';
+const CARRIED_INK = '#ffffff';
+/** A press on the 3D that moved less than this, CSS pixels, is a click: more turns the home. */
+const CLICK_SLOP = 5;
+
+/** A row's icon by what the sensor measures. */
+const SENSOR_ICONS: Record<string, string> = {
+  temperature: 'thermo',
+  humidity: 'droplet',
+  moisture: 'droplet',
+  carbon_dioxide: 'cloud',
+  pm25: 'wind',
+  pm10: 'wind',
+  pm1: 'wind',
+  aqi: 'wind',
+  illuminance: 'sun',
+  power: 'zap',
+  energy: 'zap',
+};
+const iconOf = (s: HaSensor): string => SENSOR_ICONS[s.cls ?? ''] ?? 'gauge';
 
 /** A marker on the wall under the pointer: the sensor and its ends on the canvas (x0, y0, x1, y1). */
 interface MarkerHit {
@@ -128,7 +160,8 @@ export function sensorsMode(ed: Editor): SensorsMode {
   let hits: SensorHit[] = [];
   let all = false;
   let stepKey: string | null = null;
-  let askFor: HaSensor | null = null;
+  /** The sensor clicked in the list that has no room to go to: the next click on a wall puts it there. */
+  let placing: HaSensor | null = null;
   let lastMoved: string | null = null;
   const plan = (): Plan => ed.plan;
   const sel = (): Selection => ed.sel;
@@ -155,10 +188,7 @@ export function sensorsMode(ed: Editor): SensorsMode {
     const inR = rooms.find(r => pointIn(p, r.polygon));
     let best: SensorWall | null = null;
     for (const r of inR ? [inR] : rooms) {
-      const P = r.polygon;
-      for (let i = 0; i < P.length; i++) {
-        const a = P[i];
-        const b = P[(i + 1) % P.length];
+      for (const {a, b} of wallRuns(plan(), r)) {
         const [d, t] = segDist(p, a, b);
         if (!best || d < best.d) {
           const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -173,29 +203,22 @@ export function sensorsMode(ed: Editor): SensorsMode {
     }
     return best;
   }
-  function put(s: HaSensor, room: Room, at?: Point | null, also: HaSensor[] = []): void {
-    let first: PlanSensor | null = null;
-    for (const x of [s, ...also]) {
-      const S: PlanSensor = {id: newId(), entity: x.entity, room: room.id, ...(at && x === s ? {at} : {})};
-      plan().sensors.push(S);
-      first ??= S;
-      plan().sensorSkip = plan().sensorSkip.filter(e => e !== x.entity);
-      if (!x.area && room.area && ed.ha.setArea) ed.ha.setArea(x.entity, room.area);
-    } // like for a lamp: there was no area — write it to HA too
-    sel().sensor = first!.id; // the loop ran for s at least
-    askFor = null;
+  const newSensor = (s: HaSensor, room = ''): PlanSensor => ({id: newId(), entity: s.entity, room});
+  // on a wall of the room, beside its other readings
+  function put(s: HaSensor, room: Room): void {
+    const S = newSensor(s, room.id);
+    plan().sensors.push(S);
+    sel().sensor = S.id;
+    placing = null;
     ed.commit();
   }
-  // the other readings of the same device without a room (a thermometer with humidity) — ask about the device once
-  const kin = (s: HaSensor): HaSensor[] =>
-    s.device ? orphans(plan(), ctx()).filter((x: HaSensor) => x !== s && x.device === s.device) : [];
-  // A sensor without a room is asked about on selection from the list. First the suggested readings can be calmly reviewed in 3D.
-  const asking = (): HaSensor | null => {
-    if (sel().sensor) return null;
-    if (askFor && !shown(askFor.entity)) return askFor;
-    askFor = null;
-    return null;
-  };
+  // the device's other climate readings that are on no wall (a thermometer with humidity): offered beside this one
+  const companions = (s: HaSensor): HaSensor[] =>
+    s.device
+      ? ctx().sensors.filter(
+          x => x !== s && x.device === s.device && isClimate(x) && !x.cat && !x.hidden && !shown(x.entity),
+        )
+      : [];
   function remove(S: PlanSensor): void {
     for (const x of plan().sensors)
       if (x.under === S.id) {
@@ -209,22 +232,172 @@ export function sensorsMode(ed: Editor): SensorsMode {
     if (sel().sensor === S.id) sel().sensor = null;
     ed.commit();
   }
-  function toggle(s: HaSensor): void {
+  // a click on a row: one on a wall is selected there; one that has a room goes on its wall; one with no room waits for a wall
+  function clickRow(s: HaSensor): void {
     const S = shown(s.entity);
-    if (S) {
-      remove(S);
+    const room = roomOfArea(plan(), s.area);
+    if (!S && room) {
+      put(s, room);
       return;
     }
-    const r = roomOfArea(plan(), s.area);
-    if (r) {
-      put(s, r);
-      return;
-    }
-    sel().sensor = null;
-    askFor = s;
+    const again = placing?.entity === s.entity; // a second click on its row: never mind
+    dropCarried();
+    placing = S || again ? null : s;
+    sel().sensor = S?.id ?? null;
     m.refresh();
     ed.draw();
   }
+
+  // ---------- carrying a reading to a wall ----------
+  // One way for all: a badge dragged on the plan, a row dragged from the list onto the plan or the 3D, a click on a wall after a
+  // click on a row. The plan does not change until the reading is let go: where it would stand is worked out at each move, and
+  // the plan and the 3D both show that.
+  const carryOf = (d: SensorDrag): Carry | null => {
+    const above = find(d.on);
+    if (above) return {sensor: d.S, room: above.room, under: above.id};
+    return d.wall ? {sensor: d.S, room: d.wall.room.id, at: d.wall.q} : null;
+  };
+  const carryFrom = (s: HaSensor): SensorDrag => ({
+    S: shown(s.entity) ?? newSensor(s),
+    start: [0, 0],
+    grab: [0, 0],
+    moved: true,
+    cur: null,
+  });
+  function showCarried(): void {
+    const carry = drag && carryOf(drag);
+    const wasShown = !!ed.trialSpots;
+    ed.trialSpots = null;
+    if (carry) {
+      const sensors = withCarried(plan().sensors, carry, ed.spots || []);
+      const spots = ed.sensorSpots({...plan(), sensors}, carry.sensor.id);
+      // on an accented plate, so that it is seen on any wall while it is carried
+      ed.trialSpots = spots.map(spot =>
+        spot.id === carry.sensor.id
+          ? {...spot, items: spot.items.map(item => ({...item, bg: CARRIED_PLATE, c: CARRIED_INK}))}
+          : spot,
+      );
+    }
+    if (ed.trialSpots || wasShown) ed.view.setSensors(ed.trialSpots ?? ed.spots ?? []);
+    ed.draw();
+  }
+  function dropCarried(): void {
+    if (!drag && !ed.trialSpots) return;
+    drag = null;
+    ed.drag = null;
+    showCarried();
+  }
+  /** Over the plan: the badge follows the pointer, over another reading's badge it hangs itself below it. */
+  function carryOverPlan(d: SensorDrag, at: CanvasPoint, p: Point): void {
+    d.moved = true;
+    d.cur = at;
+    d.wall = wallAt(p);
+    if (d.on) {
+      if (Math.hypot(at[0] - d.stackAt![0], at[1] - d.stackAt![1]) < UNSTACK_PX) return; // set with on
+      d.skip = d.on;
+      d.on = null;
+    }
+    showCarried();
+    const me = badgeOf(d.S.id);
+    if (!me) return;
+    if (d.skip) {
+      const left = badgeOf(d.skip);
+      if (!left || !overlap(me, left)) d.skip = null;
+    } // just detached — it does not stick to the same one until they separate
+    const column = columnOf(plan().sensors, d.S.id);
+    const other = hits.find(
+      h => !h.seg && h.id !== d.skip && !column.has(h.id) && overlap(me, h as PlateHit),
+    );
+    if (!other) return;
+    d.on = other.id;
+    d.stackAt = at;
+    showCarried();
+  }
+  /** The wall under the pointer in the 3D: of the room the point is in, or the wall itself; past the home: none. */
+  function wallIn3d(clientX: number, clientY: number): SensorWall | null {
+    const hit = ed.view.pick(clientX, clientY);
+    if (!hit || hit.height < BELOW_FLOOR_METRES) return null;
+    const wall = wallAt(hit.inside);
+    const inRoom = plan().rooms.some(room => !room.solid && pointIn(hit.inside, room.polygon));
+    return wall && (inRoom || wall.d < ON_WALL_METRES) ? wall : null;
+  }
+  const in3d = (element: Element | null): boolean =>
+    !!element && $('pane-3d').contains(element) && !element.closest('button');
+  /** Carries the reading to what is under the pointer; true: over the plan, where its badge follows the pointer. */
+  function carryTo(d: SensorDrag, {clientX, clientY}: Pick<ListPointer, 'clientX' | 'clientY'>): boolean {
+    const under = document.elementFromPoint(clientX, clientY);
+    const canvas = v().cv;
+    if (under === canvas) {
+      const box = canvas.getBoundingClientRect();
+      const at: CanvasPoint = [clientX - box.left, clientY - box.top];
+      carryOverPlan(d, at, v().W(at));
+      return true;
+    }
+    d.cur = null;
+    d.on = null;
+    d.skip = null;
+    d.wall = in3d(under) ? wallIn3d(clientX, clientY) : null;
+    showCarried();
+    return false;
+  }
+  /** Lets the reading go where it is; false: over no wall, nothing changes. */
+  function letGo(): boolean {
+    const carry = drag && carryOf(drag);
+    drag = null;
+    ed.drag = null;
+    ed.trialSpots = null;
+    if (!carry) {
+      m.refresh();
+      ed.update();
+      return false;
+    }
+    const sensors = withCarried(plan().sensors, carry, ed.spots || []);
+    const i = sensors.findIndex(x => x.id === carry.sensor.id);
+    if (sensors[i].at) {
+      // Save the free place found with neighbours' priority, not the occupied point under the pointer.
+      // After release and reload the sensor order can no longer push a neighbour out.
+      const spot = ed.sensorSpots({...plan(), sensors}, carry.sensor.id).find(x => x.id === carry.sensor.id);
+      if (spot) sensors[i] = keptAt(sensors[i], spot);
+    }
+    plan().sensors = sensors;
+    lastMoved = carry.sensor.id;
+    sel().sensor = carry.sensor.id;
+    placing = null;
+    ed.commit();
+    return true;
+  }
+  const rowDrag = listDrag<HaSensor>({
+    start(s) {
+      placing = null;
+      sel().sensor = null;
+      drag = carryFrom(s);
+      ed.showCtx(null);
+      makeRoom();
+    },
+    move: (_s, pointer) => !!drag && carryTo(drag, pointer),
+    drop: () => letGo(),
+    cancel() {
+      dropCarried();
+      m.refresh();
+    },
+    chip: s => `${icon(iconOf(s), 14)}<span>${esc(s.name)}</span><b>${esc(val(s))}</b>`,
+  });
+  // A sensor waiting for its wall: its badge goes with the mouse over the plan (m.move), and over the 3D and past both here; a
+  // click in the 3D puts it on the wall there.
+  let pressedAt: CanvasPoint = [0, 0];
+  addEventListener('pointerdown', e => (pressedAt = [e.clientX, e.clientY]), {capture: true});
+  addEventListener('pointermove', e => {
+    if (!placing || ed.mode !== m || e.buttons || e.pointerType === 'touch' || e.target === v().cv) return;
+    drag ??= carryFrom(placing);
+    carryTo(drag, e);
+  });
+  addEventListener('click', e => {
+    if (!placing || ed.mode !== m || !in3d(e.target as Element)) return;
+    if (Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > CLICK_SLOP) return;
+    drag ??= carryFrom(placing);
+    carryTo(drag, e);
+    if (drag.wall) letGo();
+  });
 
   // ---------- plan ----------
   // A marker on the wall face — where the label is in 3D; a badge with numbers — for sensors standing together (auto position), one for all.
@@ -245,7 +418,7 @@ export function sensorsMode(ed: Editor): SensorsMode {
     ang: number,
     L: number,
   ): void {
-    const on = sp.id === sel().sensor;
+    const on = sp.id === sel().sensor || (!!drag?.moved && sp.id === drag.S.id);
     const it = sp.items[0];
     g.save();
     g.translate(X, Y);
@@ -280,11 +453,11 @@ export function sensorsMode(ed: Editor): SensorsMode {
   function column(g: CanvasRenderingContext2D, ss: PlacedSensor[], X: number, Y: number, st: Vector): void {
     ss.forEach((sp, j) => plateAt(g, sp, X + st[0] * j, Y + st[1] * j, 0, pw(g, sp)));
   } // horizontal: dragging
-  const floating = (): CanvasPoint | false | undefined => drag?.moved && !drag.stacked && drag.cur;
+  const floating = (): CanvasPoint | false | null | undefined => drag?.moved && !drag.on && drag.cur;
   m.draw = () => {
     const g = v().ctx;
-    const spots = ed.spots || [];
-    const fl = floating() ? below(drag!.S) : null; // floating() holds only while a sensor is dragged
+    const spots = ed.trialSpots || ed.spots || [];
+    const fl = floating() ? columnOf(plan().sensors, drag!.S.id) : null; // floating() holds only while a sensor is carried
     hits = [];
     for (const sp of spots) {
       if (fl?.has(sp.id)) continue;
@@ -452,21 +625,19 @@ export function sensorsMode(ed: Editor): SensorsMode {
         mine.findIndex(sp => sp.id === drag!.S.id),
       );
       if (mine.length) {
-        const w = drag!.wall;
-        const sp0 = mine[j];
-        if (w) {
-          const hw = sp0.w / 2;
-          const a: Point = [w.q[0] - w.u[0] * hw, w.q[1] - w.u[1] * hw];
-          const b: Point = [w.q[0] + w.u[0] * hw, w.q[1] + w.u[1] * hw]; // where it will land
-          g.strokeStyle = pal.acc;
-          g.lineWidth = 3;
-          g.setLineDash([5, 4]);
-          g.beginPath();
-          g.moveTo(...v().S(a));
-          g.lineTo(...v().S(b));
-          g.stroke();
-          g.setLineDash([]);
-        }
+        // where it will land: the free place nearest the pointer
+        const landing = mine[j];
+        const half = landing.w / 2;
+        const from: Point = [landing.c[0] - landing.u[0] * half, landing.c[1] - landing.u[1] * half];
+        const to: Point = [landing.c[0] + landing.u[0] * half, landing.c[1] + landing.u[1] * half];
+        g.strokeStyle = pal.acc;
+        g.lineWidth = 3;
+        g.setLineDash([5, 4]);
+        g.beginPath();
+        g.moveTo(...v().S(from));
+        g.lineTo(...v().S(to));
+        g.stroke();
+        g.setLineDash([]);
         g.globalAlpha = 0.92;
         // floating(): drag and its pointer are there
         column(g, mine, drag!.cur![0] - drag!.grab[0], drag!.cur![1] - drag!.grab[1] - j * (PH + VG), [
@@ -491,6 +662,12 @@ export function sensorsMode(ed: Editor): SensorsMode {
         : inPlate(h, e.offsetX, e.offsetY),
     );
   m.down = (e, p) => {
+    if (placing) {
+      drag ??= carryFrom(placing);
+      carryOverPlan(drag, [e.offsetX, e.offsetY], p);
+      letGo();
+      return true;
+    }
     const h = hitAt(e);
     const S = h && find(h.id);
     if (!S) return false;
@@ -499,8 +676,6 @@ export function sensorsMode(ed: Editor): SensorsMode {
     drag = {
       S,
       start: [e.offsetX, e.offsetY],
-      orig: {room: S.room, at: S.at, under: S.under},
-      stacked: false,
       grab: h.seg ? [0, 0] : [e.offsetX - h.X, e.offsetY - h.Y],
     };
     ed.drag = drag;
@@ -508,122 +683,44 @@ export function sensorsMode(ed: Editor): SensorsMode {
     ed.draw();
     return true;
   };
-  // One is moved — the others do not shift: the room's sensors that stand automatically (in a row, without at) are pinned where they are now
-  // (at — the point of their place on the wall). Otherwise the row without the moved one would rebuild and land anew.
-  const S0 = (d: SensorDrag): PlanSensor => d.S;
-  function pin(roomId: string): void {
-    let ch = false;
-    for (const x of plan().sensors) {
-      if (x === drag?.S || x.room !== roomId || x.at || x.under) continue;
-      const sp = (ed.spots || []).find(q => q.id === x.id);
-      if (!sp) continue;
-      x.at = [+(sp.c[0] - sp.n[0] * WALL.inner).toFixed(3), +(sp.c[1] - sp.n[1] * WALL.inner).toFixed(3)];
-      if (sp.scale < 0.999) x.sc = +sp.scale.toFixed(3);
-      ch = true;
-    }
-    if (ch) ed.update();
-  }
-  const restore = (S: PlanSensor, o: SensorPlace): void => {
-    S.room = o.room;
-    if (o.at) S.at = o.at;
-    else delete S.at;
-    if (o.under) S.under = o.under;
-    else delete S.under;
-  };
   m.move = (e, p) => {
+    if (placing) {
+      v().cv.style.cursor = 'copy';
+      drag ??= carryFrom(placing);
+      carryOverPlan(drag, [e.offsetX, e.offsetY], p);
+      return;
+    }
     if (!drag) {
       v().cv.style.cursor = hitAt(e) ? 'move' : 'grab';
       return;
     }
     if (!drag.moved && Math.hypot(e.offsetX - drag.start[0], e.offsetY - drag.start[1]) < 3) return;
-    if (!drag.moved) {
-      ed.showCtx(null);
-      pin(S0(drag).room);
-    } // while dragging there is no panel; the room neighbours are pinned where they stand
-    drag.moved = true;
-    const S = drag.S;
-    const X = e.offsetX;
-    const Y = e.offsetY;
-    drag.cur = [X, Y];
-    drag.wall = wallAt(p);
-    // it stands below another one — until the pointer moves 36 px away from where it landed; moved away — floats again, the data as before the drag
-    if (drag.stacked) {
-      // set when it was stacked
-      if (Math.hypot(X - drag.stackAt![0], Y - drag.stackAt![1]) < 36) return;
-      drag.skip = S.under;
-      drag.stacked = false;
-      restore(S, drag.orig);
-      ed.update();
-    } else ed.draw();
-    const me = rectOf(S.id);
-    const sub = below(S);
-    if (!me) return;
-    if (drag.skip) {
-      const k = rectOf(drag.skip);
-      if (!k || !overlap(me, k)) drag.skip = null;
-    } // just detached — it does not stick to the same one until they separate
-    const tg = hits.find(h => !h.seg && h.id !== drag!.skip && !sub.has(h.id) && overlap(me, h));
-    const T = tg && find(tg.id);
-    if (T) {
-      pin(T.room);
-      S.under = T.id;
-      S.room = T.room;
-      delete S.at;
-      delete S.sc;
-      drag.stacked = true;
-      drag.stackAt = [X, Y];
-      ed.update();
-    }
+    if (!drag.moved) ed.showCtx(null); // while dragging there is no panel
+    carryOverPlan(drag, [e.offsetX, e.offsetY], p);
   };
   m.dragCursor = () => 'move';
   m.cancelDrag = () => {
     drag = null;
+    ed.trialSpots = null;
   };
   m.up = () => {
-    if (!drag) return;
-    const d = drag;
-    if (d.moved) lastMoved = d.S.id;
-    if (d.moved && !d.stacked && d.wall) {
-      pin(d.wall.room.id);
-      d.S.room = d.wall.room.id;
-      d.S.at = d.wall.q;
-      delete d.S.under;
-      delete d.S.sc;
-      // Save the free place found with neighbours' priority, not the occupied point under the pointer.
-      // After release and reload the sensor order can no longer push a neighbour out.
-      const sp = ed.sensorSpots().find(s => s.id === d.S.id);
-      if (sp) {
-        d.S.at = [sp.c[0] - sp.n[0] * WALL.inner, sp.c[1] - sp.n[1] * WALL.inner];
-        if (sp.scale < 0.999) d.S.sc = sp.scale;
-      }
+    if (!drag || placing) return;
+    if (drag.moved) {
+      letGo();
+      return;
     }
     drag = null;
     ed.drag = null;
-    if (d.moved) ed.commit();
-    else {
-      m.refresh();
-      ed.draw();
-    }
+    m.refresh();
+    ed.draw();
   };
-  const rectOf = (id: string): PlateHit | undefined => hits.find((h): h is PlateHit => !h.seg && h.id === id);
+  const badgeOf = (id: string): PlateHit | undefined =>
+    hits.find((h): h is PlateHit => !h.seg && h.id === id);
   const overlap = (a: PlateHit, b: PlateHit): boolean =>
     Math.min(a.X1, b.X1) - Math.max(a.X0, b.X0) > Math.min(a.X1 - a.X0, b.X1 - b.X0) * 0.4 &&
     Math.min(a.Y1, b.Y1) - Math.max(a.Y0, b.Y0) > Math.min(a.Y1 - a.Y0, b.Y1 - b.Y0) * 0.4;
-  function below(S: PlanSensor): Set<string> {
-    const out = new Set([S.id]);
-    let grow = true;
-    while (grow) {
-      grow = false;
-      for (const x of plan().sensors)
-        if (x.under && out.has(x.under) && !out.has(x.id)) {
-          out.add(x.id);
-          grow = true;
-        }
-    }
-    return out;
-  }
   // The reading picked in the list or on the plan is seen in the 3D (the owner, 2026-12-24): the camera comes to it from a side
-  // its wall is seen from, again when it is moved to another wall. While it is dragged on the plan the view waits.
+  // its wall is seen from, again when it is moved to another wall. While it is carried the view waits.
   m.closeLook = () => {
     if (drag) return undefined;
     const picked = find(sel().sensor);
@@ -634,13 +731,25 @@ export function sensorsMode(ed: Editor): SensorsMode {
     return {key: ['reading', picked.id, room.id, wall].join(':'), outline: room.polygon, reading};
   };
   m.deselect = () => {
-    if (sel().sensor) {
-      sel().sensor = null;
-      m.refresh();
-    } else if (askFor) {
-      askFor = null;
-      m.refresh();
+    if (placing) {
+      stopPlacing();
+      return;
     }
+    if (!sel().sensor) return;
+    sel().sensor = null;
+    m.refresh();
+  };
+  function stopPlacing(): void {
+    placing = null;
+    dropCarried();
+    m.refresh();
+  }
+  // Esc
+  m.closeHint = () => {
+    if (rowDrag.cancel()) return true;
+    if (!placing) return false;
+    stopPlacing();
+    return true;
   };
   // The arrows (nudge.ts): the selected reading slides along its room's walls and round its corners; one hanging below
   // another moves its whole column (the top one moves). Its neighbours that stand in a row are pinned where they are, as a
@@ -654,12 +763,11 @@ export function sensorsMode(ed: Editor): SensorsMode {
     for (let i = 0; i < plan().sensors.length && top.under; i++) top = find(top.under) || top;
     const room = plan().rooms.find(r => r.id === top.room);
     const spot = (ed.spots || []).find(q => q.id === top.id);
-    const from: Point | null =
-      top.at || (spot ? [spot.c[0] - spot.n[0] * WALL.inner, spot.c[1] - spot.n[1] * WALL.inner] : null);
+    const from: Point | null = top.at || (spot ? wallPointOf(spot) : null);
     if (!room || !from) return true;
     const to = nearestOnOutline(room.polygon, moved(from, step));
     if (Math.hypot(to[0] - from[0], to[1] - from[1]) < 1e-6) return true;
-    pin(top.room);
+    plan().sensors = keepRow(plan().sensors, new Set([top.room]), ed.spots || [], new Set([top.id]));
     top.at = to;
     ed.commitNudge('sensor:' + top.id);
     return true;
@@ -676,13 +784,7 @@ export function sensorsMode(ed: Editor): SensorsMode {
   };
   m.anchor = () => {
     const sp = (ed.spots || []).find(x => x.id === sel().sensor);
-    if (!sp) {
-      if (!asking()) return null;
-      const ps = plan().rooms.flatMap(r => r.polygon);
-      const xs = ps.map(q => q[0]);
-      const ys = ps.map(q => q[1]);
-      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    }
+    if (!sp) return null;
     // the panel is above the sensor's whole room: it does not cover its badges (they are dragged onto neighbours)
     const P = plan().rooms.find(r => r.id === sp.room)?.polygon || [sp.c];
     const xs = P.map(q => q[0]);
@@ -692,55 +794,26 @@ export function sensorsMode(ed: Editor): SensorsMode {
   m.status = () => '';
   m.hits = () => hits; // for tests
   m.reset = () => {
+    rowDrag.cancel();
     drag = null;
+    ed.trialSpots = null;
     stepKey = null;
-    askFor = null;
+    placing = null;
   };
   m.leave = () => {
-    askFor = null;
+    rowDrag.cancel();
+    placing = null;
+    dropCarried();
+    makeRoom();
   };
 
   // ---------- panel above the selection ----------
-  function askLines(s: HaSensor): HTMLElement[] {
-    const ks = kin(s);
-    const lines = [
-      el(
-        `<div class="line"><b>${esc(s.name)}</b><small>${esc([s, ...ks].map(val).join(' · '))}</small></div>`,
-      ),
-    ];
-    lines.push(
-      el(
-        `<div class="line sub"><small>${t('Sensor has no room. Which room is it in?')}${!s.area && ed.ha.setArea ? ' ' + t("We'll save the area to Home Assistant too.") : ''}</small></div>`,
-      ),
-    );
-    const row = el(`<div class="line names"></div>`);
-    for (const r of plan().rooms) {
-      if (r.solid) continue;
-      const b = el(`<button class="chip">${esc(r.name ?? '')}</button>`);
-      b.onclick = () => put(s, r, null, ks);
-      row.append(b);
-    }
-    lines.push(row);
-    const foot = el(
-      `<div class="line foot"><span class="hint">${t('Not in your home, or not needed on a wall?')}</span></div>`,
-    );
-    const no = el(`<button class="soft">${t("Don't show")}</button>`);
-    no.onclick = () => {
-      plan().sensorSkip.push(s.entity, ...ks.map(x => x.entity));
-      askFor = null;
-      ed.commit();
-    };
-    foot.append(no);
-    lines.push(foot);
-    return lines;
-  }
   // The sensor panel is one row: name and number, number size (− 150% +, each has its own), “Auto position”, remove; below — label and number color.
   function ctxPanel(): void {
     const S = find(sel().sensor);
     const s = info(S);
-    if (!S || !s) {
-      const a = asking();
-      ed.showCtx(a ? askLines(a) : null);
+    if (!S || !s || drag) {
+      ed.showCtx(null);
       return;
     }
     const mt = metricOf(s);
@@ -819,7 +892,34 @@ export function sensorsMode(ed: Editor): SensorsMode {
     pk.querySelector('input')!.onchange = e => setC((e.target as HTMLInputElement).value);
     ink.append(pk);
     line2.append(el('<span class="sep"></span>'), ink);
-    ed.showCtx([line, line2, plateLine(S)]);
+    ed.showCtx([line, line2, plateLine(S), ...companionsLine(S, s), ...areaLine(S, s)]);
+  }
+  // The other readings of its device that are on no wall: a click hangs one below this.
+  function companionsLine(S: PlanSensor, s: HaSensor): HTMLElement[] {
+    const others = companions(s);
+    if (!others.length) return [];
+    const line = el(`<div class="line names"><small>${t('Same device')}</small></div>`);
+    for (const other of others) {
+      const add = el(
+        `<button class="chip" title="${esc(other.name)}">${icon('plus', 12)}${esc(metricOf(other).name)}</button>`,
+      );
+      add.onclick = () => {
+        plan().sensors.push({...newSensor(other, S.room), under: S.id});
+        ed.commit();
+      };
+      line.append(add);
+    }
+    return [line];
+  }
+  // A sensor Home Assistant has in no area: its room's area is offered, not written on its own.
+  function areaLine(S: PlanSensor, s: HaSensor): HTMLElement[] {
+    const area = plan().rooms.find(room => room.id === S.room)?.area;
+    if (s.area || !area || !ed.ha.setArea) return [];
+    const line = el(`<div class="line"><small>${t('No area in Home Assistant')}</small></div>`);
+    const set = el(`<button class="soft">${esc(t('Set to “{0}”', ed.areaName(area)))}</button>`);
+    set.onclick = () => void ed.ha.setArea!(s.entity, area); // checked above; the list is redrawn when HA answers
+    line.append(el('<span class="sep"></span>'), set);
+    return [line];
   }
   // The plate behind a label (PlanSensor.bg): none by default, the digits on the wall; presets and any colour; “Same for all”
   // gives every reading of the home, on every floor, the plate chosen here (or takes them all off).
@@ -863,8 +963,53 @@ export function sensorsMode(ed: Editor): SensorsMode {
   }
 
   // ---------- top row and list ----------
+  // On a phone the list lies over the plan: out of the way while a sensor is carried or waits for its wall.
+  const makeRoom = (): void => {
+    const carrying = !!placing || !!rowDrag.carried();
+    $('side').classList.toggle('aside', carrying && ed.mode === m);
+  };
+  // Under the row of a sensor waiting for its wall: what to do now, where the eye is.
+  function placingNote(): HTMLElement {
+    const note = el(`<p class="switch-placing">${esc(t('Now click a wall, on the plan or in 3D.'))} </p>`);
+    const cancel = el<HTMLButtonElement>(`<button>${esc(t('Cancel'))}</button>`);
+    cancel.onclick = stopPlacing;
+    note.appendChild(cancel);
+    return note;
+  }
+  // A sensor's row: what it measures, its value now, a tick while it is on a wall. The tick takes it off, a plus puts it on.
+  function sensorRow(s: HaSensor, name: string): HTMLElement {
+    const S = shown(s.entity);
+    const waits = placing?.entity === s.entity;
+    const selected = waits || (!!S && S.id === sel().sensor);
+    const room = roomOfArea(plan(), s.area);
+    let tip = t('Drag to a wall, or click and then pick the wall');
+    if (S) tip = t('On a wall · click to select, drag to move');
+    else if (room) tip = t('Drag to any wall, or click: it goes on a wall of its room');
+    const why = isClimate(s) ? whyNot(s) : '';
+    const title = [name === s.name ? '' : s.name, tip, why].filter(Boolean).join(' · ');
+    const row = el(
+      `<div class="row sensor ${S ? 'on' : ''} ${selected ? 'sel' : ''}" title="${esc(title)}"><span class="dev-ic">${icon(iconOf(s), 15)}</span><span class="name">${esc(name)}</span><small>${esc(val(s))}</small></div>`,
+    );
+    const label = S ? t('Remove from wall') : t('Show on a wall');
+    const button = el<HTMLButtonElement>(
+      `<button class="ib ck" title="${esc(label)}" aria-label="${esc(label)}: ${esc(name)}">${S ? icon('check', 14) + icon('x', 14) : icon('plus', 14)}</button>`,
+    );
+    button.onclick = e => {
+      e.stopPropagation();
+      if (rowDrag.endsDrag()) return;
+      if (S) remove(S);
+      else clickRow(s);
+    };
+    row.append(button);
+    row.onpointerdown = e => rowDrag.press(s, e);
+    row.onclick = () => {
+      if (!rowDrag.endsDrag()) clickRow(s);
+    };
+    return row;
+  }
   m.refresh = () => {
     if (ed.mode !== m) return;
+    makeRoom();
     const tools = $('tools');
     tools.innerHTML = '';
     tools.appendChild(ed.selectButton());
@@ -874,7 +1019,12 @@ export function sensorsMode(ed: Editor): SensorsMode {
     // As in Devices: while there is something to place (the owner: with two readings on the walls the button was gone, though
     // the other rooms had none). It adds only what a room does not show yet, and says how many.
     const rec = missingRecommended(plan(), C);
-    if (rec.length) {
+    if (placing) {
+      tools.appendChild(el(`<span class="hint">${esc(t('Click a wall for “{0}”', placing.name))}</span>`));
+      const cancel = el(`<button class="soft">${t('Cancel')}</button>`);
+      cancel.onclick = stopPlacing;
+      tools.appendChild(cancel);
+    } else if (rec.length) {
       const b = el(
         `<button class="primary" title="${t('Temperature, humidity and CO₂ in every room with sensors')}">${icon('sparkles', 15)}${t('Place automatically')}</button>`,
       );
@@ -898,6 +1048,13 @@ export function sensorsMode(ed: Editor): SensorsMode {
       ctxPanel();
       return;
     }
+    // one line on top for what both a drag and a click do, while a room's sensor is on no wall yet
+    if (list.some(s => !shown(s.entity) && roomOfArea(plan(), s.area)))
+      side.appendChild(
+        el(
+          `<p class="empty">${t('Drag a sensor to any wall, or click it: it goes on a wall of its room.')}</p>`,
+        ),
+      );
     for (const ar of ed.sortAreas(new Set(list.map(s => s.area || '')))) {
       const ss = list
         .filter(s => (s.area || '') === ar)
@@ -911,17 +1068,13 @@ export function sensorsMode(ed: Editor): SensorsMode {
       if (!room)
         body.appendChild(
           el(
-            `<p class="empty">${ar ? t("This area isn't on the plan — click a sensor, then a wall.") : t('Click a sensor, then a wall.')}</p>`,
+            `<p class="empty">${ar ? t("This area isn't on the plan: drag a sensor to a wall, or click it and then the wall.") : t('Drag a sensor to a wall, or click it and then the wall.')}</p>`,
           ),
         );
+      const names = rowNames(ss, room);
       for (const s of ss) {
-        const S = shown(s.entity);
-        const why = isClimate(s) ? whyNot(s) : '';
-        const row = el(
-          `<div class="row sensor ${S ? 'on' : ''} ${S && S.id === sel().sensor ? 'sel' : ''} ${asking() === s ? 'sel' : ''}" title="${S ? t('On a wall · click to remove') : t('Click to show on a wall')}${why ? ' · ' + why : ''}"><span class="ck">${S ? icon('check', 13) : ''}</span><span class="name">${esc(s.name)}</span><small>${esc(val(s))}</small></div>`,
-        );
-        row.onclick = () => toggle(s);
-        body.appendChild(row);
+        body.appendChild(sensorRow(s, names.get(s.entity) ?? s.name));
+        if (placing?.entity === s.entity) body.appendChild(placingNote());
       }
     }
     const rest = C.sensors.filter(s => !s.cat && !s.hidden && !isClimate(s)).length;
@@ -955,7 +1108,9 @@ export function sensorsMode(ed: Editor): SensorsMode {
         if (ed.stepNow()?.mode === m) ed.step(null);
       }
       const key = 'viewAsk:' + plan().id;
-      if (!plan().view && plan().sensors.length && ed.hints && ed.hints.count(key) < 1 && !ed.stepNow())
+      // readings put on a wall by hand do not depend on the view: nothing to interrupt them for
+      const byView = !placing && plan().sensors.some(S => !S.at && !S.under);
+      if (!plan().view && byView && ed.hints && ed.hints.count(key) < 1 && !ed.stepNow())
         ed.banner(
           viewTip(),
           [

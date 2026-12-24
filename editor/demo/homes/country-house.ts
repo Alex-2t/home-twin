@@ -1181,6 +1181,7 @@ export default async function (): Promise<DemoHomeSource> {
       'camera.garden': {hours: 3, drops: 4},
       'sensor.pantry_sensor_temperature': {hours: 0.4, drops: 1},
     },
+    [{energy: 'sensor.solar_energy', power: 'sensor.solar_power'}],
   );
   HA.weather = WEATHER;
   // two floors (D-145): the ground floor is the plan's own lists, the upper floor one of its storeys

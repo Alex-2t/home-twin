@@ -24,7 +24,7 @@ import {ladderBars, railSurface, RAIL_INSET, RAIL_RADIUS} from './towel-rail.ts'
 import {boilerDimensions, boilerGlass, boilerKnob, BOILER_CORNER} from './boiler-display.ts';
 import {convectorDimensions, HEATER_HEADER, HEATER_RADIUS} from './radiator-display.ts';
 import {livePlacesOf, samplePower} from './live-places-3d.ts';
-import {dressForPower} from './power-looks.ts';
+import {dressForPower, fire} from './power-looks.ts';
 import type {PowerSpots} from './power-looks.ts';
 import type {SoftPiece} from './soft.ts';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -11692,6 +11692,7 @@ function dayNightStripes(
     side: THREE.DoubleSide,
     depthWrite: false,
   });
+  sheer.userData.sheer = true;
   const pairs = Math.ceil(top / stripe / 2);
   const shape = new RoundedBoxGeometry(w - 0.02, stripe, 0.003, 2, 0.0005);
   const opaque = movingCopies(g, shape, fab, pairs);
@@ -11999,7 +12000,9 @@ function addTube(
 }
 
 // A soft diagonal window reflection with no extra scene render.
+// At eye level it shows the room (mirrors.ts).
 const silver = new THREE.MeshPhysicalMaterial({color: 0xd8e3ed, metalness: 0.32, roughness: 0.12});
+silver.userData.mirror = true;
 silver.onBeforeCompile = shader => {
   shader.vertexShader =
     'varying vec2 mirrorPoint;\n' +
@@ -13246,6 +13249,7 @@ const GEN: Record<string, Generator> = {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
+    tulle.userData.sheer = true;
     const rod = mat(0x3b3c3f, 0.35, 0.5);
     const yr = h - 0.035;
     const zr = d / 2 - 0.03;
@@ -15218,19 +15222,25 @@ const GEN: Record<string, Generator> = {
       const q = cyl(g, 0.035, fw * 0.55, lg, x * fw, fy + 0.045, z, {axis: 'x', seg: 12});
       q.rotation.y = a;
     }
-    const fl = glow(0xff8a3d);
-    const fl2 = glow(0xffc46b);
-    // the flames: where along the width, how tall, which glow
-    const flames: Array<[number, number, THREE.Material]> = [
-      [-0.12, 0.22, fl],
-      [0, 0.3, fl2],
-      [0.12, 0.2, fl],
-      [0.06, 0.14, fl2],
-    ];
-    for (const [x, hh, m2] of flames) {
-      const q = new THREE.Mesh(new THREE.ConeGeometry(0.045, (hh * fh) / 0.5, 12), m2);
-      q.position.set(x * fw, fy + 0.07 + (hh * fh) / 1, -0.02);
-      g.add(q);
+    const flames = new THREE.MeshStandardMaterial({
+      color: 0x000000,
+      emissive: 0xffffff,
+      emissiveMap: fire(),
+      map: fire(),
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      roughness: 1,
+    });
+    // two fires, one before the other and turned over: how wide and tall against the firebox, how far back
+    for (const [wide, tall, back] of [
+      [0.86, 0.78, -0.035],
+      [-0.66, 0.6, 0.015],
+    ]) {
+      const burning = new THREE.Mesh(new THREE.PlaneGeometry(fw * Math.abs(wide), fh * tall), flames);
+      burning.scale.x = Math.sign(wide);
+      burning.position.set(0, fy + 0.035 + (fh * tall) / 2, back);
+      g.add(burning);
     }
     glass(part(g, fw - 0.02, fh, 0.006, GLASS, 0, fy, d / 2 - 0.04, 0.002));
     powerSpots(g, {halo: [0, fy + fh * 0.35, d / 2 - 0.02], firebox: {x: 0, y: fy, z: -0.02, w: fw, h: fh}});
@@ -16617,6 +16627,7 @@ function mirrorPane(g: THREE.Object3D, w: number, h: number, x: number, y: numbe
     roughness: 0.08,
     metalness: 0.15,
   });
+  mirrorPaneMaterial.userData.mirror = true;
   const mesh = new THREE.Mesh(geometry, mirrorPaneMaterial);
   mesh.receiveShadow = true;
   g.add(mesh);

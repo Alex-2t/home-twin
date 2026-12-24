@@ -1,4 +1,8 @@
 {
+ "0.9.4": [
+  "Räume ohne Wand dazwischen, etwa Küche und Wohnzimmer, können jetzt eigene Räume sein, jeder mit eigenem Bereich und Licht. Drücke Keine Wand (N) und klicke dort, wo der eine endet und der nächste beginnt: Es kommt nur eine gestrichelte Grenze dazu.",
+  "Wand entfernen fragt jetzt: Zwei Räume oder Ein Raum. In Räume verknüpfen teilt Mehrere Räume hier einen offenen Raum unter seinen Bereichen auf. Beim Zusammenlegen bleiben Fenster und Türen, auch an schrägen Wänden, und eine neue Wand schneidet kein normales Fenster mehr an."
+ ],
  "0.9.3": [
   "Balkon, Terrasse oder Veranda können ein eigenes Dach haben. Sobald das Haus ein Dach hat, drück in Umgebung darauf auf + Dach, im 3D oder auf dem Plan, und wähle Pultdach oder Flachdach. Die Pfosten kommen von selbst; beim Pultdach stellst du Neigung und Richtung ein.",
   "Unter einem schrägen Dach neben einem Balkon sind die Oberkanten der Wände nicht mehr als helle Streifen zu sehen."

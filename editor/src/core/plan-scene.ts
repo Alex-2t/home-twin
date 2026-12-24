@@ -3,10 +3,11 @@ import {STOREY_SLAB, buildPlan2d, ceilingOf, openingCoords, pointIn, validate} f
 import {mowerPass} from './mower.ts';
 import {wallDefaults} from './plan.ts';
 import {shownStorey, storeyAsPlan, storeysOf} from './storeys.ts';
-import type {LowerStorey} from './scene.ts';
+import type {LowerStorey, StoreyWindows} from './scene.ts';
 import {isRun, runGeo} from './runs.ts';
 import {layoutSensors} from './sensors.ts';
 import {sideWall, wallBase} from './surfaces.ts';
+import {liveScene} from './devices.ts';
 import type {LiveScene} from './devices.ts';
 import type {SwitchPower} from './switches.ts';
 import type {RunGeo} from './runs.ts';
@@ -291,6 +292,17 @@ export function litRoomsBelow(plan: Plan, lampOn: (lamp: PlanLight) => boolean):
     }
   }
   return lit;
+}
+
+/**
+ * The windows with a window sensor (D-152) of the floors under the one shown, open or shut (scene.ts setBelowWindows): the
+ * whole home seen at once draws them as the floor shown's.
+ */
+export function windowsBelow(plan: Plan, ha: Parameters<typeof liveScene>[1]): StoreyWindows[] {
+  const shown = shownStorey(plan);
+  return storeysOf(plan)
+    .filter(storey => storey.level < shown.level)
+    .map(({id}) => ({floor: id, windows: liveScene(storeyAsPlan(plan, id), ha).windows}));
 }
 
 /** What lowerStoreys reads: the 3D view builds the floors under the one shown again only when it changes. */

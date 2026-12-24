@@ -8,6 +8,7 @@ import type {
   DemoHaData,
   DemoHome,
   DemoStats,
+  HaEnergyPrefs,
   DemoWeatherProfile,
   EdgeFinish,
   FurnitureItem,
@@ -329,12 +330,18 @@ export function deviceKit(): DeviceKit {
   };
 }
 
-// “Statistics” (HA layer: statistics, stateHistory, energy): sensor statistics — 400 days; the “Energy” dashboard — grid input and plugs;
+// “Statistics” (HA layer: statistics, stateHistory, energy): sensor statistics — 400 days; the “Energy” dashboard — grid input, plugs
+// and, where the home has them, the solar panels;
 // outages — what dropped out and how often (“Connectivity”); HA restarted 3.6 days ago (those minutes don't count)
-export const stats = (grid: string[], plugs: string[], outages: DemoStats['outages']): DemoStats => ({
+export const stats = (
+  grid: string[],
+  plugs: string[],
+  outages: DemoStats['outages'],
+  solar?: HaEnergyPrefs['solar'],
+): DemoStats => ({
   since: 400,
   restart: 3.6,
-  energy: {grid, devices: plugs.map(d => ({statistic: `sensor.${d}_energy`}))},
+  energy: {grid, devices: plugs.map(d => ({statistic: `sensor.${d}_energy`})), ...(solar && {solar})},
   outages,
 });
 

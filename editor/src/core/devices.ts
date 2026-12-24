@@ -11,6 +11,7 @@ import {WALL, area, pointIn, openingCoords} from './geometry.ts';
 import {byId, zOf} from './catalog.ts';
 import {fitNewItem} from './ceiling.ts';
 import {roomOfArea} from './sensors.ts';
+import {openSpans} from './open-plan.ts';
 import {wallInfo, OPENING} from './plan.ts';
 import {roomKind} from './overview.ts';
 import {GARAGE_DOOR, isGarageDoor, turnGarageDoor} from './garage-door.ts';
@@ -78,10 +79,11 @@ export interface LiveScene {
   heading: Map<string, 1 | -1>;
   /** Each air conditioner's airflow: its entity, its item, on, the mode's tone and the fan. */
   climate: Array<{id: string; f: FurnitureItem; on: boolean; tone?: string; fan?: string}>;
-  /** Each contact sensor: its entity, its opening, open, the opening's ends and heights, the edge's inward normal. */
+  /** Each contact sensor: its entity, its opening and the kind of it, open, the opening's ends and heights, the edge's inward normal. */
   contacts: Array<{
     id: string;
     opening: string;
+    kind: Opening['kind'];
     open: boolean;
     a: Point;
     b: Point;
@@ -95,6 +97,8 @@ export interface LiveScene {
   garages: GarageDoorState[];
   /** Each other door a sensor is on (D-149): open or shut. */
   doors: DoorLeafState[];
+  /** Each window a sensor is on (D-152): open or shut. */
+  windows: DoorLeafState[];
 }
 /**
  * A robot vacuum on the model: its entity, its dock (a robotVacuum item), HA's state (cleaning, returning, docked, paused, idle,
@@ -296,12 +300,12 @@ const inRoom = (f: Pick<FurnitureItem, 'x' | 'y'>, r: Room): boolean => pointIn(
 function acSpot(plan: DevicePlan, r: Room): {e: RoomSide; t: number; len: number} | null {
   let best: {e: RoomSide; t: number; len: number} | null = null;
   for (let i = 0; i < r.polygon.length; i++) {
-    if (r.wt?.[i] === 0 || (r.rail?.[i] ?? 0) > 0) continue;
+    if ((r.rail?.[i] ?? 0) > 0) continue;
     const e = edge(r, i);
     if (e.L < 1) continue;
     const along = (q: Point): number => (q[0] - e.a[0]) * e.u[0] + (q[1] - e.a[1]) * e.u[1];
     const off = (q: Point): number => (q[0] - e.a[0]) * e.n[0] + (q[1] - e.a[1]) * e.n[1];
-    const blocks: Interval[] = [];
+    const blocks: Interval[] = openSpans(plan, r, i); // no wall there to hang on
     for (const o of plan.openings) {
       const c = openingCoords(plan.rooms, o);
       if (!c || Number(c.top) < 2.1) continue;
@@ -964,6 +968,7 @@ export function liveScene(
     vacuums: [],
     garages: [],
     doors: [],
+    windows: [],
   };
   if (!ha?.devices) return out;
   out.vacuums = vacuumSpots(plan, ha);
@@ -991,6 +996,7 @@ export function liveScene(
       out.contacts.push({
         id: rec.entity,
         opening: o.id,
+        kind: o.kind,
         open: contactView(x).open,
         a: W.c.a,
         b: W.c.b,
@@ -1005,7 +1011,10 @@ export function liveScene(
         const state = garageDoorState(o.id, d, x);
         if (earlier < 0) out.garages.push(state);
         else if (fromOpener) out.garages[earlier] = state;
-      } else if (o.kind === 'door') out.doors.push({opening: o.id, open: contactView(x).open});
+      } else {
+        const leaves = o.kind === 'window' ? out.windows : out.doors;
+        leaves.push({opening: o.id, open: contactView(x).open});
+      }
     }
   }
   return out;

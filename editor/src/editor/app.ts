@@ -15,7 +15,8 @@ import {
   openingCoords,
   WALL,
 } from '../core/geometry.ts';
-import {migrate, emptyPlan, roomById, wallDefaults, closeOuterOpen} from '../core/plan.ts';
+import {closeOuterOpen} from '../core/open-plan.ts';
+import {migrate, emptyPlan, roomById, wallDefaults} from '../core/plan.ts';
 import {furnitureConflicts} from '../core/layout.ts';
 import {syncRuns} from '../core/runs.ts';
 import {syncFurnStrips} from '../core/fixtures.ts';
@@ -48,7 +49,10 @@ import {drawPlan, drawGuides, readPalette} from './draw.ts';
 import {icon, fillIcons} from './icons.ts';
 import {roomsMode, drawRect} from './modes/rooms.ts';
 import {outsideMode} from './modes/outside.ts';
-import {roofIn3d, roofKey, roofShapes} from '../core/roof.ts';
+import {solarReader} from './solar-output.ts';
+import {solarReadings} from './solar-water.ts';
+import {roofIn3d, roofKey, roofShapes, solarIn3d, solarKey} from '../core/roof.ts';
+import type {RoofShape} from '../core/roof-shape.ts';
 import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from '../core/roof-skeleton.ts';
 import {reloadEditor} from '../frontend-build.ts';
 import {furnitureMode} from './modes/furniture.ts';
@@ -85,12 +89,15 @@ import {eveningRooms, shownByDay} from '../core/evening.ts';
 import {homeFacts} from './gallery.ts';
 import {NOT_ADMIN_CSS} from '../look/roles.ts';
 import {liveScene, shareStackedCovers} from '../core/devices.ts';
+import type {LiveScene} from '../core/devices.ts';
+import {isGarageDoor} from '../core/garage-door.ts';
 import {switchScene} from '../core/switches.ts';
 import {roomsWithSomeoneNow} from '../core/presence.ts';
 import {
   lowerStoreys,
   lowerStoreysKey,
   litRoomsBelow,
+  windowsBelow,
   planWalls,
   wallsKey,
   planFurniture,
@@ -716,6 +723,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.history.save(p);
     ed.plan = p;
     ed.sel = was && p.lights?.some(l => l.id === was && l.placed) ? {light: was} : {};
+    ed.view.select(null);
     if (floorChanged) {
       ed.view.reframe();
       Object.values(ed.modes).forEach(md => md.reset?.());
@@ -768,6 +776,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     syncNight();
   };
+  // Another step, Preview: nothing is selected there, and the floor of the room picked on the plan is no longer blue in the 3D.
+  const dropSelection = (): void => {
+    ed.sel = {};
+    ed.view.select(null);
+  };
   ed.setMode = id => {
     ed.cancelDrag?.();
     if (ed.mode.id !== id && ed.modes.lights.guardLeave?.(() => ed.setMode(id))) return;
@@ -775,7 +788,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const switchingEnvironment = (ed.mode.id === 'outside') !== (id === 'outside');
     ed.mode.leave?.();
     ed.mode = ed.modes[id];
-    ed.sel = {};
+    dropSelection();
     ed.capture = null;
     ed.banner();
     document
@@ -804,6 +817,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     view?: string;
     below?: string;
     belowLit?: string;
+    belowWindows?: string;
     presence?: string;
   } = {
     walls: '',
@@ -880,25 +894,54 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.update();
   };
   ed.roomReadings = (room, cam) => roomReadings(ed.plan, ed.sensorCtx(), room, ed.view.homeCam?.(), cam);
-  ed.sensorSpots = () =>
-    planSpots(ed.plan, ed.sensorCtx(), {moving: ed.drag?.S?.id, cam: ed.view.homeCam?.(), roomView});
+  ed.sensorSpots = (plan = ed.plan, moving = ed.drag?.S?.id) =>
+    planSpots(plan, ed.sensorCtx(), {moving, cam: ed.view.homeCam?.(), roomView});
   ha.onState?.(() => ed.update());
-  // The door selected on the plan has its leaf in 3D, shut, with no door sensor on it too: its look is picked by it (D-150).
-  let sensedDoors: DoorLeafState[] = [];
-  let doorPicked: string | null = null;
+  // what the solar panels make: the numbers lit on them, the dashboard's panel, and the sensors named in the Environment step
+  let solarCounted = '';
+  ed.solarOutput = solarReader({
+    ha,
+    plan: () => ed.plan,
+    changed: () => {
+      ed.update();
+      if (look) lookUI.refresh();
+      const counted = JSON.stringify(ed.solarOutput.counted());
+      if (counted === solarCounted) return;
+      solarCounted = counted;
+      if (ed.mode.id === 'outside' && !look) ed.mode.refresh();
+    },
+  });
+  // The door or the window selected on the plan has its leaf or its frame and sashes in 3D, shut, with no sensor on it too: its
+  // look is picked by it (D-150). Its panel's button shows it open: nothing else in the editor says how it moves, and a
+  // sensor is not opened from a desk (the owner could not find how to see a window open, 2026-12-24).
+  let sensed: Pick<LiveScene, 'doors' | 'windows' | 'garages'> = {doors: [], windows: [], garages: []};
+  /** Shown open or shut by that button while it is selected, until its own sensor says something new. */
+  let tried: {opening: string; open: boolean; sensed: boolean | null} | null = null;
+  let leafShown: string | null = null;
   // The 3D comes close to it, a doorway with no door in it too, and goes back when it is let go (the owner, 2026-12-22). So it
   // does to what a step works on: the reading picked, the room being furnished (EditorMode.closeLook).
   let lookedAt: {key: string; subject?: string} | null = null;
   let restOverRoom: ReturnType<typeof setTimeout> | undefined;
   /** How long, ms, a piece in hand rests over a room of the plan before the 3D goes there: it may only be passing by. */
   const REST_OVER_ROOM_MS = 350;
-  const pickedOpening = (): Opening | null => {
-    const opening = ed.sel.opening && ed.plan.openings.find(each => each.id === ed.sel.opening);
-    return opening && opening.kind === 'door' ? opening : null;
+  const sensedOpen = (id: string): boolean | null => {
+    const states = [...sensed.doors, ...sensed.windows].filter(state => state.opening === id);
+    const garage = sensed.garages.find(state => state.opening === id);
+    if (garage) return garage.open > 0.5;
+    return states.length ? states.some(state => state.open) : null;
   };
-  const pickedDoor = (): string | null => {
+  // in "Devices": the opening its selected sensor is on, once the panel's button was pressed
+  const triedByDevice = (): string | null => {
+    const device = ed.sel.device && ed.plan.devices.find(each => each.entity === ed.sel.device);
+    return device && tried && device.opening === tried.opening ? tried.opening : null;
+  };
+  const pickedOpening = (): Opening | null => {
+    const id = ed.sel.opening ?? triedByDevice();
+    return ed.plan.openings.find(opening => opening.id === id) ?? null;
+  };
+  const pickedLeaf = (): string | null => {
     const opening = pickedOpening();
-    return opening && opening.leaf !== false ? opening.id : null;
+    return opening && (opening.kind === 'window' || opening.leaf !== false) ? opening.id : null;
   };
   let readingPicked: string | null = null;
   function framePickedReading(): void {
@@ -909,12 +952,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   }
   function lookAtPicked(): void {
     clearTimeout(restOverRoom);
-    const door = pickedOpening()?.id;
-    const work = door ? null : placeOfWork();
+    const opening = pickedOpening()?.id;
+    const work = opening ? null : placeOfWork();
     if (work === undefined) return;
-    const place = door ? {key: 'door:' + door, subject: door} : work;
+    const place = opening ? {key: 'opening:' + opening, subject: opening} : work;
     if (!place) {
-      if (lookedAt) ed.view.lookAtDoor?.(null);
+      if (lookedAt) ed.view.lookAtOpening?.(null);
       lookedAt = null;
       return;
     }
@@ -926,8 +969,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       return;
     }
     const go = (): void => {
-      // a door just added is in the 3D with the walls built next
-      const isSeen = door ? ed.view.lookAtDoor?.(door) : work && ed.view.lookAtRoom?.(work);
+      // an opening just added is in the 3D with the walls built next
+      const isSeen = opening ? ed.view.lookAtOpening?.(opening) : work && ed.view.lookAtRoom?.(work);
       if (isSeen !== false) lookedAt = place;
     };
     if (work?.inHand) restOverRoom = setTimeout(go, REST_OVER_ROOM_MS);
@@ -937,11 +980,23 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const {mode} = ed;
     return mode.closeLook && !ed.look() ? mode.closeLook() : null;
   }
-  function showDoors(): void {
-    doorPicked = pickedDoor();
-    const sensed = sensedDoors.some(door => door.opening === doorPicked);
-    const picked = doorPicked && !sensed ? [{opening: doorPicked, open: false}] : [];
-    ed.view.setDoors?.([...sensedDoors, ...picked]);
+  function showOpenings(): void {
+    const picked = pickedOpening();
+    if (tried && (tried.opening !== picked?.id || tried.sensed !== sensedOpen(tried.opening))) tried = null;
+    leafShown = pickedLeaf();
+    const own = tried;
+    const shownNow = <State extends {opening: string}>(states: State[]): State[] =>
+      states.filter(state => state.opening !== own?.opening);
+    const isPicked = (kind: 'door' | 'window' | 'garage'): boolean =>
+      !!picked && !!leafShown && (isGarageDoor(picked) ? 'garage' : picked.kind) === kind;
+    const withPicked = (states: DoorLeafState[], kind: 'door' | 'window'): DoorLeafState[] => {
+      if (!isPicked(kind) || (!own && sensedOpen(leafShown!) !== null)) return states; // isPicked: there is one
+      return [...shownNow(states), {opening: leafShown!, open: own?.open ?? false}];
+    };
+    ed.view.setDoors?.(withPicked(sensed.doors, 'door'));
+    ed.view.setWindows?.(withPicked(sensed.windows, 'window'));
+    const garage = own && isPicked('garage') ? [{opening: own.opening, open: own.open ? 1 : 0}] : [];
+    ed.view.setGarageDoors?.([...shownNow(sensed.garages), ...garage]);
   }
   // While dragging on the plot, reuse the latest house and device states. A regular update
   // refreshes them and draws the same draft, even when Home Assistant changes mid-drag.
@@ -959,6 +1014,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     );
     const plants = yard ? yardItems({...plan, yard}, id => ha.entity(id)) : [];
     ed.view.setFurniture(plants.length ? [...houseItems, ...plants] : houseItems);
+  };
+  ed.openingIsOpen = id => (tried?.opening === id ? tried.open : (sensedOpen(id) ?? false));
+  ed.tryOpening = (id, open) => {
+    tried = {opening: id, open, sensed: sensedOpen(id)};
+    if (ed.role('3d') === 'off') showPip();
+    showOpenings();
+    ed.draw(); // the 3D comes close
+    ed.mode.refresh?.();
   };
   ed.update = () => {
     syncStoreyLights();
@@ -1018,14 +1081,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       const items = planFurniture({...plan, furniture}, {...live, power: switchesNow.power});
       houseItems = [...items, ...mounted];
       ed.syncYard();
-      ed.view.setSensors(ed.spots!); // update set them before this frame
+      ed.view.setSensors(ed.trialSpots ?? ed.spots!); // update set them before this frame
       ed.view.setClimate?.(live.climate);
       ed.view.setSwitchMarks?.(switchesNow.marks);
       ed.view.setContacts?.(live.contacts);
-      ed.view.setGarageDoors?.(live.garages);
-      sensedDoors = live.doors;
-      showDoors();
+      sensed = live;
+      showOpenings();
       ed.view.setVacuums?.(live.vacuums);
+      ed.view.setSolarReadings(solarReadings(ed.solarOutput.read(), ha, plan.roof?.solar));
       // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
       const present = roomsWithSomeoneNow(plan.rooms, ha);
       const presentKey = JSON.stringify([present, switchesNow.heated]);
@@ -1050,11 +1113,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       }
       // the floors under the one shown (D-145), before its walls: they fit the whole house
       {
-        const whole = wholeShown() ? (ed.island?.active && outsideLook ? 'stacked' : wholeLayout) : null;
+        const whole = floorsBelowShown();
         const bk = lowerStoreysKey(plan, whole);
         if (bk !== keys.below) {
           keys.below = bk;
           keys.belowLit = '';
+          keys.belowWindows = '';
           ed.view.setBelow(lowerStoreys(plan, whole));
           if (keys.walls !== 'empty') keys.walls = '';
         }
@@ -1069,6 +1133,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
           if (lk !== keys.belowLit) {
             keys.belowLit = lk;
             ed.view.setBelowLit?.(lit);
+          }
+          const windows = windowsBelow(plan, ha);
+          const windowsKey = JSON.stringify(windows);
+          if (windowsKey !== keys.belowWindows) {
+            keys.belowWindows = windowsKey;
+            ed.view.setBelowWindows(windows);
           }
         }
       }
@@ -1114,15 +1184,31 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // skeleton's module is fetched the first time; the roof comes once it is there. A new outline's skeleton is worked out in
   // the background (core/roof-skeleton.ts): the roof shown stays until it comes, then it is built again.
   let roofBuilt = '';
+  // the shapes of the roof shown, and what its solar panels were last laid by
+  let roofShown: RoofShape[] = [];
+  let solarBuilt = '';
   const buildRoofAgain = (): void => ed.update();
+  /** The solar panels on the roof shown: laid again when they or the roof under them changed. */
+  function syncSolar(plan: Plan): void {
+    const chosen = ed.mode.id === 'outside' && !ed.look() ? ed.modes.outside.chosenSolar() : null;
+    const key = roofShown.length ? JSON.stringify([solarKey(plan), chosen]) : 'none';
+    if (key === solarBuilt) return;
+    solarBuilt = key;
+    ed.view.setSolar(solarIn3d(roofShown, plan, chosen));
+  }
   function syncRoof(plan: Plan): void {
     const wanted = ed.mode.id === 'outside' || ed.view.outsideViewOn();
     const roof = plan.roof ?? null;
     const key = wanted ? roofKey(plan, roof) : 'none';
-    if (key === roofBuilt) return;
+    if (key === roofBuilt) {
+      syncSolar(plan);
+      return;
+    }
     if (!wanted || !roof) {
       roofBuilt = key;
       ed.view.setRoof(null);
+      roofShown = [];
+      solarBuilt = 'none';
       return;
     }
     // a flat or a shed roof needs no skeleton (skeletonFor)
@@ -1142,6 +1228,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     roofBuilt = key;
     ed.view.setRoof(roofIn3d(shapes, roof));
+    roofShown = shapes;
+    solarBuilt = '';
+    syncSolar(plan);
   }
   // Every item the furniture check finds, listed over the badge: a pick selects that item.
   function listConflicts(pill: HTMLElement): void {
@@ -1647,7 +1736,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     drawGuides(ed);
     ed.knob?.draw();
     placeCtx();
-    if (pickedDoor() !== doorPicked) showDoors();
+    if (pickedLeaf() !== leafShown) showOpenings();
     lookAtPicked();
     framePickedReading();
     syncFinishHint();
@@ -1695,6 +1784,15 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // a home of several floors whole)
   const wholeShown = (): boolean => wholeHome && (look || bare === '3d') && hasStoreys(ed.plan);
   ed.wholeHome = wholeShown;
+  // The "Environment" step's outside view is the house as Preview's "Outside" shows it, each floor with its windows and what is
+  // behind them; closed blocks with dark panes under a real top floor looked like two houses (the owner's screenshot, 2026-12-24).
+  const environmentOutside = (): boolean =>
+    !look && ed.mode.id === 'outside' && ed.view.outsideViewOn() && hasStoreys(ed.plan);
+  const floorsBelowShown = (): WholeHomeLayout | null => {
+    if (environmentOutside()) return 'stacked';
+    if (!wholeShown()) return null;
+    return ed.island?.active && outsideLook ? 'stacked' : wholeLayout;
+  };
   // stacked or side by side, as the viewer last chose, in this browser (a stack until then)
   let wholeLayout = readWholeLayout();
   ed.wholeLayout = () => wholeLayout;
@@ -1928,7 +2026,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     saveUI();
     layout();
   };
-  $('pip-show').onclick = () => setPip('win');
+  const showPip = (): void => setPip('win');
+  $('pip-show').onclick = showPip;
   for (const p of Object.values(panes)) {
     const c = el(
       `<span class="pane-ctl"><button class="ib" data-c="swap" title="${t('Swap (Tab)')}">${icon('swap', 15)}</button><button class="ib" data-c="dock"></button><button class="ib" data-c="hide" title="${t('Hide')}">${icon('hide', 15)}</button></span>`,
@@ -3223,7 +3322,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (bare) {
       ed.setLook(false);
       ed.cancelDrag?.();
-      ed.sel = {};
+      dropSelection();
       ed.hover = null;
       ed.furnHover = null;
       ed.furnAlso = null;
@@ -3243,7 +3342,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       if (ed.mode.id === 'outside') ed.mode.reset?.();
       ed.cancelDrag?.();
       if (ed.tool !== 'select') ed.setTool('select');
-      ed.sel = {};
+      dropSelection();
       ed.mode.refresh?.();
     }
     // A home of several floors opens in Preview on the floor shown, and the editor comes back on the floor seen last in
@@ -3391,7 +3490,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       if (pw < SENSORS_PIP) growPip(Math.min(1.8, SENSORS_PIP / pw));
     }
     const live = !ed.plan.view || viewMoved;
-    if (ask && !asked && ed.role('3d') === 'off') setPip('win'); // a step about 3D, and the window is collapsed — show it
+    if (ask && !asked && ed.role('3d') === 'off') showPip(); // a step about 3D, and the window is collapsed — show it
     asked = ask;
     for (const id of ['save-view', 'save-view-pip']) {
       const b = $(id);

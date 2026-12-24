@@ -11,6 +11,7 @@ import {t, num} from '../i18n/i18n.ts';
 import {WALL, area, ceilingOf} from './geometry.ts';
 import {zOf} from './catalog.ts';
 import {formFor, lineForm} from './fixtures.ts';
+import {openSpans, walledSpans} from './open-plan.ts';
 import {isRun, runGeo} from './runs.ts';
 import type {
   FurnitureItem,
@@ -236,10 +237,20 @@ export const whyNot = (s: Pick<HaSensor, 'cat' | 'hidden' | 'entity' | 'name'>):
       ? t('not room air')
       : '';
 export const fitsAuto = (s: Pick<HaSensor, 'cat' | 'hidden' | 'entity' | 'name'>): boolean => !whyNot(s);
+/**
+ * What the rows of one area's sensors say (the "Sensors" step): under its room's name the quantity alone, "Temperature", when
+ * no other sensor there measures the room's air; the sensor's whole name otherwise, and wherever there is no room to tell it.
+ */
+export function rowNames(sensors: HaSensor[], room: Room | null): Map<string, string> {
+  const ofRoomAir = (s: HaSensor): boolean => isClimate(s) && fitsAuto(s);
+  const alone = (s: HaSensor): boolean =>
+    ofRoomAir(s) && !sensors.some(other => other !== s && other.cls === s.cls && ofRoomAir(other));
+  return new Map(sensors.map(s => [s.entity, room && alone(s) ? metricOf(s).name : s.name]));
+}
 // a sensor's room: HA area → the room (or the second part of a room, its zone) of that area
 export const roomOfArea = (plan: Pick<Plan, 'rooms'>, a: string | null | undefined): Room | null =>
   a ? plan.rooms.find(r => !r.solid && (r.area === a || r.zone?.area === a)) || null : null;
-// climate sensors without a room on the plan: not on a wall, not “Don't show” (plan.sensorSkip), not diagnostic
+// climate sensors without a room on the plan: not on a wall, not closed with “Don't show” (plan.sensorSkip, versions before 0.10), not diagnostic
 export const orphans = (
   plan: Pick<Plan, 'rooms' | 'sensors'> & Partial<Pick<Plan, 'sensorSkip'>>,
   ctx: Pick<SensorContext, 'sensors'>,
@@ -420,11 +431,13 @@ export function wallSpot(
     ]);
     return [corners];
   };
+  const rooms = ctx.rooms ?? [room];
   const sides: WallSide[] = [];
   for (let i = 0; i < N; i++) {
-    if (room.wt?.[i] === 0 || (room.rail?.[i] ?? 0) > 0) continue;
+    if ((room.rail?.[i] ?? 0) > 0) continue;
     const S = side(i);
-    if (S.L >= 0.6) sides.push(S);
+    const isLongEnough = walledSpans({rooms}, room, i).some(([from, to]) => to - from >= 0.6);
+    if (isLongEnough) sides.push(S);
   }
   if (!sides.length) return null;
   if (at) {
@@ -441,7 +454,8 @@ export function wallSpot(
       const lo = w / 2 + 0.05;
       const hi = S.L - w / 2 - 0.05;
       const clamp = (t: number): number => Math.max(lo, Math.min(hi, t));
-      const ks = (ctx.taken || []).filter(k => k.i === S.i);
+      const noWall = openSpans({rooms}, room, S.i).map(([t0, t1]) => ({i: S.i, t0, t1}));
+      const ks = [...(ctx.taken || []).filter(k => k.i === S.i), ...noWall];
       const free = (t: number): boolean =>
         ks.every(k => t + w / 2 <= k.t0 - 0.02 || t - w / 2 >= k.t1 + 0.02);
       if (free(clamp(t0))) return {S, w, t: clamp(t0)};
@@ -465,7 +479,7 @@ export function wallSpot(
   for (const S of sides) {
     let best: {fit: number; S: WallSide; t: number; w: number} | null = null;
     // a stretch along the edge [t0, t1] that is occupied within the label band
-    const blocks: Array<[number, number]> = [];
+    const blocks: Array<[number, number]> = openSpans({rooms}, room, S.i); // no wall there to write on
     const near = (q: Point, lim: number, back = 0.3): boolean => {
       const d = (q[0] - S.a[0]) * S.n[0] + (q[1] - S.a[1]) * S.n[1];
       return d > -back && d < lim;

@@ -405,6 +405,8 @@ export interface SensorsMode extends EditorMode {
 export interface OutsideMode extends EditorMode {
   id: 'outside';
   lightingOpen(): boolean;
+  /** The block of solar panels chosen (its index in the plan), marked in the 3D; null: none. */
+  chosenSolar(): number | null;
 }
 
 export interface EditorModes {
@@ -635,9 +637,13 @@ export interface Editor {
   glass2d?: GlassRail[] | null;
   /** The readings on the walls; none before the first update. */
   spots?: PlacedSensor[];
+  /** While a reading is carried (modes/sensors.ts): the labels as they would stand, let go now; the 3D shows them. */
+  trialSpots?: PlacedSensor[] | null;
 
   // ---------- Home Assistant ----------
   ha: HaLayer;
+  /** What the solar panels make now and have made today (solar-output.ts). */
+  solarOutput: import('./solar-output.ts').SolarReader;
   /** An HA area's name (or one of linkNames'); an id HA does not have (or no id) comes back as it is. */
   areaName<AreaId extends string | null | undefined>(areaId: AreaId): string | AreaId;
   /**
@@ -657,7 +663,12 @@ export interface Editor {
   /** Area ids ('' : no area) in the order of the plan's rooms, then no area, then areas not on the plan. */
   sortAreas(areas: Iterable<string>): string[];
   sensorCtx(): SensorContext;
-  sensorSpots(): PlacedSensor[];
+  /** Whether the 3D shows a door or a window open now: by its sensor, or by its panel's "See it open". */
+  openingIsOpen(id: string): boolean;
+  /** Shows the selected door or window open or shut in the 3D, close: to see how it moves, with no sensor on it too. */
+  tryOpening(id: string, open: boolean): void;
+  /** The labels of a plan (the one open when none is given); moving: the sensor carried, it gives way to its neighbours. */
+  sensorSpots(plan?: Plan, moving?: string): PlacedSensor[];
   /** Preview's room screen: the room the view was flown to and where from, its readings on a wall seen (none: no room's view). */
   setRoomView?(view: RoomView | null): void;
   /** Where a room's readings would be with its view seen from cam (plan-scene.ts roomReadings). */
@@ -868,6 +879,7 @@ export type LookEditor = Pick<
   | 'sensorCtx'
   | 'night'
   | 'island'
+  | 'solarOutput'
   | 'dayMode'
   | 'toggleNight'
   | 'themeName'

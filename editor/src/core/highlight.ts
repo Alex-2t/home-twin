@@ -192,7 +192,12 @@ export class Highlight {
     };
     for (const object of objects) object.traverseVisible(add);
     if (box.isEmpty()) return null;
-    box.applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+    box.applyMatrix4(camera.matrixWorldInverse);
+    // at eye level a thing may reach behind the eye: its corners there have no place on the canvas
+    const {isPerspectiveCamera, near} = camera as THREE.PerspectiveCamera;
+    if (isPerspectiveCamera && box.max.z > -near)
+      return new THREE.Box2(new THREE.Vector2(-1, -1), new THREE.Vector2(1, 1));
+    box.applyMatrix4(camera.projectionMatrix);
     const [across, down] = size.map(pixels => (2 * (GLOW_PX + 1)) / pixels);
     const {min, max} = box;
     if (min.x > 1 || max.x < -1 || min.y > 1 || max.y < -1) return null;

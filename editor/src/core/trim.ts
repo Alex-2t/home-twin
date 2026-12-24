@@ -6,6 +6,7 @@
 // opening (the owner's plan check, 2026-11-29). No casing round an opening from the floor up to the ceiling with no door: a
 // stretch with no wall (the AI build's "no wall here", 2026-12-07), which a casing drew as a white frame round nothing.
 import {WALL, area, offset} from './geometry.ts';
+import {openSpans, walledSpans} from './open-plan.ts';
 import type {OpeningKind, Point, Room, TrimBox, Vector} from './types.ts';
 
 // An opening as the trim reads it: its ends now (openingCoords), its kind and heights.
@@ -58,6 +59,8 @@ const FLOOR_WINDOW_METRES = 0.1;
 const CEILING_NEAR_METRES = 0.01;
 // Shorter than this, a piece of skirting is left out.
 const SHORTEST_METRES = 0.05;
+// A wall's thickness at the end of a side, where the wall across it is gone: up to this.
+const WALL_END_METRES = 0.15;
 // Two openings closer than this on one wall share one post: their own casings would meet or cross.
 const SHARED_POST_GAP = 2 * TRIM.casingWidth;
 
@@ -101,14 +104,41 @@ export function trimBoxes(
     if (face.length !== room.polygon.length) continue;
     const turning = area(room.polygon) > 0 ? 1 : -1;
     for (let i = 0; i < room.polygon.length; i++) {
-      if (room.wt?.[i] === 0 || (room.rail?.[i] ?? 0) > 0) continue;
+      if ((room.rail?.[i] ?? 0) > 0) continue;
       const next = (i + 1) % room.polygon.length;
-      boxes.push(
-        ...edgeTrim(room.polygon[i], room.polygon[next], face[i], face[next], turning, openings, ceiling),
-      );
+      const start = room.polygon[i];
+      const end = room.polygon[next];
+      const length = Math.hypot(...minus(end, start));
+      if (length < SHORTEST_METRES) continue;
+      const along = times(minus(end, start), 1 / length);
+      const inward = times([-along[1] * turning, along[0] * turning], WALL.inner);
+      // a wall that ends where there is none goes on by WALL.inner past the open side's end, and its trim with it
+      const faceAt = (metres: number): Point => plus(plus(start, times(along, metres)), inward);
+      const {before, after} = openBeside({rooms}, room, i);
+      for (const [from, to] of walledSpans({rooms}, room, i)) {
+        // at a corner with no wall on its other side this is not a wall but the thickness of the one that is gone
+        const isAtOpenCorner = (before && from === 0) || (after && to === length);
+        if (isAtOpenCorner && to - from < WALL_END_METRES) continue;
+        const faceStart = from > 0 || before ? faceAt(from - WALL.inner) : face[i];
+        const faceEnd = to < length || after ? faceAt(to + WALL.inner) : face[next];
+        boxes.push(...edgeTrim(start, end, faceStart, faceEnd, turning, openings, ceiling));
+      }
     }
   }
   return boxes;
+}
+
+/** Whether the sides before and after a room's side have no wall at the corner they share with it. */
+function openBeside(plan: {rooms: Room[]}, room: Room, i: number): {before: boolean; after: boolean} {
+  const count = room.polygon.length;
+  const previous = (i - 1 + count) % count;
+  const next = (i + 1) % count;
+  const start = room.polygon[previous];
+  const previousLength = Math.hypot(...minus(room.polygon[i], start));
+  return {
+    before: openSpans(plan, room, previous).some(([, to]) => to > previousLength - SHORTEST_METRES),
+    after: openSpans(plan, room, next).some(([from]) => from < SHORTEST_METRES),
+  };
 }
 
 /** One wall's trim on one room's side: the skirting with its doors left out, and each opening's casing. */

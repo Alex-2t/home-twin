@@ -2376,9 +2376,10 @@ export function aoUniforms(): AoUniforms {
     htAoK: {value: new THREE.Vector4(0.8, 1, 0.65, AO.R)},
   };
 }
-// Paint's orange peel on walls (the realistic quality, D-143): its bumps per metre and how much they bend the light.
+// Paint's orange peel on walls (the realistic quality, D-143): its bumps per metre and how much they bend the light. The
+// strength is for the view from above, metres away; a step from the wall (the view from inside) it read as rough stucco.
 const PEEL_GLSL = `#define PEEL_PER_METRE 280.0
-#define PEEL_STRENGTH 0.35
+#define PEEL_STRENGTH (isOrthographic?0.35:0.1)
 `;
 // Hook the shading into MeshStandardMaterial. wall is a wall face: sample the map slightly in front of the face, the bottom of the wall darkens toward the floor
 // (only on the side where the floor is), vertical corners darken full height. The floor samples the map right at the point.

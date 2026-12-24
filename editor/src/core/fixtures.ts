@@ -4,6 +4,7 @@
 import {t} from '../i18n/i18n.ts';
 import pc from 'polygon-clipping';
 import {WALL, ceilingOf, pointIn, area, offset, segDist, openingCoords, poly} from './geometry.ts';
+import {openSpans} from './open-plan.ts';
 import {zoneParts} from './plan.ts';
 import {axes, footRects} from './layout.ts';
 import {zOf, lArms, byId} from './catalog.ts';
@@ -557,14 +558,16 @@ export function stripContour(
   const onCh = (q: Point): boolean | null => cell.ch && segDist(q, cell.ch[0], cell.ch[1])[0] < 1e-3;
   // the wall between rooms was removed (kitchen-living room, open passage): the strip has nothing to hold on to, same as at a zone boundary
   const R = cell.room?.polygon || [];
-  const wt = cell.room?.wt || [];
-  const open = (a: Point, b: Point): boolean =>
-    R.some(
-      (p, j) =>
-        (wt[j] === 0 || (cell.room?.rail?.[j] ?? 0) > 0) &&
-        segDist(a, p, R[(j + 1) % R.length])[0] < 1e-3 &&
-        segDist(b, p, R[(j + 1) % R.length])[0] < 1e-3,
-    );
+  // the ends of what has no wall on the side a–b of the cell (a part of the room's side, open-plan.ts), or a railing in its place
+  const openOn = (a: Point, b: Point): Array<[Point, Point]> =>
+    R.flatMap((p, j): Array<[Point, Point]> => {
+      const q = R[(j + 1) % R.length];
+      if (segDist(a, p, q)[0] >= 1e-3 || segDist(b, p, q)[0] >= 1e-3) return [];
+      if ((cell.room?.rail?.[j] ?? 0) > 0) return [[p, q]];
+      const l = len(p, q) || 1;
+      const at = (s: number): Point => [p[0] + ((q[0] - p[0]) * s) / l, p[1] + ((q[1] - p[1]) * s) / l];
+      return openSpans(plan, cell.room, j).map(([from, to]) => [at(from), at(to)]);
+    });
   for (let i = 0; i < n; i++) {
     const a = P[i];
     const b = P[(i + 1) % n];
@@ -572,12 +575,16 @@ export function stripContour(
     const c1 = C[(i + 1) % n];
     const l = S[i + 1] - S[i];
     if (l < 1e-6) continue;
-    if ((onCh(a) && onCh(b)) || open(a, b)) {
+    if (onCh(a) && onCh(b)) {
       chords.push([S[i], S[i + 1]]);
       continue;
     }
     const u: Vector = [(c1[0] - c0[0]) / l, (c1[1] - c0[1]) / l];
     const t = (q: Point): number => (q[0] - c0[0]) * u[0] + (q[1] - c0[1]) * u[1];
+    for (const ends of openOn(a, b)) {
+      const [t0, t1] = ends.map(t).sort((x, y) => x - y);
+      if (t1 > 0 && t0 < l) chords.push([S[i] + Math.max(0, t0), S[i] + Math.min(l, t1)]);
+    }
     for (const o of plan.openings) {
       if (o.kind !== 'door') continue;
       const c = openingCoords(plan.rooms, o);

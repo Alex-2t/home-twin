@@ -221,8 +221,32 @@ test('history for 3 hours — 36 points 5 minutes apart; statistics and “Energ
   });
   assert.deepEqual(await ha.energy(), {
     grid: ['sensor.grid'],
+    solar: [],
     devices: [{statistic: 'sensor.tv', name: undefined, parent: 'sensor.grid'}],
   });
+});
+
+test('the Energy dashboard: a grid meter is read as HA kept it up to 2026.2 and as it does since 2026.3', async () => {
+  const gridOf = async (source: Record<string, unknown>): Promise<string[] | undefined> => {
+    const {h} = fakeHass({ws: () => ({energy_sources: [{type: 'grid', ...source}]})});
+    return (await liveHA(h).energy())?.grid;
+  };
+  const twoMeters = [{stat_energy_from: 'sensor.day'}, {stat_energy_from: 'sensor.night'}];
+  assert.deepEqual(await gridOf({flow_from: twoMeters, flow_to: []}), ['sensor.day', 'sensor.night']);
+  assert.deepEqual(await gridOf({stat_energy_from: 'sensor.grid', stat_energy_to: 'sensor.export'}), [
+    'sensor.grid',
+  ]);
+  assert.deepEqual(await gridOf({stat_energy_from: null, stat_energy_to: 'sensor.export'}), []);
+});
+
+test('the Energy dashboard: its solar sources, each with its power sensor where it has one', async () => {
+  const east = {type: 'solar', stat_energy_from: 'sensor.east_energy', stat_rate: 'sensor.east_power'};
+  const west = {type: 'solar', stat_energy_from: 'sensor.west_energy', config_entry_solar_forecast: null};
+  const {h} = fakeHass({ws: () => ({energy_sources: [east, west]})});
+  assert.deepEqual((await liveHA(h).energy())?.solar, [
+    {energy: 'sensor.east_energy', power: 'sensor.east_power'},
+    {energy: 'sensor.west_energy'},
+  ]);
 });
 
 test('plan in HA: written with a delay and a revision number; changed in another window — do not write, ask', async () => {

@@ -7,7 +7,8 @@ import {applyFix, contentPrints, fixOffer, roomView, untouchedChoice} from '../c
 import type {FixChoice, FixOffer} from '../core/ai-fix.ts';
 import {layoutPlan} from '../core/ai-layout-fix.ts';
 import {syncFurnStrips} from '../core/fixtures.ts';
-import {closeOuterOpen, migrate} from '../core/plan.ts';
+import {closeOuterOpen} from '../core/open-plan.ts';
+import {migrate} from '../core/plan.ts';
 import {fromBuild, placeOf} from '../core/floor-build.ts';
 import {readPlan} from '../core/plan-file.ts';
 import {PLAN_VERSION} from '../core/plan-format.ts';

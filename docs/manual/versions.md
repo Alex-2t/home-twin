@@ -68,7 +68,7 @@ A version is kept:
 | Kept as                               | Before you                                                        |
 | ------------------------------------- | ----------------------------------------------------------------- |
 | **Before deleting a room**            | delete a room                                                     |
-| **Before merging rooms**              | join two rooms, for example with **Remove wall**                  |
+| **Before merging rooms**              | join two rooms: **Remove wall**, then **One room**                |
 | **Before rotating the plan**          | use **Rotate plan with photo**                                    |
 | **Before adding a staircase**         | add a staircase                                                   |
 | **Before changing the roof**          | put a roof on a house that has none, or click **Remove the roof** |

@@ -2,8 +2,8 @@
 
 Each room of your plan can be linked to a Home Assistant area. The link tells Home Twin which lights, devices and
 sensors belong in that room, and the room takes the area's name. You link rooms in **Link rooms**, the fourth step of
-the guided setup, right after **Windows & doors**, or at any time from a room's panel in **Plan**. One room can also
-hold two areas, such as a kitchen-living room with no wall between the kitchen and the living room.
+the guided setup, right after **Windows & doors**, or at any time from a room's panel in **Plan**. Rooms with no wall
+between them, such as a kitchen open to the living room, each have an area of their own.
 
 <!-- picture: the Link rooms step, one room highlighted, its panel "Which room is this in Home Assistant?" with area chips -->
 
@@ -39,7 +39,7 @@ also names the areas no room has yet: **Not on the plan: Garage, Attic.**
   about rooms under 1 m²; click one to link it all the same.
 - An area missing from the list: add it in Home Assistant. **Open HA** opens Home Assistant's areas page (outside Home
   Assistant, through My Home Assistant). The new area's chip appears in the list.
-- The room's panel in the step also has the room's floor finish, under **Floor and room divisions**.
+- The room's panel in the step also has the room's floor finish, under **Floor**.
 
 ## Swap or move an area
 
@@ -71,38 +71,37 @@ A room unlinked keeps the area's name as its own; you can then rename it. A shaf
 - When a room's area changes, the lamps placed automatically for the old area and not touched since go back to the list
   in **Lights**.
 
-## Two areas in one room
+## Several areas in one open space
 
-For a kitchen-living room, or a hall with a nook, where Home Assistant has two areas and the plan has no wall between
-them. You divide the room in the **Link rooms** step; when that step is done already, open **Run setup** and click step
-4 on the card's row of steps.
+For a kitchen, a living room and a hall with no walls between them, each an area in Home Assistant. Each area gets a room
+of its own on the plan, with a dashed border instead of a wall. Draw the borders on the **Rooms** step with **No wall**
+([Rooms with no wall between them](walls-and-rooms.md#rooms-with-no-wall-between-them)), or here:
 
-1. In the step, the highlighted room has a circle in the middle of each side longer than 60 cm.
-2. Drag the circle on the side of the second part into the room. A dashed border runs parallel to that side, in 5 cm
-   steps (hold Shift for none).
-3. Let go. The strip between that side and the border is the room's second part.
-4. The step asks about the rest of the room, **Which part of the room is this?** Click its area.
-5. Click or tap the second part and click its area.
+1. In the panel that asks **Which room is this in Home Assistant?**, click **Several rooms here**.
+2. Click where one room ends and the next begins. No wall is added. **Cancel** on the card, or Esc, goes back.
+3. The step asks about both parts, one after the other. Click each one's area.
+4. More than two rooms: click **Several rooms here** again on a part.
 
-The room's panel in the step says it too: **Two areas here? Drag the circle on a side.** under **Floor and room
-divisions**.
+- When every room is linked and an area is still not on the plan, the card has **Split a room**: the same, in any room.
+  Not in a home of several floors: there the area may be on another floor.
+- A linked room keeps its area on its larger part; the step asks about the other one.
+- Outside the setup, the button is in the room's panel under the house button.
 
-- Each part is at least 30 cm wide. A circle dragged less than 30 cm into the room makes no division.
-- To move the border, drag the circle in its middle (in the step, or with the room selected). Dragged back to under 30
-  cm from its side, the division goes.
-- **Remove split** in the room's panel (tooltip: **One area for the whole room again**) makes it one area again.
-- The plan draws the border dashed. Each part has its own name: its area's, or **Part of room** while it has none.
-- The room's panel (the house button) then has two rows of chips: the first part's, and **Second part**.
-- In the step, a click on one part asks about that part.
+<!-- picture: the Link rooms step, a room split by a dashed border, the panel asking about the second part -->
+
+### One room divided into two parts
+
+An older plan may have a room divided into two parts, each with an area, and the AI build may make one. It stays as it
+is: one room on the dashboard, with the lights, devices and readings of both areas.
+
+- To move the border, drag the circle in its middle (in the step, or with the room selected).
+- The room's panel (the house button) has two rows of chips: the first part's, and **Second part**. In the step, a click on
+  one part asks about that part.
 - When the second part belongs to the room beside it (the plan drew a hall's nook into the bathroom), its chip for that
   room's area reads **Already used by “Hall”. Click to join the two into one room.** A wall goes up where the border
   was, the part joins the hall, and a door goes through the new wall.
-- A wall or corner moved so that the border no longer crosses the room takes the division away, with its part's link.
-
-The border is not a wall: the 3D shows one room. On the dashboard it is one room with the lights, devices and readings
-of both areas. A light of the second part's area goes into that part.
-
-<!-- picture: a kitchen-living room divided, the dashed border with its circle, labels Kitchen and Living room -->
+- **Remove split** in the panel (tooltip: **One area for the whole room again**) makes it one area again. After that,
+  **Several rooms here** makes two rooms of it.
 
 ## An area with no room
 
@@ -172,8 +171,8 @@ floors, check the floor's **Home Assistant floor**: a linked floor offers only i
 **Two rooms have each other's areas. How do I swap them?** Open one room's chips and click the other room's area: "Click
 to swap the two."
 
-**How do I keep my kitchen-living room one room with two areas?** In **Link rooms**, drag the circle on the kitchen's
-side into the room, then pick an area for each part.
+**My kitchen and living room are one open space, but two areas in Home Assistant. What do I do?** Click **Several rooms
+here** in the panel that asks for the room's area, click where the kitchen ends, then pick an area for each part.
 
 **How do I rename a linked room?** Rename its area in Home Assistant. The room follows.
 

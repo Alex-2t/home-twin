@@ -23,9 +23,12 @@ import {
   withStoreyShown,
 } from './core/storeys.ts';
 import {bindIsland} from './editor/island.ts';
+import {solarReader} from './editor/solar-output.ts';
+import {solarReadings} from './editor/solar-water.ts';
 import {createView} from './core/scene.ts';
 import {dashboardPath} from './core/dashboards.ts';
-import {roofIn3d, roofKey, roofShapes} from './core/roof.ts';
+import {roofIn3d, roofKey, roofShapes, solarIn3d, solarKey} from './core/roof.ts';
+import type {RoofShape} from './core/roof-shape.ts';
 import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from './core/roof-skeleton.ts';
 import {migrate} from './core/plan.ts';
 import {syncRuns} from './core/runs.ts';
@@ -44,6 +47,7 @@ import {
   lowerStoreys,
   lowerStoreysKey,
   litRoomsBelow,
+  windowsBelow,
 } from './core/plan-scene.ts';
 import type {WallsInput, WholeHomeLayout} from './core/plan-scene.ts';
 import {loadKenney} from './core/furniture3d.ts';
@@ -113,7 +117,17 @@ type SubscribePlan = (
 /** What a drawn part of the scene was last drawn from (JSON): the home view, the lights, the walls, the room mask. */
 type DrawnKeys = Partial<
   Record<
-    'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit' | 'roof' | 'presence' | 'devices',
+    | 'view'
+    | 'lights'
+    | 'walls'
+    | 'mask'
+    | 'below'
+    | 'belowLit'
+    | 'belowWindows'
+    | 'roof'
+    | 'solar'
+    | 'presence'
+    | 'devices',
     string
   >
 >;
@@ -152,7 +166,7 @@ const COMPACT = `:host(.compact) .main{padding:0!important}:host(.compact) .work
 :host(.compact) .sidebar>:not(.now-panel),:host(.compact) .now-panel .section-head{display:none!important}:host(.compact) .now-chips{pointer-events:auto}
 :host(.compact) .room-strip{display:grid!important;padding:28px 10px 10px!important}
 :host(.compact) .view-controls,:host(.compact) .workspace::before,:host(.compact) .workspace::after{display:none!important}
-:host(.compact) .notifications,:host(.compact) .note-gear,:host(.compact) .note-settings{display:none!important}`;
+:host(.compact) .panel-glass,:host(.compact) .notifications,:host(.compact) .note-gear,:host(.compact) .note-settings{display:none!important}`;
 
 // How long the note that Auto made the picture lighter stays over the card (ms).
 const PICTURE_NOTE_MS = 12000;
@@ -256,6 +270,16 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     },
     themeName: () => (themeDark ? 'dark' : 'light'),
     picture,
+    // what is lit on the solar panels and the panel's chip: asked for again once Home Assistant answers
+    solarOutput: solarReader({
+      ha,
+      plan: () => ed.plan,
+      changed: () => {
+        if (!received || destroyed) return;
+        showSolar();
+        look.refresh();
+      },
+    }),
   };
   const disposeIsland = bindIsland(ed, undefined, () => config.dashboard);
   const look = createLook(ed, box);
@@ -295,6 +319,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     compact = c;
     card.toggleAttribute('compact', c);
     box.querySelector('#look')?.classList.toggle('compact', c);
+    view.inside.leave(false);
     view.controls.enabled = !c;
     view.renderer.domElement.style.touchAction = c ? 'pan-y' : 'none'; // a still picture: the page scrolls over it
     if (c) {
@@ -501,10 +526,11 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     if (bk !== keys.below) {
       keys.below = bk;
       keys.belowLit = '';
+      keys.belowWindows = '';
       view.setBelow(lowerStoreys(plan, whole));
       keys.walls = '';
     }
-    if (whole) litBelow();
+    if (whole) liveBelow();
     const wk = wallsKey(plan);
     if (wk !== keys.walls) {
       keys.walls = wk;
@@ -521,6 +547,14 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   // beside this file) is fetched the first time, so a card of a home with no roof never loads it. A new outline's skeleton is
   // worked out in the background: the roof shown stays until it comes, then it is built again. A home made a flat in the
   // editor since is seen inside again.
+  let roofShown: RoofShape[] = [];
+  /** The solar panels on the roof shown: laid again when they or the roof under them changed. */
+  function syncSolar(plan: Plan): void {
+    const key = roofShown.length ? solarKey(plan) : 'none';
+    if (key === keys.solar) return;
+    keys.solar = key;
+    view.setSolar(solarIn3d(roofShown, plan));
+  }
   function syncRoof(plan: Plan): void {
     if (outsideLook && !ed.island?.active && !plan.roof && !plan.yard && !plan.facadeLights?.length) {
       ed.setOutsideLook?.(false);
@@ -529,10 +563,15 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     const wanted = view.outsideViewOn();
     const roof = plan.roof ?? null;
     const key = wanted && roof ? roofKey(plan, roof) : 'none';
-    if (key === keys.roof) return;
+    if (key === keys.roof) {
+      syncSolar(plan);
+      return;
+    }
     if (!wanted || !roof) {
       keys.roof = key;
       view.setRoof(null);
+      roofShown = [];
+      keys.solar = 'none';
       return;
     }
     // a flat or a shed roof needs no skeleton (skeletonFor)
@@ -552,6 +591,9 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     }
     keys.roof = key;
     view.setRoof(roofIn3d(shapes, roof));
+    roofShown = shapes;
+    keys.solar = '';
+    syncSolar(plan);
   }
   // The walls, as the editor builds them (editor/app.ts): if they fail to build, the card keeps the ones it has (tryPlanWalls
   // says why in the console), instead of stopping everything after them (the lights' room mask).
@@ -560,8 +602,15 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     if (walls) view.set(walls.g, drawn.rooms, walls.ops, null, walls.looks);
     else keys.walls = '';
   }
-  // the whole home: the rooms of the floors under the top one with a lamp on, as the editor's Preview lights them
-  function litBelow(): void {
+  // the whole home: what Home Assistant's states change on the floors under the top one, as in the editor's Preview: which rooms
+  // have a lamp on, which windows are open
+  function liveBelow(): void {
+    const windows = windowsBelow(ed.plan, ha);
+    const windowsKey = JSON.stringify(windows);
+    if (windowsKey !== keys.belowWindows) {
+      keys.belowWindows = windowsKey;
+      view.setBelowWindows(windows);
+    }
     const lit = litRoomsBelow(ed.plan, lamp => {
       const state = lamp.entity ? ha.entity?.(lamp.entity) : null;
       return state ? state.state === 'on' : lamp.on !== false;
@@ -570,6 +619,9 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     if (lk === keys.belowLit) return;
     keys.belowLit = lk;
     view.setBelowLit?.(lit);
+  }
+  function showSolar(): void {
+    view.setSolarReadings(solarReadings(ed.solarOutput.read(), ha, ed.plan.roof?.solar));
   }
   // what changes with HA states: curtains and doors open, air conditioners blow, readings on the walls
   function visibleFacades(): ReturnType<typeof facadeItems> {
@@ -617,6 +669,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       view.setContacts?.(l.contacts);
       view.setGarageDoors?.(l.garages);
       view.setDoors?.(l.doors);
+      view.setWindows?.(l.windows);
       view.setVacuums?.(l.vacuums);
     }
     // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
@@ -626,6 +679,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       keys.presence = presentKey;
       view.setPresence?.(present, switchesNow.heated);
     }
+    showSolar();
   }
   // no home yet: say so, and administrators get a way to the editor
   function empty(on: boolean): void {
@@ -713,7 +767,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     }
     pendingState = false;
     live();
-    if (ed.wholeHome?.()) litBelow();
+    if (ed.wholeHome?.()) liveBelow();
     if (showNight()) look.refresh();
   }
   ha.onState(updateState);
@@ -811,6 +865,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       io.disconnect();
       ro.disconnect();
       look.close();
+      ed.solarOutput.close();
       ha.close();
       view.dispose();
       unsubPlan.then(u => u()).catch(() => {});

@@ -1,4 +1,8 @@
 {
+ "0.9.4": [
+  "Des pièces sans mur entre elles, comme une cuisine et un salon, peuvent être des pièces à part, chacune avec sa zone et ses lumières. Appuyez sur Sans mur (N) et cliquez là où l’une finit et où l’autre commence : seule une limite en pointillés s’ajoute.",
+  "Supprimer le mur demande maintenant : Deux pièces ou Une seule pièce. Dans Associer les pièces, Plusieurs pièces ici partage un espace ouvert entre ses zones. Fusionner garde les fenêtres et les portes, même aux murs en biais, et un nouveau mur ne coupe plus une fenêtre ordinaire."
+ ],
  "0.9.3": [
   "Un balcon, une terrasse ou un porche peut avoir son propre toit. Une fois la maison couverte d’un toit, appuyez sur + Toit dans Environnement, en 3D ou sur le plan, et choisissez Monopente ou Toit plat. Les poteaux se placent seuls ; réglez la pente et le sens d’un toit monopente.",
   "Sous un toit en pente à côté d’un balcon, le haut des murs n’apparaît plus en bandes claires."

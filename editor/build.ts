@@ -306,11 +306,16 @@ function releaseGen(): void {
 releaseGen();
 
 fs.mkdirSync('../custom_components/home_twin/frontend', {recursive: true});
-// Standalone remains self-contained. The panel and card share one optional texture file.
+// Standalone remains self-contained. The panel and the card share two files of pictures, each loaded only when it is wanted: the
+// sky island's, and the views outside the windows.
+const PICTURE_FILES: Record<string, string> = {
+  'island-textures': 'island/island-textures.js',
+  'outside-pictures': 'src/core/outside-pictures.js',
+};
 const haOpts = {
   ...opts,
   banner: {js: solarLicense},
-  external: ['./island-textures.js'],
+  external: Object.keys(PICTURE_FILES).map(name => `./${name}.js`),
 };
 const panelOpts = {
   ...haOpts,
@@ -359,9 +364,9 @@ function writeBuildManifest(): void {
   fs.writeFileSync(FRONT + 'build.json', JSON.stringify({build, files}, null, 1) + '\n');
   console.log('build.json', build);
 }
-const cardOpts = ['card', 'card-app', 'island-textures'].map((n): esbuild.BuildOptions => ({
+const cardOpts = ['card', 'card-app', ...Object.keys(PICTURE_FILES)].map((n): esbuild.BuildOptions => ({
   ...(n === 'card-app' ? haOpts : opts),
-  entryPoints: [n === 'island-textures' ? 'island/island-textures.js' : `src/${n}.ts`],
+  entryPoints: [PICTURE_FILES[n] ?? `src/${n}.ts`],
   outfile: FRONT + n + '.js',
   write: true,
   plugins: [

@@ -10,8 +10,8 @@ steps, **Outline** and **Rooms**; everything on this page also works later, outs
 ## The tools
 
 The bottom bar has **Select** (the arrow, V or Esc) to select, drag and edit; **Outline** or **Room** (R) to draw a
-rectangle (it reads **Outline** while the plan is empty); and **Wall** (S) to split a room with a wall. It shows one
-drawing tool at a time; the small arrow beside it (**More**) lists both.
+rectangle (it reads **Outline** while the plan is empty); **Wall** (S) to split a room with a wall; and **No wall** (N)
+to split it with no wall. It shows one drawing tool at a time; the small arrow beside it (**More**) lists them all.
 
 ## Draw the outline
 
@@ -63,19 +63,45 @@ bottom bar turns the photo and everything drawn together: drag, then click to fi
 4. Click. The room is now two rooms, with an interior wall between them.
 
 - The line snaps to the corners of other rooms and to the 5 cm grid. Hold Shift to place it freely.
+- A line that would end in a window or a door moves beside it, up to 2 m. In the middle of a window wider than about 4 m
+  it stays where you put it.
 - A red line means one part would be thinner than 10 cm: a click there adds nothing.
 - The larger part keeps the room's name and Home Assistant area. The other part is a new room ("Room 4") with the same
   floor and wall finishes. Doors, windows and lamps go with the part they are in.
 - Split into large parts first, then split each part. Each wall runs across the whole room under the pointer.
 - On a touchscreen there is no pointer to follow: a tap adds the wall at once. Tap close to a wall for a new wall
   parallel to it; elsewhere it runs left to right. Then drag the new wall to where it belongs.
+- Near a slanted wall, that wall is highlighted while the line runs parallel to it. It is not selected.
 - While you split, the room under the pointer shows its panel (name, finishes, delete). Esc hides it until you pick the
   tool again.
 
 On the setup step the card's button reads **One room** until the first split, then **Done**. **Back** returns to the
 outline and removes the walls, doors and windows added since (it asks first).
 
-<!-- picture: the Wall tool in a room, the dashed split line with the two areas, the wall it follows highlighted -->
+<!-- picture: the Wall tool in a room, the dashed split line with the two areas -->
+
+## Rooms with no wall between them
+
+For a kitchen open to the living room, a hall that runs into both, or a studio with a bed corner. Each part is a room of
+its own, with its own name, Home Assistant area, lights, devices and readings, and nothing stands between them.
+
+1. Pick **No wall** (N): on the setup's **Rooms** step, beside **Wall** on the card; later, under the small arrow beside
+   the drawing tool (**More**).
+2. Click where one room ends and the next begins. The line works as for a wall.
+3. Click again in a part to split it further: there is no limit on the rooms in one space.
+
+- The plan draws the border dashed. The 3D shows one space: no wall, one floor where both rooms have the same finish, and
+  a lamp lights across the border.
+- Drag the border or its corners as you would a wall. Furniture may stand across it; a door or a window cannot: one that
+  the border has grown over goes. One it covers by less than half moves back into the wall, if there is room for it.
+- When the wall is there already: click it, click **Remove wall**, then **Two rooms**.
+- Click the border for its panel, **No wall**: **Add a wall** puts a wall there; **Merge rooms** (or Delete) makes the
+  two one room. The wall is as thick as **Interior walls** in Settings; if you never set that, as most walls between rooms
+  in the plan.
+- While you link rooms to Home Assistant, **Several rooms here** draws such a border too: see
+  [Rooms and areas](areas.md#several-areas-in-one-open-space).
+
+<!-- picture: a kitchen, a living room and a hall in one space, dashed borders between them, and the same in 3D -->
 
 ## Delete a room or an extra part
 
@@ -123,13 +149,13 @@ side moves; the wall that meets it there moves along, so right angles stay right
 ## Remove a wall between two rooms
 
 1. Click the wall between the rooms.
-2. Click **Remove wall**, or press Delete.
+2. Click **Remove wall** and choose what is left:
+   - **Two rooms**: the wall goes and each room stays as it was, with its own lights, sensors and Home Assistant area
+     ([Rooms with no wall between them](#rooms-with-no-wall-between-them)).
+   - **One room**: the two become one. The larger one keeps its name and Home Assistant area. Delete does this at once.
 
-The two rooms become one. The larger one keeps its name and Home Assistant area. A door in that wall is removed; lamps
-and furniture stay. When the two cannot become one outline, the note "This wall borders several rooms — remove it
-section by section." shows and nothing changes. A boundary between two rooms with no wall at all is drawn dashed; its
-panel (**Room boundary**) has **Restore wall** and **Remove boundary**. To keep one room with two Home Assistant areas
-instead, see [Rooms and areas](areas.md).
+A door in that wall is removed; lamps and furniture stay. When the two cannot become one outline, the note "This wall
+borders several rooms — remove it section by section." shows and nothing changes.
 
 ## Wall thickness
 
@@ -204,8 +230,11 @@ then select that part and press Delete.
 
 **How do I give a room its exact size?** Select the room, click the number on a side and type the length in cm.
 
-**How do I join the kitchen and the living room into one room?** Click the wall between them and click **Remove wall**.
-The larger room keeps its name.
+**How do I join the kitchen and the living room into one room?** Click the wall between them, click **Remove wall**, then
+**One room**. The larger room keeps its name.
+
+**My kitchen and living room have no wall between them, but are two areas in Home Assistant. How do I draw that?** Split
+them with **No wall** (N), or click the wall between them, **Remove wall**, then **Two rooms**.
 
 **The plan says "3D on hold". What is wrong?** A room overlaps another, its outline crosses itself, or it has a side
 under 5 cm or an area under 0.25 m². Click the note to select it, then fix it or undo.

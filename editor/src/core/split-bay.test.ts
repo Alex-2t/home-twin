@@ -1,8 +1,9 @@
 // Splitting a room with a bay window: the split line runs along the room's main walls away from a wall (geometry.ts
-// mainWallDirection), and a split may end on a slanted wall (plan.ts cutChord, splitPolygon).
+// mainWallDirection), a slanted wall is told from the main ones (isSlantedWall), and a split may end on it (plan.ts cutChord,
+// splitPolygon).
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {area, mainWallDirection} from './geometry.ts';
+import {area, isSlantedWall, mainWallDirection} from './geometry.ts';
 import {cutChord, splitPolygon} from './plan.ts';
 import type {Outline, Room, Vector} from './types.ts';
 
@@ -52,6 +53,39 @@ test('a corner cut at 45° in a large room still leaves the room on its axes', (
     [0, 4],
   ];
   assert.ok(isAxisAligned(mainWallDirection(roomWithCutCorner)));
+});
+
+test('only a wall at an angle to the main ones is slanted', () => {
+  const roomWithCutCorner: Outline = [
+    [0, 0],
+    [5, 0],
+    [5, 3],
+    [4, 4],
+    [0, 4],
+  ];
+  assert.equal(isSlantedWall([1, 0], roomWithCutCorner), false);
+  assert.equal(isSlantedWall([0, -1], roomWithCutCorner), false);
+  assert.equal(isSlantedWall([-Math.SQRT1_2, Math.SQRT1_2], roomWithCutCorner), true);
+
+  const oneDegree = Math.PI / 180;
+  assert.equal(
+    isSlantedWall([Math.cos(oneDegree), Math.sin(oneDegree)], roomWithCutCorner),
+    false,
+    'drawn by hand',
+  );
+});
+
+test('a rectangular room drawn at an angle has no slanted walls', () => {
+  const angle = (30 * Math.PI) / 180;
+  const alongTheRoom: Vector = [Math.cos(angle), Math.sin(angle)];
+  const acrossTheRoom: Vector = [-Math.sin(angle), Math.cos(angle)];
+  const corner = (length: number, depth: number): [number, number] => [
+    alongTheRoom[0] * length + acrossTheRoom[0] * depth,
+    alongTheRoom[1] * length + acrossTheRoom[1] * depth,
+  ];
+  const rotatedRoom: Outline = [corner(0, 0), corner(4, 0), corner(4, 3), corner(0, 3)];
+  assert.equal(isSlantedWall(alongTheRoom, rotatedRoom), false);
+  assert.equal(isSlantedWall(acrossTheRoom, rotatedRoom), false);
 });
 
 test('a split line ending on the slanted sides of a bay splits the room', () => {
