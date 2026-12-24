@@ -24,6 +24,7 @@ import {makeGarageDoor} from '../../core/devices.ts';
 import {roomKind} from '../../core/overview.ts';
 import {dimLabel, outward, pal} from '../draw.ts';
 import {doorLookPanel} from '../door-look-panel.ts';
+import {tryButton} from '../try-opening.ts';
 import {el} from '../ui.ts';
 import {stepAlong} from '../nudge.ts';
 import {icon} from '../icons.ts';
@@ -451,6 +452,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
       };
       line.append(turn);
     }
+    if (!door || leaf) line.append(tryButton(ed, o.id));
     if (door) {
       const mb = el(
         `<button class="ib ${more ? 'on' : ''}" title="${t('More')}">${icon('more', 15)}</button>`,
@@ -464,7 +466,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
     const del = el(`<button class="ib bad" title="${t('Remove (Delete)')}">${icon('trash', 15)}</button>`);
     del.onclick = () => T.del();
     line.append(del);
-    if (!door) lines.push(windowLine(o));
+    if (!door) lines.push(windowLine(o), ...sensorLine(o));
     lines.push(...doorLook.lines(o, guided));
     if (door && more) {
       const ml =
@@ -494,6 +496,15 @@ export function openingsTool(ed: Editor): OpeningsTool {
     }
     return lines;
   };
+  // what a window needs to open by itself; nothing once it has it
+  function sensorLine(o: Opening): HTMLElement[] {
+    if (plan().devices.some(device => device.opening === o.id)) return [];
+    return [
+      el(
+        `<div class="line"><small>${t('With a window sensor on it from “Devices”, it opens and closes on its own')}</small></div>`,
+      ),
+    ];
+  }
   // Window: regular (85 cm sill) or panoramic — from the floor almost to the ceiling; height above the floor and window height — as numbers.
   // Panoramic is one that starts at the floor (up to 10 cm): this way the switch tells the truth even after a manual edit.
   // (its top 10 cm under the plan's ceiling)

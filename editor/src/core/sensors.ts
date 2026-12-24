@@ -237,10 +237,20 @@ export const whyNot = (s: Pick<HaSensor, 'cat' | 'hidden' | 'entity' | 'name'>):
       ? t('not room air')
       : '';
 export const fitsAuto = (s: Pick<HaSensor, 'cat' | 'hidden' | 'entity' | 'name'>): boolean => !whyNot(s);
+/**
+ * What the rows of one area's sensors say (the "Sensors" step): under its room's name the quantity alone, "Temperature", when
+ * no other sensor there measures the room's air; the sensor's whole name otherwise, and wherever there is no room to tell it.
+ */
+export function rowNames(sensors: HaSensor[], room: Room | null): Map<string, string> {
+  const ofRoomAir = (s: HaSensor): boolean => isClimate(s) && fitsAuto(s);
+  const alone = (s: HaSensor): boolean =>
+    ofRoomAir(s) && !sensors.some(other => other !== s && other.cls === s.cls && ofRoomAir(other));
+  return new Map(sensors.map(s => [s.entity, room && alone(s) ? metricOf(s).name : s.name]));
+}
 // a sensor's room: HA area → the room (or the second part of a room, its zone) of that area
 export const roomOfArea = (plan: Pick<Plan, 'rooms'>, a: string | null | undefined): Room | null =>
   a ? plan.rooms.find(r => !r.solid && (r.area === a || r.zone?.area === a)) || null : null;
-// climate sensors without a room on the plan: not on a wall, not “Don't show” (plan.sensorSkip), not diagnostic
+// climate sensors without a room on the plan: not on a wall, not closed with “Don't show” (plan.sensorSkip, versions before 0.10), not diagnostic
 export const orphans = (
   plan: Pick<Plan, 'rooms' | 'sensors'> & Partial<Pick<Plan, 'sensorSkip'>>,
   ctx: Pick<SensorContext, 'sensors'>,

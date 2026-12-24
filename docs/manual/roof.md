@@ -141,8 +141,9 @@ The house's walls beside an open terrace stay under the roof.
 
 The home needs a roof first.
 
-1. In **Environment**, expand **Solar panels** in the side panel and tap **Add solar panels**. Up to 12 panels appear on
-   the slope that would get the most sun with north at the top of the plan, and their settings open beside them.
+1. In **Environment**, expand **Roof** in the side panel. **Solar panels** is at its end: tap **Add solar panels**. Up to
+   12 panels appear on the slope that would get the most sun with north at the top of the plan, and their settings open
+   beside them.
 2. Set how many there are with **Rows** and **In a row**.
 3. To move them, tap them, then drag: along the slope, to another slope or to another part of the roof. On the plan they
    can be dragged at once; in 3D a drag turns the house until the panels are tapped.
@@ -278,8 +279,8 @@ garage gets its own piece at its own height, and you can change its ends on the 
 in the floor switch, to go inside.
 
 **My panels show no numbers.** Add your solar panels to Home Assistant's Energy dashboard, or pick their sensors under
-**Solar panels** in **Environment**.
+**Solar panels**, at the end of **Roof** in **Environment**.
 
 **Does the AI build my roof?** No. Open **Environment** after the build and pick a roof form.
 
-_Checked against Home Twin 0.7.0 and later changes (20 December 2026)._
+_Checked against Home Twin 0.9.4 and later changes (24 December 2026)._

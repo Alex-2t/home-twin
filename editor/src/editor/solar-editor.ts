@@ -32,7 +32,7 @@ export interface SolarEditorHost {
 }
 
 export interface SolarEditor {
-  /** The section of the side panel; null: the home has no roof. */
+  /** Its part of the "Roof" section, at its end; null: the home has no roof. */
   section(): HTMLElement | null;
   /** The block chosen, its index in the plan; null: none. */
   chosen(): number | null;
@@ -97,11 +97,6 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
   let laid: LaidBlock[] = [];
   /** The last try to add panels found no room for them. */
   let noRoom = false;
-  // the section is built again after each change: it stays open or shut as it was
-  const section = el<HTMLDetailsElement>(
-    `<details class="env-section" id="solar-section" name="home-twin-finishes"></details>`,
-  );
-
   const plan = (): Plan => ed.plan;
   const solar = (): RoofSolar | undefined => plan().roof?.solar;
   const blocks = (): SolarBlock[] => solar()?.blocks ?? [];
@@ -320,16 +315,13 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
   function fillSection(): HTMLElement | null {
     if (!plan().roof) return null;
     const count = laidNow().reduce((sum, {panels}) => sum + panels.length, 0);
-    section.replaceChildren(
-      el(
-        `<summary>${icon('down', 15)}<b>${esc(t('Solar panels'))}</b>${count ? `<span>${count}</span>` : ''}</summary>`,
-      ),
+    // a part of the roof, not a section of its own beside it (the owner, 2026-12-24)
+    const box = el(`<div class="roof-solar" id="solar-section"></div>`);
+    const head = el(
+      `<div class="roof-row"><span class="roof-label">${esc(t('Solar panels'))}</span>${count ? `<b>${count}</b>` : ''}</div>`,
     );
-    settingTip(
-      find(section, 'summary'),
-      t('Panels on the roof, with the power they make now and the energy today.'),
-    );
-    const box = el(`<div class="roof-panel"></div>`);
+    settingTip(head, t('Panels on the roof, with the power they make now and the energy today.'));
+    box.append(head);
     box.append(...blocks().map((_, index) => blockRow(index)));
     const more = el(
       `<button class="soft solar-add">${icon('plus', 15)}<span>${esc(t('Add solar panels'))}</span></button>`,
@@ -344,8 +336,7 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
         sensorChoice('energy', t('Energy today')),
       );
     }
-    section.append(box);
-    return section;
+    return box;
   }
 
   // ---------- on the plan ----------

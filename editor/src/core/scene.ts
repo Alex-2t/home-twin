@@ -282,7 +282,7 @@ export interface SceneView {
    * before the first door, unless it was moved by hand since. → false: the walls as built have no such door (yet), or the home
    * is seen from outside.
    */
-  lookAtDoor(opening: string | null): boolean;
+  lookAtOpening(opening: string | null): boolean;
   /** Outlines a room on the floor (none: no outline). */
   setOutline(id: string | null | undefined): void;
   /** These rooms glow from the floor; pulse: three waves. */
@@ -528,7 +528,7 @@ interface CameraPose {
 }
 
 /** A camera flight: when it started, how long it takes, how far it turns, from and to. */
-/** The close look at a door (lookAtDoor): where the door was, the view of it, and the view to go back to. */
+/** The close look at a door (lookAtOpening): where the door was, the view of it, and the view to go back to. */
 interface DoorCloseUp {
   opening: string;
   at: Point;
@@ -4268,9 +4268,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     }
     return view;
   }
-  // The door selected on the plan, close (the owner, 2026-12-22: a click on a door shows that place in the 3D window). The
-  // view there was before the first door comes back when none is selected.
+  // The door or the window selected on the plan, close (the owner, 2026-12-22: a click on a door shows that place in the 3D
+  // window). The view there was before the first one comes back when none is selected.
   let openingsNow: PlacedOpening[] = [];
+  const heightsOf = ({kind, bottom, top}: PlacedOpening): {bottom: number; top: number} => ({
+    bottom: bottom ?? OPENING[kind].bottom,
+    top: top ?? OPENING[kind].top,
+  });
   const middleOf = ({a, b}: PlacedOpening): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   /** Where the camera is, or where it is flying to. */
   const viewAimedAt = (): HomeView =>
@@ -4282,7 +4286,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
           fit: [tween.to.fit[0], tween.to.fit[1]],
         }
       : getView();
-  function lookAtDoor(id: string | null): boolean {
+  function lookAtOpening(id: string | null): boolean {
     if (id === null) {
       leaveDoor();
       return true;
@@ -4321,8 +4325,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const outOfRoom = openingOut(roomsNow, door);
     const [x, y] = middleOf(door);
     const width = Math.hypot(door.b[0] - door.a[0], door.b[1] - door.a[1]);
-    const bottom = door.bottom ?? OPENING.door.bottom;
-    const top = door.top ?? OPENING.door.top;
+    const {bottom, top} = heightsOf(door);
     const now = viewAimedAt().theta;
     const angle = bestDoorAngle(doorAngles(outOfRoom, now), each => doorSeen(door, outOfRoom, each));
     return {
@@ -4360,8 +4363,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     ];
     const face = doorFace(door, outOfRoom, out) + 0.06;
     const [awayX, awayY] = out ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
-    const bottom = door.bottom ?? OPENING.door.bottom;
-    const top = door.top ?? OPENING.door.top;
+    const {bottom, top} = heightsOf(door);
     const hit = new THREE.Vector3();
     let seen = 0;
     let points = 0;
@@ -5689,7 +5691,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     setWindows,
     setVacuums,
     flyTo,
-    lookAtDoor,
+    lookAtOpening,
     setOutline,
     setGlow,
     reframe: () => {

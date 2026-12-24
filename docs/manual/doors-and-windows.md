@@ -95,6 +95,18 @@ something else, 3D goes back to the view it had; if you turned it by hand at the
 **Home view** brings the whole home back. Windows, doors with **Glass** on and garage doors have no such settings: their
 frames stay white.
 
+## See how a door or window opens
+
+You need no sensor for this.
+
+1. In **Plan**, click a window, a door or a garage door. The 3D comes close to it, and a window gets its frame and sashes.
+2. In its panel, click **See it open**. It opens in the 3D. Click **See it closed** to shut it.
+
+This is only a look: nothing changes in the plan or in Home Assistant, and it is over when you select something else. A
+window with no sensor then goes back to a plain pane of glass, and a door to an open doorway. To have them open and shut
+with the real ones, put their sensors on them in **Devices**: see [With Home Assistant](#with-home-assistant). There, the
+panel of a sensor you placed has the same button.
+
 ## Set a window's sill and height
 
 Select a window. Its panel has two kinds and two numbers:
@@ -170,7 +182,8 @@ In 3D:
   - A window between a room and its balcony opens into the room.
   - The sashes hide together with their wall, when you look at the home from that side.
   - When the sensor is `unavailable` or `unknown`, the window is drawn shut.
-- A window with no sensor on it is a plain pane of glass.
+- A window with no sensor on it is a plain pane of glass. While you have it selected in **Plan**, it has its frame and
+  sashes.
 - A door or window with an open sensor on it gets a label on the wall above it: **DOOR** or **WINDOW** over **Open**.
   The label goes when it closes.
 
@@ -245,7 +258,7 @@ In the plan file, doors and windows are in `openings` (`kind`, `bottom`, `top`, 
 - A robot vacuum on the 3D does not mind doors: it may be drawn driving through a shut one.
 - In a home of several floors seen all at once (**Outside** or **Side by side**), the windows with a sensor open and shut
   on every floor. Doors with a sensor do so only on the top one: on the others they are doorways. With one floor
-  selected, the floors under it are plain blocks.
+  selected, the floors under it are plain blocks; in **Environment** they show whole.
 - The **Bungalow** and **Detached house** examples have a garage door with an opener to try.
 - An [AI build](ai-build.md) adds doors and windows for you, with the way each door opens. You change them the same way
   as your own.
@@ -259,7 +272,8 @@ of four positions.
 shut. Place the sensor on the door in **Devices** and the door appears.
 
 **Why does my window not open in 3D?** Put its sensor on it in **Devices**: a window with no sensor stays a pane of
-glass. If the sensor is on it, turn the home: a window hides with its wall when you look from outside it.
+glass. If the sensor is on it, turn the home: a window hides with its wall when you look from outside it. To only see how
+it opens, select it in **Plan** and click **See it open**.
 
 **The door opens the wrong way in 3D.** Select it in **Plan** and click **Rotate** until the leaf on the plan opens as
 yours does. If there is no **Rotate**, turn off **No door** under **⋯** first.
@@ -283,4 +297,4 @@ seconds to open it. Closing and stopping take one tap.
 **Can I change a door's height?** Not in the editor: a door you add is 210 cm high. A window's sill and height can be
 changed.
 
-_Checked against Home Twin 0.9.4 and later changes (23 December 2026)._
+_Checked against Home Twin 0.9.4 and later changes (24 December 2026)._

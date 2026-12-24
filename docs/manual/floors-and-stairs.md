@@ -155,8 +155,8 @@ staircase's are about 21 cm high: 13 steps.
 ## In 3D and on the dashboard
 
 In the editor's 3D window, the floor shown is open from above, and the floors under it stand under it as plain blocks
-with their windows; terraces and open balconies on them keep their floors and railings. A staircase rises through an
-opening in the floor over it.
+with their windows (in **Environment**, whole, with their rooms); terraces and open balconies on them keep their floors
+and railings. A staircase rises through an opening in the floor over it.
 
 In **Preview** and on the dashboard (the Home Twin panel and the card), the floor switch has:
 

@@ -965,8 +965,6 @@ export function outsideMode(ed: Editor): OutsideMode {
       t('The roof is shared by all dashboards. Select a floor to see inside.'),
     );
     side.append(roofSection);
-    const solarSection = solar.section();
-    if (solarSection) side.append(solarSection);
     box.append(el(`<small class="roof-shared">${esc(t('The roof is shared by all dashboards.'))}</small>`));
     // the form, each with its picture; with no roof yet, picking one puts it on
     const forms = el(`<div class="roof-forms"></div>`);
@@ -1128,6 +1126,8 @@ export function outsideMode(ed: Editor): OutsideMode {
           ? ''
           : t('Click a wall on the plan to choose its shape: a gable or a slope.');
     if (hint) box.append(el(`<p class="roof-hint">${esc(hint)}</p>`));
+    const solarPart = solar.section();
+    if (solarPart) box.append(solarPart);
     const remove = el(`<button class="roof-remove">${esc(t('Remove the roof'))}</button>`);
     remove.onclick = () => {
       ed.versions.mark('before', 'roof');
