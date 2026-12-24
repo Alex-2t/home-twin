@@ -128,7 +128,11 @@ function tank(
   pieces.add('tank', body.translate(x, y, z).applyMatrix4(axes));
   for (const side of [-1, 1]) {
     const at = x + side * long * 0.3;
-    pieces.add('support', barAt(axes, 'row', [at, y, z], radius + 0.004, 0.035, 36));
+    // Brushed end caps and a dark gasket where each band meets the tank.
+    const rim = x + side * (straight - 0.012);
+    pieces.add('metal', barAt(axes, 'row', [rim, y, z], radius + 0.003, 0.025, 36));
+    pieces.add('blackMetal', barAt(axes, 'row', [at, y, z], radius + 0.004, 0.052, 36));
+    pieces.add('support', barAt(axes, 'row', [at, y, z], radius + 0.006, 0.032, 36));
     // the cradle under it, down to the frame
     pieces.add('metal', boxAt(axes, [at, y, (z - radius * 0.6) / 2], [0.05, radius * 1.3, z - radius * 0.6]));
   }

@@ -48,16 +48,16 @@ interface CellLook {
   wire: string;
 }
 const BLUE_CELLS: CellLook = {
-  sheet: '#a9b4c0',
-  cell: [17, 32, 62],
+  sheet: '#8299b3',
+  cell: [17, 37, 68],
   spread: 1,
-  wire: 'rgba(150,170,195,0.35)',
+  wire: 'rgba(145,185,235,0.19)',
 };
 const BLACK_CELLS: CellLook = {
-  sheet: '#0c0d10',
-  cell: [31, 33, 39],
+  sheet: '#444951',
+  cell: [24, 27, 33],
   spread: 1,
-  wire: 'rgba(150,160,175,0.16)',
+  wire: 'rgba(150,160,175,0.1)',
 };
 
 /** A panel's face: rows of half cells with thin wires, on a sheet. */
@@ -65,9 +65,10 @@ function cellsPicture({sheet, cell, spread, wire}: CellLook): HTMLCanvasElement 
   const {canvas, context} = pictureOf(PANEL_PICTURE);
   context.fillStyle = sheet;
   context.fillRect(0, 0, canvas.width, canvas.height);
-  const border = 12;
-  const gap = 4;
-  const middleGap = 14;
+  const border = 9;
+  const gap = 2;
+  const middleGap = 6;
+  const corner = 4;
   const cellWidth = (canvas.width - 2 * border - (CELLS.across - 1) * gap) / CELLS.across;
   const cellHeight = (canvas.height - 2 * border - (CELLS.up - 2) * gap - middleGap) / CELLS.up;
   const [red, green, blue] = cell;
@@ -79,11 +80,26 @@ function cellsPicture({sheet, cell, spread, wire}: CellLook): HTMLCanvasElement 
       // no two cells of a panel are quite the same
       const shade = Math.round((((row * 7 + column * 5) % 6) - 3) * spread);
       context.fillStyle = `rgb(${red + shade},${green + shade},${blue + shade * 2})`;
-      context.fillRect(x, y, cellWidth, cellHeight);
+      // The clipped corners of the wafer meet in small diamonds at the junctions.
+      const right = x + cellWidth;
+      const bottom = y + cellHeight;
+      context.beginPath();
+      context.moveTo(x + corner, y);
+      context.lineTo(right - corner, y);
+      context.lineTo(right, y + corner);
+      context.lineTo(right, bottom - corner);
+      context.lineTo(right - corner, bottom);
+      context.lineTo(x + corner, bottom);
+      context.lineTo(x, bottom - corner);
+      context.lineTo(x, y + corner);
+      context.fill();
       context.fillStyle = wire;
       for (let i = 1; i <= WIRES; i++) context.fillRect(x + (cellWidth * i) / (WIRES + 1), y, 1, cellHeight);
     }
   }
+  context.strokeStyle = '#0b1420';
+  context.lineWidth = 2 * (border - gap);
+  context.strokeRect(0, 0, canvas.width, canvas.height);
   return canvas;
 }
 
@@ -92,9 +108,9 @@ function absorberPicture(): HTMLCanvasElement {
   const {canvas, context} = pictureOf(COLLECTOR_PICTURE);
   const {width, height} = canvas;
   const sheet = context.createLinearGradient(0, 0, 0, height);
-  sheet.addColorStop(0, '#1b2740');
-  sheet.addColorStop(0.5, '#141d31');
-  sheet.addColorStop(1, '#101727');
+  sheet.addColorStop(0, '#203949');
+  sheet.addColorStop(0.5, '#122635');
+  sheet.addColorStop(1, '#0c1827');
   context.fillStyle = sheet;
   context.fillRect(0, 0, width, height);
   const pitch = width / COLLECTOR_PIPES;
@@ -103,7 +119,7 @@ function absorberPicture(): HTMLCanvasElement {
     const glow = context.createLinearGradient(x - pitch / 2, 0, x + pitch / 2, 0);
     glow.addColorStop(0, 'rgba(5,8,16,0.5)');
     glow.addColorStop(0.42, 'rgba(70,88,130,0.1)');
-    glow.addColorStop(0.5, 'rgba(120,140,190,0.34)');
+    glow.addColorStop(0.5, 'rgba(116,173,190,0.31)');
     glow.addColorStop(0.58, 'rgba(70,88,130,0.1)');
     glow.addColorStop(1, 'rgba(5,8,16,0.5)');
     context.fillStyle = glow;
@@ -143,14 +159,41 @@ function mapOf(picture: HTMLCanvasElement): THREE.CanvasTexture {
  * A flat face under glass. Such glass is made to let the light in, not to throw it back: with the shine of a plain pane the
  * whole flat field went white at once at the angle the sun mirrors in it (the owner, 2026-12-24).
  */
-const underGlass = (picture: HTMLCanvasElement): THREE.MeshPhysicalMaterial =>
-  new THREE.MeshPhysicalMaterial({
+function underGlass(picture: HTMLCanvasElement): THREE.MeshPhysicalMaterial {
+  const glass = new THREE.MeshPhysicalMaterial({
     map: mapOf(picture),
     roughness: 0.42,
     specularIntensity: 0.25,
     clearcoat: 0.15,
     clearcoatRoughness: 0.3,
   });
+  // A soft sky reflection crosses the whole array as the eye moves. Project it in world metres so it
+  // continues across frames, even on turned panels. Tint the sheet before lighting so it goes dark at night.
+  glass.onBeforeCompile = shader => {
+    const varying = 'varying float skyAcross;\n';
+    shader.vertexShader =
+      varying +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+      vec3 eye = isOrthographic ? vec3(0.,0.,1.) : normalize(-mvPosition.xyz);
+      vec3 skyRay = inverseTransformDirection(reflect(-eye, normalize(transformedNormal)), viewMatrix);
+      vec3 skyPoint = (modelMatrix * vec4(transformed, 1.)).xyz + 3. * skyRay;
+      skyAcross = dot(skyPoint, vec3(.84, -.3, .42));`,
+      );
+    shader.fragmentShader =
+      varying +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+      float band = fract(skyAcross / 5.5);
+      float soft = smoothstep(.08, .46, band) * (1. - smoothstep(.46, .64, band));
+      float edge = 1. - smoothstep(.0, .06, abs(band - .67));
+      diffuseColor.rgb += vec3(.025, .045, .072) * (soft + .36 * edge);`,
+      );
+  };
+  return glass;
+}
 
 const metal = (color: number, roughness: number, metalness: number): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({color, roughness, metalness, side: THREE.DoubleSide});
@@ -161,17 +204,17 @@ const MAKERS: Record<SolarSurface, () => THREE.Material> = {
   absorber: () => underGlass(absorberPicture()),
   tube: () =>
     new THREE.MeshPhysicalMaterial({
-      color: 0x161f35,
+      color: 0x142e40,
       // a sharper shine breaks into dashes along so thin a tube
       roughness: 0.45,
-      specularIntensity: 0.6,
+      specularIntensity: 0.85,
     }),
   tubeEnd: () => metal(0xc3c8cf, 0.25, 0.75),
   mat: () => new THREE.MeshStandardMaterial({map: mapOf(matPicture()), roughness: 0.75}),
-  metal: () => metal(0x9aa1a8, 0.4, 0.6),
-  blackMetal: () => metal(0x16181b, 0.5, 0.3),
-  support: () => metal(0xb4b9bd, 0.5, 0.5),
-  tank: () => metal(0xe6e9eb, 0.38, 0.12),
+  metal: () => metal(0x728292, 0.32, 0.53),
+  blackMetal: () => metal(0x2d333b, 0.38, 0.4),
+  support: () => metal(0x8e969e, 0.42, 0.56),
+  tank: () => metal(0xd3dce3, 0.33, 0.4),
   pipe: () => metal(0x232528, 0.85, 0),
   mark: () => new THREE.MeshBasicMaterial({color: 0x3d8bff, toneMapped: false}),
 };

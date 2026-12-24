@@ -165,12 +165,13 @@ of the plan at first (its top south of the equator).
 
 ### What the panels make
 
-The panels show it themselves: the power they make now is lit under their glass in 3D, with the energy since midnight in small
-type under it. At night, when they make nothing, the numbers go dim. They come from Home Assistant.
+In 3D, look for the sun on the glass. The large number shows the power the panels make now. The smaller one shows
+the energy since midnight, below the power or beside it across a thin line on a long row. Both come from Home Assistant.
+The sun turns gold while the panels produce power. At zero power the sun and the numbers dim.
 
-The numbers turn with the house, so they are not upside down from any side, and with panels on several slopes they are on the
-group that reads best from where you look. From behind the roof, where the panels are not seen, there are none. When the house
-is small on the screen only the power is shown; zoom in for today's energy.
+As you turn the house the numbers turn by quarter turns to stay upright. If the panels are on several slopes,
+the reading moves to the group that is easiest to see. From a distance only the main number shows. If the panel is
+too small or nearly edge-on, the reading disappears. Zoom in or turn the house to see both numbers.
 
 If your solar panels are in Home Assistant's own Energy dashboard, there is nothing to set: **Power now** and **Energy
 today** say **From the Energy dashboard**, and all its solar sources are added up. Otherwise, or to show other sensors, pick
@@ -203,14 +204,15 @@ what is on your roof:
 Tubes and the kinds with a tank work one way up only, so on a slope they have no **Rotate 90°**. On a flat roof the collectors
 stand on frames, steeper than panels do.
 
-The collectors can show how warm the water is, lit on them as the power is on the panels. Pick the sensors under them in the
-side panel:
+A drop marks the temperature on the collectors in 3D. Pick either sensor or both in the side panel.
 
-- **Water temperature**: a temperature sensor of the tank, or a water heater. It is the large number.
-- **Collector temperature**: the sensor on the collectors themselves. It is the small line under the water's: "Collector 71°".
+- For **Water temperature**, choose a tank sensor or a water heater. Its reading is the large number.
+- For **Collector temperature**, choose the sensor on the collectors. With both readings available, look for the
+  smaller text, for example “Collector 71°”. Zoom in if only the water temperature shows.
 
-Either is enough; with neither there are no numbers. They are lit while the collectors are warmer than the water,
-which is when the sun can heat it. On the [dashboard](dashboard.md) a tap on the collectors opens the water's sensor.
+With both sensors, the drop is blue when the collectors are warmer than the water and grey otherwise. With one sensor
+the drop stays blue and the large number shows that sensor's reading. With neither, the collectors are plain.
+On the [dashboard](dashboard.md) a tap on the collectors opens the water's sensor.
 
 <!-- picture: a house from outside with 12 panels on the slope, the power and today's energy lit on them -->
 

@@ -1,10 +1,8 @@
-// What the solar panels make and how warm the solar water is, as it is lit under the panels' own glass (the owner, 2026-12-24):
-// how the words are laid out on a piece of glass, and their picture. Where the glass is and which way the words are turned is
-// core/solar-display3d.ts's.
+// The readings under the glass. Lay out the type and symbol in metres so the numbers keep their proportions
+// on a single collector, a full slope and a long row of racks. solar-display3d.ts chooses the glass and turn.
 
 import type {SolarUse} from './solar-kinds.ts';
 
-/** The numbers as they are read; ready to be shown. */
 export interface SolarReading {
   /** The large number: "3.2", "58°". */
   value: string;
@@ -12,33 +10,33 @@ export interface SolarReading {
   unit: string;
   /** The small line: "14.6 kWh today", "Collector 71°". */
   more: string | null;
-  /** The sun does its work now: the words are lit. */
+  /** The sun does its work now: the symbol is lit. */
   isOn: boolean;
 }
 
-/** The readings on a roof: of the panels, and of what heats water; null: nothing is known, the glass is dark. */
+/** Null means nothing is known. */
 export type SolarReadings = Record<SolarUse, SolarReading | null>;
 
 const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
-/** The type's sizes as shares of the large number's, and the gaps between. */
-const UNIT = 0.46;
-const UNIT_GAP = 0.14;
-/** The small line. */
-export const MORE = 0.27;
-const MORE_GAP = 0.2;
-const STACK_GAP = 0.1;
-/** The height of a line of digits. */
+/** Dimensions relative to the large number's type size. */
 const DIGITS = 0.73;
-/** How much of the glass the words may take. */
-const MOST_WIDTH = 0.76;
-const MOST_HEIGHT = 0.62;
-/** Nor are they larger than this however many panels there are, metres: the field of panels is seen round them. */
-const MOST_SIZE = 1.4;
+const UNIT = 0.46;
+const UNIT_GAP = 0.12;
+const SYMBOL = 0.57;
+const SYMBOL_GAP = 0.14;
+export const MORE = 0.33;
+const ROW_GAP = 0.31; // clear of a decimal comma
+const COLUMN_GAP = 0.64;
+/** Leave glass showing even on a small panel. On a whole slope, stop at a human scale. */
+const MOST_WIDTH = 0.75;
+const MOST_HEIGHT = 0.56;
+const MOST_SIZE = 0.86; // metres
 
 type Part = 'value' | 'unit' | 'more';
-const WEIGHTS: Record<Part, number> = {value: 500, unit: 400, more: 500};
+const WEIGHT = 500;
+const OPACITY: Record<Part, number> = {value: 1, unit: 0.92, more: 0.8};
 
-/** A word on the glass: its left end and its baseline from the middle of the glass, and its size, metres. */
+/** Left edge and baseline relative to the middle of the glass, in metres. */
 export interface PlacedWord {
   part: Part;
   text: string;
@@ -46,163 +44,203 @@ export interface PlacedWord {
   y: number;
   size: number;
 }
-export interface ReadingLayout {
-  /** The large number's type size, metres. */
-  size: number;
-  /** The box of all the words, metres. */
-  width: number;
-  height: number;
-  words: PlacedWord[];
-}
 
-/** A text's width as a share of its type size. */
-export type MeasureWord = (text: string, weight: number) => number;
-
-/** The words in a unit where the large number's size is 1, their box from its top left corner. */
 interface Draft {
   width: number;
   height: number;
   words: PlacedWord[];
+  /** Centre and diameter of the sun or drop. */
+  symbol: {x: number; y: number; size: number};
+  /** A short upright stroke separates two columns on low racks. */
+  divider: number | null;
 }
 
-/** The number with its unit beside it, or under it where the glass is narrow. */
-function mainDraft({value, unit}: SolarReading, isStacked: boolean, measure: MeasureWord): Draft {
-  const valueWidth = measure(value, WEIGHTS.value);
-  const words: PlacedWord[] = [{part: 'value', text: value, x: 0, y: DIGITS, size: 1}];
-  if (!unit) return {width: valueWidth, height: DIGITS, words};
-  const unitWidth = measure(unit, WEIGHTS.unit) * UNIT;
-  if (!isStacked) {
-    words.push({part: 'unit', text: unit, x: valueWidth + UNIT_GAP, y: DIGITS, size: UNIT});
-    return {width: valueWidth + UNIT_GAP + unitWidth, height: DIGITS, words};
+export interface ReadingLayout extends Draft {
+  /** Type size of the large number, metres. */
+  size: number;
+}
+
+/** A text's width as a share of its type size. */
+export type MeasureWord = (text: string) => number;
+
+/** Work from the top left with a type size of one. On a narrow panel the symbol and unit go below the number together. */
+function mainDraft({value, unit}: SolarReading, stacked: boolean, measure: MeasureWord): Draft {
+  const valueWidth = measure(value);
+  const unitWidth = measure(unit) * UNIT;
+  const digits: PlacedWord = {part: 'value', text: value, x: 0, y: DIGITS, size: 1};
+  const words = [digits];
+  if (stacked && unit) {
+    const row = UNIT * DIGITS;
+    const rowWidth = row + SYMBOL_GAP + unitWidth;
+    const width = Math.max(valueWidth, rowWidth);
+    const height = DIGITS + ROW_GAP + row;
+    const start = (width - rowWidth) / 2;
+    digits.x = (width - valueWidth) / 2;
+    words.push({part: 'unit', text: unit, x: start + row + SYMBOL_GAP, y: height, size: UNIT});
+    const symbol = {x: start + row / 2, y: height - row / 2, size: row};
+    return {width, height, words, symbol, divider: null};
   }
-  const width = Math.max(valueWidth, unitWidth);
-  const height = DIGITS + STACK_GAP + UNIT * DIGITS;
-  words[0].x = (width - valueWidth) / 2;
-  words.push({part: 'unit', text: unit, x: (width - unitWidth) / 2, y: height, size: UNIT});
-  return {width, height, words};
+  const symbol = {x: SYMBOL / 2, y: DIGITS / 2, size: SYMBOL};
+  digits.x = SYMBOL + SYMBOL_GAP;
+  let width = digits.x + valueWidth;
+  if (unit) {
+    words.push({part: 'unit', text: unit, x: width + UNIT_GAP, y: DIGITS, size: UNIT});
+    width += UNIT_GAP + unitWidth;
+  }
+  return {width, height: DIGITS, words, symbol, divider: null};
 }
 
-/** The small line under the number, or beside it on a long low piece of glass. */
-function withMore(main: Draft, more: string, isBeside: boolean, measure: MeasureWord): Draft {
-  const width = measure(more, WEIGHTS.more) * MORE;
+function withMore(main: Draft, more: string, beside: boolean, measure: MeasureWord): Draft {
+  const width = measure(more) * MORE;
   const word = (x: number, y: number): PlacedWord => ({part: 'more', text: more, x, y, size: MORE});
-  if (isBeside) {
-    const gap = 2 * UNIT_GAP;
+  if (beside) {
     return {
-      width: main.width + gap + width,
-      height: main.height,
-      words: [...main.words, word(main.width + gap, main.height)],
+      ...main,
+      width: main.width + COLUMN_GAP + width,
+      words: [...main.words, word(main.width + COLUMN_GAP, (main.height + DIGITS * MORE) / 2)],
+      divider: main.width + COLUMN_GAP / 2,
     };
   }
   const all = Math.max(main.width, width);
-  const height = main.height + MORE_GAP + MORE * DIGITS;
+  const height = main.height + ROW_GAP + MORE * DIGITS;
   const shift = (all - main.width) / 2;
   return {
     width: all,
     height,
     words: [...main.words.map(each => ({...each, x: each.x + shift})), word((all - width) / 2, height)],
+    symbol: {...main.symbol, x: main.symbol.x + shift},
+    divider: null,
   };
 }
 
-/** A layout without the small line has to be this many times larger to be taken: the line is worth some size. */
-const WORTH_OF_MORE = 1.6;
+/** Prefer a single line of type for the main reading unless stacking saves substantial space. */
+const STACK_PENALTY = 0.82;
 
-/** The words as large as they fit a piece of glass, metres, in the middle of it. */
 export function layReading(
   reading: SolarReading,
   width: number,
   height: number,
   measure: MeasureWord,
 ): ReadingLayout {
-  const mains = [mainDraft(reading, false, measure), mainDraft(reading, true, measure)];
-  const drafts = mains.map(draft => ({draft, worth: reading.more ? 1 / WORTH_OF_MORE : 1}));
   const {more} = reading;
-  if (more)
-    for (const main of mains)
-      for (const isBeside of [false, true])
-        drafts.push({draft: withMore(main, more, isBeside, measure), worth: 1});
+  const main = mainDraft(reading, false, measure);
+  const drafts = more ? [withMore(main, more, false, measure), withMore(main, more, true, measure)] : [main];
   const sizeOf = (draft: Draft): number =>
-    Math.min((width * MOST_WIDTH) / draft.width, (height * MOST_HEIGHT) / draft.height);
-  const best = drafts.reduce((a, b) =>
-    sizeOf(b.draft) * b.worth > sizeOf(a.draft) * a.worth + 1e-9 ? b : a,
-  );
-  const size = Math.min(sizeOf(best.draft), MOST_SIZE);
-  const words = best.draft.words.map(word => ({
-    ...word,
-    x: (word.x - best.draft.width / 2) * size,
-    y: (word.y - best.draft.height / 2) * size,
-    size: word.size * size,
-  }));
-  return {size, width: best.draft.width * size, height: best.draft.height * size, words};
+    Math.min((width * MOST_WIDTH) / draft.width, (height * MOST_HEIGHT) / draft.height, MOST_SIZE);
+  let best = drafts.reduce((a, b) => (sizeOf(b) > sizeOf(a) ? b : a));
+  if (reading.unit) {
+    const stacked = mainDraft(reading, true, measure);
+    const narrow = more ? withMore(stacked, more, false, measure) : stacked;
+    if (sizeOf(narrow) * STACK_PENALTY > sizeOf(best)) best = narrow;
+  }
+  const size = sizeOf(best);
+  const left = (x: number): number => (x - best.width / 2) * size;
+  const top = (y: number): number => (y - best.height / 2) * size;
+  return {
+    size,
+    width: best.width * size,
+    height: best.height * size,
+    words: best.words.map(word => ({...word, x: left(word.x), y: top(word.y), size: word.size * size})),
+    symbol: {x: left(best.symbol.x), y: top(best.symbol.y), size: best.symbol.size * size},
+    divider: best.divider == null ? null : left(best.divider),
+  };
 }
 
-/** The light of the words: warm from the panels, cool from the water; dim while the sun does nothing. */
-const LIGHT: Record<SolarUse, {top: string; low: string; glow: string}> = {
-  power: {top: '#ffffff', low: '#ffe2a6', glow: '255,168,38'},
-  water: {top: '#ffffff', low: '#bfe6ff', glow: '40,150,255'},
-};
-const ASLEEP = '#aab6c6';
-const QUIET = 0.82;
+const context2d = (canvas: HTMLCanvasElement): CanvasRenderingContext2D => canvas.getContext('2d')!;
 
-const context2d = (canvas: HTMLCanvasElement): CanvasRenderingContext2D => canvas.getContext('2d')!; // a canvas always has one
+/** Measure and draw at the same generous size to avoid rounding at sub-metre type sizes. */
+const FONT_PX = 100;
+const TYPE = `${WEIGHT} ${FONT_PX}px ${FONT}`;
 
-/** Measures words as they are drawn. */
 export function wordMeasure(): MeasureWord {
   const context = context2d(document.createElement('canvas'));
-  return (text, weight) => {
-    context.font = `${weight} 100px ${FONT}`;
-    return context.measureText(text).width / 100;
-  };
+  context.font = TYPE;
+  return text => context.measureText(text).width / FONT_PX;
 }
 
 /** The picture's sharpness: pixels on its longer side, and at most this many a metre. */
 const PICTURE_PIXELS = 1280;
 const MOST_PIXELS_A_METRE = 640;
 
-/** The dark behind the words reaches this far past their box, in type sizes. */
-const SHADE_PAST = 0.75;
-
-/** The glass goes dark behind the words, most right under them, so the wires and the frames there do not cross them. */
+/** Soften the wires and joints only around the reading. */
 function paintShade(context: CanvasRenderingContext2D, layout: ReadingLayout, strength: number): void {
-  const halfWidth = layout.width / 2 + layout.size * SHADE_PAST;
-  const halfHeight = layout.height / 2 + layout.size * SHADE_PAST;
+  const {width, height, size} = layout;
   context.save();
-  context.scale(halfWidth, halfHeight);
+  context.scale(width * 0.74 + size * 0.34, height * 0.8 + size * 0.45);
   const shade = context.createRadialGradient(0, 0, 0, 0, 0, 1);
-  const steps: Array<[at: number, share: number]> = [
-    [0, 1],
-    [0.5, 0.96],
-    [0.7, 0.78],
-    [0.86, 0.36],
-    [1, 0],
-  ];
-  for (const [at, share] of steps) shade.addColorStop(at, `rgba(3,6,14,${share * strength})`);
+  shade.addColorStop(0, '#050c18');
+  shade.addColorStop(0.55, 'rgba(5,12,24,0.98)');
+  shade.addColorStop(0.78, 'rgba(5,12,24,0.53)');
+  shade.addColorStop(1, 'rgba(5,12,24,0)');
+  context.globalAlpha = strength;
   context.fillStyle = shade;
   context.fillRect(-1, -1, 2, 2);
   context.restore();
 }
 
-/** The words' light on the glass round them. */
-function paintHalo(context: CanvasRenderingContext2D, layout: ReadingLayout, colour: string): void {
+const ACCENT: Record<SolarUse, [string, string]> = {
+  power: ['#ffedb5', '#ffb443'],
+  water: ['#a7f6ff', '#43baff'],
+};
+
+/** A solid centre and rounded rays stay legible when the sun is a few pixels across. */
+function paintSymbol(
+  context: CanvasRenderingContext2D,
+  use: SolarUse,
+  isOn: boolean,
+  {x, y, size}: Draft['symbol'],
+): void {
   context.save();
-  context.scale(layout.width / 2 + layout.size * 1.3, layout.height / 2 + layout.size * 1.1);
-  const halo = context.createRadialGradient(0, 0, 0, 0, 0, 1);
-  halo.addColorStop(0, `rgba(${colour},0.09)`);
-  halo.addColorStop(0.5, `rgba(${colour},0.05)`);
-  halo.addColorStop(1, `rgba(${colour},0)`);
-  context.fillStyle = halo;
-  context.fillRect(-1, -1, 2, 2);
+  context.translate(x, y);
+  context.scale(size, size);
+  const colour = context.createLinearGradient(0, -0.5, 0, 0.5);
+  colour.addColorStop(0, ACCENT[use][0]);
+  colour.addColorStop(1, ACCENT[use][1]);
+  if (isOn) {
+    // Just the indicator casts light on the cells around it.
+    const light = context.createRadialGradient(0, 0, 0, 0, 0, 1.15);
+    light.addColorStop(0, ACCENT[use][1] + '55');
+    light.addColorStop(1, ACCENT[use][1] + '00');
+    context.fillStyle = light;
+    context.fillRect(-1.15, -1.15, 2.3, 2.3);
+  }
+  context.fillStyle = isOn ? colour : '#91a2b8';
+  context.strokeStyle = context.fillStyle;
+  context.beginPath();
+  if (use === 'power') {
+    context.arc(0, 0, 0.235, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.lineWidth = 0.085;
+    context.lineCap = 'round';
+    for (let ray = 0; ray < 8; ray++) {
+      context.moveTo(0, 0.355);
+      context.lineTo(0, 0.46);
+      context.rotate(Math.PI / 4);
+    }
+    context.stroke();
+  } else {
+    context.moveTo(0, -0.53);
+    context.bezierCurveTo(-0.07, -0.39, -0.36, -0.12, -0.36, 0.11);
+    context.arc(0, 0.11, 0.36, Math.PI, 0, true);
+    context.bezierCurveTo(0.36, -0.12, 0.07, -0.39, 0, -0.53);
+    context.fill();
+    context.fillStyle = isOn ? '#d1fcff' : '#c8d3dd';
+    context.beginPath();
+    context.moveTo(-0.23, 0.08);
+    context.quadraticCurveTo(-0.24, 0.32, 0.02, 0.34);
+    context.quadraticCurveTo(-0.14, 0.27, -0.16, 0.08);
+    context.fill();
+  }
   context.restore();
 }
 
-/** The glass the words are lit under: its size, metres, and how dark it goes behind them, 0 to 1. */
 export interface ReadingGlass {
   width: number;
   height: number;
   shade: number;
 }
 
-/** Draws the words with the dark glass behind them, a picture of the whole piece of glass. */
 export function paintReading(
   canvas: HTMLCanvasElement,
   use: SolarUse,
@@ -210,40 +248,26 @@ export function paintReading(
   layout: ReadingLayout,
   {width, height, shade}: ReadingGlass,
 ): void {
-  const {words, size} = layout;
   const scale = Math.min(PICTURE_PIXELS / Math.max(width, height), MOST_PIXELS_A_METRE);
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
   const context = context2d(canvas);
   context.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
   paintShade(context, layout, shade);
-  const {top, low, glow} = LIGHT[use];
-  if (isOn) paintHalo(context, layout, glow);
-  context.textBaseline = 'alphabetic';
-  // the light round the words first, then the words themselves, sharp
-  const passes: Array<[blur: number, strength: number]> = isOn
-    ? [
-        [size * 0.42, 0.75],
-        [size * 0.12, 0.6],
-        [0, 1],
-      ]
-    : [[0, 1]];
-  for (const [blur, strength] of passes) {
-    context.shadowColor = blur ? `rgba(${glow},${strength})` : 'transparent';
-    context.shadowBlur = blur * scale;
-    for (const {part, text, x, y, size: own} of words) {
-      const light = context.createLinearGradient(0, -100 * DIGITS, 0, 0);
-      light.addColorStop(0, isOn ? top : ASLEEP);
-      light.addColorStop(1, isOn ? low : ASLEEP);
-      context.fillStyle = light;
-      context.globalAlpha = part === 'value' ? 1 : QUIET;
-      // the type is set at 100: at the size of a metre a browser rounds its letters' places
-      context.save();
-      context.translate(x, y);
-      context.scale(own / 100, own / 100);
-      context.font = `${WEIGHTS[part]} 100px ${FONT}`;
-      context.fillText(text, 0, 0);
-      context.restore();
-    }
+  paintSymbol(context, use, isOn, layout.symbol);
+  const {divider, size} = layout;
+  if (divider != null) {
+    context.fillStyle = 'rgba(215,235,255,0.48)';
+    context.fillRect(divider - size * 0.01, -size * 0.28, size * 0.02, size * 0.56);
+  }
+  context.font = TYPE;
+  context.fillStyle = isOn ? '#f8fbff' : '#b5c2d2';
+  for (const {part, text, x, y, size: own} of layout.words) {
+    context.save();
+    context.translate(x, y);
+    context.scale(own / FONT_PX, own / FONT_PX);
+    context.globalAlpha = OPACITY[part];
+    context.fillText(text, 0, 0);
+    context.restore();
   }
 }
