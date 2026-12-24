@@ -12,7 +12,9 @@ export const MIN_LIT_SEGMENT = 0.3;
 
 // Only one floor has live fixtures at a time. Estimate its largest possible
 // pool per type without constructing any meshes for hidden storeys.
-export function floorLightReserve(floors: Pick<Storey, 'lights' | 'openings'>[]) {
+export function floorLightReserve(
+  floors: (Pick<Storey, 'lights' | 'openings'> & Partial<Pick<Storey, 'furniture'>>)[],
+) {
   const lamps = {PointLight: 0, RectAreaLight: 0, SpotLight: 0};
   let windows = 0;
   for (const floor of floors) {
@@ -35,6 +37,12 @@ export function floorLightReserve(floors: Pick<Storey, 'lights' | 'openings'>[])
         const n = own.points?.length ?? 0;
         spots += n > CONE_MAX ? 1 : n;
       } else points++;
+    }
+    for (const item of floor.furniture ?? []) {
+      if (item.model === 'lampPost') points++;
+      if (item.model === 'festoon') points += 2;
+      if (item.model === 'treeSpot') spots++;
+      if (item.model === 'wallLantern') spots += 2;
     }
     lamps.PointLight = Math.max(lamps.PointLight, points);
     lamps.RectAreaLight = Math.max(lamps.RectAreaLight, areas);

@@ -25,6 +25,7 @@ import {
 import {$, el, esc, section} from '../ui.ts';
 import {icon} from '../icons.ts';
 import {FONT, pal} from '../draw.ts';
+import {roomById} from '../../core/plan.ts';
 import {separatePlates} from '../sensor-plates.ts';
 import {moved, nearestOnOutline} from '../nudge.ts';
 import type {HaSensor, Plan, PlanSensor, Point, Room, SensorContext, Vector} from '../../core/types.ts';
@@ -621,6 +622,17 @@ export function sensorsMode(ed: Editor): SensorsMode {
     }
     return out;
   }
+  // The reading picked in the list or on the plan is seen in the 3D (the owner, 2026-12-24): the camera comes to it from a side
+  // its wall is seen from, again when it is moved to another wall. While it is dragged on the plan the view waits.
+  m.closeLook = () => {
+    if (drag) return undefined;
+    const picked = find(sel().sensor);
+    const room = picked && roomById(plan(), picked.room);
+    if (!room) return null;
+    const reading = (ed.spots ?? []).find(spot => spot.id === picked.id);
+    const wall = reading ? reading.n.map(part => part.toFixed(1)).join() : '';
+    return {key: ['reading', picked.id, room.id, wall].join(':'), outline: room.polygon, reading};
+  };
   m.deselect = () => {
     if (sel().sensor) {
       sel().sensor = null;

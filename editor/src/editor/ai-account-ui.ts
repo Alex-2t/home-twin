@@ -26,8 +26,11 @@ import {
 import {closeOnAddressChange} from './route.ts';
 import type {Account, Offer, Provider} from './ai-account.ts';
 
-/** Why the sign-in is asked for now: its title says so. 'plan': a new home's plan, read free once an account (D-144). */
-export type SignInReason = 'plan' | 'build' | 'see' | 'account';
+/**
+ * Why the sign-in is asked for now: its title says so. 'plan': a new home's plan, read free once an account (D-144);
+ * 'model': a model of the user's own (custom-model-dialog.ts).
+ */
+export type SignInReason = 'plan' | 'build' | 'see' | 'account' | 'model';
 
 /** What openSignIn is given. */
 export interface SignInOptions {
@@ -47,6 +50,8 @@ export interface SignInOptions {
    * for it; the account's session goes to the integration. null: the page itself goes to the provider.
    */
   linkSite?: string | null;
+  /** The sign-in's tab was opened from our site, so it says to go back to this tab, not to Home Assistant (with linkSite). */
+  fromSite?: boolean;
   /** A card in the page instead of a sheet over it: no veil, nothing to close (the upload page before anything else). */
   inline?: boolean;
 }
@@ -99,6 +104,7 @@ const TITLES: Record<SignInReason, string> = {
   build: N('Sign in to build'),
   see: N('Sign in to see this build'),
   account: N('Sign in'),
+  model: N('Sign in to add your model'),
 };
 
 /** The line under the title: why an account; for the free plan, that it is one per account and asks for no card. */
@@ -107,6 +113,7 @@ const LEADS: Record<SignInReason, string> = {
   build: N('Your builds stay with your account, on any device.'),
   see: N('Your builds stay with your account, on any device.'),
   account: N('Your builds stay with your account, on any device.'),
+  model: N('Your first model is free. No card needed.'),
 };
 
 const PROVIDER_NAMES: Record<Provider, string> = {google: 'Google', github: 'GitHub'};
@@ -133,7 +140,7 @@ const targetOf = (e: Event): Element => e.target as Element;
 /** The sign-in sheet over host (the AI build's page). */
 export function openSignIn(host: HTMLElement, options: SignInOptions): SignInSheet {
   const {api, offer, reason, notice = null, returnPath, beforeLeave, onSignedIn, onClose} = options;
-  const {linkSite = null, inline = false} = options;
+  const {linkSite = null, fromSite = false, inline = false} = options;
   const providers = offer.signIn.filter(isProviderWay);
   const providerButtons = providers
     .map(
@@ -288,7 +295,7 @@ export function openSignIn(host: HTMLElement, options: SignInOptions): SignInShe
   function signInInTab(provider: Provider, site: string): void {
     const link = newLinkToken();
     const secret = newLinkToken();
-    const url = linkSignInUrl(site, provider, link);
+    const url = linkSignInUrl(site, provider, link, fromSite);
     const tab = window.open('', '_blank');
     if (tab) {
       tab.opener = null;

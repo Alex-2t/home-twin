@@ -137,6 +137,9 @@ On the panel's tiles, in Preview and on the dashboard:
 | Move the view | right-drag, or Shift+drag    | Shift + swipe with two fingers | drag with two fingers |
 | Zoom          | mouse wheel                  | pinch                          | pinch                 |
 
+In **Furniture** and on the plot, a drag that begins on a piece (a sofa, a tree, a gate) moves the piece, not the
+view. A finger moves it only after resting on it for a moment. The house on its plot is held like that with a mouse too.
+
 More on the 3D in [The 3D view](3d-view.md).
 
 ## Good to know

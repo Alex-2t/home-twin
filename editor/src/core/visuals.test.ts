@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {Mesh} from 'three';
-import {HOMES} from '../../demo/homes.ts';
-import {applyScheme, schemes} from './interior.ts';
 import {smartModels} from './accessories.ts';
 import {switchScene} from './switches.ts';
 import {setDetail} from './model-detail.ts';
@@ -11,7 +9,6 @@ import {FurnitureModels} from './furniture-models.ts';
 import {planFurniture} from './plan-scene.ts';
 import {readPlan} from './plan-file.ts';
 import {validPrint} from './wall-art.ts';
-import {FLOOR_KINDS, WALL_KINDS} from './surfaces.ts';
 import {emptyPlan} from './plan.ts';
 import type {FurnitureItem} from './types.ts';
 
@@ -84,29 +81,27 @@ test('read-only models display an entity without a switch, idle on loss and chan
   }
 });
 
-test('one interior edit reaches both floors, keeping device links, locations and wall overrides', async () => {
-  const home = HOMES.find(h => h.id === 'family-house')!;
-  const original = (await home.load()).DEMO;
-  for (const scheme of schemes) {
-    const plan = readPlan(JSON.stringify(original));
-    assert.ok(WALL_KINDS[scheme.wall] && FLOOR_KINDS[scheme.floor]);
-    const before = structuredClone([plan, ...(plan.storeys ?? [])]);
-    applyScheme(plan, scheme);
-    for (const [i, floor] of [plan, ...(plan.storeys ?? [])].entries()) {
-      assert.ok(floor.rooms.some(room => room.floor === scheme.floor));
-      assert.deepEqual(floor.devices, before[i].devices);
-      assert.deepEqual(
-        floor.rooms.map(r => [r.polygon, r.wf, r.wp]),
-        before[i].rooms.map(r => [r.polygon, r.wf, r.wp]),
-      );
-      const slots = (items: FurnitureItem[]) =>
-        items.map(o => [o.id, o.model, o.x, o.y, o.rot, o.w, o.h, o.d]);
-      assert.deepEqual(slots(floor.furniture), slots(before[i].furniture));
-    }
-    const first = structuredClone(plan);
-    applyScheme(plan, scheme);
-    assert.deepEqual(plan, first);
-  }
+test('saved room finishes and bedding open without reapplying a palette', () => {
+  const plan = emptyPlan();
+  plan.rooms = [
+    {
+      id: 'bedroom',
+      polygon: [
+        [0, 0],
+        [4, 0],
+        [4, 4],
+        [0, 4],
+      ],
+      wall: 'panelsClassic',
+      floor: 'hbDark',
+    },
+  ];
+  plan.furniture = [
+    {...item, model: 'bed', w: 1.8, d: 2, h: 1, color: 'navy', color2: '#cfaa61', style: 'hotel'},
+  ];
+  const restored = readPlan(JSON.stringify(plan));
+  assert.deepEqual(restored.rooms, plan.rooms);
+  assert.deepEqual(restored.furniture, plan.furniture);
 });
 
 test('a mowing pass stops short of obstacles, respects rotation and is limited to lawns', () => {

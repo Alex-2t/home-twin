@@ -137,11 +137,12 @@ draw, furnish        .storage, backed up        live 3D, control, scenes
 Everything runs in your Home Assistant, and every computer and browser sees the same plan. The dashboard and the card never talk to our server (twin.sync.md). The editor's panel, which only administrators open, does, through the integration:
 
 - **When it opens**: whether **Build with AI** is available; whether a newer Home Twin is out (with the editor's language, to tell what changed in it); and, if you reported a problem from this browser, whether it has an answer (by a key kept in the browser with the report). These go without your account.
-- **Where Build with AI is available**: what its card shows, the example homes and the price, and whether this Home Assistant is signed in. Until someone signs in, that is all.
+- **Where Build with AI is available**: what its card shows, the example homes and the price, and whether this Home Assistant is signed in; when you open the furniture catalog or the plot's garden, your models made from photos (every 4 seconds while one is being made). Until someone signs in, that is all, and there are no models to show.
 - **Once you have signed in**: your account, the pins you sent to the developer, and how your builds are going, while the start screen is open: every 3 seconds with a build at work, else once a minute. **Version history** also asks for the plans you drew on twin.sync.md.
 - **For a home built with AI**: whether it has a fix to take and can be fixed with AI, when you come back to the page and at most once a minute.
 - **When you sign in or buy**: your email and the code sent to it (or that you chose Google or GitHub), and the editor's language; the payment itself is on the payment provider's page.
 - **When you build with AI**: the plan, the video and photos you upload, how long they are and how many (for an estimate), and the names of your areas and lights (with their maker and model), so that the rooms and lamps come linked. While you check the plan and the home: your pins as you write them, the rooms as you linked them, and the furniture you moved.
+- **When you have a model made from photos**: the photos of the thing (made smaller in the browser), its name, its size and your words if you give them, whether it is for a room or the garden, and, if you link it to a sensor or a switch, what kind of reading it gives ("humidity, %") but not which entity it is or what it reads. Later: a new name, what to change, or that you deleted it.
 - **When you report a problem**: your words, the pictures (a screenshot is added, you can remove it), your email if you give it, and your plan if you leave it ticked. With them go the app version, your language, theme, browser and screen size, where you are in the editor, how many rooms and floors there are, and recent errors; if you are signed in, your account's email too.
 - **Usage statistics**, only after your yes.
 
@@ -153,7 +154,7 @@ Everything runs in your Home Assistant, and every computer and browser sees the 
 - your language in the editor, and the country the request comes from;
 - every half minute while the panel is open, that it still is.
 
-<!-- sync-check: server calls account-plan builds estimate feedback health plan-pages problems uploads visits whats-new; statistics 602edc941e51 -->
+<!-- sync-check: server calls account-plan builds estimate feedback health models plan-pages problems uploads visits whats-new; statistics 602edc941e51 -->
 
 <details><summary>Where your data is</summary>
 

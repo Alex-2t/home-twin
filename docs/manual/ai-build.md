@@ -93,6 +93,9 @@ it sees. It takes about 15 minutes; you can close the page meanwhile.
   bought are used one after another.
 - A build and each round of pins take a share. Before you send pins, the panel shows about how much, for example
   "Usually 10–15% of your package". Before a build or a round, the page warns when the package may run out midway.
+- The same package pays for single models: **Add custom model from photos** in the furniture catalog and in the plot's
+  garden. A model takes a few percent of it. The first for the rooms and the first for the garden are free. See
+  [Add a model of your own from photos](furniture.md#add-a-model-of-your-own-from-photos).
 - The payment opens the payment provider's page. In Home Assistant it opens in a new tab: **Pay in the new tab. The
   package shows here once it is paid.**
 - A package that runs out during a build: the build waits (**The package is used up**). Top up and it goes on from where

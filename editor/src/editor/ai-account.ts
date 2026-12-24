@@ -121,6 +121,12 @@ export class AccountError extends Error {
 /** The code a refusal comes with when the browser is not signed in (any route that needs an account). */
 export const SIGNED_OUT = 'SIGNED_OUT';
 
+/**
+ * Said on the page when the account here changed (signed in or out): the plan kept on the account (account-plan.ts) and the
+ * user's own models (custom-models.ts) look again.
+ */
+export const ACCOUNT_CHANGED = 'home-twin:account-changed';
+
 // ---------- the service's answers, checked ----------
 
 type Fields = Record<string, unknown>;
@@ -284,11 +290,30 @@ export function newLinkToken(): string {
 }
 
 /**
- * The tab's address for a provider's sign-in that goes to the link, not to the tab: on the service's own site. The tab comes
- * back to the site in the panel's language (?lang), which the browser's own need not be.
+ * Where a tab opened for a sign-in or the checkout comes back to, and says to go back: to Home Assistant, or to the tab of
+ * our site it was opened from (?from=).
  */
-export function linkSignInUrl(site: string, provider: Provider, link: string): string {
-  const back = `/?lang=${getLang()}`;
+const FROM_HA = 'ha';
+const FROM_SITE = 'tab';
+/** Where the checkout comes back to when the package was bought from Home Assistant: our site says to go back there. */
+export const HA_CHECKOUT_RETURN = `/?from=${FROM_HA}`;
+/** The same for a package bought from our site without leaving the page: what is not saved yet stays in its tab. */
+export const SITE_CHECKOUT_RETURN = `/?from=${FROM_SITE}`;
+
+/** Whether the tab was opened from another page that waits for it, and which; null: it was not. */
+export function tabOpenedFrom(params: URLSearchParams): 'ha' | 'site' | null {
+  const from = params.get('from');
+  if (from === FROM_HA) return 'ha';
+  return from === FROM_SITE ? 'site' : null;
+}
+
+/**
+ * The tab's address for a provider's sign-in that goes to the link, not to the tab: on the service's own site. The tab comes
+ * back to the site in the panel's language (?lang), which the browser's own need not be. fromSite: it was opened from our
+ * site, not from Home Assistant.
+ */
+export function linkSignInUrl(site: string, provider: Provider, link: string, fromSite = false): string {
+  const back = `/?lang=${getLang()}${fromSite ? `&from=${FROM_SITE}` : ''}`;
   return `${site}/pay/auth/${provider}/start?link=${encodeURIComponent(link)}&return=${encodeURIComponent(back)}`;
 }
 
@@ -553,6 +578,12 @@ export function buyButtonInner(offer: Offer | null, options: {topUp?: boolean} =
   if (!isTestCheckout(offer)) return label;
   const title = esc(t('Test payments: no real money'));
   return `${label}<span class="aib-test-mark" title="${title}">${esc(t('test|payments'))}</span>`;
+}
+
+/** What a package gives, a line each: an icon's name and the text. */
+export function offerPoints(points: [string, string][]): string {
+  const items = points.map(([name, text]) => `<li>${icon(name, 15)}<span>${esc(text)}</span></li>`);
+  return `<ul class="aib-offer-points">${items.join('')}</ul>`;
 }
 
 /**

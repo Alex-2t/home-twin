@@ -1,6 +1,7 @@
 // The “Lights” mode: lamps from Home Assistant land on the plan. Which lamp it is — chandelier, pendant, spots, line, strip, wall light,
 // floor lamp — the user says with one click (the one guessed by name is highlighted); the default place comes from fixtures.ts,
 // then — drag on the plan. The “Lights” wizard step: room by room is highlighted and asked about its lamp without a place.
+import {mountedInGarden} from '../../core/garden-lights.ts';
 import {t, num} from '../../i18n/i18n.ts';
 import {area, dist2, segDist, pointIn, WALL, ceilingOf} from '../../core/geometry.ts';
 import {GRID, setRoomArea, snapLightPoint, stripOnWall} from '../../core/layout.ts';
@@ -224,7 +225,8 @@ export function lightsMode(ed: Editor): LightsMode {
       return [-Math.round(Math.max(...ys) * 2), Math.min(...xs), FORM_ORDER[guessForm(L).form]];
     };
     return plan()
-      .lights.map((L, i) => ({L, k: key(L), i}))
+      .lights.filter(light => !mountedInGarden(plan(), light))
+      .map((L, i) => ({L, k: key(L), i}))
       .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || a.i - b.i)
       .map(x => x.L);
   }
@@ -1681,7 +1683,7 @@ export function lightsMode(ed: Editor): LightsMode {
   function bindLine(seen: PlanLight): HTMLElement[] {
     if (!isSeenLamp(seen)) return [];
     const here = roomById(plan(), seen.room)?.area;
-    const lamps = plan().lights.filter(x => x.entity && !x.placed && !x.with);
+    const lamps = plan().lights.filter(x => x.entity && !x.placed && !x.with && !mountedInGarden(plan(), x));
     const offered = lamps.filter(x => !x.skip);
     const lampsHere = offered.filter(x => !!here && x.area === here);
     const lampsElsewhere = offered.filter(x => !lampsHere.includes(x));
@@ -1837,7 +1839,10 @@ export function lightsMode(ed: Editor): LightsMode {
       lines.push(
         el(`<div class="line sub"><small>${t('Room has no HA area — saved here only')}</small></div>`),
       );
-    const free = lightsWithNoRoom(plan(), plan().lights);
+    const free = lightsWithNoRoom(
+      plan(),
+      plan().lights.filter(light => !mountedInGarden(plan(), light)),
+    );
     lines.push(
       el(
         `<div class="line sub"><small>${free.length ? t('No lights here yet. Pick one to put here:') : t('No lights here yet.')}</small></div>`,
@@ -1934,7 +1939,7 @@ export function lightsMode(ed: Editor): LightsMode {
     if (ed.mode !== m) return;
     healStrips();
     wizPlace();
-    const L0 = plan().lights;
+    const L0 = plan().lights.filter(light => !mountedInGarden(plan(), light));
     const Lc = L0.filter(L => !ed.lampWaits(L));
     const left = Lc.filter(todo).length;
     const tools = $('tools');
@@ -2136,7 +2141,7 @@ export function lightsMode(ed: Editor): LightsMode {
           );
           // the row's markup has its button
           row.querySelector('button')!.onclick = () => {
-            L0.push({
+            plan().lights.push({
               id: light.id,
               entity: light.entity,
               name: light.name,

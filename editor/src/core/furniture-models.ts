@@ -1,4 +1,6 @@
 import {Group, Mesh} from 'three';
+import {plantVariant} from './garden-sprays.ts';
+import {plantIds} from './accessories.ts';
 import {byId} from './catalog.ts';
 import {makeObject} from './furniture3d.ts';
 import type {Item3d} from './furniture3d.ts';
@@ -10,6 +12,8 @@ import {partsKey} from './parts.ts';
 export function furnitureKey(it: Item3d): string {
   return JSON.stringify([
     it.model,
+    plantIds.has(it.model) ? plantVariant(it.id) : 0,
+    it.facade && [it.facade.kind, it.facade.yaw, it.facade.tilt, it.facade.yaw2, it.facade.tilt2],
     it.w,
     it.d,
     it.h,

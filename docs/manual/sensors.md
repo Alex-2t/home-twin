@@ -49,6 +49,13 @@ has one (**We'll save the area to Home Assistant too.**).
 **Don't show** under the question closes it and is remembered: the sensor is no longer placed along with its device's
 other readings. It stays in the list, and a click on its row asks again.
 
+## Find a reading in 3D
+
+Select a reading (tick it in the list, or click its badge on the plan) and the 3D turns to its wall and comes close,
+with a frame around the number. When you let the reading go (Escape, or a click on an empty spot), the 3D goes back to
+the view it had. If you turned the 3D by hand meanwhile, it stays where you left it. **Save view** saves your own view,
+not this close look.
+
 ## Move a reading
 
 On the plan, a reading is a short line on the wall where it is in 3D, with a badge beside it that shows its number.

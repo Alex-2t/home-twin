@@ -81,6 +81,13 @@ export function estimateText(estimate: Estimate): string {
   return t('Usually {0}–{1}% of your package', estimate.low, estimate.high);
 }
 
+/** What one of the user's own models takes of a package, for those who have none yet; '' when it is not known. */
+export function packageShareText(estimate: Estimate | null): string {
+  if (!estimate) return '';
+  if (estimate.low === 0) return t('A model usually takes up to {0}% of a package', estimate.high);
+  return t('A model usually takes {0}–{1}% of a package', estimate.low, estimate.high);
+}
+
 /**
  * The estimate as a line beside the button that starts the action, with a plain warning when it is more than what is
  * left; '' when there is none.

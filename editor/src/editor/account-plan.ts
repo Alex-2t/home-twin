@@ -9,10 +9,7 @@
 //   PUT <api>/api/account-plan {plan, device} → {at}
 import type {Plan} from '../core/types.ts';
 import type {Editor} from './editor-types.ts';
-import {currentAccount} from './ai-account.ts';
-
-/** Said on the page when the account changed (ai-build.ts ACCOUNT_CHANGED; kept here so this module needs nothing of that one). */
-const ACCOUNT_CHANGED = 'home-twin:account-changed';
+import {ACCOUNT_CHANGED, currentAccount} from './ai-account.ts';
 
 /** A plan kept on the account, and when it was saved (ms). */
 export interface KeptPlan {

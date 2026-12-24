@@ -155,10 +155,21 @@ Additions within version 1, no step needed (an older plan reads as it did):
   Optional `north` gives the clockwise angle from the top of the plan to north in degrees, from 0 inclusive to 360
   exclusive. It defaults to 0. Home coordinates stay out of the file. Older readers
   display the ordinary home and keep the extra fields.
+- **Live places of an item from parts (2026-12-24).** `parts.live` (up to 6) marks where the item shows the entity it is
+  linked to: a furniture item's `displayEntity`, a plant's `entity`. Each place has a `kind` and `at`, its middle on the
+  item's surface in the item's own metres. `digits`, `bar` and `light` have a `size` [w, h], a `color` and an optional
+  `tilt` in degrees (none: it faces the front). `digits` and `bar` may name the `value` they show, `state` or an
+  attribute (`current_humidity`); without it, or when the entity has no such value, they show its state or first number.
+  `digits` may have a `sample` for the catalog's picture, `bar` its own `min` and `max`, `light` `round` and its `off`
+  colour. `turn` names the entries of `parts` that turn round an `axis` through `at` while the entity is on. A place that
+  is wrong or of an unknown kind is left out, and the item draws without it. Older readers ignore `live`.
 - **Wall art and device indicators (2026-12-20).** A picture's optional `printRGB` stores a 128 by 128 crop in
   row-major order, top first, as unprefixed base64 of 49,152 RGB bytes. Absent or unreadable prints use the catalog
   image. A smart model's optional `displayEntity` is a Home Assistant entity ID (domain and object ID). The model
-  reads the state only. Without a binding the model is still. Neither field contains a URL or a service command.
+  reads the state only, except for a garden light (`lampPost`, `treeSpot`, `wallLantern`, `festoon`) linked to
+  an individual `light.*` entity. These fixtures can also switch the light and set supported brightness, colour
+  and white temperature from the dashboard (2026-12-24). Their light sources follow the furniture geometry and
+  stay warm and on without a binding. Older readers show the indicator only. Neither field contains a URL or a service command.
   Radiators, convectors, towel warmers and boilers accept `displayEntity` for a valve or heating output.
   An explicit reading overrides the thermostat or heating switch for the indicator. The signal can be a valve or cover, a switch,
   binary sensor or input boolean (on means open or heating), or a sensor, number or input number in percent.
@@ -190,3 +201,31 @@ Additions within version 1, no step needed (an older plan reads as it did):
   surfaces). Without them a door is white and panelled (`loft`: black), as every door was before. A form, colour or wood
   that is not known counts as none. Windows, doors with `glass` and garage doors do not read it. Older readers draw white
   doors and frames.
+- **Facade lighting (2026-12-24).** Optional `plan.facadeLights` is the whole home's list of wall-mounted lights.
+  Absent means none. Each has its own `id`, a `kind` (`cylinder`, `cube`, `blade`, `coach`, `spot`, `flood`, `pir`,
+  `twin`, `wash`, `eaves`), `floor` (storey id, `main` for a single floor without an id), `room` (room id), `edge`
+  (zero-based), `at` (fraction along the edge) and `height` (mounting centre above that floor in metres). The outer
+  wall face supplies the position and direction. A light with no suitable wall or an unknown kind is left undrawn.
+  Optional `span` and `range` are metres. `yaw`, `tilt` and a second head's `yaw2`, `tilt2` are degrees right of the
+  outward normal and above horizontal. `spread` is the full beam angle in degrees. Defaults follow the model.
+  Optional `intensity` and `brightness` default to 100 percent, `body` and `tint` are #rrggbb. A dark housing and
+  warm white (`kelvin`, default 3000) are used without colours. Optional `entity` names one light or switch, `motion`
+  a read-only binary sensor. Reported brightness and colour take precedence. Older readers ignore the list.
+- **Plot (2026-12-24).** Optional `plan.yard` belongs to the whole home. Its absence means no plot.
+  Existing plans need no conversion and older readers ignore it. The boundary is a simple polygon of 3–128
+  points in plan metres without a repeated closing point. Its perimeter is at most 1200 m. `surface` names
+  the ground finish (grass, paving, gravel, bark, sand, concrete or deck). `fences` gives one style per side
+  starting at the matching vertex (none, slats, picket, wood, brick or mesh). `height` is in metres (0.4–3).
+  `stonePosts` selects masonry posts. The following three lists may be empty.
+  - `gates` (up to 64) holds `edge` (zero-based), `at` (metres along it to the centre), `width` in metres
+    (0.6–10) and `kind` (slide, swing, wicket or boom). Openings leave at least 0.36 m to corners and each
+    other. Optional `reverse` defaults to false; a sliding gate with no room for its leaf that way opens the other way.
+    Optional `open` defaults to 0 percent. An optional `entity`
+    (cover or binary sensor) takes precedence over this preview value.
+  - `beds` (up to 64) each have a `polygon` inside the plot and a `surface`, in drawing order.
+  - `plants` (up to 300) includes vegetation, outdoor furniture, pools and structures placed on the plot.
+    Entries have a unique `id`, catalog `model`, centre `point` in plan metres, `scale` as
+    a factor (0.3–3), `rotation` in degrees and an optional `entity` (switch for a fountain). Unknown models
+    are retained and skipped when drawing. The user's own model has `model: "parts"`, with the thing itself in
+    `parts` (the same as a furniture item's) and optionally its `name`; its `entity` is any entity its live places show.
+    Furniture placed through the catalog stays in its floor's furniture.

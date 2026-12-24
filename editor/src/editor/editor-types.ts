@@ -6,7 +6,7 @@
 // built (optional here, but for the three boot.ts sets before any screen can use them). A member made by another module
 // (the 2D and 3D views, the plan photo, the history, the guided path) has that module's own type.
 import type {WholeHomeLayout} from '../core/plan-scene.ts';
-import type {SceneView, SkyLight} from '../core/scene.ts';
+import type {RoomLook, SceneView, SkyLight} from '../core/scene.ts';
 import type {PictureControl} from '../core/picture.ts';
 import type {PlacedSensor, RoomView} from '../core/sensors.ts';
 import type {PlanView2d} from './view2d.ts';
@@ -14,9 +14,11 @@ import type {Underlay, UnderlaySnapshot} from './underlay.ts';
 import type {PlanHistory} from './history.ts';
 import type {AiPage} from './route.ts';
 import type {PlanVersion, VersionKind} from './versions.ts';
+import type {CustomModels} from './custom-models.ts';
 import type {WizardPath} from './wizard-path.ts';
 import type {
   DayNightMode,
+  FurnitureItem,
   GlassRail,
   HaDevice,
   HaArea,
@@ -38,6 +40,7 @@ import type {
   Vector,
   WallBand,
   WizardProgress,
+  Yard,
 } from '../core/types.ts';
 
 // ---------- screen places ----------
@@ -229,6 +232,16 @@ export interface EditorCapture {
 // ---------- the modes (modes/*.ts) ----------
 
 /** What every mode gives the editor (app.ts, draw.ts, wizard-path.ts call it through ed.mode and ed.modes). */
+/** A room, or one of its readings, the 3D comes close to (EditorMode.closeLook, scene.ts lookAtRoom). */
+export interface CloseLook extends RoomLook {
+  /** Another key: the 3D goes there. */
+  key: string;
+  /** What is worked on there: another thing in the same place brings the 3D back to it after "Home". */
+  subject?: string;
+  /** Still in hand on the plan: the 3D goes only once it has rested there. */
+  inHand?: boolean;
+}
+
 export interface EditorMode {
   id: ModeId;
   /** A press on the plan; false: not this mode's, the plan pans. */
@@ -255,6 +268,13 @@ export interface EditorMode {
   dragCursor(): string | null;
   /** Esc or a lost pointer: the mode drops its drag (app.ts restores the plan). */
   cancelDrag(): void;
+  /** The same for what the plan's own pointer does not hold: dragged from the list, or in the 3D; true: there was one. */
+  cancelCarried?(): boolean;
+  /**
+   * What the 3D comes close to while the mode works on it; null: nothing, the view there was before comes back; undefined: the
+   * view stays as it is (something is being moved in the 3D itself).
+   */
+  closeLook?(): CloseLook | null | undefined;
   /** Leaving the mode. */
   leave?(): void;
   /** Coming into the mode (after the one before left). */
@@ -324,6 +344,8 @@ export interface RoomsMode extends EditorMode {
 /** "Furniture" (modes/furniture.ts): the catalog and the items on the plan. */
 export interface FurnitureMode extends EditorMode {
   id: 'furniture';
+  /** The item being placed from the catalog, where it would stand now: the 3D shows it there; null: none. */
+  carried(): FurnitureItem | null;
   leave(): void;
   status(): string;
   wizardOn(): boolean;
@@ -382,6 +404,7 @@ export interface SensorsMode extends EditorMode {
 /** "Environment" (modes/outside.ts): the environment and optional roof, after the sensors. */
 export interface OutsideMode extends EditorMode {
   id: 'outside';
+  lightingOpen(): boolean;
 }
 
 export interface EditorModes {
@@ -524,13 +547,15 @@ export interface EditorWizardStore {
 export interface Editor {
   /** The selected dashboard is local to the editor. The card gets its id from its own configuration. */
   environment?: {
-    interiorSection: HTMLDetailsElement;
     panel: HTMLElement;
     selected(): import('../core/types.ts').Dashboard | undefined;
     sync(): void;
     syncBoard(): void;
   };
   syncEnvironment(): void;
+  syncYard(): void;
+  /** Only the 3D scene sees the draft. The saved plan and dashboard time stay unchanged. */
+  yardPreview?: {yard: Yard; night?: boolean; gateDemo?: number};
   island?: {
     readonly active: boolean;
     readonly enabled: boolean;
@@ -725,6 +750,8 @@ export interface Editor {
   showVersions(): {close(): void};
   /** "Report a problem" (report-problem.ts): set where the AI build's service answers, which takes the reports. */
   reportProblem?(): void;
+  /** The user's own models (custom-models.ts): set where the service draws them, which the catalogs then offer. */
+  customModels?: CustomModels;
 
   // ---------- modes, tools and the pointer ----------
   modes: EditorModes;

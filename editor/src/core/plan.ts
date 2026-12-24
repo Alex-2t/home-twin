@@ -1,6 +1,6 @@
 // The floor plan and operations on it. The plan is plain JSON (D-005), stored by the editor and then by the HA integration.
 // Rooms: an outline of [x,y] in meters (x is east, y is north). Walls are not stored: geometry.ts builds them from the outlines.
-import {STOREY_PARTS} from './storeys.ts';
+import {STOREY_PARTS, shownStorey} from './storeys.ts';
 import {t} from '../i18n/i18n.ts';
 import {
   area,
@@ -82,7 +82,8 @@ export function hasOwnerWork(p: PlanInput): boolean {
     some(p.furniture) ||
     some(p.devices) ||
     some(p.sensors) ||
-    some(p.storeys)
+    some(p.storeys) ||
+    !!p.yard
   )
     return true;
   return Array.isArray(p.lights) && p.lights.some(light => light?.placed);
@@ -172,7 +173,32 @@ export function removeRoom(
   if (plan.devices) plan.devices = plan.devices.filter(record => record.floorRoom !== id);
 }
 // Inserting or removing a corner shifts edge indices: reattach openings by their previous position.
-export function reattachOpenings(plan: Pick<Plan, 'rooms' | 'openings'>, beforeRooms: Room[]): void {
+export function reattachOpenings(
+  plan: Pick<Plan, 'rooms' | 'openings' | 'facadeLights' | 'storey'>,
+  beforeRooms: Room[],
+): void {
+  // A changed edge number must not move a light around a corner. Find the old mounting point on the new outline.
+  for (const light of plan.facadeLights ?? []) {
+    if (light.floor !== shownStorey(plan).id) continue;
+    const outline = beforeRooms.find(room => room.id === light.room)?.polygon;
+    if (!outline?.[light.edge]) continue;
+    const a = outline[light.edge];
+    const b = outline[(light.edge + 1) % outline.length];
+    const p: Point = [a[0] + light.at * (b[0] - a[0]), a[1] + light.at * (b[1] - a[1])];
+    let error = 0.002;
+    for (const room of plan.rooms) {
+      const poly = room.polygon;
+      for (let edge = 0; edge < poly.length; edge++) {
+        const c = poly[edge];
+        const d = poly[(edge + 1) % poly.length];
+        if (Math.hypot(d[0] - c[0], d[1] - c[1]) < 0.001) continue;
+        const [distance, at] = segDist(p, c, d);
+        if (distance >= error) continue;
+        error = distance;
+        Object.assign(light, {room: room.id, edge, at});
+      }
+    }
+  }
   plan.openings = plan.openings.map(o => {
     const c = openingCoords(beforeRooms, o);
     return c ? attachOpening(plan.rooms, c) || o : o;

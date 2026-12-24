@@ -93,7 +93,9 @@ export function bindIsland(ed: LookEditor, editor?: Editor, cardId?: () => strin
       const zone = ed.ha.homeConfig?.()?.time_zone;
       const home = assistantSunLocation(ed);
       const owner = settings();
-      const choice = clock?.draft ?? owner.islandTime;
+      const previewNight = editor?.yardPreview?.night;
+      const choice =
+        previewNight === undefined ? (clock?.draft ?? owner.islandTime) : previewNight ? 'night' : 'day';
       if (clock || choice !== undefined) quickMode = 'auto';
       const mode = typeof choice === 'string' ? choice : quickMode;
       const schedule = owner.islandHolidays;

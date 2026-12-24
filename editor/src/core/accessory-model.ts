@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {backyardIds} from './accessories.ts';
+import {buildBackyard} from './backyard-model.ts';
 import {hexOf} from './catalog.ts';
 import type {Item3d} from './furniture3d.ts';
 
@@ -25,6 +27,7 @@ const fire = new T.MeshBasicMaterial({color: 0xffac40});
 // Coordinates in the model's own bounding box. Front is +z. The bake folds
 // static parts into material batches. Moving parts keep their local pivots.
 export function buildAccessory(group: T.Group, item: Item3d): void {
+  if (backyardIds.has(item.model)) return buildBackyard(group, item, finish);
   const body = hexOf(item.color);
   const model = item.model;
   const frame = new T.Group();
@@ -279,7 +282,9 @@ export function buildAccessory(group: T.Group, item: Item3d): void {
       float wave=sin(p.x+sin(p.y+time)+time)+sin(p.y*.8+sin(p.x-time));
       gl_FragColor=vec4(.65,.98,1.,.08+.45*smoothstep(1.4,2.,wave));}`,
     });
-    const surface = add(new T.PlaneGeometry(0.84, 0.81), ripples, 0, 0.977, 0, moving);
+    const round = model === 'roundPool';
+    const top = round ? new T.CircleGeometry(0.445, 64) : new T.PlaneGeometry(0.84, 0.81);
+    const surface = add(top, ripples, 0, round ? 0.89 : 0.977, 0, moving);
     surface.rotation.x = -Math.PI / 2;
     const steam: T.Mesh[] = [];
     if (model === 'spa') {
@@ -315,6 +320,39 @@ export function buildAccessory(group: T.Group, item: Item3d): void {
   }
   function garden(): void {
     switch (model) {
+      case 'roundPool': {
+        // The vinyl liner sits inside the steel rail. Its pale inner face stays
+        // visible above the water line, including when viewed from the side.
+        const rail = 0xe2e6df;
+        add(new T.CylinderGeometry(0.456, 0.462, 0.955, 64, 1, true), body, 0, 0.482, 0);
+        const lining = new T.CylinderGeometry(0.45, 0.45, 0.12, 64, 1, true);
+        lining.scale(-1, 1, 1);
+        add(lining, 0x91cfdb, 0, 0.907, 0);
+        add(new T.CylinderGeometry(0.451, 0.451, 0.027, 64), water, 0, 0.875, 0);
+        for (const height of [0.045, 0.47, 0.96]) {
+          const rim = add(
+            new T.TorusGeometry(0.46, height === 0.96 ? 0.014 : 0.006, 8, 64),
+            height === 0.96 ? rail : trim,
+            0,
+            height,
+            0,
+          );
+          rim.rotation.x = Math.PI / 2;
+          rim.scale.z = 2.4;
+        }
+        const supports = 14;
+        for (let i = 0; i < supports; i++) {
+          const angle = (2 * Math.PI * i) / supports;
+          const x = Math.cos(angle) * 0.474;
+          const z = Math.sin(angle) * 0.474;
+          disc(rail, x, 0.492, z, 0.009, 0.94);
+          disc(trim, x, 0.019, z, 0.026, 0.038);
+          disc(rail, x, 0.958, z, 0.017, 0.084);
+          disc(metal, x, 0.47, z, 0.012, 0.07);
+        }
+        waterSurface();
+        break;
+      }
       case 'pool':
       case 'spa':
         box(body, 0, 0.45, 0, 1, 0.89, 1, 0.055);

@@ -2,6 +2,7 @@
 // one keeps the usual 2.6 m walls exactly as before. Here: how tall a thing may be under it, how a new thing fits under it, and
 // what follows the ceiling when it changes (lights on it, things that reach it, floor-to-ceiling windows).
 import {WALL, CEILING_RANGE, STOREY_SLAB, ceilingOf} from './geometry.ts';
+import {treeIds} from './accessories.ts';
 import {byId, isStairs, zOf} from './catalog.ts';
 import {formFor, lightHeights} from './fixtures.ts';
 import type {CatalogEntry, FurnitureItem, Opening, Plan, PlanLight} from './types.ts';
@@ -42,11 +43,15 @@ export const clampCeiling = (metres: number): number =>
 
 /**
  * The tallest an item of this model may be in this plan. Without a ceiling of its own: the model's limit, as before (a built-in
- * wardrobe 2.7 m). With one: a floor-to-ceiling model up to that ceiling, anything else up to its own limit, never over it.
+ * wardrobe 2.7 m). With one: a floor-to-ceiling model up to that ceiling, other indoor items at most that high.
+ * Garden trees keep their own limit outside.
  */
-export function heightLimit(entry: Pick<CatalogEntry, 'max'>, plan: Partial<Pick<Plan, 'wall'>>): number {
+export function heightLimit(
+  entry: Pick<CatalogEntry, 'max' | 'id'>,
+  plan: Partial<Pick<Plan, 'wall'>>,
+): number {
   const own = entry.max[2];
-  if (!hasOwnCeiling(plan)) return own;
+  if (treeIds.has(entry.id) || !hasOwnCeiling(plan)) return own;
   const ceiling = ceilingOf(plan);
   return own >= TALL_FROM_METRES ? ceiling : Math.min(own, ceiling);
 }
@@ -85,7 +90,8 @@ export function fitNewItem(item: FurnitureItem, plan: Partial<Pick<Plan, 'wall'>
     item.h = stairsRise(plan);
     return item;
   }
-  if (!hasOwnCeiling(plan)) return item;
+  // Garden trees grow above the roof independently of the indoor ceiling.
+  if (treeIds.has(item.model) || !hasOwnCeiling(plan)) return item;
   const ceiling = ceilingOf(plan);
   const entry = byId(item.model);
   const top = zOf(item) + item.h;
@@ -123,6 +129,7 @@ function moveLight(light: PlanLight, before: number, after: number): boolean {
 // moves with the ceiling, its bottom stays; a short thing hung right under the ceiling moves with it whole. A ready-made model
 // has its own size and only moves. Then anything over the new ceiling comes under it. Returns whether it changed.
 function moveItem(item: FurnitureItem, before: number, after: number, plan: CeilingPlan): boolean {
+  if (treeIds.has(item.model)) return false;
   // a staircase keeps reaching the floor over it
   if (isStairs(item)) {
     const was = item.h;

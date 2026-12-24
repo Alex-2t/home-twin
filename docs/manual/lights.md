@@ -8,7 +8,11 @@ room-by-room **Lights** step (**Run setup**). A placed lamp glows in 3D while it
 
 ## The list of lights
 
-The panel on the left lists every light from Home Assistant, grouped by area (**No area** for lights without one). Each
+Link garden fixtures directly in [Furniture](furniture.md#furnish-the-garden). A light linked there needs no
+second placement. It stays out of this list and **Auto-place** until unlinked. A fitting already placed here
+keeps its position and shares control with the garden model.
+
+The panel on the left lists the remaining lights from Home Assistant, grouped by area (**No area** for lights without one). Each
 group counts its lights placed or skipped; **Lights** in the top row counts them all. A row shows the light's type (for
 example "Spots · 6"), **not on the plan**, **no room** (its area is linked to no room yet), **skipped** or **part of
 “…”**. Rows still to place or to check are orange.

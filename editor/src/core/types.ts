@@ -306,9 +306,61 @@ export type Part = BoxPart | CylPart | SpherePart | ProfilePart | LathePart | Re
 /** A part that is a shape (repeats expanded). */
 export type ShapePart = Exclude<Part, RepeatPart>;
 
+/** Where an item from parts is live (live-places.ts): a flat place on it, or some of its parts. */
+interface LivePlaceBase {
+  /** Its middle, on the thing's surface, in the item's own coordinates. */
+  at: Vec3;
+}
+
+/** A flat place that lights up: its width and height; tilt in degrees, none: it looks out of the front (+z), as a part's. */
+interface LiveFace extends LivePlaceBase {
+  size: [number, number];
+  tilt?: Vec3;
+  /** What it glows in, '#rrggbb'. */
+  color: string;
+}
+
+/** Digits on a display. */
+export interface LiveDigits extends LiveFace {
+  kind: 'digits';
+  /** Which of the entity's values (live-signal.ts): 'state', or an attribute's key; none: its first. */
+  value?: string;
+  /** What stands there where nothing is linked: in the catalog's picture. */
+  sample?: string;
+}
+
+/** A bar that fills with a value: to the right, or up when it is higher than wide. */
+export interface LiveBar extends LiveFace {
+  kind: 'bar';
+  value?: string;
+  /** The values it is empty and full at; none: the entity's own range. */
+  min?: number;
+  max?: number;
+}
+
+/** A light that is on while the entity is. */
+export interface LiveLight extends LiveFace {
+  kind: 'light';
+  /** Round, not a rectangle. */
+  round?: boolean;
+  /** Its colour while off; none: a dark one. */
+  off?: string;
+}
+
+/** Parts that turn while the entity is on (a fan's blades), round the line through `at` along an axis. */
+export interface LiveTurn extends LivePlaceBase {
+  kind: 'turn';
+  axis: 'x' | 'y' | 'z';
+  /** The entries of the item's parts, counted from 0. */
+  parts: number[];
+}
+
+/** A place of an item from parts that shows what Home Assistant tells of it. */
+export type LivePlace = LiveDigits | LiveBar | LiveLight | LiveTurn;
+
 /**
  * An item described by simple parts (furniture model 'parts', parts.ts): what the AI build could not match to the catalog.
- * Its own size w × h × d (the 3D view stretches it to the item's), at most 4 materials and 60 parts after expanding repeats.
+ * Its own size w × h × d (the 3D view stretches it to the item's), at most 7 materials and 64 parts after expanding repeats.
  */
 export interface PartsItem {
   w: number;
@@ -320,6 +372,8 @@ export interface PartsItem {
   under?: true | number;
   /** It is a table: its top is its height (true) or this height in metres. */
   table?: true | number;
+  /** Where it shows its entity's state (FurnitureItem.displayEntity, YardPlant.entity); one this editor cannot draw is left out. */
+  live?: LivePlace[];
 }
 
 /**
@@ -368,7 +422,10 @@ export interface FurnitureItem {
   style?: string;
   /** A framed photo, 128 × 128 RGB bytes encoded in base64. */
   printRGB?: string;
-  /** A read-only Home Assistant state displayed on a smart model, radiator, convector, towel warmer or boiler. */
+  /**
+   * Home Assistant status. A garden light can also control its bound light.* entity. An item from parts shows it in its live
+   * places (PartsItem.live).
+   */
   displayEntity?: string;
   /**
    * A pattern of the item's two colours: a key of the model's catalog pats (a rug's 'tiles', 'stripes', 'oriental'…); none, or one
@@ -749,6 +806,78 @@ export interface Plan {
   dwelling?: Dwelling;
   /** The home's roof (core/roof-shape.ts): one for the whole home, over every floor's part open to the sky. None: no roof. */
   roof?: RoofPlan;
+  /** Exterior lights anchored to the outer face of a room wall on any floor. */
+  facadeLights?: FacadeLight[];
+  /** One lot in the same metre coordinates as every floor. */
+  yard?: Yard;
+}
+
+export interface Yard {
+  boundary: Point[];
+  surface: string;
+  fences: string[];
+  height: number;
+  stonePosts: boolean;
+  gates: YardGate[];
+  beds: YardBed[];
+  plants: YardPlant[];
+}
+
+export interface YardGate {
+  edge: number;
+  /** Centre and clear width in metres along this side. */
+  at: number;
+  width: number;
+  kind: string;
+  reverse?: boolean;
+  entity?: string;
+  /** Unlinked position in percent. */
+  open?: number;
+}
+
+export interface YardBed {
+  polygon: Point[];
+  surface: string;
+}
+
+export interface YardPlant {
+  id: string;
+  model: string;
+  point: Point;
+  scale: number;
+  rotation: number;
+  entity?: string;
+  /** The user's own model (model 'parts', custom-models.ts): the thing itself, so the plan is drawn without its catalog. */
+  parts?: PartsItem;
+  /** The user's own model's name. */
+  name?: string;
+}
+
+export interface FacadeLight {
+  id: string;
+  kind: string;
+  floor: string;
+  room: string;
+  edge: number;
+  /** Fraction along the edge, mounting centre above that floor in metres. */
+  at: number;
+  height: number;
+  span?: number;
+  body?: string;
+  /** Degrees from the outward normal, elevation above horizontal, and full beam angle. */
+  yaw?: number;
+  tilt?: number;
+  yaw2?: number;
+  tilt2?: number;
+  spread?: number;
+  /** Throw in metres, output and dimmer in percent. */
+  range?: number;
+  intensity?: number;
+  brightness?: number;
+  kelvin?: number;
+  tint?: string;
+  entity?: string;
+  motion?: string;
 }
 
 export type Environment = 'standard' | 'island' | 'island-stars';
@@ -1371,6 +1500,10 @@ export interface HassAttributes {
   brightness?: number;
   /** light: 'onoff', 'brightness', 'color_temp', 'hs', 'rgb'…; anything but 'onoff' can be dimmed */
   supported_color_modes?: string[];
+  rgb_color?: number[];
+  color_temp_kelvin?: number;
+  min_color_temp_kelvin?: number;
+  max_color_temp_kelvin?: number;
   /** light: the effects it can play ("Night Light", "Party"…) */
   effect_list?: string[];
   color_mode?: string;

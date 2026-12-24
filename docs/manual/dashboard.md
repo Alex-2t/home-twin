@@ -154,6 +154,36 @@ for a moment. A drag that starts on a lamp turns the view. In the overview, a ta
 tap in the whole home of several floors (its floors are drawn stacked), and a lamp on a wall hidden to show the room is
 not drawn, so it takes none either.
 
+**Read a device in 3D.** Point at a device in the 3D and its reading shows large over it, with its name: the humidity of
+your own dehumidifier, the temperature of an air conditioner. With a finger, tap it: the reading stays for about four
+seconds, also while the view flies to the room. It works from across the home, where the device's own small digits cannot
+be made out, and it follows the reading as it changes. A device that is off shows **Off**, one that does not answer
+**No response**. Two kinds of devices have it:
+
+- [your own models](furniture.md#show-live-readings-on-your-model) with a sensor or a switch linked;
+- air conditioners, thermostats, fans, purifiers and humidifiers placed on the plan, when Home Assistant gives a number
+  for them.
+
+The device itself gets a bright outline while you point at it, or after a tap. So does a lamp of the room you opened, and an
+appliance linked only to a switch, which has no reading to show.
+
+None of this shows on a compact card, in the whole home of several floors, or for a device behind a wall.
+
+Choose **Outside** to see the [plot](roof.md#draw-the-plot), including on a home with no roof.
+Gates follow their Home Assistant cover or contact. Tap a linked gate or fountain to open the entity in
+Home Assistant. The tap itself does not operate the motor or pump.
+
+**Garden lights** also includes [facade lights](roof.md#light-the-facade). Select **Outside** to see these
+fittings and tap one to switch it, including on a lower floor. A linked relay switches on or off. A motion sensor
+shows **Motion** while active and receives no commands.
+
+On a single floor, tap a linked garden fixture itself in the overview or a room to switch it.
+This also works outside a room. A drag still turns the view. Open **Garden lights** under **Lights & climate**
+in the overview or under **Lighting** in its room to control it without tapping the model. The light offers
+**Brightness**, **Color** and **Color temperature** (in kelvins) according to its capabilities. Changing a setting
+turns the light on. All models linked to that light follow Home Assistant together. An unavailable light stays
+dark and its controls are disabled. See [Furniture](furniture.md#furnish-the-garden) for linking.
+
 <!-- picture: a bedroom opened, the tip "Ceiling light / On" over the lamp that was tapped -->
 
 ## A room's page

@@ -20,7 +20,10 @@ import {
   emptyStartText,
   expiryDateText,
   isSignedOut,
+  HA_CHECKOUT_RETURN,
+  SITE_CHECKOUT_RETURN,
   linkSignInUrl,
+  tabOpenedFrom,
   morePackagesShort,
   morePackagesText,
   newLinkToken,
@@ -349,6 +352,14 @@ test('a provider sign-in from Home Assistant: a tab on the service with a fresh 
     linkSignInUrl('https://twin.example', 'github', link),
     `https://twin.example/pay/auth/github/start?link=${link}&return=%2F%3Flang%3Den`,
   );
+  // from our own site the tab comes back saying so: it tells to go back to the other tab, not to Home Assistant
+  const fromSite = new URL(linkSignInUrl('https://twin.example', 'github', link, true));
+  const back = new URL(fromSite.searchParams.get('return')!, 'https://twin.example');
+  assert.equal(tabOpenedFrom(back.searchParams), 'site');
+  const paidFor = (path: string): URLSearchParams => new URL(path, 'https://twin.example').searchParams;
+  assert.equal(tabOpenedFrom(paidFor(SITE_CHECKOUT_RETURN)), 'site');
+  assert.equal(tabOpenedFrom(paidFor(HA_CHECKOUT_RETURN)), 'ha');
+  assert.equal(tabOpenedFrom(new URLSearchParams('from=elsewhere')), null);
   await withService(202, {pending: true}, async seen => {
     assert.deepEqual(await askSignInLink('/ha/ai/k', link, 'the-secret'), {state: 'waiting'});
     assert.equal(seen[0].url, '/ha/ai/k/pay/auth/link');

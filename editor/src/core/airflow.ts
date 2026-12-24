@@ -95,6 +95,9 @@ const TONE: Record<string, number> = {
   cool: 0x88d7ff,
 };
 
+/** The space the stream takes, metres from the slot under the body: its shape is worked out on the GPU. */
+const STREAM = new THREE.Box3(new THREE.Vector3(-0.65, -0.9, -2), new THREE.Vector3(0.65, 0.1, 0.05));
+
 export function createAirflow(): Airflow {
   const group = new THREE.Group();
   group.visible = false;
@@ -149,6 +152,7 @@ export function createAirflow(): Airflow {
       toneMapped: false,
       blending: THREE.AdditiveBlending,
     });
+  geometry.boundingBox = STREAM.clone();
   const ribbons = new THREE.Mesh(geometry, material(ribbonVertex, ribbonFragment));
   ribbons.frustumCulled = false;
   group.add(ribbons);
@@ -167,6 +171,7 @@ export function createAirflow(): Airflow {
         1,
       ),
     );
+  points.boundingBox = STREAM.clone();
   const motes = new THREE.Points(points, material(moteVertex, moteFragment));
   motes.frustumCulled = false;
   group.add(motes);

@@ -7,6 +7,7 @@ import {
   estimateFrom,
   estimateLine,
   estimateText,
+  packageShareText,
   roundEstimate,
   roundSize,
 } from './ai-estimate.ts';
@@ -78,6 +79,13 @@ test('a round counts the rooms of the pins that say something, and words for the
 test('the line says percent of the package, never money; a plain warning when it is more than what is left', () => {
   assert.equal(estimateText({low: 30, high: 45, short: null}), 'Usually 30–45% of your package');
   assert.equal(estimateText({low: 0, high: 2, short: null}), 'Usually up to 2% of your package');
+  // to one who has no package yet: of a package, and nothing while it is not known
+  assert.equal(packageShareText({low: 2, high: 7, short: true}), 'A model usually takes 2–7% of a package');
+  assert.equal(
+    packageShareText({low: 0, high: 1, short: null}),
+    'A model usually takes up to 1% of a package',
+  );
+  assert.equal(packageShareText(null), '');
   const enough = estimateLine({low: 30, high: 45, short: false});
   assert.match(enough, /Usually 30–45% of your package/);
   assert.doesNotMatch(enough, /\$|aib-cost-short/);

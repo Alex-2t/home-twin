@@ -1,9 +1,13 @@
 // The “Furniture” mode: the catalog in the panel, dragging onto the plan, snapping back-to-wall, rotation, sizes.
 import {supportsHeatingSignal, heatingSources} from '../../core/radiator.ts';
-import {smartIds} from '../../core/accessories.ts';
+import {lightEntity} from '../../core/garden-lights.ts';
+import {gardenLightIds, smartIds} from '../../core/accessories.ts';
 import {readPrint} from '../../core/wall-art.ts';
 import {t} from '../../i18n/i18n.ts';
 import {axisCursor} from '../drag-gesture.ts';
+import {listDrag} from '../list-drag.ts';
+import type {ListPointer} from '../list-drag.ts';
+import {modelDrag} from '../model-drag.ts';
 import {
   CATEGORIES,
   colorOf,
@@ -28,6 +32,7 @@ import {fitNewItem, heightLimit} from '../../core/ceiling.ts';
 import {
   isRun,
   runGeo,
+  runRoom,
   runAt,
   runSet,
   runStops,
@@ -78,6 +83,14 @@ import {snapKeepingTurn} from '../../core/stairs-place.ts';
 import {searchCatalog} from '../../core/catalog-search.ts';
 import {catalogCards, catalogGroups, modelCard, popularCards, tileCards} from '../../core/catalog-cards.ts';
 import type {CatalogCard, CatalogGroup} from '../../core/catalog-cards.ts';
+import {CUSTOM_KEY, customCard, customKey} from '../../core/custom-models.ts';
+import {isLive} from '../../core/live-places.ts';
+import {modelSignal} from '../custom-models.ts';
+import {signalNames} from '../signal-picker.ts';
+import type {CustomModel} from '../../core/custom-models.ts';
+import {partsKey} from '../../core/parts.ts';
+import {addModelTile, waitingTile, withPen} from '../custom-tiles.ts';
+import type {ModelPlace} from '../custom-model-dialog.ts';
 
 // How long a finger is held still on a thing before the "what is here" menu opens, ms (a phone's own long press).
 const HOLD_MS = 500;
@@ -165,7 +178,7 @@ type RunDrag = StillRunDrag | ActiveRunDrag;
 
 type FurnitureDrag = SizeDrag | MoveDrag | RunDrag;
 
-/** An item picked in the catalog: pressed on its card (x, y: where), or clicked (it waits for a click on the plan). */
+/** An item picked in the catalog: dragged by its card, or clicked (it waits for a click on the plan or in the 3D). */
 interface Placing {
   /** The card: its model, its variant and the size it is placed in. */
   card: CatalogCard;
@@ -173,12 +186,16 @@ interface Placing {
   home?: {source: FurnitureItem; action: 'move' | 'copy'};
   /** A custom item's name, from the search that found nothing. */
   name?: string | null;
-  x?: number;
-  y?: number;
   click?: boolean;
-  dragging?: boolean;
-  /** The item over the plan; null: the pointer is off the plan. */
+  /** The item where it would stand; null: the pointer is off the plan and the 3D. */
   item?: FurnitureItem | null;
+}
+
+/** An item pressed in the 3D: where on it, and how high. */
+interface PressedItem {
+  f: FurnitureItem;
+  at: Point;
+  height: number;
 }
 
 /** The distance from an item's side to the wall: the direction, from o to q on the wall, how far, the room behind it. */
@@ -433,17 +450,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   }
   m.down = (e, p) => {
     if (placing?.click) {
-      const card = placing.card;
-      const f = makeItem(placing);
-      place(f, p, e.shiftKey, true);
-      placing = null;
-      ed.guides = [];
-      if (!placeable(f)) {
-        m.refresh();
-        ed.draw();
-        return true;
-      }
-      addToPlan(f, card);
+      placeCard(p, e.shiftKey);
       return true;
     }
     {
@@ -462,6 +469,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     stopHold();
     if (e.pointerType === 'touch') holdTimer = setTimeout(() => holdMenu(e, p), HOLD_MS);
     sel().furn = h.f.id;
+    isHandIn3d = false;
     drag = isRun(h.f)
       ? runStart(h.f, h.handle, p)
       : h.handle
@@ -498,10 +506,14 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       v().cv.style.cursor = h ? (h.handle ? sizeCursor(h.f, h.handle) : 'move') : 'grab';
       return;
     }
+    dragTo(p, e.shiftKey);
+  };
+  /** The item in hand goes with the pointer, on the plan or in the 3D; free (Shift): no snapping. */
+  function dragTo(p: Point, free: boolean): void {
+    if (!drag) return;
     drag.moved = true;
     stopHold();
     const f = drag.f;
-    const free = e.shiftKey;
     if (drag.kind === 'run') {
       runDrag(drag, p, free);
       ed.update();
@@ -534,8 +546,9 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       if (isSpiral(f)) growRound(f, o, drag.handle === 'w' ? f.w : f.d);
     }
     ed.update();
-  };
-  m.up = () => {
+  }
+  m.up = () => dropPiece();
+  function dropPiece(): void {
     stopHold();
     if (drag) {
       const moved = drag.moved;
@@ -547,7 +560,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       if (moved) ed.commit();
       else ed.draw();
     }
-  };
+  }
   // Things standing on one another (a fridge on a rug, a chair under a table): a click on the selected one takes the one
   // under it, round the stack again after the last.
   function takeNextUnder(p: Point): void {
@@ -586,8 +599,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     ed.draw();
   }
   function selectHomePiece(source: FurnitureItem): void {
-    placing = null;
-    ed.guides = [];
+    putAway();
     if (find(source.id) !== source) return;
     const [x, y] = v().S([source.x, source.y]);
     const bounds = v().cv.getBoundingClientRect();
@@ -620,8 +632,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   };
   m.key = e => {
     if (e.key === 'Escape' && placing) {
-      placing = null;
-      ed.guides = [];
+      putAway();
       m.refresh();
       ed.draw();
       return;
@@ -818,6 +829,8 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   const makeItem = ({card, name, home}: Placing): FurnitureItem => {
     const id = 'f' + Date.now().toString(36);
     if (home) return homePreview(home.source, home.action === 'copy' ? id : undefined);
+    const own = card.key.startsWith(CUSTOM_KEY) ? card.key.slice(CUSTOM_KEY.length) : null;
+    const signal = own && modelSignal(ed, own);
     return fitNewItem(
       {
         id,
@@ -831,77 +844,162 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         y: 0,
         ...(card.v ? {v: card.v} : {}),
         ...(card.z != null ? {z: card.z} : {}),
+        // the user's own model goes into the plan itself: the piece is drawn without their catalog, and keeps its look
+        ...(card.parts ? {parts: structuredClone(card.parts), name: card.name} : {}),
+        ...(signal ? {displayEntity: signal} : {}),
         ...(name ? {name} : {}),
       },
       plan(),
     );
   };
-  addEventListener('pointermove', e => {
-    if (!placing || ed.mode !== m) return;
-    const r = v().cv.getBoundingClientRect();
-    const X = e.clientX - r.left;
-    const Y = e.clientY - r.top;
-    if (!placing.click && !placing.dragging) {
-      // pressed on a card: where is known
-      if (Math.hypot(e.clientX - placing.x!, e.clientY - placing.y!) < 6) return;
-      placing.dragging = true;
+  // Where a card's item goes: the plan, or the 3D, on the floor under the pointer. It is shown in both as it would stand.
+  m.carried = () => (placing?.item && placeable(placing.item) ? placing.item : null);
+  // The room being furnished fills the 3D (the owner, 2026-12-24): the room of the piece picked or put last, until another
+  // room's turn comes or the step is left. The camera does not move under a piece that is dragged in the 3D itself.
+  let furnishedRoom: string | null = null;
+  let isHandIn3d = false;
+  function roomOf(f: FurnitureItem): Room | null | undefined {
+    if (isRun(f)) return f.a ? runRoom(plan(), {...f, a: f.a}) : null;
+    const [, front] = axes(f);
+    const REACH_METRES = 0.4; // a radiator or a curtain has its middle in the wall: the room is before it
+    const before: Point = [f.x + front[0] * REACH_METRES, f.y + front[1] * REACH_METRES];
+    return roomAt(plan(), [f.x, f.y]) ?? roomAt(plan(), before);
+  }
+  m.closeLook = () => {
+    const inHand = m.carried() ?? drag?.f;
+    if (inHand && isHandIn3d) return undefined;
+    const piece = inHand ?? find(sel().furn);
+    const itsRoom = piece && roomOf(piece);
+    if (itsRoom && !inHand) furnishedRoom = itsRoom.id;
+    const room = itsRoom ?? plan().rooms.find(each => each.id === furnishedRoom);
+    if (!room) return null;
+    return {key: 'room:' + room.id, subject: piece?.id, outline: room.polygon, inHand: !!inHand};
+  };
+  /** Nothing is in hand any more. */
+  function putAway(): void {
+    const wasShown = !!placing?.item;
+    placing = null;
+    ed.guides = [];
+    if (wasShown) ed.update();
+  }
+  /** The place under the pointer, on the plan or on the floor in the 3D; null: over neither. */
+  function placeUnder({clientX, clientY}: Pick<ListPointer, 'clientX' | 'clientY'>): Point | null {
+    const under = document.elementFromPoint(clientX, clientY);
+    const canvas = v().cv;
+    isHandIn3d = under === ed.view.renderer.domElement;
+    if (under === canvas) {
+      const box = canvas.getBoundingClientRect();
+      return v().W([clientX - box.left, clientY - box.top]);
     }
-    if (
-      X < 0 ||
-      Y < 0 ||
-      X > r.width ||
-      Y > r.height ||
-      document.elementFromPoint(e.clientX, e.clientY) !== v().cv
-    ) {
+    return isHandIn3d ? ed.view.pointAt(clientX, clientY, 0) : null;
+  }
+  /** The card's item goes with the pointer; true: it is shown where it would stand. */
+  function carry(pointer: ListPointer): boolean {
+    if (!placing) return false;
+    const p = placeUnder(pointer);
+    const wasShown = !!placing.item;
+    if (p) {
+      placing.item ||= makeItem(placing);
+      place(placing.item, p, !!pointer.shiftKey, true);
+    } else {
       placing.item = null;
       ed.guides = [];
-      ed.draw();
-      return;
     }
-    placing.item ||= makeItem(placing);
-    place(placing.item, v().W([X, Y]), e.shiftKey, true);
-    ed.draw();
-  });
-  addEventListener('pointerup', () => {
-    if (!placing || placing.click) return;
-    const source = placing.home?.source;
-    if (source && !placing.dragging) {
-      selectHomePiece(source);
-      return;
-    }
-    if (!placing.dragging) {
-      placing.click = true;
+    if (p || wasShown) ed.update();
+    return !!m.carried();
+  }
+  /** Puts the item in hand where it is shown: a new one into the plan, the home's own piece in its new place. */
+  function putCarried(): void {
+    const item = m.carried();
+    const card = placing?.card;
+    const source = placing?.home?.action === 'move' ? placing.home.source : undefined;
+    putAway();
+    if (!item || !card || (source && find(source.id) !== source)) {
       m.refresh();
-      return;
-    }
-    const f = placing.item;
-    const card = placing.card;
-    placing = null;
-    ed.guides = [];
-    if (source && f && find(source.id) === source) {
-      source.x = f.x;
-      source.y = f.y;
-      source.rot = f.rot;
+      ed.draw();
+    } else if (source) {
+      source.x = item.x;
+      source.y = item.y;
+      source.rot = item.rot;
       sel().furn = source.id;
       ed.commit();
-    } else if (!source && f && placeable(f)) {
-      addToPlan(f, card);
-    } else {
+    } else addToPlan(item, card);
+  }
+  /** A click with a card in hand, on the plan or in the 3D. */
+  function placeCard(p: Point, free: boolean): void {
+    if (!placing) return;
+    placing.item = makeItem(placing);
+    place(placing.item, p, free, true);
+    putCarried();
+  }
+  const cardDrag = listDrag<Placing>({
+    start(entry) {
+      placing = {...entry};
+    },
+    move: (_entry, pointer) => carry(pointer),
+    drop: putCarried,
+    cancel() {
+      putAway();
       m.refresh();
-      ed.draw();
-    }
+    },
+    chip: ({card, name, home}) => {
+      const picture = home ? homePictures.get(card.key)?.picture : cardPicture(card);
+      return `${picture ? `<img src="${picture}" alt="">` : icon('box', 14)}<span>${esc(name || card.name)}</span>`;
+    },
   });
-  addEventListener('pointercancel', () => {
-    if (placing) {
-      placing = null;
+  addEventListener('pointermove', e => {
+    if (placing?.click && ed.mode === m && !e.buttons) carry(e);
+  });
+
+  // ---------- the furniture in the 3D ----------
+  // A piece is taken and moved there as on the plan (model-drag.ts); not in the small window over the plan, where the pieces
+  // are too small to press one and not another: that one is turned and looked at. A card is placed in it all the same.
+  const is3dBig = (): boolean => ed.role('3d') === 'main' || ed.role('3d') === 'dock';
+  let planBefore: Plan | null = null;
+  const pieceDrag = modelDrag<PressedItem>(ed.view, {
+    isOn: () => ed.mode === m && !ed.look() && !ed.bare(),
+    at({clientX, clientY}) {
+      if (placing?.click || !is3dBig()) return null;
+      const hit = ed.view.pick(clientX, clientY);
+      const f = hit?.item ? find(hit.item) : undefined;
+      return hit && f ? {f, at: hit.p, height: hit.height} : null;
+    },
+    click(pressed, {clientX, clientY, shiftKey}) {
+      if (placing?.click) placeCard(ed.view.pointAt(clientX, clientY, 0), shiftKey);
+      else if (pressed) pick(pressed.f);
+      else if (is3dBig()) {
+        m.deselect();
+        ed.draw();
+      }
+    },
+    start({f, at}) {
+      planBefore = structuredClone(plan());
+      isHandIn3d = true;
+      drag = isRun(f) ? runStart(f, undefined, at) : {kind: 'move', f, off: [f.x - at[0], f.y - at[1]]};
+      ed.drag = drag;
+      pick(f);
+    },
+    // at the height it was taken by, so the piece stays under the pointer
+    move: ({height}, {clientX, clientY, shiftKey}) =>
+      dragTo(ed.view.pointAt(clientX, clientY, height), shiftKey),
+    drop() {
+      cycleAt = null;
+      dropPiece();
+    },
+    cancel() {
+      const wasMoved = drag?.moved;
+      drag = null;
+      ed.drag = null;
       ed.guides = [];
+      if (wasMoved && planBefore) ed.plan = planBefore;
+      ed.update();
       m.refresh();
-      ed.draw();
-    }
+    },
   });
+  m.cancelCarried = () => cardDrag.cancel() || pieceDrag.cancel();
   m.leave = () => {
-    placing = null;
-    ed.guides = [];
+    putAway();
+    furnishedRoom = null;
     ed.furnHover = null;
     ed.furnAlso = null;
   };
@@ -909,6 +1007,23 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   // Keep only the current floor's pictures. A changed size or shape needs a fresh render,
   // while moving, selecting or renaming a piece reuses its picture.
   const homePictures = new Map<string, {shape: string; picture?: string}>();
+  /** A card's picture; the user's own models have theirs apart (custom-models.ts). undefined: not drawn yet. */
+  function cardPicture(card: CatalogCard): string | undefined {
+    if (!card.parts) return ed.thumbs?.[card.key];
+    const own = ed.customModels?.list().find(model => customKey(model) === card.key);
+    return own && ed.customModels?.picture(own.id);
+  }
+  // The catalog's cards drawn again when the user's own models change (one is ready, renamed or gone), the search and its
+  // focus left alone; a card in hand is let go of first.
+  let redrawCatalog: (() => void) | null = null;
+  let watchedModels: Editor['customModels'];
+  function watchModels(): void {
+    if (watchedModels === ed.customModels) return;
+    watchedModels = ed.customModels;
+    watchedModels?.onChange(() => {
+      if (ed.mode === m && !cardDrag.carried()) redrawCatalog?.();
+    });
+  }
   let query = '';
   let cat = t('All');
   // "All" shows its groups as tiles; a tile opens its group, whose cards are then shown alone under a way back (the owner:
@@ -922,10 +1037,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     if (ed.mode !== m) return;
     // Undo can replace the source even when the floor and item id are unchanged.
     const source = placing?.home?.source;
-    if (source && find(source.id) !== source) {
-      placing = null;
-      ed.guides = [];
-    }
+    if (source && find(source.id) !== source) putAway();
     $('tools').innerHTML = '';
     $('tools').appendChild(ed.selectButton());
     const side = $('side-body');
@@ -1016,8 +1128,24 @@ export function furnitureMode(ed: Editor): FurnitureMode {
           if (image instanceof HTMLImageElement) image.src = picture;
       });
     }
-    const home = homeCards(plan());
-    drawCatalogPictures(home);
+    const homePieces = homeCards(plan());
+    drawCatalogPictures(homePieces);
+    watchModels();
+    const customs = ed.customModels;
+    customs?.open();
+    // where a model of the user's own asked for here goes: in hand, as a click on its card takes it
+    const ownPlace = (name?: string): ModelPlace => ({
+      place: 'home',
+      group: '',
+      name,
+      use(model) {
+        const card = customCard(model);
+        if (!card || ed.mode !== m) return;
+        putAway();
+        placing = {card, click: true};
+        m.refresh();
+      },
+    });
     function renderCatalog(): void {
       holder.innerHTML = '';
       crumb.innerHTML = '';
@@ -1028,6 +1156,10 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       const groups = catalogGroups(cat === t('All') ? null : cat);
       const group = q || cat !== t('All') ? undefined : groups.find(tabGroup => tabGroup.key === openGroup);
       const own = modelCard(byId('custom')!); // the catalog's custom item
+      const ownModels = customs?.list() ?? [];
+      // a piece placed from the user's own models has its card among them, so it is not shown among the home's pieces too
+      const ownShapes = new Set(ownModels.map(model => partsKey(model.parts)).filter(Boolean));
+      const home = homePieces.filter(card => !ownShapes.has(partsKey(card.source.parts)));
       const cardHint = t('Select an item, then click the plan. You can also drag it.');
       const homeHint = t('Select a piece or drag it onto the plan to move it.');
       const addCard = (
@@ -1039,7 +1171,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         const label = name || card.name;
         const hint = source ? homeHint : cardHint;
         const active = source ? sel().furn === source.id : placing?.card.key === card.key;
-        const picture = source ? homePictures.get(card.key)?.picture : ed.thumbs?.[card.key];
+        const picture = source ? homePictures.get(card.key)?.picture : cardPicture(card);
         const room = source && card.cat ? `<span>${esc(card.cat)}</span>` : '';
         const accessible = room ? label + ', ' + card.cat : label;
         const it = el(
@@ -1055,19 +1187,20 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         });
         tip(it, () => (nameCut() ? label.replace(/\u00ad/g, '') : ''));
         it.onpointerdown = e => {
-          if (e.button !== 0) return;
-          e.preventDefault();
-          placing = {
-            card,
-            name,
-            home: source ? {source, action: 'move'} : undefined,
-            x: e.clientX,
-            y: e.clientY,
-          };
+          cardDrag.press({card, name, home: source ? {source, action: 'move'} : undefined}, e);
         };
-        // Enter or Space on a card (a click without a pointer): the keyboard cannot point at the plan (D-096)
         it.onclick = e => {
-          if (e.detail !== 0) return;
+          if (cardDrag.endsDrag()) return;
+          if (e.detail !== 0) {
+            if (source) selectHomePiece(source);
+            else {
+              putAway();
+              placing = {card, name, click: true};
+              m.refresh();
+            }
+            return;
+          }
+          // Enter or Space (a click without a pointer): the keyboard cannot point at the plan (D-096)
           if (source) {
             selectHomePiece(source);
             $('side-body')
@@ -1075,7 +1208,22 @@ export function furnitureMode(ed: Editor): FurnitureMode {
               ?.focus();
           } else placeFromKeyboard({card, name});
         };
-        grid.appendChild(it);
+        const model = card.parts && ownModels.find(ownModel => customKey(ownModel) === card.key);
+        if (!customs || !model) {
+          grid.appendChild(it);
+          return;
+        }
+        findElement<HTMLImageElement>(it, 'img').dataset.customPicture = model.id;
+        grid.appendChild(withPen(customs, model, ownPlace(), it));
+      };
+      // "Add custom model from photos" is the first card of the first grid; name: what the search has not found
+      const addFirst = (grid: HTMLElement, name?: string): void => {
+        if (customs) grid.appendChild(addModelTile(customs, ownPlace(name), 'item'));
+      };
+      const addOwn = (grid: HTMLElement, model: CustomModel): void => {
+        const card = customCard(model);
+        if (card) addCard(grid, card);
+        else if (customs) grid.appendChild(waitingTile(customs, model, ownPlace(), 'item'));
       };
       // A group's tile: a few of its pieces (tileCards), its name and how many cards it has; a click opens it. A tile is
       // an .item of a .catalog grid, so the arrows walk the tiles as they walk the cards (app.ts).
@@ -1100,6 +1248,16 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         };
         grid.appendChild(tile);
       };
+      if (!q && !group && cat === t('All') && ownModels.length) {
+        const body = section(holder, 'catalog-own', t('Your models'), {
+          count: ownModels.length,
+          className: 'cat-group',
+        });
+        const grid = el('<div class="catalog"></div>');
+        body.appendChild(grid);
+        addFirst(grid);
+        ownModels.forEach(model => addOwn(grid, model));
+      }
       const matches = q ? searchCatalog(home, q) : cat === t('All') && !group ? home : [];
       if (matches.length) {
         const selected = matches.find(card => card.source.id === sel().furn);
@@ -1131,20 +1289,24 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       // a search: the cards named by it first, then by a word of the name, then inside a name, then by its room or tags
       // (“kitchen” also finds the kitchen cabinets, “oven” — the hob and the tall cabinet); the custom item last
       if (q) {
-        const found = searchCatalog(catalogCards(), q);
+        const ownCards = ownModels.map(customCard).filter(card => card !== null);
+        const found = [...searchCatalog(ownCards, q), ...searchCatalog(catalogCards(), q)];
         const grid = el(`<div class="catalog"></div>`);
         holder.appendChild(grid);
+        const typed = query.trim().replace(/^./, x => x.toUpperCase());
+        // nothing of that name: a model of the user's own first, named as typed; else the finds come first
+        const none = !found.length && !matches.length;
+        if (none) addFirst(grid, typed);
         found.forEach(card => addCard(grid, card));
-        if (!found.length && !matches.length)
+        if (none)
           holder.insertBefore(
-            el(`<p class="empty">${t('Not found — add a custom item; the name is filled in.')}</p>`),
+            el(
+              `<p class="empty">${customs ? t('Not found — make a model from photos or add a custom item; the name is filled in.') : t('Not found — add a custom item; the name is filled in.')}</p>`,
+            ),
             grid,
           );
-        addCard(
-          grid,
-          own,
-          found.length || matches.length ? null : query.trim().replace(/^./, x => x.toUpperCase()),
-        );
+        addCard(grid, own, none ? typed : null);
+        if (!none) addFirst(grid);
       } else if (group) {
         // an open group: its cards alone, under the way back to the tiles
         crumb.hidden = false;
@@ -1161,6 +1323,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         crumb.append(el(`<span class="count">${group.cards.length}</span>`));
         const grid = el(`<div class="catalog"></div>`);
         holder.appendChild(grid);
+        addFirst(grid);
         group.cards.forEach(card => addCard(grid, card));
       } else if (cat === t('All')) {
         // "All": the most used first, its first rows only; then every group as a tile; last the custom item. Each section
@@ -1172,9 +1335,13 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         });
         const popularGrid = el(`<div class="catalog"></div>`);
         popularBody.appendChild(popularGrid);
-        const shown = popularWhole ? popular.length : POPULAR_ROWS * CATALOG_COLUMNS;
+        const addsHere = !!customs && !ownModels.length;
+        if (addsHere) addFirst(popularGrid);
+        // the first rows are whole with "Add custom model from photos" in them
+        const firstRows = POPULAR_ROWS * CATALOG_COLUMNS - (addsHere ? 1 : 0);
+        const shown = popularWhole ? popular.length : firstRows;
         popular.slice(0, shown).forEach(card => addCard(popularGrid, card));
-        if (popular.length > POPULAR_ROWS * CATALOG_COLUMNS) {
+        if (popular.length > firstRows) {
           const notShown = popular.length - shown;
           const label = popularWhole ? t('Show fewer') : t('{0} more', notShown);
           const more = el(`<button type="button" class="soft cat-more">${esc(label)}</button>`);
@@ -1199,13 +1366,14 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         // a room's tab: its own groups' cards under their headings, few enough to show at once (a tile there would be a
         // click for a handful of cards); last the custom item. Each group folds, and stays as the user left it.
         const custom = {key: 'custom', name: t('Not in the catalog'), cards: [own]};
-        for (const tabGroup of [...groups, custom]) {
+        for (const [index, tabGroup] of [...groups, custom].entries()) {
           const body = section(holder, `catalog-${tabGroup.key}`, tabGroup.name, {
             count: tabGroup.cards.length,
             className: 'cat-group',
           });
           const grid = el(`<div class="catalog"></div>`);
           body.appendChild(grid);
+          if (!index) addFirst(grid);
           tabGroup.cards.forEach(card => addCard(grid, card));
         }
       }
@@ -1233,6 +1401,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       }
     }
     renderCatalog();
+    redrawCatalog = renderCatalog;
     ctxPanel();
     stepBanner();
   };
@@ -1653,18 +1822,37 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       lines.push(vl);
     }
     const heater = supportsHeatingSignal(c.id);
-    if (smartIds.has(c.id) || heater) {
+    const garden = gardenLightIds.has(c.id);
+    const isLiveThing = c.id === 'parts' && isLive(f.parts);
+    if (smartIds.has(c.id) || heater || isLiveThing) {
       const label = el('<label class="line opts"></label>');
       const caption = el('<small></small>');
       caption.textContent =
-        c.id === 'radiator' ? t('Radiator valve') : heater ? t('Heating level') : t('Status entity');
+        c.id === 'radiator'
+          ? t('Radiator valve')
+          : heater
+            ? t('Heating level')
+            : garden
+              ? t('Home Assistant light')
+              : isLiveThing
+                ? t('Sensor or switch (optional)')
+                : t('Status entity');
       const select = document.createElement('select');
       select.style.cssText = 'max-width:100%;min-width:0';
       select.add(new Option(t('None'), ''));
       const entities = ed.ha.entities();
-      const choices = heater ? heatingSources(entities, roomAt(plan(), [f.x, f.y])?.area) : entities;
-      for (const entity of choices)
-        select.add(new Option(entity.name + ' · ' + entity.entity, entity.entity));
+      const choices = heater
+        ? heatingSources(entities, roomAt(plan(), [f.x, f.y])?.area)
+        : garden
+          ? entities.filter(e => lightEntity(e.entity))
+          : entities;
+      if (isLiveThing) {
+        // only what the thing has a place for (live-places.ts), its room's own first
+        const names = signalNames(ed.ha, f.parts, roomAt(plan(), [f.x, f.y])?.area);
+        for (const [entity, label] of Object.entries(names)) select.add(new Option(label, entity));
+      } else
+        for (const entity of choices)
+          select.add(new Option(entity.name + ' · ' + entity.entity, entity.entity));
       if (f.displayEntity && ![...select.options].some(o => o.value === f.displayEntity))
         select.add(new Option(f.displayEntity, f.displayEntity));
       select.value = f.displayEntity ?? '';
@@ -1831,6 +2019,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   let stepKey: string | null = null;
   m.reset = () => {
     homePictures.clear();
+    furnishedRoom = null;
     query = '';
     cat = t('All');
     stepKey = null;

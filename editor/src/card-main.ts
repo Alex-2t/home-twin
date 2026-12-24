@@ -1,3 +1,4 @@
+import {yardLevel, gatePosition, yardItems} from './core/yard.ts';
 // The dashboard card (D-059): the plan from HA in 3D with the home panel — the editor's “Preview” (editor/look.ts, D-047) without
 // the editor. The plan comes from home_twin/plan/subscribe and follows every write; states, commands, history and statistics — the
 // HA layer (editor/ha-live.ts). What goes into the 3D is what the editor sends there too (core/plan-scene.ts). Out of sight —
@@ -7,6 +8,8 @@
 // Compact (card.js decides: an ordinary dashboard while the Home Twin dashboard exists) — the 3D as a still live picture, the room strip
 // and “Now”; a tap on the model, a room or ⤢ opens the whole home there, a room (its chip, or the room tapped on the model) —
 // with ?room=, which the whole card opens.
+import {facadeGeometry, facadeItems} from './core/facade.ts';
+import {gardenGeometry} from './core/garden-lights.ts';
 import {firstFrame} from './editor/view-switch.ts';
 import {cardShell, sizeCard} from './card-loading.ts';
 import {integrationNotReady, subscribeWhenReady} from './card-subscribe.ts';
@@ -415,7 +418,9 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     if (on === outsideLook) return;
     outsideLook = on;
     if (ed.island?.enabled) ed.island.set(true, !on);
-    view.setOutsideView(on && (!ed.island?.active || !!ed.plan.roof));
+    view.setOutsideView(
+      on && (!ed.island?.active || !!ed.plan.roof || !!ed.plan.yard || !!ed.plan.facadeLights?.length),
+    );
     // zoomed in, its roof lifts off: a closer look is a look inside
     view.setRoofLid(on);
     refreshView();
@@ -456,7 +461,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
         }
       }
     }
-    const showRoof = outsideLook && !!ed.plan.roof;
+    const showRoof = outsideLook && (!!ed.plan.roof || !!ed.plan.yard || !!ed.plan.facadeLights?.length);
     if (ed.island?.active && view.outsideViewOn() !== showRoof) {
       view.setOutsideView(showRoof);
       view.reframe();
@@ -481,10 +486,11 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       keys.view = vk;
       view.setHome?.(plan.view);
     }
-    live();
+    const mounted = visibleFacades();
+    live(mounted);
     const placed = plan.lights.filter(l => l.placed);
     const ceiling = ceilingOf(plan);
-    const lk = JSON.stringify([placed, plan.rooms, ceiling]);
+    const lk = JSON.stringify([placed, facadeGeometry(mounted), gardenGeometry(plan), plan.rooms, ceiling]);
     if (lk !== keys.lights) {
       keys.lights = lk;
       view.setLights(placed, plan.rooms, ceiling, ed.island?.active ? plan.storeys : undefined);
@@ -516,7 +522,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   // worked out in the background: the roof shown stays until it comes, then it is built again. A home made a flat in the
   // editor since is seen inside again.
   function syncRoof(plan: Plan): void {
-    if (outsideLook && !ed.island?.active && !plan.roof) {
+    if (outsideLook && !ed.island?.active && !plan.roof && !plan.yard && !plan.facadeLights?.length) {
       ed.setOutsideLook?.(false);
       return;
     }
@@ -566,7 +572,10 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     view.setBelowLit?.(lit);
   }
   // what changes with HA states: curtains and doors open, air conditioners blow, readings on the walls
-  function live(): void {
+  function visibleFacades(): ReturnType<typeof facadeItems> {
+    return view.outsideViewOn() ? facadeItems(ed.plan, id => ha.entity(id), true) : [];
+  }
+  function live(mounted = visibleFacades()): void {
     const plan = ed.plan;
     const l = liveScene(plan, ha);
     // the switches (D-147): an appliance on or off, a switch of nothing the catalog has as its icon
@@ -576,16 +585,32 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       entity => ha.entity?.(entity),
       ha.pm25Sensor,
     );
+    const yard = view.outsideViewOn() ? plan.yard : undefined;
+    const plants = yard ? yardItems(plan, id => ha.entity(id)) : [];
+    view.setYard?.(
+      yard,
+      yard ? yardLevel(plan) : 0,
+      yard?.gates.map(g => gatePosition(g, id => ha.entity(id))) ?? [],
+    );
     const spots = planSpots(plan, ed.sensorCtx(), {cam: view.homeCam?.(), roomView});
     // A meter elsewhere can report several times per second. Skip all seven
     // setters when the island would draw exactly the same devices. A plan
     // update always resets keys, including changes to static furniture.
     const devices = ed.island?.active
-      ? JSON.stringify([l, [...l.open], [...l.heading], switchesNow.marks, [...switchesNow.power], spots])
+      ? JSON.stringify([
+          l,
+          [...l.open],
+          [...l.heading],
+          switchesNow.marks,
+          [...switchesNow.power],
+          mounted,
+          plants,
+          spots,
+        ])
       : undefined;
     if (devices === undefined || devices !== keys.devices) {
       keys.devices = devices;
-      view.setFurniture(planFurniture(plan, {...l, power: switchesNow.power}));
+      view.setFurniture([...planFurniture(plan, {...l, power: switchesNow.power}), ...mounted, ...plants]);
       view.setSensors(spots);
       view.setClimate?.(l.climate);
       view.setSwitchMarks?.(switchesNow.marks);

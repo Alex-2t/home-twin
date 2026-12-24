@@ -7,7 +7,7 @@
 import {smartModels, gardenModels} from './accessories.ts';
 import {t, N} from '../i18n/i18n.ts';
 import {CATALOG, TOP, byId} from './catalog.ts';
-import type {CatalogEntry} from './types.ts';
+import type {CatalogEntry, PartsItem} from './types.ts';
 
 /** A card of the catalog: a model, or one of its variants. */
 export interface CatalogCard {
@@ -30,6 +30,8 @@ export interface CatalogCard {
   z?: number;
   /** The colour it is placed in when not the model's: the look it is known by (a Chesterfield's cognac leather). */
   color?: string;
+  /** The user's own model (custom-models.ts), which the piece placed is drawn from; none: a model of the catalog. */
+  parts?: PartsItem;
 }
 
 /** A group of cards, by what they are. */

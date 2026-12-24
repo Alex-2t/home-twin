@@ -53,7 +53,9 @@ too: in **Environment**, once the house has a roof, a click on a terrace or a ba
 open one, opens the choice of its roof (see
 [Roofs over terraces and balconies](roof.md#roofs-over-terraces-and-balconies)). Selecting a door in
 **Plan** brings the 3D close to it; when you let it go, the 3D goes back: see
-[Choose how a door looks](doors-and-windows.md#choose-how-a-door-looks). In **Preview** and on
+[Choose how a door looks](doors-and-windows.md#choose-how-a-door-looks). The 3D comes close to a reading selected in
+**Sensors** the same way ([Find a reading in 3D](sensors.md#find-a-reading-in-3d)), and in **Furniture** to the room you
+are furnishing ([Place a piece](furniture.md#place-a-piece)). In **Preview** and on
 the dashboard a tap on a room opens it, and in an open room a tap on a lamp switches it: see
 [The dashboard and the card](dashboard.md).
 

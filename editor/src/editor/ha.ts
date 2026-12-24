@@ -110,6 +110,8 @@ type DemoCallData = {
   swing_horizontal_mode: string;
   position: number;
   brightness_pct: number;
+  rgb_color?: number[];
+  color_temp_kelvin?: number;
 };
 
 // Only the demo infers the equipment's action from the current readings.
@@ -345,15 +347,20 @@ export function mockHA({
   let planLights = (): PlanLight[] => [];
   const lampsOf = (e: string): PlanLight[] => planLights().filter(L => L.entity === e);
   const brightness = new Map<string, number>();
+  const colors = new Map<string, HassAttributes>();
   const FULL_BRIGHTNESS = 255;
   const lamp = (e: string): HassEntityState | null => {
     const L = lampsOf(e);
     if (!L.length) return null;
     const on = L.some(x => x.on !== false);
     if (!e.startsWith('light.')) return {state: on ? 'on' : 'off', attributes: {}};
-    const attributes: HassAttributes = {supported_color_modes: ['brightness']};
+    const attributes: HassAttributes = {
+      supported_color_modes: ['rgb', 'color_temp'],
+      min_color_temp_kelvin: 2000,
+      max_color_temp_kelvin: 6500,
+    };
     if (on) {
-      attributes.color_mode = 'brightness';
+      Object.assign(attributes, colors.get(e) ?? {color_mode: 'color_temp', color_temp_kelvin: 3000});
       attributes.brightness = brightness.get(e) ?? FULL_BRIGHTNESS;
     }
     return {state: on ? 'on' : 'off', attributes};
@@ -493,6 +500,10 @@ export function mockHA({
         if (!L.length || !e.startsWith(domain + '.')) return Promise.resolve(false);
         const v = service === 'toggle' ? !L.some(x => x.on !== false) : service === 'turn_on';
         for (const x of L) x.on = v;
+        if (v && domain === 'light' && data.rgb_color)
+          colors.set(e, {color_mode: 'rgb', rgb_color: data.rgb_color});
+        if (v && domain === 'light' && data.color_temp_kelvin)
+          colors.set(e, {color_mode: 'color_temp', color_temp_kelvin: data.color_temp_kelvin});
         if (v && domain === 'light' && Number.isFinite(data.brightness_pct)) {
           const pct = Math.max(1, Math.min(100, data.brightness_pct));
           brightness.set(e, Math.round((pct / 100) * FULL_BRIGHTNESS));

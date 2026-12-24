@@ -13,7 +13,10 @@
 import {appliancePower, climateModels, type FanView, type HumidityView} from './climate-models.ts';
 import {thermostatState, type Thermostat} from './thermostat.ts';
 import {supportsHeatingSignal, heatingSignalPower, type ValveReading} from './radiator.ts';
+import {gardenEntity, gardenPower} from './garden-lights.ts';
 import {smartIds} from './accessories.ts';
+import {livePower} from './live-places.ts';
+import type {LiveReading} from './live-signal.ts';
 import {smartState, validSignal} from './smart-state.ts';
 import {N} from '../i18n/i18n.ts';
 import {pointIn} from './geometry.ts';
@@ -742,6 +745,8 @@ export function roomSwitches(
 
 /** A switch's state in 3D: whether it is on, whether Home Assistant answers, and its kind's icon (editor/icons.ts). */
 export interface SwitchPower {
+  /** What a thing of the user's own shows in its live places (live-places.ts). */
+  live?: LiveReading;
   /** The boiler thermostat explicitly reports idle while still enabled. */
   standby?: boolean;
   valve?: ValveReading;
@@ -751,6 +756,8 @@ export interface SwitchPower {
   /** Fan speed as a fraction of full speed, when reported. */
   speed?: number;
   mowing?: boolean;
+  lightColor?: string;
+  motion?: boolean;
   level?: number;
   on: boolean;
   ok: boolean;
@@ -809,8 +816,10 @@ export function switchScene(
     if (item && climateModels({domain}).includes(item.model)) out.power.set(item.id, power);
   }
   for (const item of plan.furniture)
-    if (smartIds.has(item.model) && validSignal(item.displayEntity))
-      out.power.set(item.id, smartState(entityOf(item.displayEntity)));
+    if (smartIds.has(item.model) && validSignal(item.displayEntity)) {
+      const state = entityOf(item.displayEntity);
+      out.power.set(item.id, gardenEntity(item) ? gardenPower(state) : smartState(state));
+    }
   for (const note of plan.switches ?? []) {
     const sw = switches.find(candidate => candidate.entity === note.entity);
     if (!sw) continue;
@@ -824,6 +833,11 @@ export function switchScene(
     const item = itemOf(plan, note);
     if (item) out.power.set(item.id, power);
     else if (note.at) out.marks.push({id: note.entity, at: note.at, ...power});
+  }
+  // what a thing of the user's own shows is its entity's to say, whatever powers it
+  for (const item of plan.furniture) {
+    const power = livePower(item.parts, item.displayEntity, entityOf);
+    if (power) out.power.set(item.id, power);
   }
   for (const item of plan.furniture)
     if (supportsHeatingSignal(item.model) && validSignal(item.displayEntity))

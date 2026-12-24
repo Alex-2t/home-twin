@@ -119,6 +119,8 @@ import {
   accountOffer,
   balanceMeter,
   buyButtonInner,
+  ACCOUNT_CHANGED,
+  HA_CHECKOUT_RETURN,
   checkoutUrl,
   packagePriceHtml,
   claimPayment,
@@ -129,11 +131,13 @@ import {
   packageTermsHtml,
   forgetOldWallet,
   isSignedOut,
+  offerPoints,
   pathOf,
   paymentClaimText,
   readReturn,
   refusalText,
   signOut,
+  tabOpenedFrom,
   testTopUp,
 } from './ai-account.ts';
 import type {Account, Offer} from './ai-account.ts';
@@ -451,8 +455,7 @@ function offerPointsHtml(inHa: boolean): string {
       : ['box', t('Your home in 3D, to keep or share.')],
     ['check', t('It stays yours for good: nothing more to pay to keep and use it.')],
   ];
-  const items = points.map(([name, text]) => `<li>${icon(name, 15)}<span>${esc(text)}</span></li>`);
-  return `<ul class="aib-offer-points">${items.join('')}</ul>`;
+  return offerPoints(points);
 }
 // The owner's devices the model shows (air conditioners, covers, door and window sensors), as the Devices step lists them.
 const haDevices = (ed: Editor): HaDevice[] =>
@@ -749,13 +752,21 @@ function pieceName(piece: BuildPiece): string {
   return model ? t(model.name).replace(/­/g, '') : piece.label;
 }
 
-/** Whether the AI build's service answers here: only then does the start screen offer it. */
-export async function aiService(api = ''): Promise<boolean> {
+/** What the service that answers here does besides the AI build. */
+export interface ServiceSkills {
+  /** It draws the user's own models from photos (custom-models.ts); an older one does not. */
+  models: boolean;
+}
+
+/** The AI build's service, where one answers: only then does the start screen offer it; null: none here. */
+export async function aiService(api = ''): Promise<ServiceSkills | null> {
   try {
     const res = await fetch(`${api}/api/health`, {cache: 'no-store'});
-    return res.ok && ((await res.json()) as {ok?: unknown}).ok === true;
+    if (!res.ok) return null;
+    const health = (await res.json()) as {ok?: unknown; models?: unknown};
+    return health.ok === true ? {models: health.models === true} : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -1454,9 +1465,6 @@ function keptPlanFacts(plan: Plan): string {
   return factsLine({area: homeFacts(rooms).area, rooms: rooms.length});
 }
 
-/** Said on the page when the account here changed (signed in or out): the plan kept on the account looks again (account-plan.ts). */
-export const ACCOUNT_CHANGED = 'home-twin:account-changed';
-
 /**
  * The account in the start screen's top right corner (D-134), quiet: "Sign in" while signed out, the account's badge with its
  * menu once signed in. On our site, signing in keeps your plan on the account, to take into Home Assistant later.
@@ -1551,13 +1559,22 @@ export async function openAiFromAddress(
   const page = parseSearchAi(location.search);
   const id = page && page !== 'upload' ? page.build : null;
   if (!page && !back.found) return null;
-  // The tab of a provider's sign-in from Home Assistant's panel (D-133): the panel is signed in, not this tab; it says to go
-  // back there, and closes itself where the browser lets it.
+  // The tab of a provider's sign-in from Home Assistant's panel (D-133), or from our own site where the page must not be
+  // left: the page it was opened from is signed in, not this tab; it says to go back there, and closes itself where the
+  // browser lets it.
+  const openedFrom = tabOpenedFrom(params);
   if (back.signIn === 'linked' || back.signIn === 'link-failed' || back.signIn === 'link-cancelled') {
+    const ofSite = openedFrom === 'site';
     const words: Record<typeof back.signIn, string> = {
-      linked: t('You are signed in. Go back to Home Assistant.'),
-      'link-failed': t('Could not sign in. Go back to Home Assistant and try again.'),
-      'link-cancelled': t('Sign-in cancelled. Go back to Home Assistant.'),
+      linked: ofSite
+        ? t('You are signed in. Go back to the other tab.')
+        : t('You are signed in. Go back to Home Assistant.'),
+      'link-failed': ofSite
+        ? t('Could not sign in. Go back to the other tab and try again.')
+        : t('Could not sign in. Go back to Home Assistant and try again.'),
+      'link-cancelled': ofSite
+        ? t('Sign-in cancelled. Go back to the other tab.')
+        : t('Sign-in cancelled. Go back to Home Assistant.'),
     };
     tabNotice(words[back.signIn], back.signIn === 'linked');
     if (back.signIn === 'linked') setTimeout(() => window.close(), LINKED_TAB_CLOSE_MS);
@@ -1567,10 +1584,15 @@ export async function openAiFromAddress(
   let claimed: Account | null = null;
   const paymentFailed = !!back.paymentStatus && back.paymentStatus !== 'succeeded';
   // Bought from Home Assistant's panel (D-132): the panel's integration holds the account, so this browser is not signed in.
-  // The payment is counted all the same, to the account that paid, and the package shows in the panel.
-  if (back.payment && params.get('from') === 'ha') {
+  // The payment is counted all the same, to the account that paid, and the package shows in the panel. The same for one bought
+  // on our site from a page that stayed open: it waits for the package in its own tab.
+  if (back.payment && openedFrom) {
     history.replaceState(history.state, '', withoutParam(location.href, 'from'));
-    let text = t('The package is paid. Go back to Home Assistant: it is there.');
+    const paidText =
+      openedFrom === 'site'
+        ? t('The package is paid. Go back to the other tab: it is there.')
+        : t('The package is paid. Go back to Home Assistant: it is there.');
+    let text = paidText;
     if (paymentFailed) text = t('The payment did not go through');
     else {
       try {
@@ -1579,9 +1601,9 @@ export async function openAiFromAddress(
         text = paymentClaimText(error);
       }
     }
-    const paid = !paymentFailed && text === t('The package is paid. Go back to Home Assistant: it is there.');
+    const paid = !paymentFailed && text === paidText;
     tabNotice(text, paid);
-    // the panel opened this tab, so it may close it: the browser goes back to Home Assistant, where the package already shows
+    // a page opened this tab, so it may close it: the browser goes back there, where the package already shows
     if (paid) setTimeout(() => window.close(), PAID_TAB_CLOSE_MS);
     return null;
   }
@@ -1687,8 +1709,6 @@ const LINKED_TAB_CLOSE_MS = 1500;
 /** The checkout's tab from Home Assistant closes itself after this, once the payment is counted and its line is read. */
 const PAID_TAB_CLOSE_MS = 2500;
 
-/** Where the checkout comes back to when the package was bought from Home Assistant: our site says to go back there. */
-export const HA_CHECKOUT_RETURN = '/?from=ha';
 /** How often, and how long, the panel looks for the package bought in the checkout's tab. */
 const PACKAGE_POLL_MS = 5000;
 const PACKAGE_WAIT_MS = 30 * 60 * 1000;

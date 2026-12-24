@@ -236,9 +236,12 @@ export function banner(text?: string | null, buttons: BannerItem[] = []): void {
 let tipEl: HTMLElement | null = null;
 let tipT: ReturnType<typeof setTimeout> | number = 0;
 function tipShow(target: HTMLElement, content: string | Node): void {
-  tipEl ??= document.body.appendChild(el(`<div class="tip glass"></div>`));
-  // The one tooltip of the page: made once, never replaced.
+  tipEl ??= el(`<div class="tip glass"></div>`);
+  // The one tooltip of the page: made once, never replaced. A window opened over the page (a modal dialog, as the plot's) has
+  // it inside: anything outside of the window is under it.
   const tipBox = tipEl;
+  const layer = target.closest('dialog[open]') ?? document.body;
+  if (tipBox.parentElement !== layer) layer.append(tipBox);
   if (typeof content === 'string') tipBox.textContent = content;
   else tipBox.replaceChildren(content);
   tipBox.classList.toggle('rich', typeof content !== 'string');
@@ -283,13 +286,19 @@ const PICTURE_TIP_MS = 60;
 /**
  * A tooltip that shows more than words (a material's swatch large, with its name): with a mouse only, almost at once, and
  * from one control to the next with no wait, so a row of small swatches can be read by passing over it.
+ * words: what the keyboard's focus shows in its place; wait: longer on a control the mouse often only passes over.
  */
-export function pictureTip(target: HTMLElement, content: () => Node): void {
+export function pictureTip(
+  target: HTMLElement,
+  content: () => Node,
+  {words, wait = PICTURE_TIP_MS}: {words?: () => string; wait?: number} = {},
+): void {
+  if (words) tipTexts.set(target, words);
   target.addEventListener('pointerenter', e => {
     if (e.pointerType !== 'mouse') return;
     clearTimeout(tipT);
     const showing = !!tipEl?.classList.contains('on');
-    tipT = setTimeout(() => tipShow(target, content()), showing ? 0 : PICTURE_TIP_MS);
+    tipT = setTimeout(() => tipShow(target, content()), showing ? 0 : wait);
   });
   target.addEventListener('pointerleave', tipHide);
   target.addEventListener('pointerdown', tipHide);

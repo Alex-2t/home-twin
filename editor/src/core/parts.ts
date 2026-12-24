@@ -1,24 +1,27 @@
 // An item described by simple parts (furniture model 'parts'): what the AI build could not match to the catalog comes as a few
 // blocks, cylinders, spheres, profiles and turned shapes. The item: {w, d, h, materials: {name: {color '#rrggbb', rough 0–1, metal 0–1,
 // tex: a real material's key (materials.ts), optional}},
-// parts: [...]}, at most 4 materials and 60 parts after expanding repeat. Item coordinates: origin on the floor at the center of the
+// parts: [...]}, at most 6 materials and 60 parts after expanding repeat. Item coordinates: origin on the floor at the center of the
 // footprint, x along the width, y up, z along the depth, the front faces +z, meters; the item fits in x ±w/2, y 0…h, z ±d/2.
 // Parts: box {size: [w,h,d], round}, cyl {r, h, r2 (top radius), seg}, sphere {r, scale: [x,y,z]}, profile {points: [[x,y],…] in the x–y
 // plane, depth along z}, lathe {points: [[r,y],…] turned around y}, repeat {count, step: [x,y,z], part}. Every part: mat, at: [x,y,z] —
 // the anchor (box, cyl, sphere stand on it; profile and lathe use their own coordinates around it), tilt: [x,y,z] degrees around the anchor.
-// Optional: under (true, or the height in meters up to which it slides under a table: a chair's seat) and table (true, or the
+// Optional: live, where it shows what Home Assistant tells of it (live-places.ts); under (true, or the height in meters up to which it slides under a table: a chair's seat) and table (true, or the
 // tabletop height) — a chair from parts at a table from parts is then tucked under it, not overlapping it (layout.ts), as catalog
 // chairs and tables are.
 // checkItem works without WebGL (plan-file.ts validates with it); buildItem makes a three.js group, furniture3d.ts bakes it.
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {liveProblems} from './live-places.ts';
 import type {ExpandedPart, ItemCheck, Part, PartMaterial, PartsItem, ShapePart, Vec3} from './types.ts';
 
 // A value from a file read as an object: its fields are unknown until checked, and a value that is not an object has none
 // (reading one gives undefined, as `value?.field` always did).
 type Fields = {readonly [field: string]: unknown} | null | undefined;
 
-export const LIMITS = {parts: 60, materials: 4, tolerance: 0.02, maxSize: 6, repeat: 50};
+// A model that draws an item is asked for at most 60 parts and 6 materials; the rest is for what our code adds to it (the
+// large display, live-large.ts).
+export const LIMITS = {parts: 64, materials: 7, tolerance: 0.02, maxSize: 6, repeat: 50};
 const KINDS = ['box', 'cyl', 'sphere', 'profile', 'lathe', 'repeat'];
 const HEX = /^#[0-9a-f]{6}$/i;
 const isList = (x: unknown): x is unknown[] => Array.isArray(x);
@@ -225,12 +228,15 @@ export function buildItem(
   return group;
 }
 
-// Full check: structure, then geometry — every part must stay inside the item's box (w × h × d) within the tolerance.
+// Full check, for the one who draws the item: structure, its live places (live-places.ts; a plan with a wrong one still draws,
+// without it), then geometry — every part must stay inside the item's box (w × h × d) within the tolerance.
 // Warnings do not stop drawing; errors do.
 export function validateItem(value: unknown): ItemCheck {
   const errors = checkItem(value);
   if (errors.length) return {errors, warnings: []};
   const item = value as PartsItem; // checkItem found nothing wrong
+  const wrongPlaces = liveProblems(item);
+  if (wrongPlaces.length) return {errors: wrongPlaces, warnings: []};
   const warnings: string[] = [];
   const t = LIMITS.tolerance;
   const {w, d, h} = item;

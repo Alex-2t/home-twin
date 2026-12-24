@@ -30,6 +30,16 @@ import {
 } from '../core/storeys.ts';
 import {switchWithFeedback} from './view-switch.ts';
 import CARD_CSS from '../look/card.css';
+import {
+  dashboardLights,
+  gardenEntity,
+  gardenRoom,
+  gardenPower,
+  gardenControls,
+  gardenSetting,
+  GARDEN_WARM,
+} from '../core/garden-lights.ts';
+import {facadeItems} from '../core/facade.ts';
 import {icon} from '../look/icons.ts';
 import {pictureContent} from './picture-panel.ts';
 import {buttonsThatFit, tileButtons} from '../look/tile-buttons.ts';
@@ -120,6 +130,7 @@ import type {TargetAttribute} from '../look/target-wait.ts';
 import {modelTaps} from '../look/model-tap.ts';
 import {lampTipSpot, lampUnder, lampsOnScreen} from '../look/lamp-tap.ts';
 import type {LampOnScreen, ScreenSpot} from '../look/lamp-tap.ts';
+import {readingTips} from './reading-tip.ts';
 import {roomAt} from './ai-pins.ts';
 import type {EventItem, EventState} from '../look/home-events.ts';
 import type {
@@ -535,7 +546,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   const root = host.attachShadow({mode: 'open'});
   root.innerHTML = `<style>${CARD_CSS}\n${OWN}</style>
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
-      <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div>${NOTES_MARKUP()}</div>
+      <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div><div class="reading-tip" aria-hidden="true" hidden><b></b><small></small></div>${NOTES_MARKUP()}</div>
         <div class="view-controls"></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
       <div class="panel-glass" aria-hidden="true"></div>
@@ -609,19 +620,26 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   );
   addEventListener('pointerup', e => taps.up(e), true);
   addEventListener('pointercancel', e => taps.cancel(e), true);
+  // the reading of a thing under the mouse or tapped, large over it
+  const readings = readingTips(ed, {tip: () => $('.reading-tip'), isAsked: takesTips, coveredRight});
   // A mouse over a lamp of the room opened: the hand, and the lamp's name and state beside it (a finger sees it after its tap).
   addEventListener(
     'pointermove',
     e => {
       if (e.pointerType !== 'mouse' || e.buttons) return;
-      const over = on && onModel(e) ? tappableLampAt(e.clientX, e.clientY) : null;
+      const isOver = on && onModel(e);
+      const over = isOver ? tappableLampAt(e.clientX, e.clientY) : null;
       hoverLamp(over, [e.clientX, e.clientY]);
+      if (over) readings.clear();
+      else readings.hover(isOver ? [e.clientX, e.clientY] : null);
     },
     true,
   );
-  // the mouse left the window: no lamp under it
+  // the mouse left the window: nothing is under it
   addEventListener('pointerout', e => {
-    if (!e.relatedTarget) hoverLamp(null);
+    if (e.relatedTarget) return;
+    hoverLamp(null);
+    readings.hover(null);
   });
   // a press anywhere else closes it, on the 3D too (outside this panel's shadow root)
   addEventListener(
@@ -772,6 +790,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   });
   function noteCatalog(M: LookModel): EventItem[] {
     const items: EventItem[] = [];
+    const planLamps = new Map(lightsNow().map(light => [light.id, light]));
     const seen = new Set<string>();
     // a lamp of several parts, or a device seen twice, is one item
     const push = (item: EventItem): void => {
@@ -783,7 +802,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       M.rooms.find(r => r.id === id)?.name || null;
     for (const room of M.rooms) {
       for (const lamp of room.lamps) {
-        const planLamp = ed.plan.lights.find(L => L.id === lamp.id);
+        const planLamp = planLamps.get(lamp.id);
         // a lamp HA answers for has its entity; one of the plan alone (the demo without HA) is read from the plan
         const entity = haLamp(planLamp) ? planLamp!.entity! : null;
         const key = entity || 'lamp:' + lamp.id;
@@ -854,7 +873,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function noteRead(item: EventItem): EventState | null {
     if (item.entity) return ed.ha?.entity?.(item.entity) || null;
     const lampId = item.key.slice('lamp:'.length);
-    const planLamp = ed.plan.lights.find(L => L.id === lampId);
+    const planLamp = lampById(lampId);
     if (!planLamp) return null;
     return {state: planLamp.on !== false ? 'on' : 'off'};
   }
@@ -868,23 +887,28 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     (home ? hasStoreys(ed.plan) : ed.wholeHome?.())
       ? storeysOf(ed.plan).map(floor => ({id: floor.id, plan: withStoreyShown(ed.plan, floor.id)}))
       : [{id: null, plan: ed.plan}];
+  function fixturesOf(plan: Plan): Plan {
+    return plan.facadeLights?.length ? {...plan, furniture: [...plan.furniture, ...facadeItems(plan)]} : plan;
+  }
   // every lamp of the rooms the panel shows: the whole home's, or the floor's
-  const lightsNow = (): PlanLight[] => floorPlans().flatMap(floor => floor.plan.lights);
+  const lightsNow = (): PlanLight[] => floorPlans().flatMap(floor => dashboardLights(fixturesOf(floor.plan)));
   // a lamp by its id: of the rooms the panel shows, else of another floor (a scene's)
   const lampById = (id: string): PlanLight | undefined =>
     lightsNow().find(lamp => lamp.id === id) ??
     floorPlans(true)
-      .flatMap(floor => floor.plan.lights)
+      .flatMap(floor => dashboardLights(fixturesOf(floor.plan)))
       .find(lamp => lamp.id === id);
   function model(home = false): LookModel {
     // Home Assistant's layer as it is, but for the targets just asked for
     const ha: HaLayer | null = ed.ha ? Object.create(ed.ha, {entity: {value: stateNow}}) : null;
-    const all = floorPlans(home).flatMap(floor =>
-      overview(floor.plan, ed.sensorCtx(), ed.areaName, ha).map(r =>
+    const planLamps = new Map<string, PlanLight>();
+    const R = floorPlans(home).flatMap(floor => {
+      const lights = dashboardLights(fixturesOf(floor.plan));
+      for (const lamp of lights) planLamps.set(lamp.id, lamp);
+      return overview({...floor.plan, lights}, ed.sensorCtx(), ed.areaName, ha).map(r =>
         floor.id ? {...r, id: `${floor.id}|${r.id}`} : r,
-      ),
-    );
-    const R = all;
+      );
+    });
     const climate: Record<string, RoomReadings> = {};
     for (const r of R) {
       const c = r.climate;
@@ -900,8 +924,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         name: l.name,
         kind: KIND[l.form] || l.form,
         form: l.form,
-        opt: lampById(l.id)?.opt,
-        ...lampState(l.id),
+        opt: planLamps.get(l.id)?.opt,
+        ...lampState(l.id, planLamps.get(l.id)),
       }));
       const climate = r.dev.acs.map((a): LookClimate => {
         const heater = a.kind === 'heat';
@@ -940,14 +964,18 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     (L?.entity && ed.ha?.entity?.(L.entity)) || null;
   // the last brightness each dimmable entity reported: HA leaves it out while the lamp is off
   const lastDim = new Map<string, number>();
-  function lampState(id: string): {
+  function lampState(
+    id: string,
+    L: PlanLight | undefined = lampById(id),
+  ): {
     on: boolean;
     status: string;
     dim: number | null;
     wait: DeviceAwaited | null;
   } {
-    const L = lampById(id);
     const x = haLamp(L);
+    if (id.startsWith('garden:') && !gardenPower(x).ok)
+      return {on: false, status: 'unavailable', dim: null, wait: null};
     if (!x) return {on: L?.on !== false, status: 'available', dim: null, wait: null};
     const entity = L!.entity!; // haLamp found the lamp's entity
     const dim = lampDim(x, lastDim.get(entity));
@@ -986,6 +1014,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // turn a lamp on or off: in HA — light / switch turn_on / turn_off, the new state arrives via onState; without an entity — in the plan
   function lampCmd(L: PlanLight, v: boolean): Promise<boolean | undefined> {
     const x = haLamp(L);
+    if (L.id.startsWith('garden:') && !gardenPower(x).ok) return Promise.resolve(false);
     // a lamp HA answers for has its entity
     if (x) {
       const entity = L.entity!;
@@ -1016,8 +1045,12 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     line.hidden = !parts.length;
   }
   function nowChips(M: LookModel): void {
+    const outside = outsideLamps();
     chips = activeChips({
-      lights: M.rooms.flatMap(r => r.lamps.map(l => ({id: l.id, room: r.id, on: l.on}))),
+      lights: [
+        ...M.rooms.flatMap(r => r.lamps.map(l => ({id: l.id, room: r.id, on: l.on}))),
+        ...outside.map(l => ({id: l.id, room: '', on: true})),
+      ],
       acs: M.rooms.flatMap(r =>
         r.climate
           .filter(d => !d.heater)
@@ -1049,7 +1082,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           )
           .join('')
       : `<p class="now-empty">${icon('check')}<span>${escape(t('Everything is off'))}</span></p>`;
-    $('[data-action="all-off"]').hidden = !M.rooms.some(r => r.lamps.some(l => l.on));
+    $('[data-action="all-off"]').hidden = !outside.length && !M.rooms.some(r => r.lamps.some(l => l.on));
   }
   function rows(M: LookModel): void {
     const presence = presenceShown();
@@ -1186,6 +1219,96 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       <div class="ctile-bottom"><span class="ltile-lamps">${leftSide}</span>${rightSide ? `<span class="rtile-devices">${rightSide}</span>` : ''}</div>
       ${running.map(row).join('')}
     </div>`;
+  }
+  // The overview also reaches fixtures outside any named room. Keep the panel in place while HA reports changes.
+  const gardenPanel = document.createElement('details');
+  gardenPanel.className = 'garden-lights';
+  const lastWhite = new Map<string, number>();
+  const lastColor = new Map<string, string>();
+  function gardenBindings(room?: string): Map<string, string> {
+    const names = new Map<string, string>();
+    for (const {plan} of floorPlans()) {
+      for (const item of fixturesOf(plan).furniture) {
+        const entity = gardenEntity(item);
+        if (!entity || names.has(entity) || (room && gardenRoom(item, plan.rooms)?.id !== room)) continue;
+        const state = ed.ha?.entity?.(entity);
+        names.set(
+          entity,
+          item.name ||
+            state?.attributes?.friendly_name ||
+            plan.lights.find(l => l.entity === entity)?.name ||
+            entity,
+        );
+      }
+    }
+    return names;
+  }
+  function gardenPanelAt(parent: HTMLElement | null, room?: string): void {
+    const bindings = parent && gardenBindings(room);
+    if (!parent || !bindings?.size) {
+      gardenPanel.remove();
+      return;
+    }
+    if (!room) parent.classList.remove('is-empty');
+    if (gardenPanel.parentElement !== parent) parent.append(gardenPanel);
+    const rows = [...bindings].map(([entity, name]) => {
+      const state = ed.ha?.entity?.(entity);
+      const power = gardenPower(state);
+      const controls = gardenControls(state);
+      const id = escape(entity);
+      const level = lampDim(state, lastDim.get(entity));
+      if (level !== null) lastDim.set(entity, level);
+      const kelvin = state?.attributes?.color_temp_kelvin;
+      if (kelvin && Number.isFinite(kelvin)) lastWhite.set(entity, kelvin);
+      if (power.on && power.lightColor) lastColor.set(entity, power.lightColor);
+      const white = Math.min(controls.max, Math.max(controls.min, lastWhite.get(entity) ?? 3000));
+      const color = lastColor.get(entity) ?? GARDEN_WARM;
+      const range = (
+        setting: string,
+        label: string,
+        min: number,
+        max: number,
+        value: number,
+        unit: string,
+      ): string =>
+        `<label><span>${escape(label)}</span><output>${value}${unit}</output><input type="range" data-garden="${setting}" data-unit="${unit}" data-id="${id}" min="${min}" max="${max}" value="${value}"></label>`;
+      const dim = controls.brightness ? range('brightness', t('Brightness'), 1, 100, level ?? 100, '%') : '';
+      const temperature = controls.temperature
+        ? range('temperature', t('Color temperature'), controls.min, controls.max, white, ' K')
+        : '';
+      const picker = controls.color
+        ? `<label><span>${escape(t('Color'))}</span><input type="color" data-garden="color" data-id="${id}" value="${color}"></label>`
+        : '';
+      const movement = ed.plan.facadeLights?.some(
+        light =>
+          light.kind === 'pir' &&
+          light.entity === entity &&
+          light.motion &&
+          ed.ha?.entity?.(light.motion)?.state === 'on',
+      );
+      const status = power.ok ? (power.on ? t('On') : t('Off')) : t('Unavailable');
+      const motion = movement ? `<small>${escape(t('Motion'))}</small>` : '';
+      return `<fieldset ${power.ok ? '' : 'disabled'} aria-label="${escape(name)}"><button data-action="garden-power" data-id="${id}" aria-pressed="${power.on}">${icon('power')}<strong>${escape(name)}</strong><span>${escape(status)}</span></button>${motion}${power.ok ? dim + temperature + picker : ''}</fieldset>`;
+    });
+    const html = `<summary>${escape(t('Garden lights'))}</summary>${rows.join('')}`;
+    if (gardenPanel.dataset.html !== html) {
+      gardenPanel.dataset.html = html;
+      gardenPanel.innerHTML = html;
+    }
+  }
+  function toggleGarden(entity: string): void {
+    const state = gardenPower(ed.ha?.entity?.(entity));
+    if (!state.ok || !gardenBindings().has(entity)) return;
+    const lamp = lightsNow().find(light => light.entity === entity && light.placed);
+    if (lamp) {
+      lampCmd(lamp, !state.on);
+      render();
+    }
+  }
+  function outsideLamps(): PlanLight[] {
+    return lightsNow().filter(
+      light => light.id.startsWith('garden:') && !light.room && haLamp(light)?.state === 'on',
+    );
   }
   function tiles(M: LookModel): void {
     const L = M.rooms.filter(r => r.lamps.length || r.climate.length || r.covers.length);
@@ -3074,7 +3197,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   // An island can also be viewed from outside without adding a roof.
   function outsideOffered(): boolean {
-    return !!ed.setOutsideLook && (!!ed.plan.roof || !!ed.island?.enabled);
+    return (
+      !!ed.setOutsideLook &&
+      (!!ed.plan.roof || !!ed.plan.yard || !!ed.plan.facadeLights?.length || !!ed.island?.enabled)
+    );
   }
   function floorRow(column: boolean): string {
     const outside = !!ed.outsideLook?.();
@@ -3211,7 +3337,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           .map(k => (active.dataset?.[k] ? `[data-${k}="${CSS.escape(active.dataset[k])}"]` : ''))
           .join('')
       : null;
-    if (active?.matches?.('input[type=range],select')) return; // a slider is being dragged or a list is open — do not redraw under the user's hand
+    if (active?.matches?.('input[type=range],input[type=color],select')) return; // a slider is being dragged or a list is open — do not redraw under the user's hand
     if (dial) return; // the remote's dial is being dragged — the same
     if (dimming?.moved) {
       // a lamp's brightness is being dragged: its tile stays under the hand, the 3D still follows what HA reports
@@ -3247,6 +3373,13 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     } else if (lv === 'device') vacuums();
     else if (lv === 'stats') renderStats(M);
     else $('.room-panel').innerHTML = roomPanel(M);
+    if (!editing && !lay && lv === 'overview') gardenPanelAt($<HTMLElement>('.home-controls'));
+    else if (!editing && !lay && lv === 'room')
+      gardenPanelAt(
+        root.querySelector<HTMLElement>('.room-panel .light-tiles')?.parentElement ?? null,
+        cur() ?? undefined,
+      );
+    else gardenPanel.remove();
     pins(M);
     strip(navigationModel);
     sb.scrollTop = y;
@@ -3308,10 +3441,29 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function tapModel(x: number, y: number): void {
     if (!on || host.classList.contains('compact')) return;
     if (editing || lay || dnd) return;
+    const hit = ed.view.pick(x, y);
+    if (hit?.item?.startsWith('gate:') && ed.view.outsideViewOn()) {
+      const entity = ed.plan.yard?.gates[Number(hit.item.slice(5))]?.entity;
+      if (entity) ed.ha.moreInfo?.(entity);
+      return;
+    }
+    if (hit?.item?.startsWith('yard:') && ed.view.outsideViewOn()) {
+      const entity = ed.plan.yard?.plants.find(plant => 'yard:' + plant.id === hit.item)?.entity;
+      if (entity) ed.ha.moreInfo?.(entity);
+      return;
+    }
+    if (hit?.item?.startsWith('facade:') && ed.view.outsideViewOn()) {
+      const fixture = facadeItems(ed.plan, () => null, true).find(item => item.id === hit.item);
+      const linked = fixture && gardenEntity(fixture);
+      if (linked) return toggleGarden(linked);
+    }
+    if (ed.wholeHome?.()) return;
+    const item = hit?.item && ed.plan.furniture.find(f => f.id === hit.item);
+    const light = item && gardenEntity(item);
+    if (light) return toggleGarden(light);
     const lamp = tappableLampAt(x, y);
     if (lamp) return switchTappedLamp(lamp, [x, y]);
-    if (ed.wholeHome?.()) return;
-    const hit = ed.view.pick(x, y);
+    readings.tap(x, y);
     if (!hit) return;
     // Follow a linked appliance to its controls even if its HA area differs from its physical room.
     const entity = hit.item && ed.plan.devices.find(record => record.furn === hit.item)?.entity;
@@ -3347,11 +3499,21 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   let lampPointer: ScreenSpot = [0, 0];
   let lampTipFrame = 0;
   let lampTipShownHtml = '';
+  /** How much of the 3D's right side the panel floats over; 0: it stands beside or under the 3D. */
+  function coveredRight(): number {
+    const sidebar = $('.sidebar');
+    const isFloating = getComputedStyle(sidebar).position === 'absolute';
+    return isFloating ? sidebar.offsetWidth + floatInset() : 0;
+  }
+  /** Whether the 3D tells of what is under the mouse or tapped: not in the whole home of several floors, on a compact card, or while the panel is being changed. */
+  function takesTips(): boolean {
+    if (!on || ed.wholeHome?.()) return false;
+    return !host.classList.contains('compact') && !editing && !lay && !dnd;
+  }
   // The lamps of the room opened, each with its fitting on the page. None outside a room, in the whole home of several floors
   // (its floors are drawn stacked), on a compact card, or while the panel is being changed.
   function openRoomLampsOnScreen(): LampOnScreen[] {
-    if (!on || nav.current.level !== 'room' || ed.wholeHome?.()) return [];
-    if (host.classList.contains('compact') || editing || lay || dnd) return [];
+    if (nav.current.level !== 'room' || !takesTips()) return [];
     const room = cur();
     const camera = ed.view.camera;
     const canvas = ed.view.renderer?.domElement;
@@ -3398,6 +3560,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const id = lampTipLamp();
     const lamp = id ? openRoomLampsOnScreen().find(found => found.id === id) : undefined;
     const spot = lamp ? lampTipSpot(lamp, lampPointer) : null;
+    ed.view.setHighlight('lamp', spot ? id : null);
     if (!id || !spot) {
       tip.hidden = true;
       return;
@@ -3591,14 +3754,18 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       render();
     } else if (a === 'picture') {
       showPicture(!pictureOpen);
-    } else if (a === 'all-off')
+    } else if (a === 'garden-power') toggleGarden(id);
+    else if (a === 'all-off')
       turn(
-        model().rooms.flatMap(r => r.lamps.filter(l => l.on).map(l => l.id)),
+        [
+          ...model().rooms.flatMap(r => r.lamps.filter(l => l.on).map(l => l.id)),
+          ...outsideLamps().map(l => l.id),
+        ],
         false,
       );
     else if (a === 'ltile-lamp') {
       if (performance.now() < dimClickUntil) return; // the end of a brightness drag, not a tap
-      const L = ed.plan.lights.find(x => x.id === id);
+      const L = lampById(id);
       if (L) turn([id], !lampState(id).on);
     } else if (a === 'extras-technical') {
       if (technicalOpen.has(room)) technicalOpen.delete(room);
@@ -3711,7 +3878,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         openVacuum(c.devices[0].id);
         return;
       }
-      if (c.rooms.length === 1) selectRoom(c.rooms[0]);
+      if (c.key === 'light' && !c.rooms.length && gardenPanel.isConnected) {
+        gardenPanel.open = true;
+        gardenPanel.scrollIntoView({block: 'nearest'});
+      } else if (c.rooms.length === 1) selectRoom(c.rooms[0]);
       else if (c.rooms.length) flash(c.rooms);
     }
   });
@@ -3720,7 +3890,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     // “Favorites”: the title goes into the draft right away, search hides non-matching rows
     // input comes from the fields of “Customize panel” and the curtain sliders
     const field = e.target as HTMLInputElement;
-    if (field.matches?.('input[data-ac]')) {
+    if (field.matches?.('input[data-ac],input[data-garden][type=range]')) {
       const output = field.parentElement?.querySelector('output');
       if (output) output.textContent = num(field.valueAsNumber) + field.dataset.unit;
       return;
@@ -3839,9 +4009,12 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     small.textContent = level + '%';
   }
   function sendDim(id: string, level: number): void {
-    const L = ed.plan.lights.find(x => x.id === id);
+    const L = lampById(id);
     // a tile has a dimmer only for a light HA reports one for
-    if (L?.entity) call('light', 'turn_on', {entity_id: L.entity, brightness_pct: level});
+    if (L?.entity && id.startsWith('garden:')) {
+      const data = gardenSetting(L.entity, haLamp(L), 'brightness', String(level));
+      if (data) call('light', 'turn_on', data);
+    } else if (L?.entity) call('light', 'turn_on', {entity_id: L.entity, brightness_pct: level});
   }
   onRoot('pointerdown', e => {
     if (lay || e.button > 0) return;
@@ -3925,7 +4098,18 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   onRoot('change', e => {
     // change comes from the scene and AC lists and the curtain sliders
     const i = e.target as HTMLInputElement | HTMLSelectElement;
-    if (i.matches?.('select[data-scene-device]')) {
+    if (i.dataset.garden && i.dataset.id) {
+      const entity = i.dataset.id;
+      i.blur();
+      if (!gardenBindings().has(entity)) return;
+      const data = gardenSetting(entity, ed.ha?.entity?.(entity), i.dataset.garden, i.value);
+      if (data)
+        call('light', 'turn_on', data)?.then(done => {
+          if (done) return;
+          delete gardenPanel.dataset.html;
+          render();
+        });
+    } else if (i.matches?.('select[data-scene-device]')) {
       // a scene list names its device and offers only the actions
       if (editing) drafts[editing][i.dataset.sceneDevice as string] = {action: i.value};
     } else if (i.matches?.('input[data-cover]')) {
@@ -4035,11 +4219,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     // what covers the 3D: the glass panel on the right (landscape screen) or the panel below the model (narrow, portrait)
     insets() {
       if (!on) return {right: 0, bottom: 0};
-      const sb = $('.sidebar');
       const map = $('.map-card');
       const hr = host.getBoundingClientRect();
-      if (getComputedStyle(sb).position === 'absolute')
-        return {right: sb.offsetWidth + floatInset(), bottom: 0};
+      const right = coveredRight();
+      if (right) return {right, bottom: 0};
       const mr = map.getBoundingClientRect();
       return {right: 0, bottom: Math.max(0, hr.bottom - mr.bottom)};
     },

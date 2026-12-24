@@ -8,6 +8,8 @@
 // - a value that is well formed but unknown here (a furniture model, a variant, a finish, a light's form from a newer editor) is
 //   kept: the drawing code degrades it where it is drawn (an unknown model is a plain box of its size).
 // A valid plan comes out exactly as it went in. What was mended is listed, for the console.
+import {validYard} from './yard.ts';
+import {validFacadeLights} from './facade-spec.ts';
 import {validPrint} from './wall-art.ts';
 import {validSignal} from './smart-state.ts';
 import {isIslandHolidays, isIslandTime, isIslandCondition, isDashboards} from './dashboards.ts';
@@ -151,6 +153,8 @@ export class PlanMender {
     this.mendDevices(plan);
     this.mendSwitches(plan);
     this.mendRoof(plan);
+    this.dropField(plan, 'plan', 'facadeLights', validFacadeLights);
+    this.dropField(plan, 'plan', 'yard', validYard);
     this.mendPlanFields(plan);
     return this.notes;
   }

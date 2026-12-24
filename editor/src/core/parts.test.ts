@@ -102,9 +102,9 @@ test('parts: typical mistakes are caught and named by path', () => {
   has(tiny([block([0.1, 0.1, 0.1])], {materials: {}}), 'at least one material');
   // a material name from the object prototype is not a material
   has(tiny([{...block([0.1, 0.1, 0.1]), mat: 'constructor'}]), 'material "constructor"');
-  const mats = Object.fromEntries([1, 2, 3, 4, 5].map(i => ['m' + i, {color: '#000000'}]));
+  const mats = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(i => ['m' + i, {color: '#000000'}]));
   has(tiny([{...block([0.1, 0.1, 0.1]), mat: 'm1'}], {materials: mats}), 'materials: at most');
-  const rep = {kind: 'repeat', count: 31, step: [0, 0, 0], part: block([0.01, 0.01, 0.01])};
+  const rep = {kind: 'repeat', count: 33, step: [0, 0, 0], part: block([0.01, 0.01, 0.01])};
   has(tiny([rep, rep]), 'parts: at most');
   for (const x of [null, [], 'sofa', 42]) assert.deepEqual(checkItem(x), ['the item must be a JSON object']);
 });

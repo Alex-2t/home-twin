@@ -6,14 +6,7 @@ guided setup (**Run setup**) has a **Furniture** step after **Link rooms**. It n
 
 <!-- picture: Furniture with the catalog on the left, a sofa selected on the plan, its panel with Color and Material, dashed distances to the walls -->
 
-## Give the home a coordinated look
-
-Open **Environment** and expand **Interior style**. The roof lifts so you can see the top floor. Collapse the
-section to put the roof back. Pick Modern, Scandinavian, Japandi, Industrial, Luxury or Chalet.
-Each palette shows wood, fabric and accent colours. A click changes the base finishes on walls and floors, the
-colours of selected furniture families, cabinet fronts, worktops, rugs and bedding throughout the home. This
-updates every dashboard. Undo it in one step. The layout, openings, device links and individual wall pieces stay
-where they were. The island's temporary wall treatment still applies while you view it.
+## Choose bedding, decor and pictures
 
 For a single bed, select the bed in **Furniture** and choose **Bedding**. The headboard and linen can change
 independently. For the kitchen, look for **Tea tray**, **Spice jars**, **Kitchen utensils**, **Herbs**,
@@ -59,7 +52,35 @@ away from it if it faces the lawn. The animation illustrates activity. Its posit
 of GPS. These indicators are read-only and show on the current floor. A camera or tablet model does not stream
 video or mirror a dashboard. Use the dashboard's own controls for that.
 
-**Garden** includes a pool, hot tub, path, gazebo, pergola, carport, detached garage, lights, a fire pit
+## Furnish the garden
+
+Open **Furniture** and choose **Garden** under **All** or **Garage & outdoor**.
+
+- Line the path with a **Lamp post** or point a **Tree spotlight** towards the canopy. **Outdoor wall light**
+  starts 1.75 m above the floor. **String lights** includes both posts. Set its width to change the span.
+  These four models cast warm light until linked. Choose a **Home Assistant light** (a `light.*` entity)
+  to follow its power, brightness and colour. Off or unavailable leaves the bulbs dark. The post lights the path,
+  the spotlight shines up and forward, the wall light shines up and down and the string lights cover the span.
+  Turn the spotlight to aim it. With **Lamps light the rooms** off, only the bulbs glow.
+  Several models can share one light. Switch them from the [dashboard](dashboard.md) or **Preview**.
+  A sensor linked in an older plan still indicates its state and receives no commands.
+- Place a **Maple tree**, **Spruce tree** or **Flowering cherry**. Changing the ceiling height leaves these
+  trees at the height you chose. Stretch a **Hedge** along the boundary or add a **Raised flower bed**.
+  **Color** tints the leaves of the maple and hedge, the needles of the spruce, the cherry’s bark or the
+  boards of the flower bed. The cherry blossoms stay pink.
+- Arrange a **Charcoal brazier**, **Outdoor sink**, **Firewood rack** and **Pizza oven** separately to fit
+  the cooking area. Add a **Garden bench**, **Backless bench**, **Picnic table with benches** or
+  **Garden swing** for seating.
+- Choose a rectangular **Swimming pool** or a **Round frame pool**. Both show ripples on the water.
+
+The [plot editor](roof.md#draw-the-plot) and **Garden** also share these plants and ornaments. For trees, choose
+**Emerald arborvitae**, **Scots pine**, **Silver birch**, **Oak tree**, **Weeping willow**, **Apple tree**,
+**Magnolia**, **Olive tree**, **Palm tree** or **Japanese red maple**. Smaller plantings include
+**Boxwood ball**, **Juniper**, **Hydrangea**, **Rose bush**, **Lavender** and **Ornamental grass**.
+Complete the garden with **Stone flower bed**, **Boulders**, **Garden planter** or **Garden fountain**.
+Pieces placed as furniture belong to the current floor. Those placed on the plot appear in the outside view.
+
+**Garden** also includes a pool, hot tub, path, gazebo, pergola, carport, detached garage, lights, a fire pit
 and a complete fireside seating area. Look under **Pets** for the sleeping cat and **Heating & air** for the
 wood stove. Place them on the plan like other furniture. They keep their position across dashboards.
 
@@ -92,25 +113,113 @@ placed, the look is the piece's **Type** and can be changed there.
 To search, type in **Search furniture**. It searches the whole catalog, whatever tab is open, in the language the editor
 is shown in: "couch" finds the sofas, "oven" the cooktop, the tall cabinet, the stove and the microwave. Words that find
 nothing together are tried one by one: "single bed" finds the beds. When nothing is found, it says **Not found — add a
-custom item; the name is filled in.** and offers a **Custom item** named with what you typed.
+custom item; the name is filled in.** and offers a **Custom item** named with what you typed. Where
+[models from photos](#add-a-model-of-your-own-from-photos) are available, it says **Not found — make a model from photos
+or add a custom item; the name is filled in.** and offers both.
+
+## Add a model of your own from photos
+
+Where [Build with AI](ai-build.md) is available, the first card of the catalog is **Add custom model from photos**. It
+makes a 3D model of a thing you photograph and keeps it in your catalog. Your first model for the rooms and your first
+for the garden are free: a gift in the card's corner shows that yours is still there. The next ones are paid from the
+same package as the AI build. Hover the card to see how it works and what the next model costs.
+
+<!-- picture: the Add custom model from photos window with three photos of a hanging chair, its name and size filled in, the price beside Make the model -->
+
+1. Click **Add custom model from photos**. It comes first in **All**, in a room's tab and in an open group. The plot's
+   [Garden](roof.md#draw-the-plot) has it too.
+2. Add 1 to 6 photos of one thing, from a few sides. Drop them on the window or click to choose them.
+3. In **What is it?** write its name. **Size, cm (optional)** makes it the right size: without it the size is judged from
+   the photos. **Anything to add? (optional)** is for the rest: how the back looks, or how its digits should look.
+4. If the thing is in Home Assistant, pick its sensor or switch under **Sensor or switch (optional)**: the model will
+   [show it live](#show-live-readings-on-your-model).
+5. Click **Make the model**. Signed out, the button says **Sign in**. The line above it says **This one is free**, or
+   about what share of your package the model takes and what is left.
+
+The card in the catalog says **Being made…** until the model is ready. You can close the window or the page meanwhile.
+If the package runs out midway, the card says **Waits for a package**: top up and it goes on.
+
+### What is free and what is paid
+
+- **Free:** one model for the rooms (made from **Furniture**) and one for the garden (made from the plot) per account. No
+  card is needed. A try that comes to nothing does not count; only after three tries with photos that show no clear thing
+  is the free one used.
+- **From a package:** every next model, and every change with **Redraw**, the free models' too. With no package the window
+  says that the free one is used, about what share of a package a model takes, and offers to buy one. See
+  [Packages](ai-build.md#packages).
+- When the day's free models are all taken, the window says so: come back the next day, or buy a package.
+
+### Show live readings on your model
+
+A model of your own can show what Home Assistant tells of the thing: a dehumidifier its humidity, a washing machine its
+power, a fan that it is on.
+
+- Pick the entity under **Sensor or switch (optional)** when you ask for the model. Search by name or room; each one shows
+  what it reads now. The line under it says what the model will show.
+- A sensor with a number gets digits, a bar, or both. A switch gets a light, or its moving part turns while it is
+  on. A device that gives both, such as a dehumidifier or an air conditioner, gets both.
+- The display is drawn larger than the real one, so that you can read it in the 3D of a whole room. A thing too small for
+  such digits, a sensor of a few centimetres, gets a bar as well.
+- Say how it should look in **Anything to add? (optional)**, for example "green digits on the front" or "keep the display
+  at its real size".
+- The piece you place shows the reading at once, in the editor and on the dashboard. The digits of a switched device are
+  dark while it is off. "– –" means that Home Assistant does not answer.
+- From too far to make the digits out they are not drawn, and a moving part stands still. This
+  keeps the 3D light on a wall tablet. The light's glow is seen from across the home.
+- To read it from afar on the dashboard, point at the piece or tap it: the reading shows
+  [large over it](dashboard.md#open-a-room).
+- To show another entity on a placed piece, select it and change **Sensor or switch (optional)** in its panel. Only what
+  the model has a place for is listed. On the plot it is in the thing's panel too.
+- To link a model you already have, click the pen on its card and pick the entity there. If the window says **This model
+  has no place to show it yet. Press Redraw to add one.**, click **Redraw**: it takes a share of a package.
+
+The model only shows; it does not switch the device. Text, dates and buttons cannot be shown. The entity you pick stays in
+your browser and your plan: we are told only what kind of reading it is, such as "humidity, %", never its name or value.
+
+### Use and change your models
+
+Your models stand under **Your models** at the top of **All**, and the search finds them. Place one as any other piece.
+Move, turn and resize it, and set how high it is **Above floor**. Its colours are its own: it has no **Color**,
+**Material** or **Type**.
+
+To see a model in 3D, click the pen on its card. There you can:
+
+- **Rename it:** change **Name**.
+- **Change it:** under **Not quite right?** write what to change, for example "the ropes are black, the seat is lower",
+  and click **Redraw**. This takes a share of a package, also for a model made free. The photos are kept for 30 days after you last worked
+  on the model; after that it cannot be redrawn.
+- **Delete it:** click **Delete**, then **Delete for good**.
+
+What already stands in a plan stays as it is when you change or delete the model. To have the new look there, place the
+model again.
+
+A card that says **Not made** tells why when you click it. If the thing could not be made out in the photos, click
+**Choose other photos** and take clearer ones: the thing whole, in good light, one thing in the picture.
+
+The models belong to your account: they are in the catalog of every home you sign in to.
 
 ## Move or copy a piece the AI build made
 
 When the [AI build](ai-build.md) made pieces of its own for your home, **All** starts with **Your furniture**: a card for
 each such piece on the floor you see, with its picture and its room. Search finds them too.
 
-- A click on a card selects that piece on the plan. Drag the card onto the plan to move the piece there.
+- A click on a card selects that piece on the plan. Drag the card onto the plan or into the 3D view to move the piece
+  there.
 - To have one more, select the piece and click **Place a copy**, then click where it goes.
 
 ## Place a piece
 
 1. Open **Furniture**.
 2. Find the piece in the catalog.
-3. With a mouse, drag its card onto the plan and let go. Or click the card, then click the plan. On a touch screen, tap
-   the card, then tap the plan.
+3. Drag its card onto the plan, or into the 3D view, and let go. The piece shows in both as it goes. Or click the card,
+   then click the place. With a finger, drag the card sideways, or hold it a moment and then drag it any way.
 
-The new piece is selected and its panel opens over it. Escape puts back a card you clicked. With the keyboard, focus a
+The new piece is selected and its panel opens over it. Escape puts back a card you clicked or are dragging. With the keyboard, focus a
 card and press Enter or Space: the piece goes to the middle of the plan in view.
+
+The 3D shows the room you are furnishing: it comes close to the room of the piece you place or select, and moves to
+another room when you work on a piece there. Turned by hand, it stays as you left it until then. The house button shows
+the whole home, and leaving **Furniture** brings back the view there was before.
 
 Where you drop it:
 
@@ -124,6 +233,9 @@ Where you drop it:
 ## Move, turn and mirror
 
 - **Move:** drag the piece. It snaps as when you place it; hold Shift for no snapping.
+- **Move in 3D:** make the 3D view the large one (Tab) or put it beside the plan, and drag the piece there. A click
+  selects it. To turn the view, drag the floor, a wall or an empty spot. A finger turns the view everywhere: hold it on
+  the piece for a moment, then drag. In the small 3D window pieces do not move.
 - **Nudge:** with it selected, an arrow key moves it 1 cm, Shift+arrow 10 cm.
 - **Exact distance:** the selected piece shows dashed lines from its sides to the walls, in cm. Click a number, type the
   distance (**Distance to wall, cm**) and press Enter. The piece never goes past the opposite wall.
@@ -198,6 +310,9 @@ from the walls, so it follows them when you move a wall in **Plan**. The sink, c
 units are 60 cm wide, with the plinth and worktop of **Base cabinets**: side by side they read as one kitchen.
 
 ## Add something not in the catalog
+
+For a thing that should look like yours, make a [model from photos](#add-a-model-of-your-own-from-photos). For a plain box
+or cylinder of its size:
 
 1. Place the **Custom item** from **Not in the catalog**, or the one a search offers.
 2. Type its name in the field at the start of its panel (**Name it**) and press Enter. The name shows on the plan.
@@ -288,7 +403,7 @@ which, and a door it blocks shows red. It is only a warning.
 **Can I copy a piece?** Only one the AI build made: see [above](#move-or-copy-a-piece-the-ai-build-made). For any other,
 place another from the catalog and set it the same way.
 
-**The search finds nothing.** It reads the names in the editor's language. Try another word, or place the **Custom
-item** it offers, already named.
+**The search finds nothing.** It reads the names in the editor's language. Try another word, make a
+[model from photos](#add-a-model-of-your-own-from-photos), or place the **Custom item** it offers, already named.
 
 _Checked against Home Twin 0.7.0 and later changes (20 December 2026)._

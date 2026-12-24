@@ -6,6 +6,7 @@ import {aiService, aiStartCard, offerFloorBuilds, openAiBuild} from './ai-build.
 import {watchFixes} from './ai-fix.ts';
 import {offerFixWithAi} from './ai-after.ts';
 import {offerProblemReports} from './report-problem.ts';
+import {offerCustomModels} from './custom-models.ts';
 import {tellOfNewerRelease} from './whats-new.ts';
 import {startVisits} from './visits.ts';
 import {offerStatsChoice} from './stats-ask.ts';
@@ -49,7 +50,8 @@ async function proxyOf(hass: Hass): Promise<Proxy | null> {
  */
 export async function aiBuildInPanel(ed: Editor, hass: Hass, at: AiPage | null = null): Promise<void> {
   const proxy = await proxyOf(hass);
-  if (!proxy || !(await aiService(proxy.api))) {
+  const service = proxy && (await aiService(proxy.api));
+  if (!proxy || !service) {
     // no AI build here (now): the path goes back to the editor's page
     if (at) ed.flows.aiLeft();
     return;
@@ -66,6 +68,8 @@ export async function aiBuildInPanel(ed: Editor, hass: Hass, at: AiPage | null =
     startVisits({api, inHa: true});
     offerStatsChoice();
   }
+  // "Add custom model from photos" in the catalogs: a model drawn from the user's photos (custom-models.ts)
+  if (service.models) offerCustomModels(ed, {api, inHa: true});
   // a floor of a home of several built with AI on its own (D-145)
   offerFloorBuilds(ed, {api, inHa: true});
   // the AI build's page by its address: a reload on it, Forward back to it

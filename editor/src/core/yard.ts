@@ -1,0 +1,414 @@
+import {N} from '../i18n/i18n.ts';
+import {area, segDist, dist2, pointIn, ceilingOf, STOREY_SLAB} from './geometry.ts';
+import {shownStorey, storeysOf, storeyAsPlan} from './storeys.ts';
+import {landscaping} from './accessories.ts';
+import {byId} from './catalog.ts';
+import {livePower} from './live-places.ts';
+import {checkItem} from './parts.ts';
+import {smartState, validSignal} from './smart-state.ts';
+import type {CatalogEntry, Yard, YardGate, YardPlant, Point, Plan, HassEntityState} from './types.ts';
+import type {Item3d} from './furniture3d.ts';
+
+export const surfaces: Record<string, string> = {
+  grass: N('Lawn'),
+  paving: N('Paving stones'),
+  gravel: N('Gravel'),
+  bark: N('Bark mulch'),
+  sand: N('Sand'),
+  concrete: N('Concrete'),
+  deck: N('Decking'),
+};
+export const fences: Record<string, string> = {
+  none: N('None'),
+  slats: N('Horizontal slats'),
+  picket: N('Metal pickets'),
+  wood: N('Timber fence'),
+  brick: N('Brick fence'),
+  mesh: N('Wire mesh'),
+};
+export const gates: Record<string, string> = {
+  slide: N('Sliding gate'),
+  swing: N('Swing gate'),
+  wicket: N('Wicket gate'),
+  boom: N('Barrier arm'),
+};
+export type YardReader = (id: string) => HassEntityState | null | undefined;
+
+export function gateSignal(id: unknown): id is string {
+  return validSignal(id) && /^(cover|binary_sensor)\./.test(id);
+}
+export function gatePosition(gate: YardGate, read: YardReader): number | null {
+  if (!gate.entity) return gate.open ?? 0;
+  const live = read(gate.entity);
+  if (!live || ['unknown', 'unavailable'].includes(live.state)) return null;
+  const value = live.attributes?.current_position;
+  if (gate.entity.startsWith('cover.') && typeof value === 'number' && Number.isFinite(value))
+    return Math.min(100, Math.max(0, value));
+  if (['open', 'on', 'opening'].includes(live.state)) return 100;
+  if (['closed', 'off', 'closing'].includes(live.state)) return 0;
+  return null;
+}
+export function yardLevel(plan: Plan): number {
+  const top = shownStorey(plan).level;
+  return storeysOf(plan)
+    .filter(f => f.level < top && f.level >= 0)
+    .reduce((base, f) => base - ceilingOf(storeyAsPlan(plan, f.id)) - STOREY_SLAB, 0);
+}
+
+// The plot and the furniture catalogue use the same dimensions and generators.
+// Only free-standing pieces go here. Mounted lights belong to the house.
+export const gardenGroups = {
+  leisure: [
+    'pool',
+    'gardenBench',
+    'roundPool',
+    'slatBench',
+    'spa',
+    'gardenSwing',
+    'sunLounger',
+    'parasol',
+    'patioSofa',
+    'patioLoungeChair',
+    'patioCoffee',
+    'fireCircle',
+  ],
+  planting: [...landscaping.map(entry => entry.id), 'gardenMaple', 'spruce', 'cherry', 'hedge', 'flowerBed'],
+  kitchen: [
+    'picnicSet',
+    'grill',
+    'patioTable',
+    'patioChair',
+    'mangal',
+    'gardenSink',
+    'pizzaOven',
+    'logRack',
+    'fireBowl',
+  ],
+  structures: ['gazebo', 'pergola', 'carport', 'garage', 'path'],
+};
+export type GardenGroup = keyof typeof gardenGroups;
+export const yardModels = new Map(
+  Object.values(gardenGroups)
+    .flat()
+    .map(id => [id, byId(id)!]),
+);
+
+/** The model of a plant that is the user's own thing: it is drawn from the parts it carries. */
+export const OWN_MODEL = 'parts';
+
+/** What stands on the plot: its name, its size as made (metres), and how the plan draws it. */
+export type PlantModel = Pick<CatalogEntry, 'name' | 'w' | 'd' | 'h' | 'round'> &
+  Partial<Pick<CatalogEntry, 'color'>>;
+
+/** What a thing on the plot is, wherever it stands. */
+export type PlantKind = Pick<YardPlant, 'model' | 'parts' | 'name' | 'entity'>;
+
+/** The model of a thing on the plot: the catalog's, or the user's own; undefined: one this editor does not know. */
+export function plantModel(plant: PlantKind): PlantModel | undefined {
+  if (plant.model !== OWN_MODEL) return yardModels.get(plant.model);
+  if (!plant.parts) return undefined;
+  const {w, d, h} = plant.parts;
+  return {name: plant.name || byId(OWN_MODEL)!.name, w, d, h};
+}
+
+/** What the user's own thing shows of its entity (live-places.ts). */
+function ownPower({model, parts, entity}: YardPlant, read: YardReader): Pick<Item3d, 'power'> {
+  const power = model === OWN_MODEL ? livePower(parts, entity, read) : null;
+  return power ? {power} : {};
+}
+
+export function yardItems(plan: Plan, read: YardReader): Item3d[] {
+  if (!plan.yard?.plants.length) return [];
+  const z = yardLevel(plan);
+  return plan.yard.plants.flatMap(plant => {
+    const model = plantModel(plant);
+    if (!model) return [];
+    return [
+      {
+        id: 'yard:' + plant.id,
+        model: plant.model,
+        x: plant.point[0],
+        y: plant.point[1],
+        rot: plant.rotation,
+        z,
+        w: model.w * plant.scale,
+        d: model.d * plant.scale,
+        h: model.h * plant.scale,
+        color: model.color,
+        ...(plant.model === OWN_MODEL ? {parts: plant.parts} : {}),
+        ...(plant.model === 'fountain' && plant.entity ? {power: smartState(read(plant.entity))} : {}),
+        ...ownPower(plant, read),
+      },
+    ];
+  });
+}
+
+export function sideLength(yard: Yard, edge: number): number {
+  const points = yard.boundary;
+  return Math.sqrt(dist2(points[edge], points[(edge + 1) % points.length]));
+}
+export function alongSide(yard: Yard, edge: number, at: number): Point {
+  const points = yard.boundary;
+  const a = points[edge];
+  const b = points[(edge + 1) % points.length];
+  const f = at / sideLength(yard, edge);
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+}
+
+const numberIn = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && v >= min && v <= max;
+const point = (p: unknown): p is Point =>
+  Array.isArray(p) && p.length === 2 && p.every(v => numberIn(v, -10000, 10000));
+const record = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+const name = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+function crosses(a: Point, b: Point, c: Point, d: Point): boolean {
+  const turn = (p: Point, q: Point, r: Point): number =>
+    (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
+}
+function simple(v: unknown): v is Point[] {
+  if (!Array.isArray(v) || v.length < 3 || v.length > 128 || !v.every(point) || Math.abs(area(v)) < 0.02)
+    return false;
+  return v.every((a, i) => {
+    const next = (i + 1) % v.length;
+    const b = v[next];
+    return (
+      dist2(a, b) >= 0.01 &&
+      v.every(
+        (c, j) =>
+          i === j || next === j || (segDist(c, a, b)[0] > 0.001 && !crosses(a, b, c, v[(j + 1) % v.length])),
+      )
+    );
+  });
+}
+export function insideLot(p: Point, ring: Point[]): boolean {
+  return pointIn(p, ring) || ring.some((a, i) => segDist(p, a, ring[(i + 1) % ring.length])[0] < 0.0001);
+}
+/** Whether an outline lies in another whole; it may touch it. */
+export function insideOutline(polygon: Point[], ring: Point[]): boolean {
+  return polygon.every((a, i) => {
+    const b = polygon[(i + 1) % polygon.length];
+    return (
+      insideLot(a, ring) &&
+      insideLot([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], ring) &&
+      !ring.some((c, j) => crosses(a, b, c, ring[(j + 1) % ring.length]))
+    );
+  });
+}
+
+const GATE_CLEARANCE_METRES = 0.36;
+// A gap of exactly 36 cm can be a few floating-point steps smaller after subtraction.
+const ROUNDING_METRES = 1e-9;
+const MIN_GATE_WIDTH_METRES = 0.6;
+const MAX_GATES = 64;
+
+// A moving gate frees its old opening, even when the pointer stays on the same side.
+function* gateGaps(yard: Yard, edge: number, moving?: YardGate): Generator<[number, number]> {
+  const existing = yard.gates
+    .filter(gate => gate !== moving && gate.edge === edge)
+    .sort((a, b) => a.at - b.at);
+  let start = GATE_CLEARANCE_METRES;
+  for (const gate of existing) {
+    yield [start, gate.at - gate.width / 2 - GATE_CLEARANCE_METRES];
+    start = gate.at + gate.width / 2 + GATE_CLEARANCE_METRES;
+  }
+  yield [start, sideLength(yard, edge) - GATE_CLEARANCE_METRES];
+}
+
+/** From a sliding leaf to the corner's post or the next opening, metres. */
+const LEAF_CLEARANCE_METRES = 0.15;
+
+/** Where a gate opens to. */
+export interface GateTravel {
+  /** 1: on along its side, −1: back. */
+  direction: 1 | -1;
+  /** How far a sliding leaf can go there before a corner or the next opening, metres. */
+  room: number;
+  /** Whether it can open the other way too. */
+  canTurn: boolean;
+}
+
+/**
+ * A sliding gate goes the way it is set to, unless its leaf would pass the corner of the plot or another opening there while
+ * the other way has more room. The other kinds take no room along the fence.
+ */
+export function gateTravel(yard: Yard, gate: YardGate): GateTravel {
+  const set = gate.reverse ? -1 : 1;
+  if (gate.kind !== 'slide') return {direction: set, room: Infinity, canTurn: true};
+  const start = gate.at - gate.width / 2;
+  const end = gate.at + gate.width / 2;
+  let left = 0;
+  let right = sideLength(yard, gate.edge);
+  for (const other of yard.gates) {
+    if (other === gate || other.edge !== gate.edge) continue;
+    if (other.at < gate.at) left = Math.max(left, other.at + other.width / 2);
+    else right = Math.min(right, other.at - other.width / 2);
+  }
+  const rooms = {
+    [-1]: Math.max(0, start - left - LEAF_CLEARANCE_METRES),
+    [1]: Math.max(0, right - end - LEAF_CLEARANCE_METRES),
+  };
+  const suits = (way: 1 | -1): boolean => rooms[way] >= gate.width || rooms[way] >= rooms[way === 1 ? -1 : 1];
+  const other = set === 1 ? -1 : 1;
+  const direction = suits(set) ? set : other;
+  return {direction, room: rooms[direction], canTurn: suits(1) && suits(-1)};
+}
+
+/** The side nearest to a point, and how far along it (0–1); in a tie at a corner the one it was at before. */
+export function nearestSide(ring: Point[], point: Point, before = 0): {edge: number; fraction: number} {
+  let nearest = {edge: before, fraction: 0};
+  let distance = Infinity;
+  for (let edge = 0; edge < ring.length; edge++) {
+    const [away, fraction] = segDist(point, ring[edge], ring[(edge + 1) % ring.length]);
+    if (away < distance || (away === distance && edge === before)) {
+      distance = away;
+      nearest = {edge, fraction};
+    }
+  }
+  return nearest;
+}
+
+// Follow the nearest side.
+// Snap to free space on that side without shrinking the opening or moving neighbours.
+export function draggedGate(yard: Yard, index: number, point: Point): Pick<YardGate, 'edge' | 'at'> | null {
+  const gate = yard.gates[index];
+  const {edge, fraction} = nearestSide(yard.boundary, point, gate.edge);
+  const target = Math.round(fraction * sideLength(yard, edge) * 100) / 100;
+  let at: number | undefined;
+  for (const [start, end] of gateGaps(yard, edge, gate)) {
+    if (end - start + ROUNDING_METRES < gate.width) continue;
+    const centre = Math.max(start + gate.width / 2, Math.min(target, end - gate.width / 2));
+    if (at === undefined || Math.abs(centre - target) < Math.abs(at - target)) at = centre;
+  }
+  return at === undefined ? null : {edge, at};
+}
+
+/** Prefer the first fenced side with space for the usual opening. On a short fence,
+ * use the widest available gap and show its actual width in the editor. */
+export function newGate(yard: Yard, kind: string): YardGate | null {
+  if (yard.gates.length >= MAX_GATES) return null;
+  const width = kind === 'wicket' ? 1.1 : 3.6;
+  const sides = yard.boundary.map((_, i) => i);
+  sides.sort((a, b) => Number(yard.fences[a] === 'none') - Number(yard.fences[b] === 'none'));
+  let best: YardGate | null = null;
+  let widest = 0;
+  for (const edge of sides) {
+    for (const [start, end] of gateGaps(yard, edge)) {
+      const gap = end - start;
+      if (gap > widest && gap + ROUNDING_METRES >= MIN_GATE_WIDTH_METRES) {
+        widest = gap;
+        const fit = Math.min(width, Math.floor((gap + ROUNDING_METRES) * 100) / 100);
+        const centre = (start + end) / 2;
+        const snapped = Math.round(centre * 100) / 100;
+        const at = snapped - fit / 2 >= start && snapped + fit / 2 <= end ? snapped : centre;
+        best = {kind, edge, at, width: fit};
+      }
+    }
+    if (best?.width === width) break;
+  }
+  return best;
+}
+
+export function validYard(value: unknown): value is Yard {
+  if (!record(value)) return false;
+  const {boundary, surface, fences, height, stonePosts, gates, beds, plants} = value;
+  if (
+    !simple(boundary) ||
+    !name(surface) ||
+    !Array.isArray(fences) ||
+    fences.length !== boundary.length ||
+    !fences.every(name) ||
+    !numberIn(height, 0.4, 3) ||
+    typeof stonePosts !== 'boolean' ||
+    !Array.isArray(gates) ||
+    gates.length > MAX_GATES ||
+    !Array.isArray(beds) ||
+    beds.length > 64 ||
+    !Array.isArray(plants) ||
+    plants.length > 300
+  )
+    return false;
+  const perimeter = boundary.reduce(
+    (sum, a, i) => sum + Math.sqrt(dist2(a, boundary[(i + 1) % boundary.length])),
+    0,
+  );
+  if (perimeter > 1200) return false;
+  if (
+    !beds.every(
+      (bed: unknown) =>
+        record(bed) && name(bed.surface) && simple(bed.polygon) && insideOutline(bed.polygon, boundary),
+    )
+  )
+    return false;
+  const ids = new Set<string>();
+  for (const plant of plants as unknown[]) {
+    if (
+      !record(plant) ||
+      !name(plant.id) ||
+      ids.has(plant.id) ||
+      !name(plant.model) ||
+      !point(plant.point) ||
+      !insideLot(plant.point, boundary) ||
+      !numberIn(plant.scale, 0.3, 3) ||
+      !numberIn(plant.rotation, -360, 360) ||
+      (plant.model === OWN_MODEL && checkItem(plant.parts).length > 0) ||
+      (plant.name !== undefined && typeof plant.name !== 'string') ||
+      (plant.entity !== undefined &&
+        (!validSignal(plant.entity) || (plant.model !== OWN_MODEL && !plant.entity.startsWith('switch.'))))
+    )
+      return false;
+    ids.add(plant.id);
+  }
+  const accepted: YardGate[] = [];
+  for (const gate of gates as unknown[]) {
+    if (
+      !record(gate) ||
+      !name(gate.kind) ||
+      !numberIn(gate.edge, 0, boundary.length - 1) ||
+      !Number.isInteger(gate.edge) ||
+      !numberIn(gate.width, MIN_GATE_WIDTH_METRES, 10) ||
+      !numberIn(gate.at, 0, 1200) ||
+      (gate.entity !== undefined && !gateSignal(gate.entity)) ||
+      (gate.reverse !== undefined && typeof gate.reverse !== 'boolean') ||
+      (gate.open !== undefined && !numberIn(gate.open, 0, 100))
+    )
+      return false;
+    const {at, width, edge, kind} = gate;
+    const length = Math.sqrt(dist2(boundary[edge], boundary[(edge + 1) % boundary.length]));
+    const clearance = GATE_CLEARANCE_METRES - ROUNDING_METRES;
+    if (
+      at - width / 2 < clearance ||
+      at + width / 2 > length - clearance ||
+      accepted.some(g => g.edge === edge && Math.abs(g.at - at) < (g.width + width) / 2 + clearance)
+    )
+      return false;
+    accepted.push({at, width, edge, kind});
+  }
+  return true;
+}
+
+// Keep gate centres in metres when a straight side is split. Splitting through a gate is rejected by validYard.
+export function splitSide(yard: Yard, edge: number, at: number): void {
+  yard.boundary.splice(edge + 1, 0, alongSide(yard, edge, at));
+  yard.fences.splice(edge + 1, 0, yard.fences[edge]);
+  for (const gate of yard.gates) {
+    if (gate.edge === edge && gate.at > at) {
+      gate.at -= at;
+      gate.edge++;
+    } else if (gate.edge > edge) gate.edge++;
+  }
+}
+export function joinSides(yard: Yard, corner: number): void {
+  const previous = (corner + yard.boundary.length - 1) % yard.boundary.length;
+  const offset = sideLength(yard, previous);
+  for (const gate of yard.gates) {
+    if (gate.edge === corner) {
+      gate.edge = previous;
+      gate.at += offset;
+    }
+    if (gate.edge > corner) gate.edge--;
+  }
+  yard.boundary.splice(corner, 1);
+  yard.fences.splice(corner, 1);
+}

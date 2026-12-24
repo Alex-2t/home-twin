@@ -12,6 +12,8 @@
 // it falls set beside them. As the market's planners that do roofs best (Live Home 3D's roof assistant, Homestyler's "Auto Add
 // Roof", Home Designer's per-wall gables and Dutch gables, SketchUp's Instant Roof).
 
+import {yardButton} from '../yard-editor.ts';
+import {facadePanel} from '../facade-panel.ts';
 import {N, t} from '../../i18n/i18n.ts';
 import {
   coveredUsually,
@@ -602,6 +604,7 @@ export function outsideMode(ed: Editor): OutsideMode {
   // The step opens on the home from outside, the plan small in the corner: a balcony is pressed where it is seen.
   /** The outdoor room of the 3D under a point of the screen; null: none there, or the 3D does not show the home from outside. */
   function partIn3d(x: number, y: number): OutdoorPart | null {
+    if (lighting.section.open) return null;
     const plan = roof();
     if (!plan || !is3dOurs()) return null;
     const parts = outdoorParts(ed.plan, plan);
@@ -609,7 +612,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     const hit = ed.view.pick(x, y);
     return hit && outdoorPartAt(parts, hit.p, hit.height);
   }
-  const is3dOurs = (): boolean => ed.mode === m && !ed.look() && ed.view.outsideViewOn();
+  const is3dOurs = (): boolean => ed.mode === m && !ed.look() && !ed.yardPreview && ed.view.outsideViewOn();
   const isOn3d = (event: PointerEvent): boolean =>
     is3dOurs() && event.composedPath()[0] === ed.view.renderer?.domElement;
 
@@ -631,15 +634,18 @@ export function outsideMode(ed: Editor): OutsideMode {
 
   /** The shapes the buttons over the outdoor rooms were last looked at for. */
   let invitedFor = '';
+  const lighting = facadePanel(ed);
   const invites = createRoofInvites({
     view: () => ed.view,
-    isShown: () => !!roof() && is3dOurs() && ed.role('3d') !== 'win',
+    isShown: () => !lighting.section.open && !!roof() && is3dOurs() && ed.role('3d') !== 'win',
     parts: () => outdoorParts(ed.plan, roof() ?? {form: 'flat'}),
     isOffered,
     choose: part => chooseRoomRoof(part, ...besideIn3d(part)),
   });
 
+  m.lightingOpen = () => lighting.section.open;
   const taps = modelTaps((x, y) => {
+    if (lighting.tap(x, y)) return;
     const part = partIn3d(x, y);
     if (!part) return;
     chooseRoomRoof(part, ...besideIn3d(part));
@@ -688,12 +694,14 @@ export function outsideMode(ed: Editor): OutsideMode {
   m.key = () => {};
   m.anchor = () => null;
   m.reset = () => {
+    lighting.reset();
     hovered = null;
     hoveredPart = null;
   };
   m.dragCursor = () => null;
   m.cancelDrag = () => {};
   m.leave = () => {
+    lighting.reset();
     hovered = null;
     hoveredPart = null;
     tip.hidden = true;
@@ -703,7 +711,6 @@ export function outsideMode(ed: Editor): OutsideMode {
     // A floor must always open cut away, even if that refresh showed the roof.
     ed.view.setOutsideView(false);
     ed.island?.set(false);
-    if (ed.environment) ed.environment.interiorSection.open = false;
   };
   m.enter = () => {
     // the roof stands on the top floor: the plan shows that one, and the 3D the whole home from outside
@@ -923,7 +930,8 @@ export function outsideMode(ed: Editor): OutsideMode {
       find(roofSection, 'summary'),
       t('The roof is shared by all dashboards. Select a floor to see inside.'),
     );
-    side.append(roofSection);
+    side.append(yardButton(ed), lighting.section, roofSection);
+    lighting.refresh();
     box.append(el(`<small class="roof-shared">${esc(t('The roof is shared by all dashboards.'))}</small>`));
     // the form, each with its picture; with no roof yet, picking one puts it on
     const forms = el(`<div class="roof-forms"></div>`);

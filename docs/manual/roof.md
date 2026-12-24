@@ -6,6 +6,113 @@ move them. All dashboards for the same home share it.
 
 <!-- picture: Environment, a two-storey house in 3D with a gable roof, the roof panel at the side -->
 
+## Draw the plot
+
+Open **Environment** and choose **Create plot**. A rectangle starts around the house. Each grid square is
+one metre across. The side lengths are in metres and the total area is in square metres. The plot is shared
+by every floor and dashboard. Use **Edit plot** to come back to it.
+
+On a wide screen, **Side by side** shows the plan and the house in 3D together. Drag the divider to give
+either view more room or double-click it to split the space evenly. Choose 2D or 3D to use the full width.
+On a phone, switch between these two views. The settings and your selection stay in place.
+
+Draw on the plan and watch the draft change in 3D. Whatever you see on the plan, you can drag: the house, a side or
+a corner of the plot, a gate, a ground patch, a garden object. The house, the gates, the patches and the objects move
+from any tab. What meets the fence stops there and slides along it. Esc puts back what is in your hand.
+Finish a new outline with **Done** to see it in 3D. Drag the model to turn it, scroll or pinch to zoom,
+and use the house button to fit the whole plot again. The moon button toggles **Night preview** without
+changing the dashboard settings or switching any devices.
+
+1. In **Plot**, drag the house to its place. While it moves, the plan shows how far it is from each side of the plot.
+   In 3D, rest on the house for a moment first: a press that moves at once turns the view. The fence, the gates, the
+   ground patches and the garden objects stay where they are. Pieces placed from
+   [Furniture](furniture.md#furnish-the-garden) go with the house.
+   Set **Width** across the plan and **Length** from bottom to top in metres. Use the
+   same value for a square. You can also drag a side or a corner of a rectangle. The opposite one stays in
+   place and all four angles stay square. Typed dimensions keep the centre in place. The house stays
+   put. The ground patches, garden objects and gate positions adjust to fit. Gate widths and garden
+   object sizes stay the same. Pick the **Main surface** from the samples, or drag a sample onto the plot.
+2. For an irregular plot, choose **Edit outline**. Drag individual corners and sides, select a side and use
+   **Add corner** to split it in the middle, or select a corner and choose **Remove corner**.
+   Before adding gates, you can also use **Redraw**. Tap out the corners and press **Done**.
+   For a custom outline the two sizes measure its full span. Changing them keeps the extra corners.
+   For a four-sided outline, **Make rectangular** straightens the sides to the full width and length.
+3. In **Fence**, choose **All sides** to set one style around the plot, or tap one side on the plan
+   or select it from the list. Pick a picture. Or drag a picture onto a side, on the plan or in 3D: that side
+   alone changes. **None** leaves the side open. **Height** (0.4–3 m)
+   and **Stone posts** apply to the whole fence. The editor spaces the posts automatically.
+4. **Gates** selects the first gate on the plot. Pick another by number on the plan or in the list.
+   Choose **Sliding gate**, **Swing gate**, **Wicket gate** or **Barrier arm** to change the selected
+   gate in place. Its width, position and Home Assistant link stay the same. The plan shows how it opens.
+   With motion enabled, the 3D view briefly shows unlinked gates moving when you choose a type.
+   For the first gate, choose a type to place it automatically. For another, press **Add gate** first.
+   Or drag a type onto any side of the plot, on the plan or in 3D: that adds one more gate there.
+   Drag the gate, in 3D too, or its number to any side of the plot. The nearest side lights up and the gate snaps
+   to the closest free space. If the side is too short or full, the gate returns to its original position.
+   You can also tap the fence to move the gate or set **Position** to the distance in metres from the start
+   of its side to its centre. Set **Width** from 0.6 to 10 m.
+   Leave at least 36 cm between openings and at corners.
+   Use **Reverse direction** to change which way it moves. A sliding gate opens where its leaf has room: by a corner
+   or by another gate it goes the other way on its own, and the switch is off. Short of room on both sides, the leaf
+   folds as a telescopic one does, and never passes the corner.
+   Choose **Delete** to remove the selected gate.
+5. In **Ground cover**, drag a sample onto the plot, on the plan or in 3D: it becomes a patch of 3 by 3 m, or
+   smaller where there is less room. Dropped on a patch, it changes that patch. For any other shape, choose a sample
+   and **Draw patch**. Tap out a path, a patio or a planting bed and press **Done**. Drag a patch to move it, in 3D
+   too. Select it to see its area, change its finish, drag a corner or delete it.
+   Later patches cover earlier ones.
+6. In **Garden**, choose a category and drag a model onto the plot, on the plan or in 3D. Or tap the model,
+   then its place. With a finger, drag the model sideways, or hold it a moment and then drag it any way.
+   **Leisure** includes pools, benches, swings and loungers. **Planting** includes trees, hedges and
+   garden ornaments. **Kitchen** includes the grill and picnic table. **Structures** includes shelters,
+   a garage and a path. In **Planting**, tap once for each copy and press **Done**.
+   Drag a model to move it, on the plan or in 3D. There, hold a finger on it for a moment first: a
+   finger that moves at once turns the view. Select it to set **Scale** (30–300 percent) or **Rotation** in degrees,
+   add another with **Add** or delete it. Use **Back** to return to the models.
+   A plant keeps its individual shape when moved or reopened.
+   You can link the **Garden fountain** to a Home Assistant switch to show the jets while the pump runs.
+   The first tile, **Add custom model from photos**, makes a model of your own garden thing. Your models stand after it,
+   in the category you made them in; those made in **Furniture** are in **Leisure**. One made to show a reading has
+   **Sensor or switch (optional)** in its panel. See
+   [Add a model of your own from photos](furniture.md#add-a-model-of-your-own-from-photos).
+
+**Undo** and **Redo** work on the draft. **Apply** saves the changes in one step. **Cancel** discards the draft.
+**Delete plot** asks before removing the boundary, gates, ground cover and garden objects. Pieces placed from [Furniture](furniture.md#furnish-the-garden) stay where they are.
+
+### Link a gate
+
+Select the gate. With no link, **Open** sets its position as a percentage. In Home Assistant,
+choose a cover for its opening percentage or a binary sensor for open and closed. An unavailable signal holds
+the last displayed position, initially closed. The picture illustrates the reported state. To check the
+actual position use the device. In [the dashboard](dashboard.md), tap a linked gate to open its Home
+Assistant controls. Editing a gate sends no commands.
+
+## Light the facade
+
+1. Open **Environment** and expand **Facade lighting**. All the walls are visible even before you add a roof.
+2. Drag a fitting onto the outside of a wall in 3D. Or pick it, then tap a free spot there. Avoid windows, doors, railings and corners.
+   The light faces out and follows that wall when it moves. On a house with several floors, tap at the intended
+   floor. **Night preview** shows the spill on the wall. Enable **Lamps light the rooms** in the picture settings
+   to see the light on nearby surfaces.
+3. Select a fitting by tapping it or choosing its entry below the pictures. Drag it on the wall, or choose **Move**
+   and tap another wall. **Height above floor** measures to the centre of its wall plate. If a wall goes away,
+   select the entry to place the light again or **Delete** it.
+
+**Cylinder up/down light** and **Square wall light** spread light in both directions. **Vertical light bar**
+and **Classic wall lantern** cast a softer glow. **Wall uplight** starts at the foot of the wall.
+**Under-eave LED strip** starts near the top. Set its **Length** to cover more of the wall.
+
+For **Directional wall spot**, **LED floodlight**, **Motion floodlight** and **Twin floodlight**, use **Aim in 3D**
+and tap the target on a surface or the ground in front. The twin has a separate control for each head.
+Adjust **Horizontal angle**, **Vertical angle** and **Beam angle**. The first two adjustable heads cast shadows.
+**Light range**, **Light intensity** and **Body color** change the 3D view. **Brightness**, **Color temperature**
+and **Light color** are available for settings the lamp does not report.
+
+Choose **Light or relay** to link a Home Assistant light or switch. The light shines by default until linked.
+On a **Motion floodlight**, **Motion** links a separate binary sensor. Its indicator turns red when it senses
+movement. Set any automation that switches the light in Home Assistant. The editor sends no commands as you
+aim or adjust a fitting. Open [the dashboard](dashboard.md) or **Preview** to switch it.
+
 ## Put a roof on
 
 1. Open **Environment** in the row of steps at the top, after **Sensors**. On a narrow screen the steps show only their
@@ -211,7 +318,7 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet are in the wa
   cannot be loaded (for example offline), the roof's panel says **Could not load the roof: check the connection and try
   again**, with **Try again**, which asks for the file again at once.
 - An AI build does not make the roof. Later rounds of the same build keep your roof.
-- Not there yet: chimneys, dormers and roof windows, a choice of facade colour, and the garden or plot around the house.
+- Not there yet: chimneys, dormers and roof windows, and a choice of facade colour.
 - In the plan file the roof is `roof` (see [the plan format](../plan-format.md)).
 
 ## Questions

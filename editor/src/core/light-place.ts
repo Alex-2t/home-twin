@@ -3,6 +3,7 @@
 // same kind there — a pendant of a pendant, a floor lamp of a floor lamp, a table lamp of a table lamp — with its spot,
 // height, shade and body colour, instead of standing beside it as a second fitting. With no such lamp it is placed by its
 // guess, as before (fixtures.ts placeForm).
+import {mountedInGarden} from './garden-lights.ts';
 import {formFor, lampCell, guessForm, placeForm, center} from './fixtures.ts';
 import type {LampCell} from './fixtures.ts';
 import {pointIn} from './geometry.ts';
@@ -170,7 +171,7 @@ export function autoPlace(plan: LightPlan): number {
   let placed = 0;
   // a copy: a light taking a seen lamp's place takes that lamp out of the list
   for (const light of [...plan.lights]) {
-    if (light.placed || light.skip) continue;
+    if (light.placed || light.skip || mountedInGarden(plan, light)) continue;
     const cell = lampCell(plan, light);
     if (!cell) continue;
     const guess = guessForm(light);

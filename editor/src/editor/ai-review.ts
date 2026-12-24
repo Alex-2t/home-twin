@@ -42,6 +42,7 @@ import {
 } from './ai-pins.ts';
 import type {EarlierRound, ListedPin, Pin, PinHit, PinNotes, PinRound, ReportView} from './ai-pins.ts';
 import {shortStairsSpots, unsureWindowSpots} from './ai-plan-check.ts';
+import {shrinkPhoto} from './photo-shrink.ts';
 import type {CanvasPoint, Editor, ModeId, Pane} from './editor-types.ts';
 import type {HaArea, Outline, Plan} from '../core/types.ts';
 
@@ -689,23 +690,6 @@ export function openReview(
     );
   }
 
-  // A photo made smaller before it goes (a phone's photo is many megabytes); one the browser cannot read goes as it is.
-  async function shrink(file: File): Promise<Blob> {
-    try {
-      const bitmap = await createImageBitmap(file, {imageOrientation: 'from-image'});
-      const k = Math.min(1, PHOTO_PIXELS / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(bitmap.width * k);
-      canvas.height = Math.round(bitmap.height * k);
-      // A new canvas always gives its 2D context.
-      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      bitmap.close?.();
-      return (await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85))) || file;
-    } catch {
-      return file;
-    }
-  }
-
   async function addPhotos(pin: Pin | undefined, files: Iterable<File>): Promise<void> {
     if (!pin) return;
     const pictures = [...files].filter(isPicture);
@@ -718,10 +702,10 @@ export function openReview(
         uploading.set(pin, (uploading.get(pin) || 0) + 1);
         renderThumbs();
         try {
-          const name = await upload(await shrink(file), 'photo');
+          const name = await upload(await shrinkPhoto(file, PHOTO_PIXELS), 'photo');
           pin.photos.push(name);
         } catch (e) {
-          // upload and shrink fail with an Error.
+          // upload fails with an Error.
           photoError(t('Could not add the photo: {0}', (e as Error).message));
         } finally {
           // Counted above, before the upload.

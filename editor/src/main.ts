@@ -12,6 +12,7 @@ import {watchFixes} from './editor/ai-fix.ts';
 import {offerFixWithAi} from './editor/ai-after.ts';
 import {keepPlanOnAccount} from './editor/account-plan.ts';
 import {offerProblemReports} from './editor/report-problem.ts';
+import {offerCustomModels} from './editor/custom-models.ts';
 import {startVisits} from './editor/visits.ts';
 import {localizeDemo} from './i18n/demo-names.ts';
 import {getLang} from './i18n/i18n.ts';
@@ -70,8 +71,8 @@ linkWindows(ha, ed);
 // serves this page), with the build on its way if there is one; ?build=<id> opens that build's progress, ?ai=new the upload.
 // Back from the checkout (?payment_id=…) the payment is counted on the account, then the page it left opens again (D-086,
 // D-088); back from a sign-in with Google or GitHub, the same page opens signed in.
-aiService().then(ok => {
-  if (!ok) return;
+aiService().then(service => {
+  if (!service) return;
   ed.flows.offerAi(card => aiStartCard(ed, card));
   // "Report a problem" beside "Saved": the same service takes the reports
   offerProblemReports(ed, {});
@@ -82,6 +83,8 @@ aiService().then(ok => {
   ed.flows.onAiAddress(page => {
     openAiBuild(ed, {id: page === 'upload' ? null : page.build, fromAddress: true});
   });
+  // "Add custom model from photos" in the catalogs: a model drawn from the user's photos (custom-models.ts)
+  if (service.models) offerCustomModels(ed, {api: '', inHa: false});
   // signed in on our site, your plan is kept on your account, to take into Home Assistant later (D-134)
   keepPlanOnAccount(ed);
   // a home taken from the AI build is offered the developer's fixes of its pins (D-129)

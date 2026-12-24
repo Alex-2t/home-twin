@@ -1,5 +1,8 @@
 // Furniture in 3D: size-driven furniture generators and Kenney models. Catalog data lives in catalog.ts.
 // Item coordinate system: origin on the floor at the center, width along X, depth along Z, facing +Z.
+import {isMountedLight} from './facade.ts';
+import {buildFacade} from './facade-3d.ts';
+import type {FacadeLight} from './types.ts';
 import {smartModels, gardenModels} from './accessories.ts';
 import {buildAccessory} from './accessory-model.ts';
 import {hangPrint, validPrint} from './wall-art.ts';
@@ -20,6 +23,7 @@ import {extractorBlades} from './extraction.ts';
 import {ladderBars, railSurface, RAIL_INSET, RAIL_RADIUS} from './towel-rail.ts';
 import {boilerDimensions, boilerGlass, boilerKnob, BOILER_CORNER} from './boiler-display.ts';
 import {convectorDimensions, HEATER_HEADER, HEATER_RADIUS} from './radiator-display.ts';
+import {livePlacesOf, samplePower} from './live-places-3d.ts';
 import {dressForPower} from './power-looks.ts';
 import type {PowerSpots} from './power-looks.ts';
 import type {SoftPiece} from './soft.ts';
@@ -43,6 +47,7 @@ import {
   surfaceDetail,
   surfaceMaterial,
   surfaceSize,
+  surfacesPending,
 } from './materials.ts';
 import {robotOnDock} from './vacuum-route.ts';
 import type {RunGeo, RunSide} from './runs.ts';
@@ -60,6 +65,7 @@ const isMesh = (object: THREE.Object3D): object is THREE.Mesh => (object as THRE
  * (runs.ts runGeo); curtains or a blind as far open as HA says (0–1).
  */
 export type Item3d = FurnitureItem & {
+  facade?: FacadeLight;
   geo?: RunGeo | null;
   open?: number;
   heading?: 1 | -1;
@@ -17014,18 +17020,28 @@ function partsObject(item: Item3d): THREE.Group {
   if (!P || checkItem(P).length) return plainBox(item);
   const {w = P.w, d = P.d, h = P.h} = item;
   const inner = new THREE.Group();
-  inner.add(buildItem(P, partMaterial));
+  const built = buildItem(P, partMaterial);
+  inner.add(built);
   // checked parts have their size, so an item without one takes theirs
   inner.scale.set(w / P.w, h / P.h, d / P.d);
+  // where it shows what Home Assistant tells of it: kept apart from the merging, as an appliance's on-look is
+  const places = livePlacesOf(inner, built, P, bake);
   const g = new THREE.Group();
   const b = bake(inner);
   b.position.y = zOf(item);
   g.add(b);
+  if (places) {
+    places.set(!!item.power?.on && item.power.ok, item.power);
+    g.userData.livePlaces = places;
+    g.userData.setPower = (on: boolean, power?: SwitchPower): void => places.set(on, power);
+    if (places.hasTurning()) g.userData.tickPower = (seconds: number): void => places.step(seconds);
+  }
   return g;
 }
 // An item in 3D, by its model. One item must not take the whole home down (D-095, 2026-11-14): a model this catalog does not
 // have, or one whose generator fails on this item's values (a variant or a colour from a newer editor), is a plain box of its size.
 export function makeObject(item: Item3d): THREE.Group {
+  if (isMountedLight(item)) return buildFacade(new THREE.Group(), item, bake);
   const c = byId(item.model);
   if (!c) return plainBox(item);
   try {
@@ -17083,6 +17099,8 @@ function modelObject(item: Item3d, c: Entry): THREE.Group {
 }
 // How long one turn of drawing the catalog's pictures may hold the page (ms): a few pictures a turn, the page answers between them.
 const THUMBNAIL_TURN_MS = 12;
+// How often the pictures that wait for the surfaces look whether they are decoded (ms).
+const SURFACES_LOOK_MS = 50;
 
 /** What a catalog picture is of: a card's key, its model, its variant and its size (catalog-cards.ts). */
 export interface ThumbnailSubject {
@@ -17095,6 +17113,19 @@ export interface ThumbnailSubject {
   h: number;
   /** Its colour, when not the model's. */
   color?: string;
+}
+
+/** Calls next once no surface's pictures are being decoded: at once if none are. */
+function whenSurfacesDecoded(next: () => void): void {
+  if (!surfacesPending()) {
+    setTimeout(next, 0);
+    return;
+  }
+  const look = setInterval(() => {
+    if (surfacesPending()) return;
+    clearInterval(look);
+    next();
+  }, SURFACES_LOOK_MS);
 }
 
 /**
@@ -17129,6 +17160,8 @@ export function drawThumbnails(
       h: subject.h,
       color: subject.color || entry?.color || 'oak',
       ...(subject.v ? {v: subject.v} : {}),
+      // a thing with a display is pictured with it lit
+      ...(subject.parts?.live ? {power: samplePower(subject.parts)} : {}),
     };
     const obj = makeObject(look as Item3d);
     scene.add(obj);
@@ -17146,15 +17179,31 @@ export function drawThumbnails(
     return picture;
   };
   let next = 0;
+  // Drawn while a surface's pictures were still being decoded: wood is black until they are, as when the page opens on the
+  // catalog. The drawing itself asks for them, so these are drawn once more as soon as all are there, before the rest: the
+  // first cards are the ones in view.
+  const waiting: ThumbnailSubject[] = [];
+  const nextSubject = (): ThumbnailSubject | undefined => {
+    if (waiting.length && !surfacesPending()) return waiting.shift();
+    const subject = subjects[next];
+    next += 1;
+    return subject;
+  };
   const turn = (): void => {
     const turnStart = performance.now();
-    while (next < subjects.length && performance.now() - turnStart < THUMBNAIL_TURN_MS) {
-      const subject = subjects[next];
-      next += 1;
-      onPicture(subject.key, drawOne(subject));
+    while (performance.now() - turnStart < THUMBNAIL_TURN_MS) {
+      const subject = nextSubject();
+      if (!subject) break;
+      const picture = drawOne(subject);
+      if (surfacesPending()) waiting.push(subject);
+      else onPicture(subject.key, picture);
     }
     if (next < subjects.length) {
       setTimeout(turn, 0);
+      return;
+    }
+    if (waiting.length) {
+      whenSurfacesDecoded(turn);
       return;
     }
     r.dispose();

@@ -1,5 +1,4 @@
 import {holidayPanel} from './holidays.ts';
-import {schemes, applyScheme, swatchHex} from '../core/interior.ts';
 import {weatherCondition} from '../look/weather.ts';
 import {icon as weatherIcon} from '../look/icons.ts';
 import {islandConditions, isIslandCondition} from '../core/dashboards.ts';
@@ -91,37 +90,9 @@ export function environmentPanel(ed: Editor, current: (id?: string) => Environme
     </div>
     </div>
     </details>
-    <details class="env-section" id="interior-section" name="home-twin-finishes">
-      <summary>${icon('down', 15)}<b>${esc(t('Interior style'))}</b></summary>
-      <div class="scheme-options">
-        <small>${esc(t('Applies to all floors and dashboards. Undo restores the previous finishes.'))}</small>
-        <div class="scheme-grid"></div>
-        <span role="status"></span>
-      </div>
-    </details>
     <div class="dash-actions"><button id="dash-preview">${icon('eye', 16)}${esc(t('Preview'))}</button>
     <button id="dash-publish" class="primary" hidden></button></div>
   </section>`);
-  const interiorSection = find<HTMLDetailsElement>(panel, '#interior-section');
-  interiorSection.ontoggle = () => ed.syncEnvironment();
-  const grid = find(panel, '.scheme-grid');
-  const schemeStatus = find(panel, '.scheme-options [role="status"]');
-  for (const scheme of schemes) {
-    const button = el('<button type="button"></button>');
-    const strip = el('<span aria-hidden="true"></span>');
-    for (const color of [scheme.wood, scheme.textile, scheme.accent]) {
-      const sample = el('<i></i>');
-      sample.style.background = swatchHex(color);
-      strip.append(sample);
-    }
-    button.append(strip, t(scheme.name));
-    button.onclick = () => {
-      applyScheme(ed.plan, scheme);
-      ed.commit();
-      schemeStatus.textContent = t('Applied · {0}', t(scheme.name));
-    };
-    grid.append(button);
-  }
   const dashboards = dashboardList(ed, current, apply);
   panel.prepend(dashboards.root);
   const {selected} = dashboards;
@@ -145,10 +116,6 @@ export function environmentPanel(ed: Editor, current: (id?: string) => Environme
   settingTip(
     find(sky, 'summary'),
     t('Drag the slider to keep a time. Set time and weather to Auto separately to follow your home.'),
-  );
-  settingTip(
-    find(interiorSection, 'summary'),
-    t('Change the colours and materials on every floor and dashboard. Furniture stays in place.'),
   );
   tip(find(display, '.dash-soon'), t('More display modes are coming.'));
   const heading = find(sky, 'summary b');
@@ -213,7 +180,6 @@ export function environmentPanel(ed: Editor, current: (id?: string) => Environme
   }
   let clockOwner = '';
   function sync() {
-    schemeStatus.textContent = '';
     const owner = JSON.stringify([ed.plan.id, selected()?.id]);
     if (clockOwner !== owner) {
       sky.open = false;
@@ -269,7 +235,6 @@ export function environmentPanel(ed: Editor, current: (id?: string) => Environme
   };
   return {
     sync,
-    interiorSection,
     panel,
     selected,
     syncBoard,

@@ -1,5 +1,7 @@
 // Validate a file before it replaces the current project. Geometry errors can be fixed in the editor;
 // an invalid structure must not turn into an empty saved plan, and a file of a newer format is refused (NewerPlanError, D-121).
+import {validYard} from './yard.ts';
+import {validFacadeLights} from './facade-spec.ts';
 import {validSignal} from './smart-state.ts';
 import {
   isIslandHolidays,
@@ -54,6 +56,8 @@ export function readPlan(text: string): Plan {
   optional(p, 'version', x => typeof x === 'number' && Number.isInteger(x) && x >= 0);
   // a file of a newer format: not opened, so it is not spoilt by an editor that does not know it; the user is told to update
   if (typeof p.version === 'number' && p.version > PLAN_VERSION) throw new NewerPlanError(p.version);
+  optional(p, 'facadeLights', validFacadeLights);
+  optional(p, 'yard', validYard);
   optional(p, 'units', x => x === 'm');
   optional(p, 'id', str);
   optional(p, 'name', x => typeof x === 'string');
