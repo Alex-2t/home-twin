@@ -1,6 +1,7 @@
 // The hands of the home seen at eye level (inside-view.ts): what a finger, a mouse, a trackpad and the keys ask for. A drag
 // turns the view as if holding the home; a pinch and the mouse wheel walk ahead and back; the keys walk and turn. A tap is
 // not here: look.ts reads it (look/model-tap.ts), a lamp under it is switched before anything else.
+import {NO_KEYS} from './eye-walk.ts';
 import type {WalkKeys} from './eye-walk.ts';
 
 /** What the hands ask of the view. */
@@ -24,14 +25,16 @@ const WHEEL_NOTCH_METRES = 0.55;
 const PINCH_DOUBLE_METRES = 2;
 const TRACKPAD_PINCH_METRES_PER_PX = 0.02;
 
-// By where the key is, not by its letter: the same keys on any keyboard layout.
+// By where the key is, not by its letter: the same keys on any keyboard layout. As in games: the arrows go where W A S D do,
+// two at once at 45°, Q and E turn, Shift hurries.
 const AHEAD = new Set(['KeyW', 'ArrowUp']);
 const BACK = new Set(['KeyS', 'ArrowDown']);
-const LEFT = new Set(['KeyA']);
-const RIGHT = new Set(['KeyD']);
-const TURN_LEFT = new Set(['ArrowLeft']);
-const TURN_RIGHT = new Set(['ArrowRight']);
+const LEFT = new Set(['KeyA', 'ArrowLeft']);
+const RIGHT = new Set(['KeyD', 'ArrowRight']);
+const TURN_LEFT = new Set(['KeyQ']);
+const TURN_RIGHT = new Set(['KeyE']);
 const WALKING = [AHEAD, BACK, LEFT, RIGHT, TURN_LEFT, TURN_RIGHT];
+const FAST = new Set(['ShiftLeft', 'ShiftRight']);
 // What takes the keys for itself: a field, a list, a slider, a lamp tile's dimmer and an air conditioner's dial, a dialog.
 const OWN_KEYS =
   'input, textarea, select, dialog, [contenteditable], [role="slider"], [data-dim], [data-ac-dial]';
@@ -78,7 +81,7 @@ export class EyeInput {
     this.presses.clear();
     this.turning = false;
     if (this.held.size) this.held.clear();
-    this.hands.hold({ahead: 0, right: 0, turn: 0});
+    this.hands.hold(NO_KEYS);
   }
 
   dispose(): void {
@@ -148,6 +151,11 @@ export class EyeInput {
 
   private keyDown(event: KeyboardEvent): void {
     if (!this.hands.active() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (FAST.has(event.code) && !this.held.has(event.code)) {
+      // Shift alone does nothing: it is left to the page too
+      this.held.add(event.code);
+      this.tellHeld();
+    }
     if (!WALKING.some(keys => keys.has(event.code))) return;
     const target = event.composedPath()[0];
     if (target instanceof Element && target.closest(OWN_KEYS)) return;
@@ -168,6 +176,7 @@ export class EyeInput {
       ahead: any(AHEAD) - any(BACK),
       right: any(RIGHT) - any(LEFT),
       turn: any(TURN_RIGHT) - any(TURN_LEFT),
+      fast: any(FAST) > 0,
     });
   }
 }

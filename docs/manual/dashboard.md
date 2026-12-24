@@ -170,15 +170,16 @@ His button then reads **View from above** and takes you back up; so do the panel
 have walked once in this browser, a room you opened has the button in words too, and a line under your feet tells how to
 walk. A room with no free floor to stand on cannot be stepped into.
 
-| What you want                 | Mouse or trackpad                                    | Touchscreen              | Keys            |
-| ----------------------------- | ---------------------------------------------------- | ------------------------ | --------------- |
-| Look around                   | drag, or swipe with two fingers                      | drag with one finger     | ← → turn        |
-| Walk to a place               | click the floor there                                | tap the floor there      | —               |
-| Walk up to a thing or a wall  | click it                                             | tap it                   | —               |
-| Walk ahead, back and sideways | mouse wheel or pinch: ahead and back                 | pinch: ahead and back    | W A S D, or ↑ ↓ |
-| Go up or down the stairs      | click the staircase, or the opening it comes through | tap the same             | walk on into it |
-| Go to another room            | click its floor through the doorway                  | tap it, or a room's chip | walk there      |
+| What you want                 | Mouse or trackpad                                    | Touchscreen              | Keys                   |
+| ----------------------------- | ---------------------------------------------------- | ------------------------ | ---------------------- |
+| Look around                   | drag, or swipe with two fingers                      | drag with one finger     | Q E turn               |
+| Walk to a place               | click the floor there                                | tap the floor there      | —                      |
+| Walk up to a thing or a wall  | click it                                             | tap it                   | —                      |
+| Walk ahead, back and sideways | mouse wheel or pinch: ahead and back                 | pinch: ahead and back    | W A S D, or the arrows |
+| Go up or down the stairs      | click the staircase, or the opening it comes through | tap the same             | walk on into it        |
+| Go to another room            | click its floor through the doorway                  | tap it, or a room's chip | walk there             |
 
+- Two keys at once walk at 45°, and Shift with them walks faster ([all the keys](keyboard.md#preview-and-the-dashboard)).
 - You walk round furniture and never through walls; you get to other rooms through their doorways. The panel shows the
   room you have come into.
 - A room's chip in the strip walks you to that room. When there is no way there, you are in it at once.

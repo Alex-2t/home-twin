@@ -2,9 +2,10 @@
 // half way along it, and reduced motion.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {EyeWalk, LEVEL_PITCH, halfTurn} from './eye-walk.ts';
+import {EyeWalk, LEVEL_PITCH, NO_KEYS, halfTurn} from './eye-walk.ts';
 import {CELL_M} from './floor-grid.ts';
 import {FREE} from './walk-map.ts';
+import type {WalkKeys} from './eye-walk.ts';
 import type {ClimbPoint} from './stairs.ts';
 import type {WalkMap} from './walk-map.ts';
 
@@ -95,18 +96,45 @@ test('the keys walk while they are held, and leave a way', () => {
   const walk = eyeAt();
   walk.walk([[2, 8]]);
   walk.step(FRAME_S);
-  walk.hold({ahead: 1, right: 0, turn: 0});
+  walk.hold({...NO_KEYS, ahead: 1});
   assert.ok(!walk.onWay());
   for (let i = 0; i < 60; i++) walk.step(FRAME_S);
   assert.ok(walk.eye.p[0] > 3, 'ahead is along x');
   near(walk.eye.p[1], 2, 0.1, 'and only there');
-  walk.hold({ahead: 0, right: 0, turn: 0});
+  walk.hold(NO_KEYS);
   assert.ok(untilStill(walk) < 1, 'let go, it stops soon');
   // to the right of someone looking along x is down the plan
   const from = walk.eye.p[1];
-  walk.hold({ahead: 0, right: 1, turn: 0});
+  walk.hold({...NO_KEYS, right: 1});
   for (let i = 0; i < 30; i++) walk.step(FRAME_S);
   assert.ok(walk.eye.p[1] < from - 0.2);
+});
+
+/** How far one gets by the keys in half a second from a standstill, metres, and which way: degrees to the left of ahead. */
+function wentBy(keys: Partial<WalkKeys>): {metres: number; degrees: number} {
+  const walk = eyeAt();
+  walk.place({p: [5, 5], z: 0, yaw: 0, pitch: LEVEL_PITCH});
+  walk.hold({...NO_KEYS, ...keys});
+  for (let i = 0; i < 30; i++) walk.step(FRAME_S);
+  const [x, y] = [walk.eye.p[0] - 5, walk.eye.p[1] - 5];
+  return {metres: Math.hypot(x, y), degrees: (Math.atan2(y, x) * 180) / Math.PI};
+}
+
+test('two keys at once walk at 45° between them, as fast as one', () => {
+  const alone = wentBy({ahead: 1}).metres;
+  const ways: Array<[number, number, number]> = [
+    [1, 1, -45],
+    [1, -1, 45],
+    [-1, 1, -135],
+    [-1, -1, 135],
+  ];
+  for (const [ahead, right, expected] of ways) {
+    const {metres, degrees} = wentBy({ahead, right});
+    near(degrees, expected, 0.5, `ahead ${ahead}, right ${right}`);
+    near(metres, alone, 0.01, 'no faster and no slower');
+  }
+  near(wentBy({ahead: 1, right: 1, fast: true}).metres / alone, 1.9, 0.01, 'hurrying');
+  assert.equal(wentBy({fast: true}).metres, 0, 'to hurry is not to go');
 });
 
 const STAIRS: ClimbPoint[] = [
@@ -124,7 +152,7 @@ test('a staircase is climbed whole, and the floor may change half way with no ju
   let before = 0;
   untilStill(walk, () => {
     // the keys and the wheel do not leave a staircase
-    walk.hold({ahead: walk.eye.z > 0.5 && !counted ? -1 : 0, right: 0, turn: 0});
+    walk.hold({...NO_KEYS, ahead: walk.eye.z > 0.5 && !counted ? -1 : 0});
     if (walk.climbing()) walk.push(-1);
     if (!counted && walk.eye.z > 1.5) {
       counted = 2.8;

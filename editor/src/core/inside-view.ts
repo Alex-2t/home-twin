@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {isStairs} from './catalog.ts';
 import {EyeInput} from './eye-input.ts';
 import {EyeLevel} from './eye-level.ts';
-import {EYE_HEIGHT_METRES, EyeWalk, LEVEL_PITCH} from './eye-walk.ts';
+import {EYE_HEIGHT_METRES, EyeWalk, LEVEL_PITCH, NO_KEYS} from './eye-walk.ts';
 import {STOREY_SLAB, pointIn} from './geometry.ts';
 import {outline as itemOutline} from './layout.ts';
 import {stairClimb} from './stairs.ts';
@@ -175,7 +175,7 @@ export class InsideView implements InsideControl {
   // the other floor has been asked for and is not built yet
   private awaited: {rise: number; since: number} | null = null;
   private room: string | null = null;
-  private keys: WalkKeys = {ahead: 0, right: 0, turn: 0};
+  private keys: WalkKeys = NO_KEYS;
   private hovered: [number, number] | null = null;
   private onThing = false;
   private lastStepAt = 0;
@@ -446,11 +446,20 @@ export class InsideView implements InsideControl {
     if (this.walk.climbing() || this.walk.onWay()) return;
     const way = this.stairsAt(this.walk.eye.p);
     if (!way) return;
-    const [aheadX, aheadY] = this.looking();
+    const [aheadX, aheadY] = this.goingTo();
     const [foot, next] = way.points;
     const along: Vector = [next.p[0] - foot.p[0], next.p[1] - foot.p[1]];
     const length = Math.hypot(along[0], along[1]) || 1;
     if ((along[0] * aheadX + along[1] * aheadY) / length > FOOT_FACING) this.startClimb(way);
+  }
+
+  /** Which way the keys held walk, on the plan: a vector 1 m long; none held (the wheel): the way one looks. */
+  private goingTo(): Vector {
+    const {ahead, right} = this.keys;
+    const [lookX, lookY] = this.looking();
+    const both = Math.hypot(ahead, right);
+    if (!both) return [lookX, lookY];
+    return [(lookX * ahead + lookY * right) / both, (lookY * ahead - lookX * right) / both];
   }
 
   /** The staircase whose first step is right by this spot. */

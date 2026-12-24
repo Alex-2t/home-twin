@@ -16,12 +16,19 @@ export interface Eye {
   pitch: number;
 }
 
-/** What the keys held ask for, each −1 to 1: ahead, to the right, turning to the right. */
+/** What the keys held ask for, each −1 to 1: ahead, to the right, turning to the right; fast: to hurry. */
 export interface WalkKeys {
   ahead: number;
   right: number;
   turn: number;
+  fast: boolean;
 }
+
+/** No key held. */
+export const NO_KEYS: Readonly<WalkKeys> = {ahead: 0, right: 0, turn: 0, fast: false};
+
+/** How fast one goes by the keys now: shares of a walking pace, and of the pace of turning. */
+type Pace = Omit<WalkKeys, 'fast'>;
 
 /** How a way is walked. */
 export interface WayOptions {
@@ -46,6 +53,8 @@ export const LEVEL_PITCH = (-6 * Math.PI) / 180;
 
 const MOST_PITCH = (80 * Math.PI) / 180;
 const KEY_SPEED_M_S = 2;
+// Hurrying, so many times faster: through a large home in seconds.
+const FAST_TIMES = 1.9;
 const KEY_TURN_RAD_S = 1.7;
 // How fast the walk and the look come to what is asked for: most of the way in a tenth of a second.
 const START_STOP_PER_S = 12;
@@ -101,7 +110,7 @@ export class EyeWalk {
   declare private floor: () => WalkMap | null;
   declare private reducedMotion: () => boolean;
   declare private keys: WalkKeys;
-  declare private velocity: WalkKeys;
+  declare private velocity: Pace;
   declare private asked: {yaw: number; pitch: number};
   declare private pushed: number;
   declare private way: Way | null;
@@ -110,7 +119,7 @@ export class EyeWalk {
     this.floor = floor;
     this.reducedMotion = reducedMotion;
     this.eye = {p: [0, 0], z: 0, yaw: 0, pitch: LEVEL_PITCH};
-    this.keys = {ahead: 0, right: 0, turn: 0};
+    this.keys = NO_KEYS;
     this.velocity = {ahead: 0, right: 0, turn: 0};
     this.asked = {yaw: 0, pitch: LEVEL_PITCH};
     this.pushed = 0;
@@ -126,7 +135,7 @@ export class EyeWalk {
 
   /** Stops where it is. */
   stop(): void {
-    this.keys = {ahead: 0, right: 0, turn: 0};
+    this.keys = NO_KEYS;
     this.velocity = {ahead: 0, right: 0, turn: 0};
     this.pushed = 0;
     this.way = null;
@@ -273,10 +282,11 @@ export class EyeWalk {
 
   private stepKeys(dt: number): void {
     const settle = 1 - Math.exp(-dt * START_STOP_PER_S);
-    const {velocity, keys} = this;
+    const {velocity} = this;
+    const asked = paceOf(this.keys);
     for (const key of ['ahead', 'right', 'turn'] as const) {
-      velocity[key] += (keys[key] - velocity[key]) * settle;
-      if (keys[key] === 0 && Math.abs(velocity[key]) < 0.02) velocity[key] = 0;
+      velocity[key] += (asked[key] - velocity[key]) * settle;
+      if (asked[key] === 0 && Math.abs(velocity[key]) < 0.02) velocity[key] = 0;
     }
     if (velocity.turn) this.asked.yaw -= velocity.turn * KEY_TURN_RAD_S * dt;
     // the wheel's steps: walked most of the way at once, the rest slower
@@ -284,9 +294,8 @@ export class EyeWalk {
     if (Math.abs(this.pushed) < 0.01) pushedNow = this.pushed;
     this.pushed -= pushedNow;
     if (this.climbing()) return;
-    const diagonal = Math.max(1, Math.hypot(velocity.ahead, velocity.right));
-    const ahead = (velocity.ahead / diagonal) * KEY_SPEED_M_S * dt + pushedNow;
-    const right = (velocity.right / diagonal) * KEY_SPEED_M_S * dt;
+    const ahead = velocity.ahead * KEY_SPEED_M_S * dt + pushedNow;
+    const right = velocity.right * KEY_SPEED_M_S * dt;
     if (!ahead && !right) return;
     const floor = this.floor();
     if (!floor) return;
@@ -308,6 +317,13 @@ export class EyeWalk {
       this.eye[key] = Math.abs(left) < STILL ? this.asked[key] : this.eye[key] + left * settle;
     }
   }
+}
+
+/** The pace the keys ask for: ahead and to the side at once go at 45° between them, and no faster than one of them. */
+function paceOf({ahead, right, turn, fast}: WalkKeys): Pace {
+  const both = Math.hypot(ahead, right) || 1;
+  const times = (fast ? FAST_TIMES : 1) / both;
+  return {ahead: ahead * times, right: right * times, turn};
 }
 
 /** How far two points of a way are apart, metres. */

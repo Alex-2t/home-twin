@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HOMES} from '../../demo/homes.ts';
 import {isStairs} from './catalog.ts';
+import {CELL_M} from './floor-grid.ts';
 import {pointIn, wallsAt} from './geometry.ts';
 import {outline} from './layout.ts';
 import {migrate} from './plan.ts';
@@ -13,6 +14,8 @@ import {planWalls} from './plan-scene.ts';
 import {stairClimb} from './stairs.ts';
 import {storeyBelow, storeyFurniture, storeysOf, withStoreyShown} from './storeys.ts';
 import {
+  BLOCKED,
+  FREE,
   clearestLook,
   seesFar,
   sightOutline,
@@ -211,5 +214,44 @@ test('what one sees is drawn up to the walls, never through one, and no farther 
           assert.ok(!crossed, `${home.id}, ${name}, ${room.id}: seen through a wall`);
         }
       }
+  }
+});
+
+test('along a wall one goes evenly: neither off it nor to a stop', () => {
+  const cells = 80;
+  const count = cells * cells;
+  const ground = new Uint8Array(count).fill(FREE);
+  // the wall: everything under y = 1
+  ground.fill(BLOCKED, 0, cells * (1 / CELL_M));
+  const map: WalkMap = {
+    x0: 0,
+    y0: 0,
+    cols: cells,
+    rows: cells,
+    ground,
+    free: ground.map(kind => (kind === FREE ? 1 : 0)),
+    standable: ground.map(kind => (kind === FREE ? 1 : 0)),
+    weight: new Float32Array(count).fill(1),
+    room: new Int16Array(count),
+    part: new Int32Array(count),
+  };
+  for (const degrees of [10, 25, 38, 45, 52, 65]) {
+    const into = (-degrees * Math.PI) / 180;
+    const move: Point = [Math.cos(into) * STEP_METRES, Math.sin(into) * STEP_METRES];
+    let at: Point = [0.5, 1.01];
+    // up to the wall first
+    for (let i = 0; i < 5; i++) at = stepOnFloor(map, at, move);
+    const [from] = at;
+    const steps = 20;
+    for (let i = 0; i < steps; i++) {
+      const to = stepOnFloor(map, at, move);
+      assert.ok(
+        Math.abs(to[1] - at[1]) < 0.0015,
+        `into it at ${degrees}°: ${to[1] - at[1]} m off it at a step`,
+      );
+      at = to;
+    }
+    const share = (at[0] - from) / (steps * move[0]);
+    assert.ok(share > 0.97 && share < 1.03, `into it at ${degrees}°: ${share} of the way along`);
   }
 });

@@ -229,6 +229,10 @@ function placeItem(
 
 // A step into something slides along it: the ways tried beside the one asked for, degrees off it.
 const SLIDES = [0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75];
+const SLIDE_APART_DEGREES = 15;
+// Between two of them the least turn aside is found by halving, so often: to a quarter of a degree. Along a wall one then goes
+// evenly, not off it and against it again.
+const SLIDE_HALVINGS = 6;
 
 const groundAt = (map: WalkMap, point: Point): number => {
   const cell = cellOf(map, point);
@@ -244,11 +248,25 @@ export function stepOnFloor(map: WalkMap, from: Point, move: Vector): Point {
   if (length < 1e-6) return from;
   const ground = groundAt(map, from);
   const heading = Math.atan2(move[1], move[0]);
-  for (const degrees of SLIDES) {
+  const turnedAside = (degrees: number): Point | null => {
     const off = (degrees * Math.PI) / 180;
     const reach = length * Math.cos(off);
     const to: Point = [from[0] + Math.cos(heading + off) * reach, from[1] + Math.sin(heading + off) * reach];
-    if (openStep(map, from, to, ground)) return to;
+    return openStep(map, from, to, ground) ? to : null;
+  };
+  for (const degrees of SLIDES) {
+    let step = turnedAside(degrees);
+    if (!step) continue;
+    if (degrees === 0) return step;
+    let open = degrees;
+    let shut = degrees - Math.sign(degrees) * SLIDE_APART_DEGREES;
+    for (let i = 0; i < SLIDE_HALVINGS; i++) {
+      const middle = (open + shut) / 2;
+      const nearer = turnedAside(middle);
+      if (nearer) [step, open] = [nearer, middle];
+      else shut = middle;
+    }
+    return step;
   }
   return from;
 }
