@@ -7,11 +7,11 @@ import {DOOR_LEAF} from './door-leaf.ts';
 import type {Doorway} from './door-leaf.ts';
 import {openingOut} from './geometry.ts';
 import type {LeafSurroundings} from './leaf-driver.ts';
-import {planWalls} from './plan-scene.ts';
+import {planWalls, windowsBelow} from './plan-scene.ts';
 import {migrate} from './plan.ts';
 import {WINDOW_SASH, hangSashes, opensOutOfRoom, windowParts} from './window-sash.ts';
 import {windowSashes} from './window-sash3d.ts';
-import type {Outline, PlacedOpening, Plan, Point} from './types.ts';
+import type {HaDevice, HassEntityState, Outline, PlacedOpening, Plan, Point} from './types.ts';
 
 // a window along x in a wall whose faces are 5 and 20 cm from its line; its room is north of it (y up)
 const windowOf = (width: number): Doorway => ({
@@ -162,4 +162,28 @@ test('a tilted window leans into the room by its top', () => {
   const lean = Math.sin(THREE.MathUtils.degToRad(WINDOW_SASH.tiltDegrees)) * (2.4 - 0.85);
   assert.ok(Math.abs(reach - lean) < 0.06, `${reach} m, not ${lean}`);
   assert.ok(boxOf(facade).max.y <= 2.4 + 1e-6);
+});
+
+test('the whole home: the windows of the floors under the top one follow their own sensors', () => {
+  const plan = home();
+  const sensorOn = (entity: string) => [{id: 'd1', entity, opening: 'street'}];
+  const ground = {...plan, id: 'ground', name: 'Ground floor', level: 0};
+  // each floor numbers its openings by itself: the same id is another window upstairs
+  const upstairs = migrate({
+    ...structuredClone(plan),
+    storey: {id: 'top', name: 'Upper floor', level: 1},
+    devices: sensorOn('binary_sensor.top'),
+    storeys: [{...structuredClone(ground), devices: sensorOn('binary_sensor.ground')}],
+  } as unknown as Parameters<typeof migrate>[0]);
+  const states: Record<string, string> = {'binary_sensor.top': 'off', 'binary_sensor.ground': 'on'};
+  const ha = {
+    devices: () =>
+      Object.keys(states).map(
+        entity => ({entity, name: entity, area: null, domain: 'binary_sensor', cls: 'window'}) as HaDevice,
+      ),
+    entity: (entity: string) => ({state: states[entity], attributes: {}}) as HassEntityState,
+  };
+  assert.deepEqual(windowsBelow(upstairs, ha), [
+    {floor: 'ground', windows: [{opening: 'street', open: true}]},
+  ]);
 });

@@ -90,6 +90,7 @@ import {
   lowerStoreys,
   lowerStoreysKey,
   litRoomsBelow,
+  windowsBelow,
   planWalls,
   wallsKey,
   planFurniture,
@@ -804,6 +805,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     view?: string;
     below?: string;
     belowLit?: string;
+    belowWindows?: string;
     presence?: string;
   } = {
     walls: '',
@@ -1005,6 +1007,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         if (bk !== keys.below) {
           keys.below = bk;
           keys.belowLit = '';
+          keys.belowWindows = '';
           ed.view.setBelow(lowerStoreys(plan, whole));
           if (keys.walls !== 'empty') keys.walls = '';
         }
@@ -1019,6 +1022,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
           if (lk !== keys.belowLit) {
             keys.belowLit = lk;
             ed.view.setBelowLit?.(lit);
+          }
+          const windows = windowsBelow(plan, ha);
+          const windowsKey = JSON.stringify(windows);
+          if (windowsKey !== keys.belowWindows) {
+            keys.belowWindows = windowsKey;
+            ed.view.setBelowWindows(windows);
           }
         }
       }

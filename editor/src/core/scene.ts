@@ -36,7 +36,7 @@ import {doorMaterial, grainAcross} from './door-material.ts';
 import {doorLeaves} from './door-leaf3d.ts';
 import {windowSashes} from './window-sash3d.ts';
 import {solarSign, type SolarSign, type SolarSignText} from './solar-sign.ts';
-import type {LeafSurroundings} from './leaf-driver.ts';
+import type {DrivenLeaves, LeafSurroundings} from './leaf-driver.ts';
 import {DOOR_BELOW_MIDDLE, bestDoorAngle, doorAngles, doorFrame} from './door-view.ts';
 import type {DoorAngle} from './door-view.ts';
 import type {DoorLeafState} from './door-leaf.ts';
@@ -308,6 +308,8 @@ export interface SceneView {
    * warm, as a lit room does (their lamps are not drawn: the light the 3D view has is the floor shown's).
    */
   setBelowLit(rooms: string[]): void;
+  /** The windows with a window sensor on the floors drawn whole under the one shown: framed and opening as its own are. */
+  setBelowWindows(list: StoreyWindows[]): void;
   /** The rooms someone is in now (core/presence.ts): their floors glow softly; []: none. */
   setPresence(rooms: string[], heated?: string[]): void;
   /** The walls, the floors and the glass; null: an empty scene. */
@@ -427,6 +429,12 @@ export interface LowerStorey {
       shownLabel: {name: string; x: number; y: number};
     };
   };
+}
+
+/** The windows with a window sensor of a floor under the one shown (plan-scene.ts windowsBelow), by the floor's id. */
+export interface StoreyWindows {
+  floor: string;
+  windows: DoorLeafState[];
 }
 
 /**
@@ -1637,6 +1645,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   /** The floors drawn whole under the shown one (LowerStorey.whole), by id: their group and rooms, for a room's glow. */
   const wholeFloors = new Map<string, {group: THREE.Group; rooms: Room[]; covered: boolean}>();
+  /** The sashes of those floors' windows with a window sensor, by the floor's id. */
+  const belowSashes = new Map<string, DrivenLeaves>();
+  function setBelowWindows(list: StoreyWindows[]): void {
+    for (const {floor, windows} of list) belowSashes.get(floor)?.setStates(windows, reducedMotion());
+  }
   const furnitureModels = new FurnitureModels(8 * 1024 * 1024);
   const lowerModels: THREE.Group[] = [];
   function lowerModel(item: Item3d): THREE.Group {
@@ -1772,6 +1785,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       below.add(group);
       lowest = Math.min(lowest, storey.y);
     }
+    for (const floor of [...belowSashes.keys()]) if (!wholeFloors.has(floor)) belowSashes.delete(floor);
     // The selected floor always has y=0. Rebase the camera by the same amount as
     // the ground so the island stays at the same pixel when floors are swapped.
     if (landscapeView) {
@@ -1844,7 +1858,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   /**
    * A floor under the one shown, drawn whole (the whole home seen at once): its rooms' floors as the floor shown has them,
-   * its walls and facades, its windows' glass, its staircases and furniture; no ceiling, so it is seen into from above.
+   * its walls and facades, its windows, its staircases and furniture; no ceiling, so it is seen into from above.
    * Never picked: the floor shown is the one to work on.
    */
   function dressedStorey(
@@ -1880,25 +1894,45 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const rail of walls.glassRails || []) glassRail(rail, group);
     // the building's mass under what the floors over it reach past it (stacked)
     if (storey.filler) add(prism(storey.filler, -STOREY_SLAB, walls.height), belowWallMat);
+    const facades = new Map<FacadeSideId, THREE.Group>();
     for (const s of walls.sides) {
       const grp = new THREE.Group();
       group.add(grp);
+      facades.set(s.id, grp);
       belowSides.push({grp, out: OUT[s.id]});
       for (const b of s.bands)
         add(prism(b.mp, b.bottom, b.top), [b.last ? capMat : facadeMat, facadeMat], grp);
     }
+    const facadeOf = (index: number): THREE.Group | undefined => {
+      const side = walls.openingSide[index];
+      return side ? facades.get(side) : undefined;
+    };
+    const panes = new Map<string, THREE.Object3D>();
     storey.openings.forEach((o, i) => {
       if (o.kind !== 'window' && !o.glass) return;
       const length = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
       const bottom = o.bottom!;
       const top = o.top!;
-      const side = walls.openingSide[i];
-      const parent = (side && belowSides[walls.sides.findIndex(each => each.id === side)]?.grp) || group;
-      const pane = add(new THREE.PlaneGeometry(length, top - bottom), glassMat, parent)!;
+      const pane = add(new THREE.PlaneGeometry(length, top - bottom), glassMat, facadeOf(i) ?? group)!;
       pane.position.set((o.a[0] + o.b[0]) / 2, (bottom + top) / 2, -(o.a[1] + o.b[1]) / 2);
       pane.rotation.y = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]);
+      panes.set(o.id, pane);
     });
-    for (const item of [...storey.stairs, ...whole.items]) {
+    const standing = [...storey.stairs, ...whole.items];
+    const floorSashes = belowSashes.get(whole.id) ?? windowSashes();
+    belowSashes.set(whole.id, floorSashes);
+    floorSashes.rebuild({
+      rooms: whole.rooms,
+      openings: storey.openings,
+      home: group,
+      facadeOf,
+      lookOf: () => null,
+      faceOf: (opening, outOfRoom, out) => doorFace(opening, outOfRoom, out, walls),
+      isClear: (sash, opening) => clearForLeaf(sash, opening, walls, whole.rooms, standing),
+      stillPane: id => panes.get(id),
+      glass: glassMat,
+    });
+    for (const item of standing) {
       const object = placedBelow(item);
       object.traverse(o => {
         if (isMesh(o)) o.castShadow = o.receiveShadow = true;
@@ -4676,9 +4710,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const plane of o.planes) plane.scale.set(o.cv.width / LPX, o.cv.height / LPX, 1);
   }
   // How far the wall's face is from its middle line at c along dir, at height y (null: no wall there, or no room beyond it).
-  function faceAt(c: Point, dir: Vector, y: number): number | null {
-    if (!plan2dNow) return null;
-    const bands = [...plan2dNow.interior, ...plan2dNow.sides.flatMap(side => side.bands)].filter(
+  function faceAt(c: Point, dir: Vector, y: number, walls: WallPlan | null = plan2dNow): number | null {
+    if (!walls) return null;
+    const bands = [...walls.interior, ...walls.sides.flatMap(side => side.bands)].filter(
       band => band.bottom <= y && band.top > y,
     );
     const inWall = (q: Point): boolean => bands.some(band => inMP(q, band.mp));
@@ -4686,7 +4720,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       const q: Point = [c[0] + dir[0] * d, c[1] + dir[1] * d];
       if (inWall(q)) continue;
       // past the face: a room's side only, not the street
-      return inMP(q, plan2dNow.footprint) ? d : null;
+      return inMP(q, walls.footprint) ? d : null;
     }
     return null;
   }
@@ -4760,14 +4794,19 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let garagesSteppedAt = 0;
   // the face of the wall a door stands against is found above the opening, where the wall goes on
   const FACE_PROBE_ABOVE_M = 0.05;
-  // How far the wall's face is from an opening's line, out of its room or into it.
-  function doorFace(opening: PlacedOpening, outOfRoom: Vector, out: boolean): number {
+  // How far the wall's face is from an opening's line, out of its room or into it; `walls`: its floor's, the shown one's if not given.
+  function doorFace(
+    opening: PlacedOpening,
+    outOfRoom: Vector,
+    out: boolean,
+    walls: WallPlan | null = plan2dNow,
+  ): number {
     const top = opening.top ?? OPENING.door.top;
     const into: Vector = out ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
     const middle: Point = [(opening.a[0] + opening.b[0]) / 2, (opening.a[1] + opening.b[1]) / 2];
     // no wall above it (a door up to the ceiling): the wall's usual faces from the room's edge
     const usualFace = out ? WALL.outer - WALL.inner : WALL.inner;
-    return faceAt(middle, into, top + FACE_PROBE_ABOVE_M) ?? usualFace;
+    return faceAt(middle, into, top + FACE_PROBE_ABOVE_M, walls) ?? usualFace;
   }
   function buildGarageDoors(
     roomList: Room[],
@@ -5347,7 +5386,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const covering = stepCovers();
     const lifting = stepGarageDoors();
     const doorsSwinging = leaves.step();
-    const windowsSwinging = sashes.step();
+    // every floor's sashes take their step
+    const windowsSwinging = [sashes, ...belowSashes.values()].map(each => each.step()).includes(true);
     const swinging = doorsSwinging || windowsSwinging;
     if (swinging) shadows.markChanged();
     const driving = stepRovers();
@@ -5643,6 +5683,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     focus,
     setBelow,
     setBelowLit,
+    setBelowWindows,
     set,
     setFurniture,
     setLights,

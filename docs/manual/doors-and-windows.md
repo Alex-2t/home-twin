@@ -243,8 +243,9 @@ In the plan file, doors and windows are in `openings` (`kind`, `bottom`, `top`, 
 - If your device is set to reduce motion, doors, windows and garage doors in 3D jump to their new position instead of
   moving.
 - A robot vacuum on the 3D does not mind doors: it may be drawn driving through a shut one.
-- With the floors of a home drawn stacked, only the floor you are on has these doors and windows; on the others, doors
-  are doorways and windows plain glass.
+- In a home of several floors seen all at once (**Outside** or **Side by side**), the windows with a sensor open and shut
+  on every floor. Doors with a sensor do so only on the top one: on the others they are doorways. With one floor
+  selected, the floors under it are plain blocks.
 - The **Bungalow** and **Detached house** examples have a garage door with an opener to try.
 - An [AI build](ai-build.md) adds doors and windows for you, with the way each door opens. You change them the same way
   as your own.

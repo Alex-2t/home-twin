@@ -43,6 +43,7 @@ import {
   lowerStoreys,
   lowerStoreysKey,
   litRoomsBelow,
+  windowsBelow,
 } from './core/plan-scene.ts';
 import type {WallsInput, WholeHomeLayout} from './core/plan-scene.ts';
 import {loadKenney} from './core/furniture3d.ts';
@@ -112,7 +113,17 @@ type SubscribePlan = (
 /** What a drawn part of the scene was last drawn from (JSON): the home view, the lights, the walls, the room mask. */
 type DrawnKeys = Partial<
   Record<
-    'view' | 'lights' | 'walls' | 'mask' | 'below' | 'belowLit' | 'roof' | 'solar' | 'presence' | 'devices',
+    | 'view'
+    | 'lights'
+    | 'walls'
+    | 'mask'
+    | 'below'
+    | 'belowLit'
+    | 'belowWindows'
+    | 'roof'
+    | 'solar'
+    | 'presence'
+    | 'devices',
     string
   >
 >;
@@ -507,10 +518,11 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     if (bk !== keys.below) {
       keys.below = bk;
       keys.belowLit = '';
+      keys.belowWindows = '';
       view.setBelow(lowerStoreys(plan, whole));
       keys.walls = '';
     }
-    if (whole) litBelow();
+    if (whole) liveBelow();
     const wk = wallsKey(plan);
     if (wk !== keys.walls) {
       keys.walls = wk;
@@ -582,8 +594,15 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     if (walls) view.set(walls.g, drawn.rooms, walls.ops, null, walls.looks);
     else keys.walls = '';
   }
-  // the whole home: the rooms of the floors under the top one with a lamp on, as the editor's Preview lights them
-  function litBelow(): void {
+  // the whole home: what Home Assistant's states change on the floors under the top one, as in the editor's Preview: which rooms
+  // have a lamp on, which windows are open
+  function liveBelow(): void {
+    const windows = windowsBelow(ed.plan, ha);
+    const windowsKey = JSON.stringify(windows);
+    if (windowsKey !== keys.belowWindows) {
+      keys.belowWindows = windowsKey;
+      view.setBelowWindows(windows);
+    }
     const lit = litRoomsBelow(ed.plan, lamp => {
       const state = lamp.entity ? ha.entity?.(lamp.entity) : null;
       return state ? state.state === 'on' : lamp.on !== false;
@@ -721,7 +740,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     }
     pendingState = false;
     live();
-    if (ed.wholeHome?.()) litBelow();
+    if (ed.wholeHome?.()) liveBelow();
     if (showNight()) look.refresh();
   }
   ha.onState(updateState);
