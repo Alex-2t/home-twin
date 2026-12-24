@@ -149,6 +149,15 @@ interface OwnHooks {
 // Kept the first time a mask covers a material: a new mask wraps these, not the previous mask.
 const ownHooks = new WeakMap<Material, OwnHooks>();
 
+// Each mask's shader text has a number, the same for the same text: it stands for the text in the materials' keys. three.js puts
+// a key together and looks it up each time it draws a curtain or another see-through thing with two sides, and the text is long.
+const maskNumbers = new Map<string, number>();
+function numberOfMask(shaderText: string): number {
+  const number = maskNumbers.get(shaderText) ?? maskNumbers.size;
+  maskNumbers.set(shaderText, number);
+  return number;
+}
+
 // A furniture finish can already be on a lit floor when a new style reuses
 // it for a curtain or textured cushion. Copy only the underlying surface.
 export function copySurfaceHooks(source: Material, target: Material): void {
@@ -432,6 +441,7 @@ export function installRoomLightMask(
   if (!chunk.includes(areaCall)) throw new Error('Unsupported Three.js area-light evaluation');
   chunk = chunk.replace(areaCall, `if(any(greaterThan(rectAreaLight.color,vec3(0.0)))) { ${areaCall} }`);
   const loopedChunk = withLoopedLights(chunk);
+  const maskNumber = numberOfMask(declarations);
   // The materials this mask has wrapped. A material is wrapped once; one shared by several meshes is not wrapped twice.
   const covered = new WeakSet<Material>();
   function cover(material: Material): void {
@@ -477,7 +487,7 @@ export function installRoomLightMask(
     };
     // what is drawn in its own way at eye level (inside-glsl.ts, mirrors.ts)
     const kind = ['sheer', 'mirror', 'shade'].filter(own => material.userData[own]).join('');
-    material.customProgramCacheKey = () => `${cacheKey}:${kind}:room-mask:${declarations}`;
+    material.customProgramCacheKey = () => `${cacheKey}:${kind}:room-mask:${maskNumber}`;
     material.needsUpdate = true;
   }
   function coverMesh(mesh: Mesh): void {

@@ -13,6 +13,35 @@ export const toShapes = (mp: MultiPolygon): THREE.Shape[] =>
     );
     return shape;
   });
+/**
+ * The lids of all the shapes together, then all their sides. three.js makes the two parts for each shape apart, and draws each
+ * part on its own: a wall cut by its windows into six pieces would be drawn in twelve goes instead of two.
+ */
+function gatherParts(geometry: THREE.BufferGeometry): void {
+  const parts = geometry.groups;
+  if (parts.length <= 2) return;
+  // a sort keeps the order of equal ones
+  const inOrder = [...parts].sort((a, b) => (a.materialIndex ?? 0) - (b.materialIndex ?? 0));
+  for (const attribute of Object.values(geometry.attributes)) {
+    const {array, itemSize} = attribute;
+    const before = array.slice();
+    let at = 0;
+    for (const {start, count} of inOrder) {
+      array.set(before.subarray(start * itemSize, (start + count) * itemSize), at);
+      at += count * itemSize;
+    }
+  }
+  geometry.clearGroups();
+  let start = 0;
+  for (const materialIndex of [0, 1]) {
+    const count = inOrder
+      .filter(part => part.materialIndex === materialIndex)
+      .reduce((sum, part) => sum + part.count, 0);
+    geometry.addGroup(start, count, materialIndex);
+    start += count;
+  }
+}
+
 /** A shape on the plan raised from one height to another, metres; null: nothing of it. */
 export function prism(mp: MultiPolygon, bottom: number, top: number): THREE.ExtrudeGeometry | null {
   if (!mp.length || top - bottom < 1e-4) return null;
@@ -23,6 +52,7 @@ export function prism(mp: MultiPolygon, bottom: number, top: number): THREE.Extr
   });
   g.rotateX(-Math.PI / 2);
   g.translate(0, bottom, 0);
+  gatherParts(g);
   return g;
 }
 

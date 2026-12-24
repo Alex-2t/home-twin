@@ -51,24 +51,22 @@ export class MaterialOrder {
 /** A mesh's place in the order, 0 the farthest from the camera. Asked for once for each mesh, as it is first drawn. */
 export type PlaceOf = (mesh: THREE.Mesh) => number;
 
-/** What a frame's drawing moved, to be put back: the meshes and where they were. */
-interface Moved {
-  meshes: THREE.Mesh[];
-  positions: number[];
-}
-
 /** Draws the scene's meshes in their order from now on. */
 export function drawInOrder(scene: THREE.Scene, placeOf: PlaceOf): void {
   const places = new WeakMap<THREE.Mesh, number>();
-  // a frame may be drawn within another's (a mirror's): the inner one puts back what it moved first
-  const drawing: Moved[] = [];
+  // what is moved now and where it was, three numbers each. A frame may be drawn within another's (a mirror's): `starts` tells
+  // where each one's own begin, the inner puts back what it moved first
+  const moved: THREE.Mesh[] = [];
+  const stoodAt: number[] = [];
+  const starts: number[] = [];
   const towardsCamera = new THREE.Vector3();
   const before = scene.onBeforeRender;
   scene.onBeforeRender = function (renderer, drawnScene, camera, ...rest) {
     before.call(this, renderer, drawnScene, camera, ...rest);
     const step = orderStep(camera);
-    towardsCamera.setFromMatrixColumn(camera.matrixWorld, 2).normalize();
-    const moved: Moved = {meshes: [], positions: []};
+    towardsCamera.setFromMatrixColumn(camera.matrixWorld, 2).normalize().multiplyScalar(step);
+    const {x, y, z} = towardsCamera;
+    starts.push(moved.length);
     scene.traverseVisible(object => {
       if (!isMesh(object)) return;
       let place = places.get(object);
@@ -78,21 +76,24 @@ export function drawInOrder(scene: THREE.Scene, placeOf: PlaceOf): void {
       }
       if (!place) return;
       const {elements} = object.matrixWorld;
-      moved.meshes.push(object);
-      moved.positions.push(elements[12], elements[13], elements[14]);
-      elements[12] += towardsCamera.x * step * place;
-      elements[13] += towardsCamera.y * step * place;
-      elements[14] += towardsCamera.z * step * place;
+      moved.push(object);
+      stoodAt.push(elements[12], elements[13], elements[14]);
+      elements[12] += x * place;
+      elements[13] += y * place;
+      elements[14] += z * place;
     });
-    drawing.push(moved);
   };
   const after = scene.onAfterRender;
   scene.onAfterRender = function (...drawn) {
-    const {meshes, positions} = drawing.pop() ?? {meshes: [], positions: []};
-    meshes.forEach((mesh, index) => {
-      const {elements} = mesh.matrixWorld;
-      [elements[12], elements[13], elements[14]] = positions.slice(index * 3, index * 3 + 3);
-    });
+    const start = starts.pop() ?? moved.length;
+    for (let i = start; i < moved.length; i++) {
+      const {elements} = moved[i].matrixWorld;
+      elements[12] = stoodAt[i * 3];
+      elements[13] = stoodAt[i * 3 + 1];
+      elements[14] = stoodAt[i * 3 + 2];
+    }
+    moved.length = start;
+    stoodAt.length = start * 3;
     after.apply(this, drawn);
   };
 }

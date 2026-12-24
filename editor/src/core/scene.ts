@@ -50,6 +50,8 @@ import type {DoorLeafState} from './door-leaf.ts';
 import {createRoomGlow} from './room-glow.ts';
 import {WallSlides, markWallBand} from './wall-slide.ts';
 import {MaterialOrder, drawInOrder} from './depth-order.ts';
+import {sendTablesOnce} from './sent-tables.ts';
+import {drawByProgram} from './program-order.ts';
 import {zOf, byId} from './catalog.ts';
 import {COVER_TRAVEL_MS} from './devices.ts';
 import type {GarageDoorState, VacuumSpot} from './devices.ts';
@@ -2504,6 +2506,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (root !== model && !isLower) return LAST_PLACE + orderIn(root, LAST_PLACES).placeOf(material);
     return (HOME_PLACES.get(material) ?? HOME_PLACE_OF_REST) + (isLower ? 0 : SHOWN_FLOOR_PLACE);
   });
+  const noteProgramsNow = drawByProgram(renderer, scene);
   const baseOBR = scene.onBeforeRender;
   const centroid = (p: Outline): Point =>
     p.reduce<Point>((s, v) => [s[0] + v[0] / p.length, s[1] + v[1] / p.length], [0, 0]);
@@ -5903,6 +5906,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (driving || swinging) sceneVersion += 1;
     const viewMoving = slides.busy || now - lastVisibleMoveAt < OCCLUSION_SETTLE_MS;
     const undress = slides.dress();
+    sendTablesOnce(renderer);
+    noteProgramsNow();
     if (eyeLevel) drawInside(viewMoving);
     else if (scenery) {
       expose(false);
