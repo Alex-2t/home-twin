@@ -12,14 +12,14 @@ DONE = [
     ("In Home Assistant", "the panel and the card"),
     ("AI build", "from a plan and a video"),
     ("Several floors", "houses, basements, attics"),
-    ("Devices in 3D", "doors, heating, air"),
+    ("Devices in 3D", "doors, windows, heating"),
     ("Roof and sky", "the house from outside"),
+    ("Garden and plot", "gates, outdoor lights"),
 ]
 HERE = ("Open beta", "for everyone")
 NEXT = [
-    ("More devices", "windows, locks, cameras"),
+    ("More devices", "locks, cameras"),
     ("Scan with your phone", "LiDAR, the home grows live"),
-    ("Garden and plot", "gates, outdoor lights"),
     ("Real sunlight", "the sun crosses the rooms"),
     ("The day, replayed", "scrub back through history"),
     ("Climate on the plan", "heat map, energy"),

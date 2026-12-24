@@ -41,6 +41,8 @@ Draw it over a photo of your plan, or let AI read the photo, and every light, do
 - Lights glow, doors and windows with a sensor open and shut, curtains move; heaters, fans and air conditioners show what they do. Temperature, humidity and CO₂ stand in their rooms, live.
 - Several floors with straight, L- and U-shaped and spiral staircases, terraces and balconies.
 - The house from outside: a gable, hip, shed or flat roof that follows your walls, a balcony or a porch with a roof of its own, solar panels with the power they make now and today's energy, solar water heating with the water's temperature, a garage door that lifts with your opener, and the Sky island, where the weather and the season are yours.
+- The plot around it: a fence with gates that open as yours do, paths, a garden and a pool, lamps on the outer walls and in the garden that light up with yours.
+- **Step inside**: walk through the rooms at the height of your eyes.
 
 **Control it**
 
@@ -52,6 +54,7 @@ Draw it over a photo of your plan, or let AI read the photo, and every light, do
 
 - Trace rooms, walls, doors and windows over a photo of your floor plan, or let AI read the photo for free.
 - Furniture in many styles, and a look for the whole home in one tap.
+- A 3D model of your own thing, made by AI from your photos, with its sensor's numbers on it: the first for the rooms and the first for the garden are free.
 - The lights, switches, curtains, climate devices and sensors you already have in Home Assistant, linked to your areas.
 
 **Keep it yours**
@@ -107,20 +110,18 @@ All 24 projects, side by side: [3D floor plans for Home Assistant compared](http
 - Home Assistant 2024.7 or newer, and a browser with WebGL: Safari 16.2 (iOS and iPadOS 16.2), Chrome 111, Firefox 113 or newer; an older one is told so. Drawing is easiest with a mouse; watching works on any phone or tablet, and two fingers zoom the plan.
 - The editor is for administrators; the dashboard and the card are for everyone in the home (only administrators change scenes and layout).
 - Your lights are placed by you, step by step, also after an AI build: it hangs the lamps it sees, and you say which light each one is. The AI reads a plan of several floors floor by floor and takes one floor's video at a time.
-- Not there yet: the plot around the house is not drawn.
 
 ## Roadmap
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/roadmap-dark.svg">
-  <img alt="Home Twin roadmap: the floor-plan editor, the Home Assistant panel and dashboard card, the AI build, homes of several floors, devices that show in 3D what they do, the roof and the Sky island are done; the open beta is where we are; next come more devices in 3D, a live scan with the phone's LiDAR, the garden and the plot, real sunlight, the day replayed and climate on the plan" src="docs/images/roadmap-light.svg">
+  <img alt="Home Twin roadmap: the floor-plan editor, the Home Assistant panel and dashboard card, the AI build, homes of several floors, devices that show in 3D what they do, the roof and the Sky island, the garden and the plot are done; the open beta is where we are; next come more devices in 3D, a live scan with the phone's LiDAR, real sunlight, the day replayed and climate on the plan" src="docs/images/roadmap-light.svg">
 </picture>
 
 <details><summary>What comes next (in no fixed order, without dates)</summary>
 
-- **More devices in 3D**: windows that open, a lock, a camera where it hangs, the robot vacuum on its real path; and finer models of the ones there today.
+- **More devices in 3D**: a lock, a camera where it hangs, the robot vacuum on its real path; and finer models of the ones there today.
 - **Scan with your phone**: walk through the home with the phone's camera and LiDAR, and the plan and the 3D home build as you go; walk up to a part that came out poorly and it fills in live.
-- **The garden and the plot**: the land around the house, with outdoor lights, gates and sensors where they really are.
 - **Real sunlight**: the sun crosses the rooms by the time of day and the way the home faces.
 - **The day, replayed**: drag a timeline back and watch the lights, doors, motion and temperature play out.
 - **Climate on the plan**: a heat map of temperature, humidity or CO₂ room by room; energy drawn on the devices that use it.
