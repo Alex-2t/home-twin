@@ -10,7 +10,16 @@ import {EYE_HEIGHT_METRES, EyeWalk, LEVEL_PITCH} from './eye-walk.ts';
 import {STOREY_SLAB, pointIn} from './geometry.ts';
 import {outline as itemOutline} from './layout.ts';
 import {stairClimb} from './stairs.ts';
-import {clearestLook, seesFar, standsFree, standingNear, standingPlace, walkMap, wayTo} from './walk-map.ts';
+import {
+  clearestLook,
+  seesFar,
+  sightOutline,
+  standsFree,
+  standingNear,
+  standingPlace,
+  walkMap,
+  wayTo,
+} from './walk-map.ts';
 import type {EyeLight, ViewFrame, ViewFromAbove} from './eye-level.ts';
 import type {WalkKeys} from './eye-walk.ts';
 import type {Item3d} from './furniture3d.ts';
@@ -83,8 +92,8 @@ export interface InsideControl {
   showLanding(landing: {room: string; at: Point} | null): void;
   /** Back above, to the view from above there is now or is being flown to; not animated: at once. */
   leave(animated?: boolean): void;
-  /** Walks to a room of the floor shown, or is there at once when there is no way; facing: to look at this spot there. */
-  goToRoom(room: string, facing?: Point): void;
+  /** Walks to a room of the floor shown, or is there at once when there is no way; at: to this spot of it; facing: to look at this one there. */
+  goToRoom(room: string, spot?: {at?: Point; facing?: Point}): void;
   /** Walks to the spot of the page tapped (hit: what is there): on the floor, up to a thing or a wall, along a staircase. */
   goTo(x: number, y: number, hit: TappedThing | null): void;
   /** Whether the mouse is over a thing a tap controls: no ring on the floor behind it. */
@@ -93,6 +102,12 @@ export interface InsideControl {
   hides(hit: TappedThing, point: Point, height: number): boolean;
   /** Which way one looks, on the plan: a vector 1 m long. */
   looking(): Vector;
+  /** Where one is on the plan of the floor shown, and which way one looks: radians, counterclockwise from the plan's right. */
+  standing(): {p: Point; yaw: number};
+  /** What of the floor one sees from there, up to so many metres off. */
+  sight(reach: number): Outline;
+  /** The floor shown, and what changes with it; null: no home. */
+  shownFloor(): {floor: ShownFloor; version: string} | null;
 }
 
 /** A staircase that leads off the floor shown. */
@@ -235,6 +250,21 @@ export class InsideView implements InsideControl {
     return [Math.cos(this.walk.eye.yaw), Math.sin(this.walk.eye.yaw)];
   }
 
+  standing(): {p: Point; yaw: number} {
+    const {p, yaw} = this.walk.eye;
+    return {p, yaw};
+  }
+
+  sight(reach: number): Outline {
+    const {p, yaw} = this.walk.eye;
+    return this.map ? sightOutline(this.map, p, {yaw, half: this.level.halfView(), reach}) : [];
+  }
+
+  shownFloor(): {floor: ShownFloor; version: string} | null {
+    const floor = this.home.floor();
+    return floor && {floor, version: this.home.floorVersion()};
+  }
+
   mayEnter(roomId: string): boolean {
     this.keepUp();
     return this.placeIn(roomId, [1, 0]) !== null;
@@ -300,14 +330,14 @@ export class InsideView implements InsideControl {
     this.home.redraw();
   }
 
-  goToRoom(roomId: string, facing?: Point): void {
+  goToRoom(roomId: string, {at, facing}: {at?: Point; facing?: Point} = {}): void {
     if (!this.isOn() || this.walk.climbing()) return;
     this.keepUp();
     const room = this.home.floor()?.rooms.find(found => found.id === roomId);
     if (!room || !this.map) return;
     const {p} = this.walk.eye;
-    const middle = middleOf(room.polygon);
-    const place = this.placeIn(roomId, [middle[0] - p[0], middle[1] - p[1]]);
+    const to = at ?? middleOf(room.polygon);
+    const place = this.placeIn(roomId, [to[0] - p[0], to[1] - p[1]], at);
     if (!place) return;
     if (facing) place.yaw = yawTo(facing, place);
     const way = wayTo(this.map, p, place.p);

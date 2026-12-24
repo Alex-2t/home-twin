@@ -407,6 +407,27 @@ export function clearestLook(map: WalkMap, place: Point, wanted: number): {yaw: 
   return best;
 }
 
+// How finely what one sees is drawn: a ray to each so many radians.
+const SIGHT_OUTLINE_TURN = Math.PI / 90;
+
+/**
+ * What of the floor one sees from a point, looking one way: up to the walls and the tall things, through the doorways, and no
+ * farther than `reach` metres. half: to each side of the way one looks, radians.
+ */
+export function sightOutline(
+  map: WalkMap,
+  from: Point,
+  {yaw, half, reach}: {yaw: number; half: number; reach: number},
+): Outline {
+  const rays = Math.max(1, Math.ceil((2 * half) / SIGHT_OUTLINE_TURN));
+  const ends = Array.from({length: rays + 1}, (_, ray): Point => {
+    const heading = yaw - half + (2 * half * ray) / rays;
+    const along = Math.min(reach, seesFar(map, from, heading));
+    return [from[0] + Math.cos(heading) * along, from[1] + Math.sin(heading) * along];
+  });
+  return [from, ...ends];
+}
+
 /** How far one sees from a point in a direction before a wall or a tall thing, metres; within a room only, when it is given. */
 export function seesFar(map: WalkMap, from: Point, yaw: number, room?: number): number {
   const step = CELL_M * 2;

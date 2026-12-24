@@ -12,7 +12,16 @@ import {migrate} from './plan.ts';
 import {planWalls} from './plan-scene.ts';
 import {stairClimb} from './stairs.ts';
 import {storeyBelow, storeyFurniture, storeysOf, withStoreyShown} from './storeys.ts';
-import {clearestLook, seesFar, standingNear, standingPlace, stepOnFloor, walkMap, wayTo} from './walk-map.ts';
+import {
+  clearestLook,
+  seesFar,
+  sightOutline,
+  standingNear,
+  standingPlace,
+  stepOnFloor,
+  walkMap,
+  wayTo,
+} from './walk-map.ts';
 import type {WalkMap} from './walk-map.ts';
 import type {FurnitureItem, MultiPolygon, Plan, Point} from './types.ts';
 
@@ -181,5 +190,26 @@ test('a spot in a wall or outside is walked up to, not into', () => {
   ] as Point[]) {
     const end = wayTo(map, [1.2, 1.5], target)?.at(-1);
     assert.ok(end && !inWalls(end, walls) && pointIn(end, ROOMS.rooms[0].polygon), `${target}`);
+  }
+});
+
+test('what one sees is drawn up to the walls, never through one, and no farther than asked', async () => {
+  const reach = 5;
+  const half = 0.6;
+  for (const home of HOMES) {
+    const {DEMO} = await home.load();
+    for (const {name, plan, map, walls} of floorsOf(migrate(structuredClone(DEMO))))
+      for (const room of plan.rooms.filter(({solid}) => !solid)) {
+        const place = standingPlace(map, room.polygon, [1, 0]);
+        if (!place) continue;
+        const [from, ...ends] = sightOutline(map, place.p, {yaw: place.yaw, half, reach});
+        assert.deepEqual(from, place.p);
+        for (const end of ends) {
+          const apart = Math.hypot(end[0] - from[0], end[1] - from[1]);
+          assert.ok(apart <= reach + 1e-9);
+          const crossed = samples([from, end]).some(point => inWalls(point, walls));
+          assert.ok(!crossed, `${home.id}, ${name}, ${room.id}: seen through a wall`);
+        }
+      }
   }
 });

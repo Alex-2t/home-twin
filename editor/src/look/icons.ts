@@ -58,6 +58,8 @@ const shapes: Record<string, string> = {
   'cover-down': '<path d="M12 4v15"/><path d="m6 13 6 6 6-6"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="2.5"/>',
   expand: '<path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>',
+  // the plan beside the view from inside, folded away
+  map: '<path d="M4 4.5h16v15H4zM4 12.5h5.5m3.5 0h2v7M12 4.5V9"/>',
   collapse: '<path d="M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6"/>',
   wind: '<path d="M9.6 4.6a2 2 0 1 1 1.4 3.4H2M12.6 19.4a2 2 0 1 0 1.4-3.4H2M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/>',
   fan: '<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4c0-2.6.4-6.4 3.1-6.4 2 0 2.8 2.2 1.5 3.8-1.1 1.4-3 2.2-4.6 2.6Z"/><path d="M13.6 12c2.6 0 6.4.4 6.4 3.1 0 2-2.2 2.8-3.8 1.5-1.4-1.1-2.2-3-2.6-4.6Z"/><path d="M12 13.6c0 2.6-.4 6.4-3.1 6.4-2 0-2.8-2.2-1.5-3.8 1.1-1.4 3-2.2 4.6-2.6Z"/><path d="M10.4 12c-2.6 0-6.4-.4-6.4-3.1 0-2 2.2-2.8 3.8-1.5 1.4 1.1 2.2 3 2.6 4.6Z"/>',
@@ -129,10 +131,6 @@ const shapes: Record<string, string> = {
 };
 export const icon = (name: string): string =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name] || shapes.bulb}</svg>`;
-/** The little man one steps into the home by (look.ts manButton): a figure of colour, not a line icon, to be seen at once.
- *  Each copy has a gradient of its own: one taken from a copy that is hidden is not drawn. */
-export const manFigure = (place: 'button' | 'hand'): string =>
-  `<svg class="man-figure" viewBox="0 0 24 32" aria-hidden="true"><defs><linearGradient id="man-coat-${place}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffca5f"/><stop offset="1" stop-color="#f08a1c"/></linearGradient></defs><g fill="url(#man-coat-${place})"><circle cx="12" cy="5.4" r="4.3"/><path d="M9.3 10.8h5.4a3.6 3.6 0 0 1 3.6 3.6v5.7a1.6 1.6 0 0 1-2.5 1.3l-.5 7.7a1.9 1.9 0 0 1-1.9 1.8h-2.8a1.9 1.9 0 0 1-1.9-1.8l-.5-7.7a1.6 1.6 0 0 1-2.5-1.3v-5.7a3.6 3.6 0 0 1 3.6-3.6Z"/></g><path d="M12 22.6v5.6" stroke="#b9610c" stroke-width="1.1" stroke-linecap="round" fill="none"/></svg>`;
 export const roomIcon: Record<string, string> = {
   bedroom: 'bed',
   kitchen: 'kitchen',

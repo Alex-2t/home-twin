@@ -199,6 +199,11 @@ export class EyeLevel {
     return (2 * wanted) / width;
   }
 
+  /** How far to each side of the middle of the picture one sees, radians. */
+  halfView(): number {
+    return Math.atan((this.tangentPerPixel() * freeWidth(this.frame)) / 2);
+  }
+
   /** Puts the camera where the eye is, or where the flight has got to. */
   place(eye: Eye): void {
     const from = new THREE.Vector3(eye.p[0], eye.z + EYE_HEIGHT_METRES, -eye.p[1]);

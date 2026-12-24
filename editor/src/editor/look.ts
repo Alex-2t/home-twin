@@ -30,7 +30,7 @@ import {
 } from '../core/storeys.ts';
 import {switchWithFeedback} from './view-switch.ts';
 import CARD_CSS from '../look/card.css';
-import {icon, manFigure} from '../look/icons.ts';
+import {icon} from '../look/icons.ts';
 import {pictureContent} from './picture-panel.ts';
 import {buttonsThatFit, tileButtons} from '../look/tile-buttons.ts';
 import {t, N, getLang, locale, num as fmtNum, clock} from '../i18n/i18n.ts';
@@ -83,7 +83,10 @@ import {roomOfArea} from '../core/sensors.ts';
 import type {PlacedSensor} from '../core/sensors.ts';
 import {SECTIONS as STATS, availableSections, loadSection, sectionMap, energySources} from '../look/stats.ts';
 import {energyTileMarkup, sectionTilesMarkup, statsViewMarkup, statsTip} from '../look/stats-view.ts';
-import {centroid, labelPoint} from '../core/geometry.ts';
+import {centroid, labelPoint, pointIn} from '../core/geometry.ts';
+import {MAP_MAN, floorOnMap, mapPath, mapSquare, pointOnMap, shareOnMap} from '../look/home-map.ts';
+import type {MapSquare} from '../look/home-map.ts';
+import type {ShownFloor} from '../core/inside-view.ts';
 import {
   BUILTIN,
   ROOM_BUILTIN,
@@ -541,8 +544,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   const root = host.attachShadow({mode: 'open'});
   root.innerHTML = `<style>${CARD_CSS}\n${OWN}</style>
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
-      <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div><div class="man-dragged" aria-hidden="true" hidden>${manFigure('hand')}</div>${NOTES_MARKUP()}</div>
-        <div class="view-controls"></div><div class="inside-bar" hidden><p class="inside-hint" hidden></p><button class="inside-btn" data-action="inside"></button></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><div class="round-bar" role="group" aria-label="${escape(t('A round of the home'))}" hidden></div><div class="thing-card" role="group" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
+      <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div><div class="man-dragged" aria-hidden="true" hidden>${icon('man')}</div>${NOTES_MARKUP()}</div>
+        <div class="view-controls"></div><div class="inside-bar" hidden><p class="inside-hint" hidden></p><button class="inside-btn" data-action="inside"></button></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><div class="round-bar" role="group" aria-label="${escape(t('A round of the home'))}" hidden></div><section class="home-map" hidden><div class="map-plan" role="img" aria-label="${escape(t('Plan of the floor'))}" title="${escape(t('Tap the plan to walk there'))}"><div class="map-floor"></div><i class="map-mark" hidden></i><div class="map-man">${MAP_MAN}</div></div><button class="map-fold" data-action="map-fold"></button></section><div class="thing-card" role="group" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
       <div class="panel-glass" aria-hidden="true"></div>
       <aside class="sidebar" aria-label="${escape(t('Home controls'))}">
@@ -3013,7 +3016,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const name = insideShown ? t('View from above') : t('Step inside');
     const title = insideShown ? name : t('Step inside: tap, or drag onto the floor');
     const off = editing || lay ? ' disabled' : '';
-    return `<button class="man-btn" data-action="man" title="${escape(title)}" aria-label="${escape(name)}" aria-pressed="${insideShown}"${off}>${insideShown ? icon('cube') : manFigure('button')}</button>`;
+    return `<div class="divider"></div><button class="icon-btn man-btn" data-action="man" title="${escape(title)}" aria-label="${escape(name)}" aria-pressed="${insideShown}"${off}>${icon(insideShown ? 'cube' : 'man')}</button>`;
   }
   // the 3D picture's button, under day / night: only where the picture can be set (the editor's Preview, the card)
   function pictureButton(): string {
@@ -3273,6 +3276,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     pins(M);
     if (thing) drawThing();
     roundBar();
+    homeMap(M);
     strip(navigationModel);
     insideBar();
     sb.scrollTop = y;
@@ -3479,7 +3483,6 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function placeDraggedMan(spot: ScreenSpot | null): void {
     const dragged = $('.man-dragged');
     dragged.hidden = !spot;
-    $('.shell').classList.toggle('man-away', !!spot);
     if (!spot) return;
     const box = dragged.parentElement!.getBoundingClientRect();
     dragged.style.transform = `translate(${spot[0] - box.left}px,${spot[1] - box.top}px) translate(-50%,-100%)`;
@@ -3561,6 +3564,112 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const beside = floors[up ? at - 1 : at + 1];
     return beside && storeyRooms(ed.plan, beside.id).length > 0 ? beside.id : null;
   }
+  // ---------- the plan beside the view from inside: where one is on it, and which way one looks (look/home-map.ts) ----------
+  const MAP_FOLDED_KEY = 'home-twin:map-folded';
+  // How far what one sees is shown on the plan.
+  const MAP_SIGHT_METRES = 5;
+  let mapFolded = readMapFolded();
+  let mapOf: {version: string; floor: ShownFloor; square: MapSquare} | null = null;
+  let litOnMap = new Set<string>();
+  let mapFrame = 0;
+  let manShownAt = '';
+  function readMapFolded(): boolean {
+    try {
+      return localStorage.getItem(MAP_FOLDED_KEY) !== null;
+    } catch {
+      return false;
+    }
+  }
+  function foldMap(): void {
+    mapFolded = !mapFolded;
+    try {
+      if (mapFolded) localStorage.setItem(MAP_FOLDED_KEY, '1');
+      else localStorage.removeItem(MAP_FOLDED_KEY);
+    } catch {
+      // a private window: as it is until the page is closed
+    }
+    render();
+  }
+  function homeMap(M: LookModel): void {
+    const map = $('.home-map');
+    const now = insideShown ? ed.view.inside.shownFloor() : null;
+    const square = now && mapSquare(now.floor.walls);
+    map.hidden = !square;
+    if (!now || !square) return;
+    map.classList.toggle('folded', mapFolded);
+    const fold = $('.map-fold');
+    const name = mapFolded ? t('Show the plan') : t('Hide the plan');
+    if (fold.title !== name) {
+      fold.title = name;
+      fold.setAttribute('aria-label', name);
+      fold.setAttribute('aria-expanded', String(!mapFolded));
+      fold.innerHTML = icon(mapFolded ? 'map' : 'collapse');
+    }
+    if (mapFolded) return;
+    litOnMap = new Set(M.rooms.filter(({lamps}) => lamps.some(({on}) => on)).map(({id}) => ownId(id)));
+    drawMapFloor(true);
+    if (!mapFrame) moveManOnMap();
+  }
+  // The floor on the map: drawn anew when it is another one, or has changed; its rooms with a light on.
+  function drawMapFloor(relit: boolean): void {
+    const now = ed.view.inside.shownFloor();
+    if (!now) return;
+    const isSame = mapOf?.version === now.version && mapOf.floor.walls === now.floor.walls;
+    if (!isSame) {
+      const square = mapSquare(now.floor.walls);
+      if (!square) return;
+      mapOf = {...now, square};
+      $('.map-floor').innerHTML = floorOnMap(now.floor, square);
+      manShownAt = '';
+    }
+    if (isSame && !relit) return;
+    for (const shape of root.querySelectorAll<SVGElement>('.map-room'))
+      shape.classList.toggle('lit', litOnMap.has(now.floor.rooms[Number(shape.dataset.at)].id));
+  }
+  // He goes where one goes, and turns as one does.
+  function moveManOnMap(): void {
+    mapFrame = 0;
+    if (!insideShown || mapFolded) return;
+    mapFrame = requestAnimationFrame(moveManOnMap);
+    // the floor a staircase leads to is there a little after the panel has its name
+    drawMapFloor(false);
+    const {p, yaw} = ed.view.inside.standing();
+    const at = `${p[0].toFixed(3)} ${p[1].toFixed(3)} ${yaw.toFixed(3)}`;
+    if (at === manShownAt) return;
+    manShownAt = at;
+    const man = $('.map-man');
+    placeOnMap(man, p);
+    man.style.setProperty('--turn', `${(-yaw * 180) / Math.PI}deg`);
+    const glow = $('.map-floor radialGradient');
+    glow.setAttribute('cx', String(p[0]));
+    glow.setAttribute('cy', String(-p[1]));
+    glow.setAttribute('r', String(MAP_SIGHT_METRES));
+    $('.map-sight').setAttribute('d', mapPath([ed.view.inside.sight(MAP_SIGHT_METRES)]));
+  }
+  function placeOnMap(mark: HTMLElement, p: Point): void {
+    if (!mapOf) return;
+    const [across, down] = shareOnMap(mapOf.square, p);
+    mark.style.left = `${(across * 100).toFixed(2)}%`;
+    mark.style.top = `${(down * 100).toFixed(2)}%`;
+  }
+  // The plan tapped: one walks to that spot of the room there.
+  onRoot('click', e => {
+    const plan = (e.target as Element).closest('.map-plan');
+    if (!plan || !mapOf) return;
+    const box = plan.getBoundingClientRect();
+    const {clientX, clientY} = e as MouseEvent;
+    const at = pointOnMap(mapOf.square, (clientX - box.left) / box.width, (clientY - box.top) / box.height);
+    const room = mapOf.floor.rooms.find(({solid, polygon}) => !solid && pointIn(at, polygon));
+    if (!room || !ed.view.inside.mayEnter(room.id)) return;
+    showThing(null);
+    ed.view.inside.goToRoom(room.id, {at});
+    const mark = $('.map-mark');
+    mark.hidden = true;
+    placeOnMap(mark, at);
+    // its fading out begins anew
+    void mark.offsetWidth;
+    mark.hidden = false;
+  });
   // ---------- a round of the home: through the rooms where something is left on or open (look/home-round.ts) ----------
   interface HomeRound {
     /** The rooms to see, as the whole home names them (model). */
@@ -3629,7 +3738,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (insideShown) {
       nav.room(own, undefined, false);
       ed.view.setOutline?.(own);
-      ed.view.inside.goToRoom(own, facing);
+      ed.view.inside.goToRoom(own, {facing});
       $('.sidebar').scrollTop = 0;
     } else standIn(own, undefined, fromIsland, facing);
     render();
@@ -4067,7 +4176,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       if (man.justDragged()) return;
       if (insideShown) stepOut();
       else stepIntoHome();
-    } else if (a === 'round') startRound();
+    } else if (a === 'map-fold') foldMap();
+    else if (a === 'round') startRound();
     else if (a === 'round-off') roundLightsOff();
     else if (a === 'round-next') nextRoundRoom();
     else if (a === 'round-stop') endRound();
