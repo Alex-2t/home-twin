@@ -707,6 +707,12 @@ test('a garage door’s opener and sensor (D-148): onto the door drawn as a gara
     {opening: marked, open: false},
     {opening: marked, open: true},
   ]);
+  assert.deepEqual(liveScene(p, ha).windows, []);
+  // on a window the sensor opens its sashes (D-152), and it is no door
+  p.openings[1].kind = 'window';
+  const onWindow = liveScene(p, {...ha, devices: () => [sensor]});
+  assert.deepEqual([onWindow.doors, onWindow.windows], [[], [{opening: marked, open: true}]]);
+  assert.equal(onWindow.contacts[0].kind, 'window');
 });
 
 test('a garage door’s opener or sensor put on a door wide enough for a car makes it a garage door (D-148); a narrow door stays a door', () => {

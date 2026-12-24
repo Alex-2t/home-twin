@@ -120,7 +120,9 @@ something:
 
 - **Now**: a chip for each thing on or open: a leak and water shut off first, then **Open:** with a door or window
   sensor's name, **Air out the bedroom** (CO₂ at 1000 ppm or more), **Lights**, **Air conditioner** (**Climate** when
-  a thermostat is among them), **Curtains open**, **Cleaning**, with a count when there are several. A tap on a chip opens its room, or makes its rooms glow in 3D.
+  a thermostat is among them), **Curtains open**, **Cleaning**, with a count when there are several. A tap on a chip
+  opens its room or makes its rooms glow in 3D. While the [solar panels](roof.md#put-solar-panels-on-the-roof)
+  produce power, their chip shows how much. Tap it to see the house from outside.
   **Turn lights off** turns off every light that is on, and **Walk round**
   [leads you to them](#walk-round-the-home-before-the-night). Nothing on: **Everything is off**.
 - **Scenes**: **Home**, **Away** and **Night** (see below).

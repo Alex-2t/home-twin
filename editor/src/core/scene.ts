@@ -38,6 +38,12 @@ import {DOOR_WHITE} from './door-look.ts';
 import type {ShownDoorLook} from './door-look.ts';
 import {doorMaterial, grainAcross} from './door-material.ts';
 import {doorLeaves} from './door-leaf3d.ts';
+import {windowSashes} from './window-sash3d.ts';
+import {solarDisplay, type SolarDisplay} from './solar-display3d.ts';
+import type {SolarReadings} from './solar-reading.ts';
+import type {SolarGroupFacts} from './solar-panels3d.ts';
+import type {SolarUse} from './solar-kinds.ts';
+import type {DrivenLeaves, LeafSurroundings} from './leaf-driver.ts';
 import {DOOR_BELOW_MIDDLE, bestDoorAngle, doorAngles, doorFrame} from './door-view.ts';
 import type {DoorAngle} from './door-view.ts';
 import type {DoorLeafState} from './door-leaf.ts';
@@ -106,6 +112,7 @@ import type {
   LightForm,
   MultiPolygon,
   Outline,
+  Opening,
   PlacedOpening,
   PlanLight,
   Point,
@@ -155,6 +162,7 @@ export type ClimateSpot = {id: string; f: FurnitureItem} & Parameters<Airflow['s
 /** A contact sensor from HA (devices.ts liveScene): its entity, the opening's ends, heights and normal into the room, open or not. */
 export interface ContactSpot {
   id: string;
+  kind: Opening['kind'];
   a: Point;
   b: Point;
   /** The opening's sill and head, metres; older files may lack them (see setContacts). */
@@ -187,6 +195,8 @@ export interface PickHit {
   lamp: string | null;
   /** The opening whose garage door was hit (from inside the home only). */
   opening: string | null;
+  /** The solar panels ('power') or the collectors ('water') on the roof were hit; null: neither. */
+  solar: SolarUse | null;
 }
 
 /** Direction to the sun or moon in world space and normalized intensities. */
@@ -276,6 +286,8 @@ export interface SceneView {
   setGarageDoors(list: GarageDoorState[]): void;
   /** Doors with a door sensor on them (D-149): each has its leaf, open or shut; a door not in the list stays a doorway. */
   setDoors(list: DoorLeafState[]): void;
+  /** Windows with a window sensor on them (D-152): each has its frame and sashes, open or shut; another stays a pane of glass. */
+  setWindows(list: DoorLeafState[]): void;
   /** Robot vacuums: each drives round the home from its dock while HA says it is cleaning (vacuum-route.ts). */
   setVacuums(list: VacuumSpot[]): void;
   /** To a saved view, smoothly; none: home. */
@@ -285,7 +297,7 @@ export interface SceneView {
    * before the first door, unless it was moved by hand since. → false: the walls as built have no such door (yet), or the home
    * is seen from outside.
    */
-  lookAtDoor(opening: string | null): boolean;
+  lookAtOpening(opening: string | null): boolean;
   /** Outlines a room on the floor (none: no outline). */
   setOutline(id: string | null | undefined): void;
   /** These rooms glow from the floor; pulse: three waves. */
@@ -311,6 +323,8 @@ export interface SceneView {
    * warm, as a lit room does (their lamps are not drawn: the light the 3D view has is the floor shown's).
    */
   setBelowLit(rooms: string[]): void;
+  /** The windows with a window sensor on the floors drawn whole under the one shown: framed and opening as its own are. */
+  setBelowWindows(list: StoreyWindows[]): void;
   /** The rooms someone is in now (core/presence.ts): their floors glow softly; []: none. */
   setPresence(rooms: string[], heated?: string[]): void;
   /** The walls, the floors and the glass; null: an empty scene. */
@@ -373,6 +387,10 @@ export interface SceneView {
    * covering is looked at up close there.
    */
   setRoofLid(on: boolean): void;
+  /** The solar panels on that roof (core/solar-panels3d.ts), given again after each setRoof; they come and go with it. */
+  setSolar(panels: THREE.Object3D | null): void;
+  /** What the panels make and how warm the collectors' water is, on the signs over them; null: not known, no sign. */
+  setSolarReadings(readings: SolarReadings): void;
   /**
    * The home seen from a person's eye inside it (the AI build's check against the video: our room from where a frame was
    * filmed), drawn once and handed over at once: every wall and tall thing shown, as inside a room.
@@ -430,6 +448,12 @@ export interface LowerStorey {
       shownLabel: {name: string; x: number; y: number};
     };
   };
+}
+
+/** The windows with a window sensor of a floor under the one shown (plan-scene.ts windowsBelow), by the floor's id. */
+export interface StoreyWindows {
+  floor: string;
+  windows: DoorLeafState[];
 }
 
 /**
@@ -523,7 +547,7 @@ interface CameraPose {
 }
 
 /** A camera flight: when it started, how long it takes, how far it turns, from and to. */
-/** The close look at a door (lookAtDoor): where the door was, the view of it, and the view to go back to. */
+/** The close look at a door (lookAtOpening): where the door was, the view of it, and the view to go back to. */
 interface DoorCloseUp {
   opening: string;
   at: Point;
@@ -558,7 +582,6 @@ const glowShareOf = (material: THREE.Material | THREE.Material[]): number | null
 const AOU = aoUniforms();
 // The 3D frame is this much larger than what it fits: a margin round the model.
 const FRAME_MARGIN = 1.08;
-
 /** The frame to use without the editor's panels to put a pin at the same place in the picture. */
 export function canvasFrame(
   camera: THREE.OrthographicCamera,
@@ -767,36 +790,54 @@ interface OcclusionInternals {
   pdRenderTarget: THREE.WebGLRenderTarget;
 }
 
+/** The normals of the occlusion's own picture, of the faces a thing's material shows: front, back or both. */
+function normalsOf(side: THREE.Side): THREE.MeshNormalMaterial {
+  const material = new THREE.MeshNormalMaterial({side, blending: THREE.NoBlending});
+  // drawn as it is, not as the one material GTAOPass sets for the whole scene
+  material.allowOverride = false;
+  return material;
+}
+
 /**
- * What casts no ambient occlusion: see-through things (window glass, a lamp's glow, the shadow under the house, the platform),
- * those that write no depth (the backdrop), besides the points and lines three.js leaves out itself. The occlusion's own
- * picture of depths would otherwise have them solid, and shade what is seen through them (a lamp's glow drew a black square).
- * Their materials are hidden for that picture, not the meshes: a hidden mesh hides the lamps' lights under it, and the rooms'
- * light mask, worked out on every render, then lost them.
+ * What the ambient occlusion sees: the same faces as the picture does. GTAOPass draws its picture of depths and normals with
+ * one material, front faces only: a board seen from its back (a roof's fascia, thin and drawn from both sides) was missing
+ * there, and the shade of the wall behind it lay over the board, as if it were see-through once the view stopped (the owner,
+ * 2026-12-24). So each mesh is given normals of its own material's side for that picture.
+ *
+ * Left out of it: see-through things (window glass, a lamp's glow, the shadow under the house, the platform), those that write
+ * no depth (the backdrop), besides the points and lines three.js leaves out itself. The occlusion would otherwise have them
+ * solid, and shade what is seen through them (a lamp's glow drew a black square). They get a material that draws nothing, the
+ * mesh is not hidden: a hidden mesh hides the lamps' lights under it, and the rooms' light mask, worked out on every render,
+ * then lost them.
  */
-function hideFromOcclusion(occlusion: GTAOPass, scene: THREE.Scene): void {
+function dressForOcclusion(occlusion: GTAOPass, scene: THREE.Scene): void {
   const pass = occlusion as unknown as OcclusionInternals;
   const ownHide = pass._overrideVisibility.bind(occlusion);
   const ownRestore = pass._restoreVisibility.bind(occlusion);
-  const hidden: THREE.Material[] = [];
+  const normals = new Map(
+    [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide].map(side => [side as THREE.Side, normalsOf(side)]),
+  );
+  const nothing = new THREE.MeshNormalMaterial({visible: false});
+  // a mesh or a sprite (a lamp's halo)
+  type Drawn = THREE.Object3D & {material?: THREE.Material | THREE.Material[]};
+  const dressed: Array<{object: Drawn; material: THREE.Material | THREE.Material[]}> = [];
   pass._overrideVisibility = () => {
     ownHide();
     scene.traverseVisible(object => {
-      // a mesh or a sprite (a lamp's halo)
-      const drawn = object as THREE.Object3D & {material?: THREE.Material | THREE.Material[]};
+      const drawn = object as Drawn;
       if (!drawn.material) return;
-      for (const material of [drawn.material].flat()) {
-        if (material.visible && (drawnLate(object, material) || !material.depthWrite)) {
-          material.visible = false;
-          hidden.push(material);
-        }
-      }
+      const seenAs = (material: THREE.Material): THREE.Material =>
+        !material.visible || drawnLate(object, material) || !material.depthWrite
+          ? nothing
+          : normals.get(material.side)!; // every side has one
+      dressed.push({object: drawn, material: drawn.material});
+      drawn.material = Array.isArray(drawn.material) ? drawn.material.map(seenAs) : seenAs(drawn.material);
     });
   };
   pass._restoreVisibility = () => {
     ownRestore();
-    for (const material of hidden) material.visible = true;
-    hidden.length = 0;
+    for (const {object, material} of dressed) object.material = material;
+    dressed.length = 0;
   };
 }
 
@@ -956,7 +997,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const occlusion = new GTAOPass(scene, camera, 1, 1);
   occlusion.updatePdMaterial(GTAO_DENOISE);
   occlusion.output = GTAOPass.OUTPUT.Off;
-  hideFromOcclusion(occlusion, scene);
+  dressForOcclusion(occlusion, scene);
   const occlusionParts = occlusion as unknown as OcclusionInternals;
   greyOcclusionBlend(occlusionParts.blendMaterial);
   // the still view's occlusion averaged (OCCLUSION_STILL_FRAMES): the noise's shift, the average in two buffers taking turns
@@ -1293,6 +1334,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // the home seen from outside (its facades whole, its roof on) and its roof
   let outsideView = false;
   let homeRoof: THREE.Object3D | null = null;
+  // the solar panels on it, and the readings lit under their glass (setSolar)
+  let homeSolar: THREE.Object3D | null = null;
+  let solarReadings: SolarReadings = {power: null, water: null};
+  const solarDisplays = new Map<SolarUse, SolarDisplay>();
   // Each view owns its tinted materials. The preview never recolors a shared roof material.
   const wallMat = withAO(
     new THREE.MeshStandardMaterial({color: buildingColors.wall, roughness: 0.92}),
@@ -1661,6 +1706,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   /** The floors drawn whole under the shown one (LowerStorey.whole), by id: their group and rooms, for a room's glow. */
   const wholeFloors = new Map<string, {group: THREE.Group; rooms: Room[]; covered: boolean}>();
+  /** The sashes of those floors' windows with a window sensor, by the floor's id. */
+  const belowSashes = new Map<string, DrivenLeaves>();
+  function setBelowWindows(list: StoreyWindows[]): void {
+    for (const {floor, windows} of list) belowSashes.get(floor)?.setStates(windows, reducedMotion());
+  }
   const furnitureModels = new FurnitureModels(8 * 1024 * 1024);
   const lowerModels: THREE.Group[] = [];
   function lowerModel(item: Item3d): THREE.Group {
@@ -1802,6 +1852,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       below.add(group);
       lowest = Math.min(lowest, storey.y);
     }
+    for (const floor of [...belowSashes.keys()]) if (!wholeFloors.has(floor)) belowSashes.delete(floor);
     // The selected floor always has y=0. Rebase the camera by the same amount as
     // the ground so the island stays at the same pixel when floors are swapped.
     if (landscapeView) {
@@ -1874,7 +1925,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   /**
    * A floor under the one shown, drawn whole (the whole home seen at once): its rooms' floors as the floor shown has them,
-   * its walls and facades, its windows' glass, its staircases and furniture; no ceiling, so it is seen into from above.
+   * its walls and facades, its windows, its staircases and furniture; no ceiling, so it is seen into from above.
    * Never picked: the floor shown is the one to work on.
    */
   function dressedStorey(
@@ -1910,25 +1961,45 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const rail of walls.glassRails || []) glassRail(rail, group);
     // the building's mass under what the floors over it reach past it (stacked)
     if (storey.filler) add(prism(storey.filler, -STOREY_SLAB, walls.height), belowWallMat);
+    const facades = new Map<FacadeSideId, THREE.Group>();
     for (const s of walls.sides) {
       const grp = new THREE.Group();
       group.add(grp);
+      facades.set(s.id, grp);
       belowSides.push({grp, out: OUT[s.id]});
       for (const b of s.bands)
         add(prism(b.mp, b.bottom, b.top), [b.last ? capMat : facadeMat, facadeMat], grp);
     }
+    const facadeOf = (index: number): THREE.Group | undefined => {
+      const side = walls.openingSide[index];
+      return side ? facades.get(side) : undefined;
+    };
+    const panes = new Map<string, THREE.Object3D>();
     storey.openings.forEach((o, i) => {
       if (o.kind !== 'window' && !o.glass) return;
       const length = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
       const bottom = o.bottom!;
       const top = o.top!;
-      const side = walls.openingSide[i];
-      const parent = (side && belowSides[walls.sides.findIndex(each => each.id === side)]?.grp) || group;
-      const pane = add(new THREE.PlaneGeometry(length, top - bottom), glassMat, parent)!;
+      const pane = add(new THREE.PlaneGeometry(length, top - bottom), glassMat, facadeOf(i) ?? group)!;
       pane.position.set((o.a[0] + o.b[0]) / 2, (bottom + top) / 2, -(o.a[1] + o.b[1]) / 2);
       pane.rotation.y = Math.atan2(o.b[1] - o.a[1], o.b[0] - o.a[0]);
+      panes.set(o.id, pane);
     });
-    for (const item of [...storey.stairs, ...whole.items]) {
+    const standing = [...storey.stairs, ...whole.items];
+    const floorSashes = belowSashes.get(whole.id) ?? windowSashes();
+    belowSashes.set(whole.id, floorSashes);
+    floorSashes.rebuild({
+      rooms: whole.rooms,
+      openings: storey.openings,
+      home: group,
+      facadeOf,
+      lookOf: () => null,
+      faceOf: (opening, outOfRoom, out) => doorFace(opening, outOfRoom, out, walls),
+      isClear: (sash, opening) => clearForLeaf(sash, opening, walls, whole.rooms, standing),
+      stillPane: id => panes.get(id),
+      glass: glassMat,
+    });
+    for (const item of standing) {
       const object = placedBelow(item);
       object.traverse(o => {
         if (isMesh(o)) o.castShadow = o.receiveShadow = true;
@@ -1955,10 +2026,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // another home may be lighter: the next move tries the full resolution again
     resolution.reset();
     dropRoomFx();
-    // the garage doors and the doors' leaves are built again with the walls (their meshes go with the old model)
+    // the garage doors, the doors' leaves and the windows' sashes are built again with the walls (their meshes go with the old model)
     garageDoors.clear();
     stillPanes.clear();
     leaves.rebuild(null);
+    sashes.rebuild(null);
     if (model) {
       scene.remove(model);
       model.traverse(o => {
@@ -2137,10 +2209,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       m.castShadow = false;
       m.position.set((ax + bx) / 2, (bottom + top) / 2, -(ay + by) / 2);
       m.rotation.y = Math.atan2(by - ay, bx - ax);
-      if (o.kind === 'door') stillPanes.set(o.id, m);
+      stillPanes.set(o.id, m);
     });
     buildGarageDoors(roomList, openingList, plan2d, facadeOf, model);
-    leaves.rebuild({
+    const surroundings: LeafSurroundings = {
       rooms: roomList,
       openings: openingList,
       home: model,
@@ -2150,7 +2222,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       isClear: (leaf, opening) => clearForLeaf(leaf, opening, plan2d, roomList, itemsNow),
       stillPane: id => stillPanes.get(id),
       glass: glassMat,
-    });
+    };
+    leaves.rebuild(surroundings);
+    sashes.rebuild(surroundings);
     scene.add(model);
     bakeShade(plan2d);
     bakeWalls(roomList);
@@ -2212,8 +2286,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   function setFurniture(items: Item3d[], selected?: string | null): void {
     itemsNow = items;
-    // what stands in a door's way may have moved
-    if (floorChanged('items', itemsKey(items))) leaves.refit();
+    // what stands in the way of a door or a window may have moved
+    if (floorChanged('items', itemsKey(items))) {
+      leaves.refit();
+      sashes.refit();
+    }
     const keep = new Set<string>();
     for (const it of items) {
       placeItem(coverAsShown(it));
@@ -4268,9 +4345,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     }
     return view;
   }
-  // The door selected on the plan, close (the owner, 2026-12-22: a click on a door shows that place in the 3D window). The
-  // view there was before the first door comes back when none is selected.
+  // The door or the window selected on the plan, close (the owner, 2026-12-22: a click on a door shows that place in the 3D
+  // window). The view there was before the first one comes back when none is selected.
   let openingsNow: PlacedOpening[] = [];
+  const heightsOf = ({kind, bottom, top}: PlacedOpening): {bottom: number; top: number} => ({
+    bottom: bottom ?? OPENING[kind].bottom,
+    top: top ?? OPENING[kind].top,
+  });
   const middleOf = ({a, b}: PlacedOpening): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   /** Where the camera is, or where it is flying to. */
   const viewAimedAt = (): HomeView =>
@@ -4282,7 +4363,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
           fit: [tween.to.fit[0], tween.to.fit[1]],
         }
       : getView();
-  function lookAtDoor(id: string | null): boolean {
+  function lookAtOpening(id: string | null): boolean {
     if (id === null) {
       leaveDoor();
       return true;
@@ -4321,8 +4402,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const outOfRoom = openingOut(roomsNow, door);
     const [x, y] = middleOf(door);
     const width = Math.hypot(door.b[0] - door.a[0], door.b[1] - door.a[1]);
-    const bottom = door.bottom ?? OPENING.door.bottom;
-    const top = door.top ?? OPENING.door.top;
+    const {bottom, top} = heightsOf(door);
     const now = viewAimedAt().theta;
     const angle = bestDoorAngle(doorAngles(outOfRoom, now), each => doorSeen(door, outOfRoom, each));
     return {
@@ -4360,8 +4440,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     ];
     const face = doorFace(door, outOfRoom, out) + 0.06;
     const [awayX, awayY] = out ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
-    const bottom = door.bottom ?? OPENING.door.bottom;
-    const top = door.top ?? OPENING.door.top;
+    const {bottom, top} = heightsOf(door);
     const hit = new THREE.Vector3();
     let seen = 0;
     let points = 0;
@@ -4570,16 +4649,19 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     icon.rotation.y = Math.atan2(towardsCamera.x, towardsCamera.z);
   }
   type ApplianceIcon = THREE.Sprite | THREE.Mesh<THREE.LatheGeometry, THREE.MeshBasicMaterial>;
-  function keepIconPixels(icon: ApplianceIcon, cam: THREE.Camera): void {
+  /** A screen pixel's size where the object is, metres; null: a camera of another kind. */
+  function pixelSizeAt(object: THREE.Object3D, cam: THREE.Camera): number | null {
     const height = host.clientHeight || 1;
+    if (cam instanceof THREE.OrthographicCamera) return (cam.top - cam.bottom) / cam.zoom / height;
+    if (!(cam instanceof THREE.PerspectiveCamera)) return null;
+    const distance = object.getWorldPosition(new THREE.Vector3()).distanceTo(cam.position);
+    return (2 * distance * Math.tan((cam.fov * Math.PI) / 360)) / height;
+  }
+  function keepIconPixels(icon: ApplianceIcon, cam: THREE.Camera): void {
     const display = icon.userData.humidity as HumidityDisplay | undefined;
     if (display && isMesh(icon)) positionDisplay(icon, cam);
-    let worldPerPixel: number;
-    if (cam instanceof THREE.OrthographicCamera) worldPerPixel = (cam.top - cam.bottom) / cam.zoom / height;
-    else if (cam instanceof THREE.PerspectiveCamera) {
-      const distance = icon.getWorldPosition(new THREE.Vector3()).distanceTo(cam.position);
-      worldPerPixel = (2 * distance * Math.tan((cam.fov * Math.PI) / 360)) / height;
-    } else return;
+    const worldPerPixel = pixelSizeAt(icon, cam);
+    if (worldPerPixel == null) return;
     if (display) {
       const diameterPx = display.diameter / worldPerPixel;
       const texture = diameterPx < MIN_TARGET_DIAMETER_PX ? display.symbol : display.full;
@@ -4739,9 +4821,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const plane of o.planes) plane.scale.set(o.cv.width / LPX, o.cv.height / LPX, 1);
   }
   // How far the wall's face is from its middle line at c along dir, at height y (null: no wall there, or no room beyond it).
-  function faceAt(c: Point, dir: Vector, y: number): number | null {
-    if (!plan2dNow) return null;
-    const bands = [...plan2dNow.interior, ...plan2dNow.sides.flatMap(side => side.bands)].filter(
+  function faceAt(c: Point, dir: Vector, y: number, walls: WallPlan | null = plan2dNow): number | null {
+    if (!walls) return null;
+    const bands = [...walls.interior, ...walls.sides.flatMap(side => side.bands)].filter(
       band => band.bottom <= y && band.top > y,
     );
     const inWall = (q: Point): boolean => bands.some(band => inMP(q, band.mp));
@@ -4749,7 +4831,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       const q: Point = [c[0] + dir[0] * d, c[1] + dir[1] * d];
       if (inWall(q)) continue;
       // past the face: a room's side only, not the street
-      return inMP(q, plan2dNow.footprint) ? d : null;
+      return inMP(q, walls.footprint) ? d : null;
     }
     return null;
   }
@@ -4769,7 +4851,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       // An opening without heights (older files) makes the numbers below NaN, as it always did.
       const bottom = c.bottom as number;
       const top = c.top as number;
-      const kind = bottom > 0.3 ? 'window' : 'door';
+      const {kind} = c;
       const key = [c.a, c.b, c.bottom, c.top, kind].join();
       let o = opens.get(c.id);
       if (o && o.key !== key) {
@@ -4823,14 +4905,19 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let garagesSteppedAt = 0;
   // the face of the wall a door stands against is found above the opening, where the wall goes on
   const FACE_PROBE_ABOVE_M = 0.05;
-  // How far the wall's face is from an opening's line, out of its room or into it.
-  function doorFace(opening: PlacedOpening, outOfRoom: Vector, out: boolean): number {
+  // How far the wall's face is from an opening's line, out of its room or into it; `walls`: its floor's, the shown one's if not given.
+  function doorFace(
+    opening: PlacedOpening,
+    outOfRoom: Vector,
+    out: boolean,
+    walls: WallPlan | null = plan2dNow,
+  ): number {
     const top = opening.top ?? OPENING.door.top;
     const into: Vector = out ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
     const middle: Point = [(opening.a[0] + opening.b[0]) / 2, (opening.a[1] + opening.b[1]) / 2];
     // no wall above it (a door up to the ceiling): the wall's usual faces from the room's edge
     const usualFace = out ? WALL.outer - WALL.inner : WALL.inner;
-    return faceAt(middle, into, top + FACE_PROBE_ABOVE_M) ?? usualFace;
+    return faceAt(middle, into, top + FACE_PROBE_ABOVE_M, walls) ?? usualFace;
   }
   function buildGarageDoors(
     roomList: Room[],
@@ -4911,9 +4998,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (moving) shadows.markChanged();
     return moving;
   }
-  // The leaves of the doors with a door sensor on them (D-149), built with the walls; a glazed door's still pane gives way to
-  // its leaf.
+  // The leaves of the doors with a door sensor on them (D-149) and the sashes of the windows with a window sensor (D-152), built
+  // with the walls; the still pane of a glazed door or a window gives way to them.
   const leaves = doorLeaves();
+  const sashes = windowSashes();
   const stillPanes = new Map<string, THREE.Object3D>();
   let sensedDoors: DoorLeafState[] = [];
   function setDoors(list: DoorLeafState[]): void {
@@ -4942,6 +5030,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       pointIn([x + out[0] * OVER_THRESHOLD_METRES, y + out[1] * OVER_THRESHOLD_METRES], room.polygon),
     );
     return !roomOutside;
+  }
+  function setWindows(list: DoorLeafState[]): void {
+    sashes.setStates(list, reducedMotion());
   }
   // Robot vacuums (D-125). HA tells what a robot is doing, not where it is: while it says “cleaning”, the robot on the model backs
   // off its dock and sweeps the rooms in lanes on a route of its own (vacuum-route.ts), around the furniture, and comes back;
@@ -5302,6 +5393,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     lensGlow.dispose();
     mirrors.forget();
     controls.dispose();
+    for (const display of solarDisplays.values()) display.dispose();
     occlusion.dispose();
     renderer.dispose();
     renderer.domElement.remove();
@@ -5654,11 +5746,15 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const ambient = animateIsland ? sceneryClock.ready(timestamp) : tickDevices() && now - drawnAt >= 41;
     const covering = stepCovers();
     const lifting = stepGarageDoors();
-    const swinging = leaves.step();
+    const doorsSwinging = leaves.step();
+    // every floor's sashes take their step
+    const windowsSwinging = [sashes, ...belowSashes.values()].map(each => each.step()).includes(true);
+    const swinging = doorsSwinging || windowsSwinging;
     if (swinging) shadows.markChanged();
     if (swinging || lifting) thingsVersion++;
     const driving = stepRovers();
-    const devicesMove = covering || lifting || swinging || driving;
+    const solarFading = stepSolar(now);
+    const devicesMove = covering || lifting || swinging || driving || solarFading;
     const fast = tweening || damping || glowing || camChanged || eyeMoving || devicesMove;
     // the sun stays while the view moves (by hand, damping out or flying) and comes after it once it is still
     camera.getWorldDirection(dir);
@@ -5746,6 +5842,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       item,
       lamp,
       opening: hit.object.userData.opening ?? null,
+      solar: solarUseOf(hit.object),
     };
   }
   function lampShown(id: string): boolean {
@@ -5852,7 +5949,55 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     roofLid = on;
     if (liftRoofByZoom()) redraw();
   }
+  // The solar panels are the roof's: on its group, so they lift, hide and go with it. What they make, and how warm the water the
+  // collectors heat is, is lit under their own glass (solar-display3d.ts).
+  function solarUseOf(object: THREE.Object3D): SolarUse | null {
+    if (!homeSolar?.getObjectById(object.id)) return null;
+    for (let part: THREE.Object3D | null = object; part; part = part.parent)
+      if (part.userData.solarUse) return (part.userData as SolarGroupFacts).solarUse;
+    return null;
+  }
+  /** Turns the readings on the panels to where the home is seen from; true while they fade in or out. */
+  function stepSolar(now: number): boolean {
+    if (!homeSolar) return false;
+    let isFading = false;
+    for (const display of solarDisplays.values()) {
+      if (!display.object.parent) continue;
+      const pixel = pixelSizeAt(display.object, camera);
+      if (pixel && display.step(camera, 1 / pixel, now, reducedMotion())) isFading = true;
+    }
+    return isFading;
+  }
+  function takeSolarOff(): void {
+    if (!homeSolar) return;
+    for (const {object} of solarDisplays.values()) object.removeFromParent();
+    homeSolar.removeFromParent();
+    // the materials are shared by every home's panels: only their geometry goes with them
+    homeSolar.traverse(part => {
+      if (part instanceof THREE.Mesh) part.geometry.dispose();
+    });
+    homeSolar = null;
+  }
+  function setSolar(panels: THREE.Object3D | null): void {
+    takeSolarOff();
+    if (!panels || !homeRoof) return;
+    homeSolar = panels;
+    homeRoof.add(panels);
+    for (const group of panels.children) {
+      const {solarUse, blocks} = group.userData as SolarGroupFacts; // solarObject sets them
+      const display = solarDisplays.get(solarUse) ?? solarDisplay(solarUse);
+      solarDisplays.set(solarUse, display);
+      display.lay(blocks);
+      display.show(solarReadings[solarUse]);
+      group.add(display.object);
+    }
+  }
+  function setSolarReadings(readings: SolarReadings): void {
+    solarReadings = readings;
+    for (const [use, display] of solarDisplays) display.show(readings[use]);
+  }
   function setRoof(roof: THREE.Object3D | null): void {
+    takeSolarOff();
     if (homeRoof) {
       scene.remove(homeRoof);
       // its materials are shared by every roof (core/roof3d.ts): only its geometry goes with it
@@ -5888,6 +6033,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     },
     setRoof,
     setRoofLid,
+    setSolar,
+    setSolarReadings,
     renderer,
     scene,
     pause,
@@ -5915,9 +6062,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     setContacts,
     setGarageDoors,
     setDoors,
+    setWindows,
     setVacuums,
     flyTo,
-    lookAtDoor,
+    lookAtOpening,
     setOutline,
     setGlow,
     reframe: () => {
@@ -5929,6 +6077,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     focus,
     setBelow,
     setBelowLit,
+    setBelowWindows,
     set,
     setFurniture,
     setLights,
@@ -5987,12 +6136,19 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // What Home Assistant's states feed: the dashboard and the editor call these again at every state change of any entity, a
   // power meter's every few seconds, and each call used to work the occlusion's still frames (OCCLUSION_STILL_FRAMES of them)
   // and the sun's shadows out again, on a wall tablet too. What they draw over the occlusion and casts no shadow (the readings
-  // on the walls, an open door's label, a switch's icon, an air conditioner's airflow: all see-through) needs one plain frame,
-  // whatever changed.
-  const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts']);
+  // on the walls, an open door's label, a switch's icon, an air conditioner's airflow, the readings on the solar panels: all
+  // see-through)
+  // needs one plain frame, whatever changed.
+  const DRAWN_OVER = new Set([
+    'setSensors',
+    'setClimate',
+    'setSwitchMarks',
+    'setContacts',
+    'setSolarReadings',
+  ]);
   // These move solid things (a curtain, an appliance's look, a door, a robot): worked out again only when they are given
   // something new; given what they were given before, one plain frame.
-  const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setDoors', 'setVacuums']);
+  const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setDoors', 'setWindows', 'setVacuums']);
   const givenBefore = new Map<string, string>();
   const sameAsBefore = (name: string, args: unknown[]): boolean => {
     if (DRAWN_OVER.has(name)) return true;

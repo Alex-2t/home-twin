@@ -130,6 +130,8 @@ import type {RoundRoom} from '../look/home-round.ts';
 import {cardSpot, entityOfThing} from '../look/thing-card.ts';
 import type {Box} from '../look/thing-card.ts';
 import {roomAt} from './ai-pins.ts';
+import {powerReading} from './solar-output.ts';
+import type {SolarUse} from '../core/solar-kinds.ts';
 import type {EventItem, EventState} from '../look/home-events.ts';
 import type {
   HaEnergyPrefs,
@@ -1030,6 +1032,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     line.innerHTML = parts.map(p => `<span>${escape(p)}</span>`).join(' · ');
     line.hidden = !parts.length;
   }
+  /** The power the solar panels make, for their chip; null: none now, or not known. */
+  function solarNow(): string | null {
+    const said = powerReading(ed.solarOutput.read());
+    return said?.isOn ? `${said.value} ${said.unit}` : null;
+  }
   function nowChips(M: LookModel): void {
     chips = activeChips({
       lights: M.rooms.flatMap(r => r.lamps.map(l => ({id: l.id, room: r.id, on: l.on}))),
@@ -1053,6 +1060,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       ),
       ...securityAlerts(sec),
       vacuum: vac.map(v => ({id: v.entity, room: v.room, cleaning: v.activity === 'cleaning'})),
+      solar: solarNow(),
       rooms: M.rooms,
       climate: M.climate,
     });
@@ -3344,6 +3352,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (insideShown) return tapInside(x, y);
     const lamp = tappableLampAt(x, y);
     if (lamp) return switchTappedLamp(lamp, [x, y]);
+    // a home of several floors stands whole from outside: its panels are tapped, its rooms are not
+    const solarUse = ed.outsideLook?.() ? ed.view.pick(x, y)?.solar : null;
+    if (solarUse) return openSolar(solarUse);
     if (ed.wholeHome?.()) return;
     const hit = ed.view.pick(x, y);
     if (!hit || openTappedDevice(hit)) return;
@@ -3990,6 +4001,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     return hidden ? null : light.id;
   }
 
+  /** A tap on the solar panels or the collectors: their sensor's card in Home Assistant, the power's or the water's first. */
+  function openSolar(use: SolarUse): void {
+    const {power, energy} = ed.solarOutput.sources();
+    const {water, collector} = ed.plan.roof?.solar ?? {};
+    const sensor = use === 'power' ? (power[0] ?? energy[0]) : (water ?? collector);
+    if (sensor && !ed.ha?.demo) ed.ha?.moreInfo?.(sensor);
+  }
+
   // ---------- a lamp switched by a tap on it in the 3D (look/lamp-tap.ts) ----------
   // How long a lamp's name and state stay beside it after a tap, when it answers at once.
   const LAMP_TIP_MS = 1800;
@@ -4373,6 +4392,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       }
       if (c.key === 'vacuum') {
         openVacuum(c.devices[0].id);
+        return;
+      }
+      if (c.key === 'solar') {
+        // the panels are on the roof: seen from outside
+        if (!ed.outsideLook?.()) switchView(b, showOutside);
         return;
       }
       if (c.rooms.length === 1) selectRoom(c.rooms[0]);

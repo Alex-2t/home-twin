@@ -59,6 +59,7 @@ import {byId, zOf} from '../../core/catalog.ts';
 import {fitNewItem} from '../../core/ceiling.ts';
 import {corners, snapToWall} from '../../core/layout.ts';
 import {$, closePop, el, esc, panelPop, section} from '../ui.ts';
+import {tryButton} from '../try-opening.ts';
 import {pressHold} from '../../look/press-hold.ts';
 import {icon, iconD} from '../icons.ts';
 import {pal} from '../draw.ts';
@@ -889,7 +890,9 @@ export function devicesMode(ed: Editor): DevicesMode {
       ed.commit();
     };
     if (appliance(d) || split(d)) line.append(modelChip(d));
-    line.append(el('<span class="sep"></span>'), del);
+    line.append(el('<span class="sep"></span>'));
+    if (rec.opening && kind(d) === 'contact') line.append(tryButton(ed, rec.opening));
+    line.append(del);
     ed.showCtx([line]);
   }
   // A switch on its item: its name and state, what it powers (a chip: the choice), and taking it off the item.

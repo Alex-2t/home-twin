@@ -1,6 +1,6 @@
 // Where the 3D looks at a door from when the door is selected on the plan (the owner, 2026-12-22): close, from the side that
 // shows it. The angles are listed here, the best worth first; the scene says how much of the door each one sees (scene.ts
-// lookAtDoor), since the walls, the hidden facades and the furniture are its own.
+// lookAtOpening), since the walls, the hidden facades and the furniture are its own.
 import * as THREE from 'three';
 import type {Vector} from './types.ts';
 

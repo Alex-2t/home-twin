@@ -77,9 +77,21 @@ type HassStatisticsRow = Omit<HaStatisticsRow, 'start' | 'end'> & {
   end: number | string;
 };
 
+/**
+ * A source of HA's "Energy" dashboard, only what is read. A grid's meters were a list (flow_from) up to HA 2026.2; since 2026.3
+ * a grid has one meter, its own stat_energy_from (null: it only exports).
+ */
+interface HassEnergySource {
+  type: string;
+  flow_from?: Array<{stat_energy_from: string}>;
+  stat_energy_from?: string | null;
+  /** Its power sensor (since HA 2025.12). */
+  stat_rate?: string;
+}
+
 /** HA's "Energy" dashboard settings (energy/get_prefs), only what is read. */
 interface HassEnergyPrefs {
-  energy_sources?: Array<{type: string; flow_from?: Array<{stat_energy_from: string}>}>;
+  energy_sources?: HassEnergySource[];
   device_consumption?: Array<{
     stat_consumption: string;
     name?: string | null;
@@ -565,8 +577,13 @@ export function liveHA(initial: Hass): LiveHaLayer {
           return {
             grid: (prefs.energy_sources || [])
               .filter(s => s.type === 'grid')
-              .flatMap(s => (s.flow_from || []).map(f => f.stat_energy_from))
+              .flatMap(s => s.flow_from?.map(f => f.stat_energy_from) ?? s.stat_energy_from ?? [])
               .filter(Boolean),
+            solar: (prefs.energy_sources || []).flatMap(source =>
+              source.type === 'solar' && source.stat_energy_from
+                ? {energy: source.stat_energy_from, ...(source.stat_rate ? {power: source.stat_rate} : {})}
+                : [],
+            ),
             devices: (prefs.device_consumption || []).map(d => ({
               statistic: d.stat_consumption,
               name: d.name || undefined,

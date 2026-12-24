@@ -38,9 +38,9 @@ Draw it over a photo of your plan, or let AI read the photo, and every light, do
 
 **See it**
 
-- Lights glow, doors with a sensor open and shut, curtains move; heaters, fans and air conditioners show what they do. Temperature, humidity and CO₂ stand in their rooms, live.
+- Lights glow, doors and windows with a sensor open and shut, curtains move; heaters, fans and air conditioners show what they do. Temperature, humidity and CO₂ stand in their rooms, live.
 - Several floors with straight, L- and U-shaped and spiral staircases, terraces and balconies.
-- The house from outside: a gable, hip, shed or flat roof that follows your walls, a balcony or a porch with a roof of its own, a garage door that lifts with your opener, and the Sky island, where the weather and the season are yours.
+- The house from outside: a gable, hip, shed or flat roof that follows your walls, a balcony or a porch with a roof of its own, solar panels with the power they make now and today's energy, solar water heating with the water's temperature, a garage door that lifts with your opener, and the Sky island, where the weather and the season are yours.
 
 **Control it**
 
@@ -107,7 +107,7 @@ All 24 projects, side by side: [3D floor plans for Home Assistant compared](http
 - Home Assistant 2024.7 or newer, and a browser with WebGL: Safari 16.2 (iOS and iPadOS 16.2), Chrome 111, Firefox 113 or newer; an older one is told so. Drawing is easiest with a mouse; watching works on any phone or tablet, and two fingers zoom the plan.
 - The editor is for administrators; the dashboard and the card are for everyone in the home (only administrators change scenes and layout).
 - Your lights are placed by you, step by step, also after an AI build: it hangs the lamps it sees, and you say which light each one is. The AI reads a plan of several floors floor by floor and takes one floor's video at a time.
-- Not there yet: a window with a sensor says it is open, but only doors move in 3D; the plot around the house is not drawn.
+- Not there yet: the plot around the house is not drawn.
 
 ## Roadmap
 

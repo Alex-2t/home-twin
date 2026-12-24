@@ -73,3 +73,16 @@ test('Now: running air conditioners by their own name, with a thermostat among t
     [['Air conditioner', null]],
   );
 });
+
+test('Now: what the solar panels make, last and only while they make any', () => {
+  const lights = [{id: 'l', room: 'r', on: true}];
+  const chips = activeChips({lights, solar: '3.2 kW'});
+  assert.deepEqual(
+    chips.map(chip => [chip.key, chip.label, chip.count, chip.rooms]),
+    [
+      ['light', 'Lights', null, ['r']],
+      ['solar', 'Solar: 3.2 kW', null, []],
+    ],
+  );
+  assert.deepEqual(activeChips({solar: null}), []);
+});

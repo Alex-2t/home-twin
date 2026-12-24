@@ -4,6 +4,7 @@ import {
   METRICS,
   pickAuto,
   recommend,
+  rowNames,
   sensorItem,
   wallSpot,
   labelSize,
@@ -465,4 +466,18 @@ test('a neighbor’s wardrobe behind the partition does not take the wall (homes
   const sp = wallSpot(room, ctx, 0.6);
   assert.ok(sp, 'a spot on the east wall');
   assert.equal(sp.i, 1);
+});
+
+test('a row in its room says the quantity alone, unless two sensors there measure it; elsewhere the whole name', () => {
+  const kitchen = {id: 'k', name: 'Kitchen', area: 'kitchen', polygon: []} as unknown as Room;
+  const names = rowNames(S, kitchen);
+  assert.equal(names.get('sensor.air_humidity'), 'Humidity');
+  assert.equal(names.get('sensor.air_co2'), 'CO₂');
+  assert.equal(
+    names.get('sensor.air_temperature'),
+    'Air monitor Temperature',
+    'the thermometer measures it too',
+  );
+  assert.equal(names.get('sensor.fridge_temperature'), 'Refrigerator', 'not the room’s air');
+  assert.equal(rowNames(S, null).get('sensor.air_humidity'), 'Air monitor Humidity', 'no room to tell it by');
 });

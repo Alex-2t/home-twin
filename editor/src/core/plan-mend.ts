@@ -10,6 +10,8 @@
 // A valid plan comes out exactly as it went in. What was mended is listed, for the console.
 import {validPrint} from './wall-art.ts';
 import {validSignal} from './smart-state.ts';
+import {MOST_PER_ROW, MOST_ROWS} from './solar-panels.ts';
+import {isSolarBlockKind} from './solar-kinds.ts';
 import {isIslandHolidays, isIslandTime, isIslandCondition, isDashboards} from './dashboards.ts';
 import {byId} from './catalog.ts';
 import {isHex} from './color.ts';
@@ -457,6 +459,7 @@ export class PlanMender {
       'rooms',
       x => isObject(x) && Object.values(x).every(chosen => typeof chosen === 'boolean'),
     );
+    this.mendSolar(roof);
     this.dropField(roof, list, 'own', isObject);
     if (!isObject(roof.own)) return;
     for (const key of Object.keys(roof.own)) {
@@ -466,6 +469,27 @@ export class PlanMender {
       this.dropField(own, list, 'pitch', isNumber);
       this.dropField(own, list, 'low', isPoint);
     }
+  }
+
+  /** The solar panels: a block that is not one is left out, the others stay. */
+  private mendSolar(roof: JsonObject): void {
+    const list = 'roof';
+    this.dropField(roof, list, 'solar', x => isObject(x) && Array.isArray(x.blocks));
+    if (!isObject(roof.solar)) return;
+    const solar = roof.solar;
+    for (const key of ['power', 'energy', 'water', 'collector'])
+      this.dropField(solar, list, key, validSignal);
+    const isCount = (x: unknown, most: number): boolean =>
+      isNumber(x) && Number.isInteger(x) && x >= 1 && x <= most;
+    solar.blocks = this.entries('solar panels', solar.blocks as unknown[], block => {
+      if (isPoint(block.at) && isCount(block.rows, MOST_ROWS) && isCount(block.perRow, MOST_PER_ROW)) {
+        this.dropField(block, list, 'turn', x => isNumber(x) && Number.isInteger(x));
+        this.dropField(block, list, 'kind', isSolarBlockKind);
+        return true;
+      }
+      this.note(list, undefined, 'solar panels with no place or no number: left out');
+      return false;
+    });
   }
 
   private mendPlanFields(plan: JsonObject): void {

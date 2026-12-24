@@ -4316,6 +4316,7 @@ div.tile:not(.wide) {
 .now-chip.appliance {
   --k: var(--green);
 }
+.now-chip.solar,
 .now-chip.warn {
   --k: #e0a800;
 }
@@ -6836,6 +6837,7 @@ button.mini-tile:hover:not(:disabled) {
 .island-view .now-chip i {
   opacity: 0.9;
 }
+.island-view .now-chip.solar,
 .island-view .now-chip.warn {
   --k: var(--warn);
 }

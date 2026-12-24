@@ -137,11 +137,90 @@ The house's walls beside an open terrace stay under the roof.
 
 <!-- picture: a house with a balcony, the popup open on Shed roof, the balcony's roof on posts in 3D -->
 
+## Put solar panels on the roof
+
+The home needs a roof first.
+
+1. In **Environment**, expand **Roof** in the side panel. **Solar panels** is at its end: tap **Add solar panels**. Up to
+   12 panels appear on the slope that would get the most sun with north at the top of the plan, and their settings open
+   beside them.
+2. Set how many there are with **Rows** and **In a row**.
+3. To move them, tap them, then drag: along the slope, to another slope or to another part of the roof. On the plan they
+   can be dragged at once; in 3D a drag turns the house until the panels are tapped.
+
+Tap **Add solar panels** again for panels on another slope. Each group is listed in the panel by its number of panels.
+
+- **Blue** and **All black** choose how the panels look.
+- **Rotate 90°** lays the panels on their long side. On a flat roof it turns the rows to another side of the house.
+- **Remove** takes the group away, and so does the Delete key.
+- The arrow keys move the group tapped, as they do furniture.
+
+The panels lie whole on their slope, 20 cm from its edges (40 cm from a flat roof's parapet), and never over each other. A
+group with no room where you let it go moves to the nearest place that has it. On a small or a triangular slope the panels
+that do not fit are left out. When you move a wall or change the roof, the panels stay on it; a group the new roof has no
+place for is listed with **No room on this roof**.
+
+On a slope the panels lie close to the covering. On a flat roof they stand tilted on low racks, their rows facing the bottom
+of the plan at first (its top south of the equator).
+
+### What the panels make
+
+In 3D, look for the sun on the glass. The large number shows the power the panels make now. The smaller one shows
+the energy since midnight, below the power or beside it across a thin line on a long row. Both come from Home Assistant.
+The sun turns gold while the panels produce power. At zero power the sun and the numbers dim.
+
+As you turn the house the numbers turn by quarter turns to stay upright. If the panels are on several slopes,
+the reading moves to the group that is easiest to see. From a distance only the main number shows. If the panel is
+too small or nearly edge-on, the reading disappears. Zoom in or turn the house to see both numbers.
+
+If your solar panels are in Home Assistant's own Energy dashboard, there is nothing to set: **Power now** and **Energy
+today** say **From the Energy dashboard**, and all its solar sources are added up. Otherwise, or to show other sensors, pick
+them there. The energy sensor may count from zero each day or for its whole life; both are shown as today's.
+
+- With no power sensor the panels show the energy alone, and with no energy sensor the power alone. With neither they show
+  nothing.
+- The Energy dashboard may not name a power sensor. Then the one on the same device as the energy meter is taken, if that
+  device has just one. For several inverters, the power is shown only when it is known for each of them.
+- The energy is read every five minutes, as Home Assistant records it.
+
+The panels and their numbers are part of the roof: they are seen where the roof is, and lift off with it when you zoom in. On the
+[dashboard](dashboard.md), a tap on them opens their sensor in Home Assistant, and **Now** has a chip with the power while
+they make any.
+
+## Put solar water heating on the roof
+
+Collectors that heat water are at the end of **Roof** too, under **Solar water heating**. Tap **Add water heating**: two flat
+collectors appear on the sunny slope. They are moved, dragged, added to and removed as the panels are. In their settings pick
+what is on your roof:
+
+| Kind                   | What it is                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------ |
+| **Flat collectors**    | Dark sheets under glass, the tank somewhere in the house                                         |
+| **Vacuum tubes**       | Rows of glass tubes, the tank somewhere in the house                                             |
+| **Flat with a tank**   | Two flat collectors with their water tank over them on the roof                                  |
+| **Tubes with a tank**  | Vacuum tubes plugged into a water tank on the roof                                               |
+| **Pool mats**          | Black mats of thin pipes that warm the water of a pool; on a flat roof they lie flat             |
+
+Tubes and the kinds with a tank work one way up only, so on a slope they have no **Rotate 90°**. On a flat roof the collectors
+stand on frames, steeper than panels do.
+
+A drop marks the temperature on the collectors in 3D. Pick either sensor or both in the side panel.
+
+- For **Water temperature**, choose a tank sensor or a water heater. Its reading is the large number.
+- For **Collector temperature**, choose the sensor on the collectors. With both readings available, look for the
+  smaller text, for example “Collector 71°”. Zoom in if only the water temperature shows.
+
+With both sensors, the drop is blue when the collectors are warmer than the water and grey otherwise. With one sensor
+the drop stays blue and the large number shows that sensor's reading. With neither, the collectors are plain.
+On the [dashboard](dashboard.md) a tap on the collectors opens the water's sensor.
+
+<!-- picture: a house from outside with 12 panels on the slope, the power and today's energy lit on them -->
+
 ## Remove the roof
 
 1. In **Environment**, tap **Remove the roof** at the bottom of the panel.
 
-Pick a form to put a roof on again. Every roof change can be undone. Putting a roof on and
+The solar panels and the water heating go with it. Pick a form to put a roof on again. Every roof change can be undone. Putting a roof on and
 removing it also keep a copy of the plan in the version history, named **Before changing the roof** (see
 [Versions](versions.md)).
 
@@ -211,7 +290,7 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet are in the wa
   cannot be loaded (for example offline), the roof's panel says **Could not load the roof: check the connection and try
   again**, with **Try again**, which asks for the file again at once.
 - An AI build does not make the roof. Later rounds of the same build keep your roof.
-- Not there yet: chimneys, dormers and roof windows, a choice of facade colour, and the garden or plot around the house.
+- Not there yet: chimneys, dormers and roof windows (solar panels do not go round them), solar panels on the ground, a choice of facade colour, and the garden or plot around the house.
 - In the plan file the roof is `roof` (see [the plan format](../plan-format.md)).
 
 ## Questions
@@ -232,6 +311,12 @@ garage gets its own piece at its own height, and you can change its ends on the 
 **How do I see the rooms upstairs from outside?** Zoom in past 1.5 times: the roof lifts off. Or tap a room, or a floor
 in the floor switch, to go inside.
 
+**My panels show no numbers.** Add your solar panels to Home Assistant's Energy dashboard, or pick their sensors under
+**Solar panels**, at the end of **Roof** in **Environment**.
+
+**Do the numbers depend on how many panels I put on the roof?** No. They are what your inverter tells Home Assistant. The
+panels on the roof are there to look like yours.
+
 **Does the AI build my roof?** No. Open **Environment** after the build and pick a roof form.
 
-_Checked against Home Twin 0.7.0 and later changes (20 December 2026)._
+_Checked against Home Twin 0.9.4 and later changes (24 December 2026)._

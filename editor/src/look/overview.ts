@@ -37,6 +37,8 @@ export interface ChipSources {
   /** The water valve: shut off or not; null: there is none. */
   water?: {closed: boolean} | null;
   vacuum?: Array<ChipDevice & {cleaning: boolean}>;
+  /** What the solar panels make now, written out ("3.2 kW"); null: nothing, or not known. */
+  solar?: string | null;
   rooms?: Array<{id: string; short: string}>;
   climate?: Partial<Record<string, Pick<RoomReadings, 'co2'>>>;
 }
@@ -194,6 +196,7 @@ export function activeChips({
   alerts = [],
   water = null,
   vacuum = [],
+  solar = null,
   rooms = [],
   climate = {},
 }: ChipSources = {}): Chip[] {
@@ -267,6 +270,7 @@ export function activeChips({
     t('Cleaning|section'),
     vacuum.filter(d => d.cleaning),
   ); // the robot is cleaning — as in 3d_floor
+  if (solar) push('solar', 'solar', 'sun', t('Solar: {0}', solar), [{id: 'solar', room: null}]);
   return chips;
 }
 

@@ -21,6 +21,8 @@ import {canopyShape, givenWay, type CanopyPlace} from './roof-canopy.ts';
 import {toSegment} from './roof-lines.ts';
 import {openRoomCut} from './roof-open-rooms.ts';
 import {roofObject} from './roof3d.ts';
+import {laidSolar} from './solar-panels.ts';
+import {solarObject} from './solar-panels3d.ts';
 import {
   atEnd,
   OVER_WALLS,
@@ -309,16 +311,33 @@ export function roofTurns(plan: Plan, roof: RoofPlan, skeletonOf: SkeletonOf): R
   return {across: withGables(roof, withOwn(main, across.gables)), isAcross: across.isAcross, walls};
 }
 
+/** The roof without what stands on it: its solar panels change nothing of its shape. */
+export function bareRoof(roof: RoofPlan): RoofPlan {
+  const {solar, ...bare} = roof;
+  return bare;
+}
+
 /** What the roof is built from, as a key: it is built again only when this changes. */
 export function roofKey(plan: Plan, roof: RoofPlan | null): string {
   if (!roof) return 'none';
   return JSON.stringify([
-    roof,
+    bareRoof(roof),
     plan.rooms,
     plan.wall,
     plan.storey,
     plan.storeys?.map(storey => [storey.id, storey.level, storey.rooms, storey.wall]),
   ]);
+}
+
+/** What the solar panels are laid by besides the roof's shapes, as a key; 'none': the roof has no panels. */
+export function solarKey(plan: Plan): string {
+  const blocks = plan.roof?.solar?.blocks;
+  return blocks?.length ? JSON.stringify([blocks, plan.north ?? 0]) : 'none';
+}
+
+/** The solar panels in 3D on the roof's shapes, the block `chosen` marked; null: there are none. */
+export function solarIn3d(shapes: RoofShape[], plan: Plan, chosen?: number | null): THREE.Group | null {
+  return solarObject(laidSolar(shapes, plan.roof?.solar, plan.north), chosen);
 }
 
 /** The roof in 3D from its shapes (roofShapes); null when no part of the home can have one. */
