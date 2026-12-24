@@ -389,8 +389,23 @@ p {
   background: #fffef8f7;
   border: 1px solid #e0e3d6;
 }
-/* The little man (look.ts manButton): taken from his button and dragged onto the 3D, his feet where one would stand. */
+/* The little man (look.ts manButton): he stands by himself over the view's own buttons, in colour, and is taken from there and
+   dragged onto the 3D, his feet where one would stand. */
 .man-btn {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 20%);
   cursor: grab;
   touch-action: none;
 }
@@ -403,34 +418,58 @@ p {
   opacity: 0.4;
   cursor: default;
 }
-.view-controls .man-btn svg {
-  width: 19px;
-  height: 19px;
+.man-btn svg {
+  width: 22px;
+  height: 22px;
+}
+.man-btn .man-figure {
+  width: 25px;
+  height: 33px;
+  transition:
+    transform 0.18s ease-out,
+    opacity 0.15s;
+}
+.man-btn:hover:not(:disabled) .man-figure {
+  transform: translateY(-3px);
+}
+/* he is in one's hand: his place is empty */
+.man-away .man-btn .man-figure {
+  opacity: 0.18;
 }
 .man-dragged {
   position: absolute;
   left: 0;
   top: 0;
   z-index: 6;
-  color: #ffb547;
-  filter: drop-shadow(0 3px 5px rgb(0 0 0 / 45%));
+  filter: drop-shadow(0 4px 6px rgb(0 0 0 / 45%));
   pointer-events: none;
 }
 .man-dragged[hidden] {
   display: none;
 }
+/* held by his head, he swings a little */
 .man-dragged svg {
   display: block;
-  width: 52px;
-  height: 52px;
-  /* his feet on the spot pointed at */
-  margin-bottom: -5px;
-  fill: currentcolor;
-  stroke: rgb(0 0 0 / 35%);
-  stroke-width: 0.6;
+  width: 36px;
+  height: 48px;
+  transform-origin: 50% 12%;
+  animation: man-swings 0.9s ease-in-out infinite alternate;
 }
 .man-dragged.off {
-  opacity: 0.45;
+  opacity: 0.55;
+}
+@keyframes man-swings {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .man-dragged svg {
+    animation: none;
+  }
 }
 /* Into the room opened, and back above it (look.ts insideBar): over the room buttons, in the middle of what the panel leaves
    of the 3D; on a phone at the right, across from the view's own buttons. */
@@ -3434,6 +3473,18 @@ div.tile:not(.wide) {
     padding: 4px;
     border-radius: 14px;
   }
+  /* beside them on a phone, where they lie in a row */
+  .man-btn {
+    left: calc(100% + 8px);
+    bottom: 50%;
+    transform: translateY(50%);
+    width: 44px;
+    height: 44px;
+  }
+  /* the way back up is in words right there: not twice side by side */
+  .view-controls:has(~ .inside-bar:not([hidden])) .man-btn[aria-pressed='true'] {
+    display: none;
+  }
   .inside-bar {
     bottom: 12px;
     align-items: flex-end;
@@ -3441,6 +3492,21 @@ div.tile:not(.wide) {
   }
   .inside-hint {
     max-width: 250px;
+  }
+  /* the way in, in words beside the little man: he is its picture, and the words never come over him */
+  .view-controls:has(.man-btn[aria-pressed='false']) ~ .inside-bar {
+    left: 182px;
+  }
+  .view-controls:has(.man-btn[aria-pressed='false']) ~ .inside-bar .inside-btn {
+    max-width: 100%;
+    padding: 0 16px;
+  }
+  .view-controls:has(.man-btn[aria-pressed='false']) ~ .inside-bar .inside-btn svg {
+    display: none;
+  }
+  .inside-btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   /* over the view's own buttons, as wide as the strip; the buttons in a row of their own */
   .round-bar {

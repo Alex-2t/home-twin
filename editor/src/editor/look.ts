@@ -30,7 +30,7 @@ import {
 } from '../core/storeys.ts';
 import {switchWithFeedback} from './view-switch.ts';
 import CARD_CSS from '../look/card.css';
-import {icon} from '../look/icons.ts';
+import {icon, manFigure} from '../look/icons.ts';
 import {pictureContent} from './picture-panel.ts';
 import {buttonsThatFit, tileButtons} from '../look/tile-buttons.ts';
 import {t, N, getLang, locale, num as fmtNum, clock} from '../i18n/i18n.ts';
@@ -541,7 +541,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   const root = host.attachShadow({mode: 'open'});
   root.innerHTML = `<style>${CARD_CSS}\n${OWN}</style>
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
-      <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div><div class="man-dragged" aria-hidden="true" hidden>${icon('man')}</div>${NOTES_MARKUP()}</div>
+      <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div><div class="man-dragged" aria-hidden="true" hidden>${manFigure('hand')}</div>${NOTES_MARKUP()}</div>
         <div class="view-controls"></div><div class="inside-bar" hidden><p class="inside-hint" hidden></p><button class="inside-btn" data-action="inside"></button></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><div class="round-bar" role="group" aria-label="${escape(t('A round of the home'))}" hidden></div><div class="thing-card" role="group" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
       <div class="panel-glass" aria-hidden="true"></div>
@@ -3013,7 +3013,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const name = insideShown ? t('View from above') : t('Step inside');
     const title = insideShown ? name : t('Step inside: tap, or drag onto the floor');
     const off = editing || lay ? ' disabled' : '';
-    return `<div class="divider"></div><button class="icon-btn man-btn" data-action="man" title="${escape(title)}" aria-label="${escape(name)}" aria-pressed="${insideShown}"${off}>${icon(insideShown ? 'cube' : 'man')}</button>`;
+    return `<button class="man-btn" data-action="man" title="${escape(title)}" aria-label="${escape(name)}" aria-pressed="${insideShown}"${off}>${insideShown ? icon('cube') : manFigure('button')}</button>`;
   }
   // the 3D picture's button, under day / night: only where the picture can be set (the editor's Preview, the card)
   function pictureButton(): string {
@@ -3479,6 +3479,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function placeDraggedMan(spot: ScreenSpot | null): void {
     const dragged = $('.man-dragged');
     dragged.hidden = !spot;
+    $('.shell').classList.toggle('man-away', !!spot);
     if (!spot) return;
     const box = dragged.parentElement!.getBoundingClientRect();
     dragged.style.transform = `translate(${spot[0] - box.left}px,${spot[1] - box.top}px) translate(-50%,-100%)`;

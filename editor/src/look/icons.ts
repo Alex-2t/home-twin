@@ -129,6 +129,10 @@ const shapes: Record<string, string> = {
 };
 export const icon = (name: string): string =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name] || shapes.bulb}</svg>`;
+/** The little man one steps into the home by (look.ts manButton): a figure of colour, not a line icon, to be seen at once.
+ *  Each copy has a gradient of its own: one taken from a copy that is hidden is not drawn. */
+export const manFigure = (place: 'button' | 'hand'): string =>
+  `<svg class="man-figure" viewBox="0 0 24 32" aria-hidden="true"><defs><linearGradient id="man-coat-${place}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffca5f"/><stop offset="1" stop-color="#f08a1c"/></linearGradient></defs><g fill="url(#man-coat-${place})"><circle cx="12" cy="5.4" r="4.3"/><path d="M9.3 10.8h5.4a3.6 3.6 0 0 1 3.6 3.6v5.7a1.6 1.6 0 0 1-2.5 1.3l-.5 7.7a1.9 1.9 0 0 1-1.9 1.8h-2.8a1.9 1.9 0 0 1-1.9-1.8l-.5-7.7a1.6 1.6 0 0 1-2.5-1.3v-5.7a3.6 3.6 0 0 1 3.6-3.6Z"/></g><path d="M12 22.6v5.6" stroke="#b9610c" stroke-width="1.1" stroke-linecap="round" fill="none"/></svg>`;
 export const roomIcon: Record<string, string> = {
   bedroom: 'bed',
   kitchen: 'kitchen',

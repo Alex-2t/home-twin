@@ -159,8 +159,8 @@ not drawn, so it takes none either.
 
 ## See a room from inside
 
-The little man among the 3D's buttons (**Step inside**) takes you into the home, to the height of your eyes, with the ceiling
-over you and, in the windows, a garden round a house or a city under a flat:
+The little orange man over the 3D's buttons, on a phone beside them (**Step inside**), takes you into the home, to the height
+of your eyes, with the ceiling over you and, in the windows, a garden round a house or a city under a flat:
 
 - **Tap him**: you come down into the room you opened; with none open, into the living room.
 - **Drag him onto the 3D**: a ring on the floor marks where you would stand and that room glows. Let go, and you stand
