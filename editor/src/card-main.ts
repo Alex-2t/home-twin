@@ -149,7 +149,7 @@ const COMPACT = `:host(.compact) .main{padding:0!important}:host(.compact) .work
 :host(.compact) .sidebar>:not(.now-panel),:host(.compact) .now-panel .section-head{display:none!important}:host(.compact) .now-chips{pointer-events:auto}
 :host(.compact) .room-strip{display:grid!important;padding:28px 10px 10px!important}
 :host(.compact) .view-controls,:host(.compact) .workspace::before,:host(.compact) .workspace::after{display:none!important}
-:host(.compact) .notifications,:host(.compact) .note-gear,:host(.compact) .note-settings{display:none!important}`;
+:host(.compact) .panel-glass,:host(.compact) .notifications,:host(.compact) .note-gear,:host(.compact) .note-settings{display:none!important}`;
 
 // How long the note that Auto made the picture lighter stays over the card (ms).
 const PICTURE_NOTE_MS = 12000;
@@ -292,6 +292,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     compact = c;
     card.toggleAttribute('compact', c);
     box.querySelector('#look')?.classList.toggle('compact', c);
+    view.inside.leave(false);
     view.controls.enabled = !c;
     view.renderer.domElement.style.touchAction = c ? 'pan-y' : 'none'; // a still picture: the page scrolls over it
     if (c) {

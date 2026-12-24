@@ -54,8 +54,8 @@ open one, opens the choice of its roof (see
 [Roofs over terraces and balconies](roof.md#roofs-over-terraces-and-balconies)). Selecting a door in
 **Plan** brings the 3D close to it; when you let it go, the 3D goes back: see
 [Choose how a door looks](doors-and-windows.md#choose-how-a-door-looks). In **Preview** and on
-the dashboard a tap on a room opens it, and in an open room a tap on a lamp switches it: see
-[The dashboard and the card](dashboard.md).
+the dashboard a tap on a room opens it, in an open room a tap on a lamp switches it, and the little man (**Step inside**)
+takes you into the home at eye level: see [The dashboard and the card](dashboard.md#see-a-room-from-inside).
 
 ## Set the home view
 
@@ -95,8 +95,9 @@ The 3D picture can be rich or light. A slow tablet draws faster with a lighter o
 | **Smooth edges**             | on            | on        | off         |
 | **Sharp picture**            | on            | on        | off         |
 
-- **Real materials and shade:** photo-scanned surfaces, a soft shade in corners and the sun through the windows. Off:
-  flat colours.
+- **Real materials and shade:** photo-scanned surfaces, a soft shade in corners and the sun through the windows;
+  [inside a room](dashboard.md#see-a-room-from-inside) also the lamps' shadows, light that comes back from the walls,
+  mirrors and the view from the windows. Off: flat colours.
 - **Lamps light the rooms:** off, lamps only glow. Lamps lighting rooms are the heaviest part for a weak device.
 - **Smooth edges:** smoothed edges. A change shows after a reload: the popover says **Smooth edges change after a
   reload** and has **Reload**.

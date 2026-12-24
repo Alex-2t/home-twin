@@ -171,6 +171,9 @@ floor's, or every floor's. A room opened from side by side opens on its own floo
 column at the right edge of the 3D, the top floor on top; on a phone or a small card, a row in the panel under the
 heading, from the ground floor up.
 
+[Inside a room](dashboard.md#see-a-room-from-inside) (**Step inside**) you can walk to another floor: tap the staircase to
+go up it, or the opening it comes through to go down.
+
 The card opens on the floor its `floor` option names, by the floor's name or its Home Assistant floor, letter case
 aside:
 

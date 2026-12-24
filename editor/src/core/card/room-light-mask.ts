@@ -9,6 +9,20 @@ import type {
   Scene,
   WebGLProgramParametersWithUniforms,
 } from 'three';
+import {
+  INSIDE_AMBIENT_GLSL,
+  INSIDE_GLOW_GLSL,
+  INSIDE_PARS_GLSL,
+  INSIDE_SHADE_GLSL,
+  INSIDE_SHEER_GLSL,
+  INSIDE_SHEER_LIGHT_GLSL,
+  INSIDE_SPOT_GLSL,
+  INSIDE_WHITE_GLSL,
+  insideMaps,
+  insideReflections,
+} from '../inside-glsl.ts';
+import {MIRROR_GLSL, MIRROR_PARS_GLSL} from '../mirrors.ts';
+import type {IUniform} from 'three';
 import type {Outline} from '../types.ts';
 
 /**
@@ -20,6 +34,13 @@ export interface RoomLights {
   lights: Light[];
 }
 const ringsOf = ({room}: RoomLights): Outline[] => room.space ?? [room.polygon];
+
+/** The light of the home seen at eye level (bounce-light.ts), in the same materials. */
+export interface InsideLight {
+  uniforms: Record<string, IUniform>;
+  /** Which shadow map is a light's; −1: it has none. */
+  layerOf: (light: Light) => number;
+}
 
 // The mask fades over this much (m) outside the room's outline: a precision seam at the wall surface is avoided.
 const MASK_FEATHER = 0.025;
@@ -101,6 +122,9 @@ const AREA_LIGHT_PARS = ShaderChunk.lights_physical_pars_fragment.replace(
   /texture2D\( (ltc_[12]), (\w+) \)/g,
   'textureLod( $1, $2, 0.0 )',
 );
+
+const INSIDE_REFLECTIONS = insideReflections(ShaderChunk.envmap_physical_pars_fragment);
+const INSIDE_MAPS = insideMaps(ShaderChunk.lights_fragment_maps);
 
 /** Whether a program can have looped lights: no point or spot light with a shadow or a picture (the house's never have). */
 function canLoopLights(parameters: WebGLProgramParametersWithUniforms): boolean {
@@ -215,7 +239,12 @@ const FLOOR_MASK = `
 `;
 
 type MaskUniforms = Record<
-  'confinedAreaRooms' | 'confinedPointRooms' | 'confinedSpotRooms',
+  | 'confinedAreaRooms'
+  | 'confinedPointRooms'
+  | 'confinedSpotRooms'
+  | 'confinedAreaReach'
+  | 'confinedPointReach'
+  | 'confinedSpotReach',
   {value: number[]}
 > & {
   confinedCount: {value: number};
@@ -238,6 +267,9 @@ function sceneUniforms(scene: Scene): MaskUniforms {
       confinedRanges: {value: new Int32Array()},
       confinedPointRooms: {value: []},
       confinedSpotRooms: {value: []},
+      confinedAreaReach: {value: []},
+      confinedPointReach: {value: []},
+      confinedSpotReach: {value: []},
     };
     uniformsByScene.set(scene, uniforms);
   }
@@ -254,11 +286,12 @@ export function installRoomLightMask(
   groups: RoomLights[],
   scene: Scene,
   sharedFloorProgram = false,
+  inside: InsideLight | null = null,
 ): void {
   removeMask(model);
   const active = groups.filter(g => g.lights.length);
   const lights = active.flatMap(g => g.lights);
-  if (!lights.length) return;
+  if (!lights.length && !inside) return;
   const floor = sharedFloorProgram && floorMask(active);
   const roomFunctions = floor
     ? FLOOR_MASK
@@ -326,22 +359,26 @@ export function installRoomLightMask(
       ['PointLight', 'Point'],
       ['SpotLight', 'Spot'],
     ] as const) {
-      uniforms[`confined${name}Rooms`].value = visible
-        .filter(l => l.type === type)
-        .map(l => roomByLight.get(l) || 0);
+      const ofType = visible.filter(l => l.type === type);
+      uniforms[`confined${name}Rooms`].value = ofType.map(l => roomByLight.get(l) || 0);
+      if (inside) uniforms[`confined${name}Reach`].value = ofType.map(inside.layerOf);
     }
   };
   const declarations = `
     #if NUM_RECT_AREA_LIGHTS > 0
       uniform int confinedAreaRooms[NUM_RECT_AREA_LIGHTS];
+      ${inside ? 'uniform int confinedAreaReach[NUM_RECT_AREA_LIGHTS];' : ''}
     #endif
     #if NUM_POINT_LIGHTS > 0
       uniform int confinedPointRooms[NUM_POINT_LIGHTS];
+      ${inside ? 'uniform int confinedPointReach[NUM_POINT_LIGHTS];' : ''}
     #endif
     #if NUM_SPOT_LIGHTS > 0
       uniform int confinedSpotRooms[NUM_SPOT_LIGHTS];
+      ${inside ? 'uniform int confinedSpotReach[NUM_SPOT_LIGHTS];' : ''}
     #endif
     ${roomFunctions}
+    ${inside ? INSIDE_PARS_GLSL : ''}
   `;
   const worldPosition = '((vec4(geometryPosition,1.0)-viewMatrix[3])*viewMatrix).xz';
   let chunk = ShaderChunk.lights_fragment_begin.replace(
@@ -352,6 +389,7 @@ export function installRoomLightMask(
     vec2 confinedPosition=${worldPosition};
     ${floor ? 'for(int j=0;j<confinedCount;j++) confinedMasks[j+1]=confinedFloorMask(j,confinedPosition);' : active.map((_, i) => `confinedMasks[${i + 1}]=confinedRoomMask${i}(confinedPosition);`).join('\n')}
     IncidentLight directLight;
+    ${inside ? INSIDE_SPOT_GLSL : ''}
   `,
   );
   for (const [light, array, name] of [
@@ -361,11 +399,20 @@ export function installRoomLightMask(
   ]) {
     const marker = `${light} = ${array}[ i ];`;
     if (!chunk.includes(marker)) throw new Error('Unsupported Three.js direct-light shader');
+    const mask = `confinedMasks[confined${name}Rooms[i]]`;
+    // at eye level a lamp's own shadows say where its light gets to, through an open door too, not its room's outline
+    const reached = `if(any(greaterThan(${light}.color,vec3(0.0)))) ${light}.color *= htLampShare(${mask},confined${name}Reach[i]);
+      ${name === 'Area' ? '' : `${light}.distance = htLampRange(${light}.distance,confined${name}Reach[i]);`}`;
     chunk = chunk.replace(
       marker,
       `${marker}
-      ${light}.color *= confinedMasks[confined${name}Rooms[i]];`,
+      ${inside ? reached : `${light}.color *= ${mask};`}`,
     );
+  }
+  if (inside) {
+    const ambientEnd = '#if defined( RE_IndirectSpecular )';
+    if (!chunk.includes(ambientEnd)) throw new Error('Unsupported Three.js ambient-light shader');
+    chunk = chunk.replace(ambientEnd, `${INSIDE_AMBIENT_GLSL}\n${ambientEnd}`);
   }
   // A point or spot light out of reach here (off, in another room, out of its range or cone) adds nothing: its shading is skipped,
   // so a dark light in the shader costs a few instructions, not a full BRDF (D-115).
@@ -402,15 +449,35 @@ export function installRoomLightMask(
     const cacheKey = hooks.customProgramCacheKey.call(material);
     material.onBeforeCompile = function (shader, renderer) {
       ownCompile.call(this, shader, renderer);
-      Object.assign(shader.uniforms, uniforms);
+      Object.assign(shader.uniforms, uniforms, inside?.uniforms);
       // three.js keys a program by its lights' shadow and picture counts too, so each program gets the same choice every time
       const loopedLights = canLoopLights(shader) ? loopedChunk : null;
       let fragment = shader.fragmentShader.replace('#include <lights_fragment_begin>', loopedLights ?? chunk);
       if (loopedLights !== null)
         fragment = fragment.replace('#include <lights_physical_pars_fragment>', AREA_LIGHT_PARS);
+      if (inside)
+        fragment = fragment
+          .replace('#include <envmap_physical_pars_fragment>', INSIDE_REFLECTIONS)
+          .replace('#include <lights_fragment_maps>', INSIDE_MAPS)
+          .replace(
+            '#include <emissivemap_fragment>',
+            material.userData.shade ? INSIDE_SHADE_GLSL : INSIDE_GLOW_GLSL,
+          )
+          .replace('#include <tonemapping_fragment>', INSIDE_WHITE_GLSL);
+      if (inside && material.userData.sheer)
+        fragment = fragment
+          .replace(
+            '#include <lights_physical_fragment>',
+            `${INSIDE_SHEER_GLSL}#include <lights_physical_fragment>`,
+          )
+          .replace('#include <lights_fragment_end>', INSIDE_SHEER_LIGHT_GLSL);
+      if (inside && material.userData.mirror)
+        fragment = MIRROR_PARS_GLSL + fragment.replace('#include <colorspace_fragment>', MIRROR_GLSL);
       shader.fragmentShader = declarations + fragment;
     };
-    material.customProgramCacheKey = () => `${cacheKey}:room-mask:${declarations}`;
+    // what is drawn in its own way at eye level (inside-glsl.ts, mirrors.ts)
+    const kind = ['sheer', 'mirror', 'shade'].filter(own => material.userData[own]).join('');
+    material.customProgramCacheKey = () => `${cacheKey}:${kind}:room-mask:${declarations}`;
     material.needsUpdate = true;
   }
   function coverMesh(mesh: Mesh): void {

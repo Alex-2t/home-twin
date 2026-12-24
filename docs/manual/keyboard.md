@@ -78,7 +78,23 @@ A wall light moves only along its wall. **Environment** has no keys of its own. 
 ## Preview and the dashboard
 
 In **Preview** the editor's keys do nothing. Esc goes one step back: it closes the picture settings, leaves **Customize
-panel**, or goes from a room back to the whole home.
+panel**, goes up from inside a room to the view from above, or goes from a room back to the whole home.
+
+[Inside a room](dashboard.md#see-a-room-from-inside) (**Step inside**), in Preview and on the dashboard:
+
+| Keys            | What it does                                                        |
+| --------------- | ------------------------------------------------------------------- |
+| W or ↑          | Walk ahead, and on to a staircase                                   |
+| S or ↓          | Walk back                                                           |
+| A or ←          | Step to the left                                                    |
+| D or →          | Step to the right                                                   |
+| Two at once     | Walk at 45°: W and D go ahead and to the right                      |
+| Shift with them | Walk faster                                                         |
+| Q, E            | Turn to the left, to the right                                      |
+| Esc             | Close a thing's card, end a round, then back to the view from above |
+
+Drag the view as you walk to turn on the way. The letters go by where the keys are: on a French keyboard W, A, S, D and Q
+are Z, Q, S, D and A.
 
 On the panel's tiles, in Preview and on the dashboard:
 

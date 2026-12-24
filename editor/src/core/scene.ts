@@ -1,10 +1,14 @@
 // 3D view: walls, floor and glass from buildPlan2d, furniture and lights. Walls are rebuilt in full when rooms are edited.
 // Floor, wall shading, soft light and Neutral tone mapping — D-028 (the render used to match the walls-from-json sketch, D-006).
 import * as THREE from 'three';
-import pc from 'polygon-clipping';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {STOREY_SLAB, WALL, openingOut, pointIn, underStairs} from './geometry.ts';
+import {closed, cutWells, openedTo, prism, toShapes} from './plan-shapes.ts';
+import {InsideView} from './inside-view.ts';
+import type {InsideControl} from './inside-view.ts';
+import {lightFor} from './eye-level.ts';
+import type {ViewFrame, ViewFromAbove} from './eye-level.ts';
 import {outline as itemOutline} from './layout.ts';
 import {doorLining, trimBoxes} from './trim.ts';
 import {OPENING} from './plan.ts';
@@ -65,6 +69,10 @@ import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 // Lighting is a copy of the card code from 3d_floor (card/), D-006.
 import {buildDeviceLights, setDeviceLighting} from './card/lighting.ts';
 import {installRoomLightMask} from './card/room-light-mask.ts';
+import {InsideLight} from './inside-light.ts';
+import {LensGlow} from './lens-glow.ts';
+import {Mirrors} from './mirrors.ts';
+import type {ReachingLamp} from './lamp-reach.ts';
 import {floorOutline, floorStrips, lightSpaces} from './open-plan.ts';
 import {
   FLOOR_KINDS,
@@ -175,6 +183,10 @@ export interface PickHit {
   height: number;
   inside: Point;
   item: string | null;
+  /** The lamp whose fitting was hit. */
+  lamp: string | null;
+  /** The opening whose garage door was hit (from inside the home only). */
+  opening: string | null;
 }
 
 /** Direction to the sun or moon in world space and normalized intensities. */
@@ -366,6 +378,10 @@ export interface SceneView {
    * filmed), drawn once and handed over at once: every wall and tall thing shown, as inside a room.
    */
   eyeShot(eye: EyeView): HTMLCanvasElement;
+  /** The home from inside it, at eye level: coming down into a room and walking through the home (inside-view.ts). */
+  inside: InsideControl;
+  /** A point of the plan at height z on the page; null: behind the eye, or outside what the camera reaches. */
+  onPage(point: Point, z: number): [number, number] | null;
 }
 
 /** A floor under the one shown (plan-scene.ts lowerStoreys): its walls, its openings, how far under it its floor is (m, < 0). */
@@ -600,6 +616,28 @@ const WINDOW_DAYLIGHT_COLOR = 0xf1f5ff;
 const WINDOW_DAYLIGHT = 5;
 // how far inside the wall's middle line the panel hangs: inside the room, past the wall's face
 const WINDOW_LIGHT_INSET_METRES = 0.14;
+// how large a window is for the shadows of what stands before it, radians: their edges are soft
+const WINDOW_LIGHT_SIZE = 0.2;
+// By day a room is lit by its windows, its lamps hardly show; seen from above, with no roof, there is light enough.
+const INSIDE_DAYLIGHT = 2.6;
+// The light outside at night, and how much of the sky's comes back from the ground.
+const NIGHT_SKY_LIGHT = new THREE.Color(0.07, 0.095, 0.17);
+const GROUND_SHARE = new THREE.Color(0.3, 0.3, 0.26);
+// How a floor or a table lamp's shade parts its light (inside-light.ts): what goes through the cloth and what goes past it,
+// up and down, against a bare bulb's; how high and how low its openings are seen from the bulb, as sines. The looks not named
+// here glow all round.
+const DRUM_SHADE = {through: 0.3, past: 1.3, up: 0.8, down: 0.55};
+const LAMP_SHADES: Record<string, {through: number; past: number; up: number; down: number}> = {
+  drum: DRUM_SHADE,
+  pleated: DRUM_SHADE,
+  tripod: DRUM_SHADE,
+  task: {through: 0.02, past: 1.3, up: 2, down: 0.5},
+};
+const FLOOR_LAMP_MODELS = new Set(['lampRoundFloor']);
+const LAMP_TWIN_METRES = 0.25;
+// The even light of a room whose lamps are on where they light nothing themselves (the economy picture).
+const UNLIT_LAMPS_LIGHT = 1.5;
+const UNLIT_LAMPS_COLOR = new THREE.Color(0xffdcb4);
 const SUN = {up: 14, back: 6.5, turn: THREE.MathUtils.degToRad(40)};
 // The sun through the windows (the realistic quality by day): it stands still, low over the side of the home with the most
 // window, a little round from straight on, and only the windows let it in: an unseen ceiling over the rooms and an unseen copy
@@ -661,51 +699,6 @@ const OUT: Record<FacadeSideId, THREE.Vector3> = {
   W: new THREE.Vector3(-1, 0, 0),
 };
 
-const toShapes = (mp: MultiPolygon): THREE.Shape[] =>
-  mp.map(([outer, ...holes]) => {
-    const shape = new THREE.Shape(outer.slice(0, -1).map(([x, y]) => new THREE.Vector2(x, y)));
-    holes.forEach(h =>
-      shape.holes.push(new THREE.Path(h.slice(0, -1).map(([x, y]) => new THREE.Vector2(x, y)))),
-    );
-    return shape;
-  });
-function prism(mp: MultiPolygon, bottom: number, top: number): THREE.ExtrudeGeometry | null {
-  if (!mp.length || top - bottom < 1e-4) return null;
-  const g = new THREE.ExtrudeGeometry(toShapes(mp), {
-    depth: top - bottom,
-    bevelEnabled: false,
-    curveSegments: 1,
-  });
-  g.rotateX(-Math.PI / 2);
-  g.translate(0, bottom, 0);
-  return g;
-}
-
-/** An outline as a closed ring (its first corner again at the end), as polygon-clipping takes rings. */
-const closed = (ring: Outline): [number, number][] => [
-  ...ring.map(([x, y]): [number, number] => [x, y]),
-  [ring[0][0], ring[0][1]],
-];
-/** A shape on the plan without the stairwells (D-145); the shape itself when there are none, or when the cut fails. */
-function cutWells(mp: MultiPolygon, wells: Outline[]): MultiPolygon {
-  if (!wells.length || !mp.length) return mp;
-  try {
-    return pc.difference(mp as pc.MultiPolygon, ...wells.map(well => [closed(well)])) as MultiPolygon;
-  } catch {
-    return mp;
-  }
-}
-
-// An outline with these pieces taken out (a ceiling open over a terrace and its railings); itself when that fails.
-function openedTo(mp: MultiPolygon, pieces: MultiPolygon): MultiPolygon {
-  if (!pieces.length || !mp.length) return mp;
-  try {
-    return pc.difference(mp as pc.MultiPolygon, ...(pieces as pc.Polygon[])) as MultiPolygon;
-  } catch {
-    return mp;
-  }
-}
-
 // The renderer's pixel ratio at rest (sharper costs more than it shows), and while the camera moves on a slow GPU (D-115).
 const FULL_PIXEL_RATIO_CAP = 1.65;
 const MOVING_PIXEL_RATIO = 1;
@@ -723,6 +716,16 @@ const GTAO = {
   screenSpaceRadius: false,
 };
 const GTAO_STRENGTH = 1;
+/**
+ * The same for the view from inside the home. From above the shade is seen from metres away; a step from a lamp or a picture its
+ * reach made a dark cloud on the wall behind, and a band as wide as a hand is long under every ceiling.
+ */
+const GTAO_AT_EYE = {...GTAO, radius: 0.3, thickness: 0.35};
+const GTAO_AT_EYE_STRENGTH = 0.75;
+// With the light worked out for the home as it is, corners are darker by themselves: the occlusion is for what is too small for
+// that, a book on a shelf, a chair's foot.
+const GTAO_IN_LIGHT = {...GTAO, radius: 0.2, thickness: 0.25};
+const GTAO_IN_LIGHT_STRENGTH = 0.55;
 /**
  * The occlusion is worked out at this share of the frame's width and height: all of it. At half the size each of its pixels
  * spans four of the picture's, and along an edge (a throw's hem on a duvet, a lampshade's rim, a pillow's side) the shade of
@@ -833,6 +836,10 @@ const OCCLUSION_STILL_FRAMES = 8;
 const OCCLUSION_SETTLE_MS = MOTION_RESOLUTION.settleMs;
 // How far from the camera (m) a turn of it is judged by: a turn moves a point this far away by its angle times this.
 const OCCLUSION_TURN_REACH_M = 20;
+// Past an exterior wall's outer face, metres: which side of a door is the outside.
+const OVER_THRESHOLD_METRES = 0.6;
+// At eye level the camera is quite still once it is: this is only what the numbers' rounding makes of standing still.
+const EYE_STILL_METRES = 1e-4;
 
 // The still frames' noise shifts follow the golden ratio: spread evenly, never the same twice.
 const GOLDEN_RATIO_FRACTION = 0.6180339887;
@@ -947,12 +954,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // meets the floor). Over the finished picture, not inside a post-processing chain: such a chain tone-maps everything at its
   // end, the lamps' glows and the backdrop too, which the view draws untouched (the evening went dim and grey with it).
   const occlusion = new GTAOPass(scene, camera, 1, 1);
-  occlusion.updateGtaoMaterial(GTAO);
   occlusion.updatePdMaterial(GTAO_DENOISE);
   occlusion.output = GTAOPass.OUTPUT.Off;
   hideFromOcclusion(occlusion, scene);
   const occlusionParts = occlusion as unknown as OcclusionInternals;
-  occlusionParts.blendMaterial.uniforms.intensity.value = GTAO_STRENGTH;
   greyOcclusionBlend(occlusionParts.blendMaterial);
   // the still view's occlusion averaged (OCCLUSION_STILL_FRAMES): the noise's shift, the average in two buffers taking turns
   const occlusionNoiseShift = shiftableOcclusionNoise(occlusionParts);
@@ -974,9 +979,16 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   setOcclusionCamera(occlusion, occlusionPerspective);
   // the quality the light was last set for: daylight differs between them (applyAmb)
   let lightedRealistic = realMaterials();
+  // how brightly the picture is developed for the light there is (applyAmb); inside, the eye gets used to its room besides
+  let exposure = 1;
+  const expose = (atEye: boolean): void => {
+    renderer.toneMappingExposure = atEye ? exposure * inside.level.exposure : exposure;
+    insideLight.developed(renderer.toneMappingExposure, lightFor(inside.level.exposure, daylightNow()));
+  };
   // viewMoving: the camera moved visibly a moment ago (OCCLUSION_SETTLE_MS): the frame is drawn without the occlusion
   function drawScene(view: THREE.Camera, viewMoving = false): void {
     if (lightedRealistic !== realMaterials()) applyAmb();
+    expose(view === inside.camera);
     if (!realMaterials() || viewMoving) {
       renderer.render(scene, view);
       // the still frames start again once the view stops
@@ -998,6 +1010,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       occlusionPerspective = perspective;
       setOcclusionCamera(occlusion, perspective);
     }
+    const atEye = view === inside.camera;
+    const worked = atEye ? insideLight.shown : 0;
+    occlusion.updateGtaoMaterial(worked > 0.5 ? GTAO_IN_LIGHT : atEye ? GTAO_AT_EYE : GTAO);
+    const eyeStrength = GTAO_AT_EYE_STRENGTH + (GTAO_IN_LIGHT_STRENGTH - GTAO_AT_EYE_STRENGTH) * worked;
+    occlusionParts.blendMaterial.uniforms.intensity.value = atEye ? eyeStrength : GTAO_STRENGTH;
     occlusion.camera = view;
     const size = renderer.getDrawingBufferSize(occlusionSize);
     const occlusionWidth = Math.max(1, Math.round(size.x * OCCLUSION_SCALE));
@@ -1045,7 +1062,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const ortho = view as THREE.OrthographicCamera;
     const worldPerPixel = ortho.isOrthographicCamera
       ? (ortho.right - ortho.left) / ortho.zoom / (renderer.domElement.clientWidth || 1)
-      : 0;
+      : EYE_STILL_METRES;
     const turned =
       2 * Math.acos(Math.min(1, Math.abs(view.quaternion.dot(stillQuaternion)))) * OCCLUSION_TURN_REACH_M;
     return view.position.distanceTo(stillPosition) + turned <= worldPerPixel / 2;
@@ -1178,7 +1195,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   scene.add(sun, sun.target);
   // real materials (D-143): their pictures are sharp at a slant, and the view draws again as each surface is decoded
   setSurfaceAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
-  const stopSurfaces = onSurfaceLoad(redraw);
+  // what the light falls on in the home, and stands in its way: its version (inside-light.ts)
+  let thingsVersion = 0;
+  const stopSurfaces = onSurfaceLoad(() => {
+    thingsVersion++;
+    redraw();
+  });
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = DAY.e;
@@ -1222,6 +1244,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         aC: {value: 0},
         ctr: {value: new THREE.Vector2()},
         rad: {value: 10},
+        fade: {value: 1},
         htAoA: AOU.htAoA,
         htAoB: AOU.htAoB,
         htAoBox: AOU.htAoBox,
@@ -1229,12 +1252,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       vertexShader:
         'varying vec2 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xz;gl_Position=projectionMatrix*viewMatrix*w;}',
       // shadow around the house comes from the same shading map as the walls (exterior walls, 1 m radius), ignoring hidden facades
-      fragmentShader: `uniform vec3 cG,cL;uniform float aG,aL,aC,rad;uniform vec2 ctr;uniform sampler2D htAoA,htAoB;uniform vec4 htAoBox;varying vec2 vW;
+      fragmentShader: `uniform vec3 cG,cL;uniform float aG,aL,aC,rad,fade;uniform vec2 ctr;uniform sampler2D htAoA,htAoB;uniform vec4 htAoBox;varying vec2 vW;
       void main(){float k=1.-smoothstep(.4,1.,length(vW-ctr)/rad);k*=k;vec2 fw=fwidth(vW),g=abs(fract(vW+.5)-.5)/fw;
         float l=(1.-min(min(g.x,g.y),1.))*aL*clamp(1.4-max(fw.x,fw.y)*8.,0.,1.),a=(aG+l*(1.-aG))*k;
         vec2 uv=(vec2(vW.x,-vW.y)-htAoBox.xy)*htAoBox.zw;vec4 A=texture2D(htAoA,uv);
         float c=clamp((A.g+A.b+A.a+texture2D(htAoB,uv).r)*2.,0.,1.)*aC;float o=c+a*(1.-c);
-        gl_FragColor=vec4((cG*aG*(1.-l)+cL*l)/max(aG+l*(1.-aG),1e-4)*a*(1.-c)/max(o,1e-4),o);
+        gl_FragColor=vec4((cG*aG*(1.-l)+cL*l)/max(aG+l*(1.-aG),1e-4)*a*(1.-c)/max(o,1e-4),o*fade);
         #include <colorspace_fragment>
         gl_FragColor.rgb+=${NOISE};}`,
     }),
@@ -1306,8 +1329,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (landscape === layer) return;
     landscape?.cache?.release();
     if (landscape) scene.remove(landscape.group);
-    (layer?.effects ?? scene).add(airGrp);
     landscape = layer;
+    showSurroundings();
     sceneryClock.pause();
     landscapeView = null;
     if (layer) scene.add(layer.group);
@@ -1320,7 +1343,6 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     belowWallMat.color.setHex(colors.belowWall);
     finishRoof();
     if (model) bakeWalls(roomsNow);
-    backdrop.visible = stage.visible = ground.visible = !layer;
     camera.near = layer ? -250 : 0.1;
     camera.far = layer ? 350 : 100;
     camera.updateProjectionMatrix();
@@ -1331,6 +1353,21 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       else frame(modelBox(model));
     }
     redraw();
+  }
+  /**
+   * What is round the home: the studio with its platform, or the landscape; at eye level the sky (eye-level.ts) in place of the
+   * studio and of the landscape's own sky and waters, which are drawn for the view from above alone. The landscape's land stays.
+   */
+  function showSurroundings(): void {
+    const eyeLevel = inside.drawn;
+    const effects = landscape?.effects;
+    backdrop.visible = !landscape && !eyeLevel;
+    stage.visible = ground.visible = !landscape;
+    stage.material.uniforms.fade.value = 1;
+    if (effects) effects.visible = !eyeLevel;
+    // the air conditioners' airflow is drawn with the landscape's moving things, or with the home
+    (effects && !eyeLevel ? effects : scene).add(airGrp);
+    if (eyeLevel) landscape?.cache?.release();
   }
   // Zoomed into the home seen from outside, its roof lifts off like a dollhouse's lid: the top floor's rooms show over its
   // whole facades. Zoomed back out, the roof is put back (setRoofLid: Preview's and the card's "Outside").
@@ -1530,9 +1567,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const light of previous) light.dispose();
     setWindowDaylight();
   }
+  const windowDaylight = (): number => WINDOW_DAYLIGHT * amb * (skyLight?.brightness ?? (night ? 0 : 1));
   /** The windows' daylight as the light is now: by day in the realistic quality, darkened with the scene for a lamp. */
-  function setWindowDaylight(): void {
-    const strength = WINDOW_DAYLIGHT * amb * (skyLight?.brightness ?? (night ? 0 : 1));
+  function setWindowDaylight(share = 1): void {
+    const strength = windowDaylight() * share;
     for (const lights of windowLights.values()) for (const light of lights) light.intensity = strength;
   }
   // The floors under the one shown (D-145): quiet blocks, never picked, lit but casting and taking no shadow (the sun's shadow
@@ -1540,6 +1578,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const below = new THREE.Group();
   scene.add(below);
   // the staircases coming up from the floor right under the one shown: its floor is open over them (set)
+  // the staircases of the floor under the one shown, for walking down them (inside-view.ts); null: none under it
+  let stairsBelow: {stairs: Item3d[]; y: number} | null = null;
   let wellsUp: Outline[] = [];
   // What the view fits: the floor shown, and of the floors under it only their top (BELOW_IN_FIT): the house is seen going
   // on down while the floor shown stays large, however many floors are under it.
@@ -1654,6 +1694,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     wholeFloors.clear();
     below.clear();
     wellsUp = [];
+    stairsBelow = null;
+    floorVersion++;
     belowSides = [];
     wingCeilings = [];
     belowItems = [];
@@ -1676,6 +1718,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         // stacked, a floor lies under the ones over it: its rooms are hidden from above
         wholeFloors.set(storey.whole.id, {group, rooms: storey.whole.rooms, covered: !apart});
         if (storey.under) wellsUp = storey.stairs.map(item => itemOutline(item).pts);
+        if (storey.under && !apart) stairsBelow = {stairs: storey.stairs, y: storey.y};
         below.add(group);
         lowest = Math.min(lowest, storey.y);
         continue;
@@ -1743,7 +1786,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         });
         group.add(stairs);
       }
-      if (storey.under) wellsUp = wells;
+      if (storey.under) {
+        wellsUp = wells;
+        stairsBelow = {stairs: storey.stairs, y: storey.y};
+      }
       storey.openings.forEach((o, i) => {
         if (!walls.openingSide[i] || (o.kind !== 'window' && !o.glass)) return;
         const length = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
@@ -1929,6 +1975,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       floors = new Map();
       occluders = [];
       AOU.htAoBox.value.set(1e6, 1e6, 1, 1);
+      inside.leave(false);
       return;
     } // empty plan means an empty scene, no shadow on the platform
     model = new THREE.Group();
@@ -2135,6 +2182,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     stage.material.uniforms.ctr.value.set(c.x, c.z);
     stage.material.uniforms.rad.value = rad;
     openingsNow = openingList;
+    inside.floorBuilt();
+    // another floor walked up to has front doors of its own
+    if (inside.drawn) showDoors(true);
     if (landscape && framed && (userMoved || closeUp)) fitLandscape(box);
     // Until the camera has been moved by hand, the view fits the whole plan. A close look at a door stays, and goes with the
     // door as it is dragged along its wall.
@@ -2156,6 +2206,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (detail?.full) running.delete(detail.full);
     climateDetails.delete(object);
     furn.remove(object);
+    thingsVersion++;
     running.delete(object);
     furnitureModels.release(object);
   }
@@ -2175,6 +2226,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         coverMotions.delete(id);
         coverShown.delete(id);
       }
+    markLampTwins();
     // an item built again has its robot back on the dock: put each robot where it is
     for (const rover of rovers.values()) showRover(rover);
   }
@@ -2195,6 +2247,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       furn.add(o);
     }
     o.userData.id = it.id; // pick() names the item under the pointer
+    o.userData.model = it.model;
+    const stands = [key, it.x, it.y, it.rot, it.open, it.passLength].join('|');
+    if (o.userData.stands !== stands) {
+      o.userData.stands = stands;
+      thingsVersion++;
+    }
     // curtains and blinds are not built again as they move: they are set to where they have got to (D-122)
     o.userData.setOpen?.(it.open);
     o.userData.setPass?.(it.passLength ?? 0);
@@ -3165,6 +3223,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       metalness: form === 'strip' ? 0.3 : 0,
       side: THREE.DoubleSide,
     });
+    // cloth or glass round a lamp, large enough to be looked at; a strip and a spot are the light itself
+    mat.userData.shade = !lineForm(form) && form !== 'spots';
     const meshes = fixtureMeshes(L, form, mat, r.polygon);
     meshes.forEach(m => {
       // whose fitting it is (lampShown)
@@ -3240,7 +3300,20 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       solo: was.get(L0.id) ?? soloOf({L: L0, room}),
     });
   }
+  // A floor lamp from the catalog under a light of one's own: the light has a floor lamp's body of its own there, the one that
+  // shows whether it is on. From above the two are one; from inside, two lamps grown into each other, and the catalog's is left out.
+  function markLampTwins(): void {
+    for (const object of furn.children) {
+      if (!FLOOR_LAMP_MODELS.has(object.userData.model)) continue;
+      const {x, z} = object.position;
+      object.userData.lampTwin = devs.some(
+        ({form, src}) =>
+          form === 'lamp' && src.points.some(p => Math.hypot(p[0] - x, -p[1] - z) < LAMP_TWIN_METRES),
+      );
+    }
+  }
   function lightsAdopted(): void {
+    markLampTwins();
     // fresh sources are only a calculation: the scene gets objects from the fixed set
     const fresh = devs.flatMap(d => d.lights.map((l, j) => ({fresh: l, key: d.L.id + ':' + j})));
     const got = adopt(fresh);
@@ -3274,6 +3347,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       })),
       scene,
       !!reserve && renderer.capabilities.maxFragmentUniforms >= 512,
+      realMaterials() ? insideLight : null,
     );
     return performance.now() - t;
   }
@@ -3602,7 +3676,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     AOU.htReal.value = lightedRealistic ? 1 : 0;
     // by day light walls stop short of white: their paint's unevenness and the corners' shade stay seen; the evening keeps
     // the lamps' full light
-    renderer.toneMappingExposure = lightedRealistic && !night ? REALISTIC_EXPOSURE : 1;
+    exposure = lightedRealistic && !night ? REALISTIC_EXPOSURE : 1;
     const b = night ? NIGHT : lightedRealistic ? DAY_REALISTIC : DAY;
     const x = (f: typeof DAY, k: keyof typeof DAY): number => FOCUS[k] + (f[k] - FOCUS[k]) * amb;
     hemi.intensity = x(b, 'h');
@@ -3615,7 +3689,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (skyLight) {
       const {brightness, direct, daylight} = skyLight;
       const full = lightedRealistic ? DAY_REALISTIC : DAY;
-      renderer.toneMappingExposure = lightedRealistic ? 1 + (REALISTIC_EXPOSURE - 1) * brightness : 1;
+      exposure = lightedRealistic ? 1 + (REALISTIC_EXPOSURE - 1) * brightness : 1;
       hemi.intensity = x(NIGHT, 'h') + (full.h - NIGHT.h + 0.12) * brightness * amb;
       scene.environmentIntensity = x(NIGHT, 'e') + (full.e - NIGHT.e) * brightness * amb;
       sun.intensity = x(full, 's') * direct;
@@ -4315,11 +4389,15 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       if (tween.last === undefined) tween.t0 = now;
       tween.last = now;
     }
-    const q = reducedMotion() ? 1 : Math.min(1, (now - tween.t0) / tween.dur);
+    placeInFlight(tween, reducedMotion() ? 1 : Math.min(1, (now - tween.t0) / tween.dur));
+    return true;
+  }
+  /** Puts the camera a share q (0–1) of a flight along; at 1 the flight is over. */
+  function placeInFlight(flight: Tween, q: number): void {
     const e = q * q * q * (q * (q * 6 - 15) + 10);
-    const {from: a, to: b} = tween;
+    const {from: a, to: b} = flight;
     const L = (x: number, y: number): number => x + (y - x) * e;
-    const lift = Math.sin(Math.PI * e) * Math.min(0.16, Math.abs(tween.turn || 0) * 0.07);
+    const lift = Math.sin(Math.PI * e) * Math.min(0.16, Math.abs(flight.turn || 0) * 0.07);
     controls.target.lerpVectors(a.t, b.t, e);
     camera.position
       .setFromSphericalCoords(L(a.r, b.r), Math.max(0.02, L(a.phi, b.phi) - lift), L(a.theta, b.theta))
@@ -4330,7 +4408,17 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     // and invalidating every shadow on every camera step stalls slower GPUs.
     updateProjection(host.clientWidth || 1, host.clientHeight || 1);
     if (q >= 1) tween = null;
-    return true;
+  }
+  /** The view from above for the one from inside (inside-view.ts); settled: the end of the flight it is on, reached at once. */
+  function viewAbove(settled: boolean): ViewFromAbove {
+    if (settled && tween) placeInFlight(tween, 1);
+    const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    return {
+      target: controls.target.clone(),
+      theta: from.theta,
+      phi: from.phi,
+      metresPerPixel: (camera.right - camera.left) / camera.zoom / (host.clientWidth || 1),
+    };
   }
   controls.addEventListener('start', () => {
     tween = null;
@@ -4763,8 +4851,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       const door = buildGarageDoor(garageDoorSpot(opening.a, opening.b, into, offset, shape));
       for (const group of [door.upright, door.away])
         group.traverse(part => {
-          // a tap on the door picks the garage behind it, as a tap through a window does
-          part.raycast = () => {};
+          // from above a tap on the door picks the garage behind it, as a tap through a window does; from inside, the door
+          const hits = part.raycast.bind(part);
+          part.raycast = (ray, found) => {
+            if (inside.drawn) hits(ray, found);
+          };
+          part.userData.opening = opening.id;
         });
       (facadeOf(walls.openingSide[index]) ?? parent).add(door.upright);
       parent.add(door.away);
@@ -4823,8 +4915,33 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // its leaf.
   const leaves = doorLeaves();
   const stillPanes = new Map<string, THREE.Object3D>();
+  let sensedDoors: DoorLeafState[] = [];
   function setDoors(list: DoorLeafState[]): void {
-    leaves.setStates(list, reducedMotion());
+    sensedDoors = list;
+    showDoors(reducedMotion());
+  }
+  /**
+   * The doors with a sensor as their sensors say. Seen from inside, a way out of the home with no sensor is shut too: from
+   * above it is a doorway like any other, at eye level it would be a hole into the sky.
+   */
+  function showDoors(still: boolean): void {
+    const sensed = new Set(sensedDoors.map(door => door.opening));
+    const shut = inside.drawn
+      ? openingsNow.filter((opening, index) => !sensed.has(opening.id) && isWayOut(opening, index))
+      : [];
+    leaves.setStates([...sensedDoors, ...shut.map(({id}) => ({opening: id, open: false}))], still);
+  }
+  /** Whether an opening is a door out of the home: in an exterior wall, solid, with a room on one side of it only. */
+  function isWayOut(opening: PlacedOpening, index: number): boolean {
+    if (opening.kind !== 'door' || opening.glass || opening.leaf === false || isGarageDoor(opening))
+      return false;
+    if (!plan2dNow?.openingSide[index]) return false;
+    const [x, y] = middleOf(opening);
+    const out = openingOut(roomsNow, opening);
+    const roomOutside = roomsNow.some(room =>
+      pointIn([x + out[0] * OVER_THRESHOLD_METRES, y + out[1] * OVER_THRESHOLD_METRES], room.polygon),
+    );
+    return !roomOutside;
   }
   // Robot vacuums (D-125). HA tells what a robot is doing, not where it is: while it says “cleaning”, the robot on the model backs
   // off its dock and sweeps the rooms in lanes on a route of its own (vacuum-route.ts), around the furniture, and comes back;
@@ -5055,16 +5172,25 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let insetL = 0;
   let insetR = 0;
   let insetB = 0;
+  /** What the panels leave of a view this large: never less than a part of it, however large they are. */
+  function coveredParts(width: number, height: number): ViewFrame {
+    // In portrait Preview the toolbar occupies the top of the small map above the panel.
+    const top = landscape && insetB ? Math.min(116, height * 0.15) : 0;
+    return {
+      width,
+      height,
+      left: Math.min(insetL, width * 0.5),
+      right: Math.min(insetR, width * 0.5),
+      top,
+      bottom: Math.min(insetB, height * (top ? 0.66 : 0.6)),
+    };
+  }
   function updateProjection(w: number, h: number): void {
     const aspect = w / h;
     const [fw, fh] = camera.userData.fit || [8, 5];
     const m = FRAME_MARGIN;
-    const L = Math.min(insetL, w * 0.5);
-    const R = Math.min(insetR, w * 0.5);
+    const {left: L, right: R, top: T, bottom: B} = coveredParts(w, h);
     const free = (w - L - R) / w;
-    // In portrait Preview the toolbar occupies the top of the small map above the panel.
-    const T = landscape && insetB ? Math.min(116, h * 0.15) : 0;
-    const B = Math.min(insetB, h * (T ? 0.66 : 0.6));
     const freeV = (h - B - T) / h;
     const hw = Math.max((fw * m) / free, (fh * m * aspect) / freeV);
     const hh = hw / aspect;
@@ -5171,6 +5297,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const object of objs.values()) removeItem(object);
     objs.clear();
     furnitureModels.clearIdle();
+    inside.dispose();
+    insideLight.dispose();
+    lensGlow.dispose();
+    mirrors.forget();
     controls.dispose();
     occlusion.dispose();
     renderer.dispose();
@@ -5189,6 +5319,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const cameraBefore = new THREE.Vector3();
   let zoomBefore = 1;
   function cameraVisiblyMoved(): boolean {
+    if (inside.drawn) return eyeMoving;
     const worldPerPixel = (camera.right - camera.left) / camera.zoom / (host.clientWidth || 1);
     const shifted = camera.position.distanceTo(cameraBefore) > worldPerPixel / 2;
     const zoomed = Math.abs(camera.zoom / zoomBefore - 1) > 1e-3;
@@ -5205,12 +5336,15 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const slowFrames = new SlowFrameWatch();
   const slowListeners: Array<() => void> = [];
   function watchSlowFrames(moving: boolean, sinceDrawnMs: number | null): void {
-    if (!grab || !moving || sinceDrawnMs === null || document.hidden) return;
+    const byHand = grab || inside.drawn;
+    if (!byHand || !moving || sinceDrawnMs === null || document.hidden) return;
     if (!slowFrames.add(sinceDrawnMs)) return;
     for (const listener of slowListeners) listener();
   }
   function fitPixelRatio(now: number): boolean {
-    const sinceDrawnMs = drewLastLoop ? now - lastLoopAt : null;
+    // the light inside being worked out takes of the frames what it needs: they say nothing of how fast the home is drawn
+    const busy = inside.drawn && lightBusy;
+    const sinceDrawnMs = drewLastLoop && !busy ? now - lastLoopAt : null;
     const moving = cameraVisiblyMoved();
     if (moving) lastVisibleMoveAt = now;
     watchSlowFrames(moving, sinceDrawnMs);
@@ -5245,7 +5379,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
           (climateBounds.max.x - climateBounds.min.x) * width,
           (climateBounds.max.y - climateBounds.min.y) * height,
         ) / 2;
-      const level = climateLevel(pixels, visible, Math.min(width, height));
+      const level = inside.drawn ? 'full' : climateLevel(pixels, visible, Math.min(width, height));
       if (detail.show(level, makeObject, showPower, running)) changed = true;
     }
     return changed;
@@ -5263,8 +5397,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     }
   }
   function syncVisibility() {
+    // from above, a wall and a tall thing with their back to the camera hide to show the room; from inside the home none does
+    const eyeLevel = inside.drawn;
+    const showAll = eyeLevel && inside.inHome;
+    const along = eyeLevel ? inside.camera.getWorldDirection(eyeAlong).setY(0).normalize() : dir;
+    if (outline) outline.visible = !eyeLevel;
+    for (const {glow} of glows.values()) glow.group.visible = !eyeLevel;
     for (const s of sides) {
-      showForView(s.grp, outsideView || s.out.dot(dir) > -0.25);
+      showForView(s.grp, outsideView || showAll || s.out.dot(along) > -0.25);
       const decoration = landscape?.facades?.[s.id];
       if (decoration) showForView(decoration, s.grp.visible);
       AOU.htAoVis.value.setComponent(SIDE_AO[s.id], s.grp.visible ? 1 : 0);
@@ -5274,24 +5414,28 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const m of fixtures.children)
       if (m.userData.side && !m.userData.off)
         showForView(m, sides.find(s => s.id === m.userData.side)?.grp.visible !== false);
-    const pixelsPerMetre = (host.clientWidth * camera.zoom) / (camera.right - camera.left);
+    const pixelsPerMetre = eyeLevel
+      ? Infinity
+      : (host.clientWidth * camera.zoom) / (camera.right - camera.left);
     let detailChanged = false;
     for (const group of [furn.children, lowerModels]) {
       for (const model of group)
         if (model.userData.shared && setDetail(model, pixelsPerMetre)) detailChanged = true;
     }
     // Tall furniture with its back to the camera hides like a facade: otherwise a wardrobe by an exterior wall blocks the room.
-    const faces = (t: number): boolean => -(Math.sin(t) * dir.x + Math.cos(t) * dir.z) > -0.5;
+    const faces = (t: number): boolean => showAll || -(Math.sin(t) * along.x + Math.cos(t) * along.z) > -0.5;
     for (const items of [furn.children, belowItems])
       for (const o of items) {
-        if (o.userData.tall) showForView(o, faces(o.rotation.y));
+        const {tall, lampTwin} = o.userData;
+        if (tall || lampTwin !== undefined)
+          showForView(o, (!tall || faces(o.rotation.y)) && !(eyeLevel && lampTwin));
         for (const q of o.userData.parts || []) showForView(q, faces(q.userData.ry));
       }
     if (syncClimateDetail() || detailChanged) {
       shadows.markChanged();
       sceneVersion++;
     }
-    for (const s of belowSides) showForView(s.grp, outsideView || s.out.dot(dir) > -0.25);
+    for (const s of belowSides) showForView(s.grp, outsideView || showAll || s.out.dot(along) > -0.25);
     thinWingCeilings();
     // an open door's label hides with its facade
     for (const o of opens.values())
@@ -5299,6 +5443,195 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         const sd = plane.userData.side;
         plane.visible = !sd || sides.find(s => s.id === sd)?.grp.visible !== false;
       }
+  }
+  // The home from inside it (inside-view.ts): its own camera, drawn in place of the view from above while it is on.
+  const eyeAlong = new THREE.Vector3();
+  let eyeMoving = false;
+  const inside: InsideView = new InsideView({
+    canvas: renderer.domElement,
+    floor: () =>
+      model && plan2dNow
+        ? {
+            walls: plan2dNow,
+            rooms: roomsNow,
+            items: itemsNow,
+            lights: lightsNow,
+            openings: openingsNow,
+            below: stairsBelow,
+          }
+        : null,
+    floorVersion: () => String(floorVersion),
+    viewAbove,
+    frame: () => coveredParts(host.clientWidth || 1, host.clientHeight || 1),
+    light: () => ({
+      daylight: daylightNow(),
+      lampsOf: lampsLit,
+      worked: insideLight.shown,
+      roundEye: insideLight.lightAt(inside.eyeAt),
+    }),
+    reducedMotion,
+    redraw,
+    onSwitch: on => {
+      controls.enabled = !on;
+      showSurroundings();
+      showDoors(true);
+      // the roof over the rooms that keeps the sun out comes and goes with the view
+      shadows.markChanged();
+      if (!on) {
+        lensGlow.forget();
+        mirrors.forget();
+      }
+      redraw();
+    },
+  });
+  scene.add(inside.group);
+  /** The light outside: 0 at night, 1 by day; less while the scene is darkened for a lamp. */
+  function daylightNow(): number {
+    return (skyLight?.brightness ?? (night ? 0 : 1)) * amb;
+  }
+  // The light inside, worked out for the home as it is (inside-light.ts): what stands in its way, and where it comes from.
+  const lampSizes: Record<LightForm, {clear: number; size: number}> = {
+    ceiling: {clear: 0.14, size: 0.09},
+    pendant: {clear: 0.24, size: 0.07},
+    spots: {clear: 0.08, size: 0.035},
+    wall: {clear: 0.2, size: 0.07},
+    lamp: {clear: 0.36, size: 0.08},
+    line: {clear: 0.1, size: 0.1},
+    strip: {clear: 0.1, size: 0.1},
+  };
+  const insideLight: InsideLight = new InsideLight(renderer, scene, pmrem, AOU, {
+    roomsVersion: () => String(wallsBuilt),
+    thingsVersion: () => String(thingsVersion),
+    rooms: () =>
+      plan2dNow && {
+        rooms: roomsNow
+          .filter(room => !room.solid)
+          .map(room => ({
+            polygon: room.polygon,
+            strips: floorStrips({rooms: roomsNow}, room),
+            open: (room.rail ?? []).some(height => (height ?? 0) > 0),
+          })),
+        height: plan2dNow.height,
+      },
+    things: () => ({
+      roots: [...(model ? [model] : []), furn, inside.level.group],
+      skip: object => object === sunShell || object.userData.lampTwin === true,
+      isWall: material => material === wallMat || material === facadeMat,
+    }),
+    lights: () => [
+      ...Object.values(pool)
+        .flat()
+        .map(light => ({light, strength: light.intensity})),
+      ...[...windowLights.values()]
+        .flat()
+        .map(light => ({light, strength: windowDaylight() * INSIDE_DAYLIGHT})),
+    ],
+    reaching: reachingLamps,
+    outside: () => {
+      const daylight = daylightNow();
+      const above = new THREE.Color(WINDOW_DAYLIGHT_COLOR).multiplyScalar(
+        WINDOW_DAYLIGHT * INSIDE_DAYLIGHT * daylight,
+      );
+      above.add(NIGHT_SKY_LIGHT);
+      return {
+        sun: windowSun()
+          ? {
+              way: windowSunWay.clone(),
+              light: sun.color.clone().multiplyScalar(sun.intensity * INSIDE_DAYLIGHT),
+            }
+          : null,
+        above,
+        below: above.clone().multiply(GROUND_SHARE),
+      };
+    },
+  });
+  const lampShade = (lamp: PlacedLamp, form: LightForm): ReachingLamp['shade'] =>
+    form === 'lamp' ? (LAMP_SHADES[lampStyleOf(lamp)] ?? null) : null;
+  inside.level.developLike(insideLight.uniforms);
+  /** The lamps and windows whose light things stand in the way of, those near the eye and lit first. */
+  function reachingLamps(eye: THREE.Vector3): ReachingLamp[] {
+    const lamps: ReachingLamp[] = [];
+    for (const dev of devs) {
+      if (lineForm(dev.form)) continue;
+      const shade = lampShade(dev.src, dev.form);
+      for (const light of dev.lights)
+        lamps.push({light, at: light.position.clone(), ...lampSizes[dev.form], shade});
+    }
+    for (const lights of windowLights.values())
+      for (const light of lights)
+        lamps.push({light, at: light.position.clone(), clear: 0.02, size: WINDOW_LIGHT_SIZE, shade: null});
+    const order = ({light, at}: ReachingLamp): number => at.distanceTo(eye) + (light.intensity > 0 ? 0 : 100);
+    return lamps.sort((a, b) => order(a) - order(b));
+  }
+  /** The camera the view is drawn with now. */
+  const viewCamera = (): THREE.Camera => (inside.drawn ? inside.camera : camera);
+  /** How brightly a room is lit by its lamps, 0 to 1. */
+  function lampsLit(room: string): number {
+    let light = 0;
+    for (const lamp of devs)
+      if (lamp.room.id === room && lamp.on) light += (dims.get(lamp.L.id) ?? 1) * lamp.solo;
+    return Math.min(1, light * 0.5);
+  }
+  /** A frame from inside: the home with the sky and the ceilings. */
+  function drawInside(viewMoving: boolean): void {
+    const studio = backdrop.material.uniforms;
+    inside.level.setStudio(studio.cIn.value, studio.cOut.value);
+    inside.level.setGround(ground.position.y);
+    // the platform the home stands on from above goes as the sky comes; a flat has no ground under its windows either
+    stage.material.uniforms.fade.value = 1 - inside.level.skyShown;
+    ground.visible = !landscape && (inside.level.grounded || inside.level.skyShown < 1);
+    // the sky island has its own land; the light picture qualities have the plain sky
+    const {outside, grounded} = inside.level;
+    outside.want(landscape || !realMaterials() ? null : grounded ? 'garden' : 'city');
+    outside.turnTo(windowSunWay, sunAt);
+    // with the light worked out for the home as it is, the room's own reflections, and no moon through the ceiling
+    const {environment} = scene;
+    const environmentStrength = scene.environmentIntensity;
+    const sunStrength = sun.intensity;
+    const hemiStrength = hemi.intensity;
+    const hemiColor = hemi.color.clone();
+    const hemiBounce = hemi.groundColor.clone();
+    // where the lamps only glow (quality.ts), a room with its lamps on is lit evenly instead
+    if (!lampLight) {
+      const lit = lampsLit(inside.roomNow ?? '') * (1 - 0.6 * daylightNow());
+      hemi.intensity += UNLIT_LAMPS_LIGHT * lit;
+      hemi.color.lerp(UNLIT_LAMPS_COLOR, 0.8 * lit);
+      hemi.groundColor.lerp(UNLIT_LAMPS_COLOR, 0.6 * lit);
+    }
+    const own = insideLight.environment;
+    if (own) {
+      scene.environment = own;
+      scene.environmentIntensity += (1 - environmentStrength) * insideLight.shown;
+    }
+    const daylightShare = 1 + (INSIDE_DAYLIGHT - 1) * insideLight.shown;
+    sun.intensity *= windowSun() ? daylightShare : 1 - insideLight.shown;
+    setWindowDaylight(daylightShare);
+    expose(true);
+    mirrors.take(scene, furn, String(thingsVersion), inside.camera, inside.inHome ? insideLight.shown : 0);
+    drawScene(inside.camera, viewMoving);
+    lensGlow.draw(insideLight.shown);
+    setWindowDaylight();
+    scene.environment = environment;
+    scene.environmentIntensity = environmentStrength;
+    sun.intensity = sunStrength;
+    hemi.intensity = hemiStrength;
+    hemi.color.copy(hemiColor);
+    hemi.groundColor.copy(hemiBounce);
+  }
+  const lensGlow = new LensGlow(renderer);
+  const mirrors = new Mirrors(renderer);
+  Object.assign(insideLight.uniforms, mirrors.uniforms);
+  let insideLitAt = 0;
+  let lightBusy = false;
+  /** One frame's share of the light inside; true: the picture changes with it. */
+  function stepInsideLight(now: number): boolean {
+    const seconds = Math.min(0.1, (now - insideLitAt) / 1000);
+    insideLitAt = now;
+    if (!inside.drawn || !realMaterials()) return false;
+    const {inHome} = inside;
+    const stepping = insideLight.step({eye: inside.eyeAt, inside: inside.isOn(), inHome, seconds, now});
+    lightBusy = insideLight.working;
+    return stepping;
   }
   function loop(timestamp = performance.now()): void {
     if (paused) {
@@ -5310,22 +5643,30 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const now = performance.now();
     const tweening = stepTween();
     const damping = controls.update();
-    if (landscape && lightedRealistic !== realMaterials()) applyAmb();
+    eyeMoving = inside.step(now);
+    const eyeLevel = inside.drawn;
+    // the landscape moves for the view from above alone
+    const scenery = eyeLevel ? null : landscape;
+    if (scenery && lightedRealistic !== realMaterials()) applyAmb();
     const glowing = stepGlow();
     const camChanged = camMoved();
-    const animateIsland = !!landscape && !reducedMotion();
+    const animateIsland = !!scenery && !reducedMotion();
     const ambient = animateIsland ? sceneryClock.ready(timestamp) : tickDevices() && now - drawnAt >= 41;
     const covering = stepCovers();
     const lifting = stepGarageDoors();
     const swinging = leaves.step();
     if (swinging) shadows.markChanged();
+    if (swinging || lifting) thingsVersion++;
     const driving = stepRovers();
-    const fast = tweening || damping || glowing || camChanged || covering || lifting || swinging || driving;
+    const devicesMove = covering || lifting || swinging || driving;
+    const fast = tweening || damping || glowing || camChanged || eyeMoving || devicesMove;
     // the sun stays while the view moves (by hand, damping out or flying) and comes after it once it is still
     camera.getWorldDirection(dir);
     dir.y = 0;
     dir.normalize();
-    if (!(grab || tweening || damping || camChanged) && sunToward(dir)) dirty = Math.max(dirty, 1);
+    const turning = grab || tweening || damping || camChanged || eyeLevel;
+    if (!turning && sunToward(dir)) dirty = Math.max(dirty, 1);
+    if (stepInsideLight(now)) dirty = Math.max(dirty, 1);
     const unchanged = !dirty && !fast;
     if (fast || ambient) dirty = Math.max(dirty, 1);
     const resized = fitPixelRatio(now);
@@ -5341,22 +5682,24 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     drawnAt = now;
     if (animateIsland) tickDevices();
     // A floating projection leaves all facade and furniture cutaways unchanged.
-    if (!landscape || !unchanged || resized || roofChanged) syncVisibility();
+    if (!scenery || !unchanged || resized || roofChanged) syncVisibility();
     renderer.shadowMap.needsUpdate = shadows.takeUpdate();
     // a robot vacuum or a door on its way moves a solid thing: the still frames' occlusion no longer fits
     if (driving || swinging) sceneVersion += 1;
     const viewMoving = now - lastVisibleMoveAt < OCCLUSION_SETTLE_MS;
-    if (landscape) {
-      const seconds = reducedMotion() ? 0 : sceneryClock.draw(timestamp, landscape.ambientFps);
+    if (eyeLevel) drawInside(viewMoving);
+    else if (scenery) {
+      expose(false);
+      const seconds = reducedMotion() ? 0 : sceneryClock.draw(timestamp, scenery.ambientFps);
       // Float the island independently of its sky. Keep the inverse in sync for pointer picking.
       const lift = (0.018 * Math.sin(0.83 * seconds)) / Math.max(1, camera.zoom);
-      landscape.draw(seconds, night, host.clientWidth, host.clientHeight, insetB, lift, landscapeInterior);
+      scenery.draw(seconds, night, host.clientWidth, host.clientHeight, insetB, lift, landscapeInterior);
       camera.updateProjectionMatrix();
       camera.projectionMatrix.elements[13] += lift;
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       // Moving water and transparent sky layers do not participate in indoor occlusion.
       const settled = unchanged && !viewMoving && !resized && !roofChanged && !renderer.shadowMap.needsUpdate;
-      if (landscape.cache) landscape.cache.render(lift, settled, running);
+      if (scenery.cache) scenery.cache.render(lift, settled, running);
       else renderer.render(scene, camera);
     } else drawScene(camera, viewMoving);
     for (const listener of drawnListeners) listener();
@@ -5373,9 +5716,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const pickAt = new THREE.Vector2();
   function pick(clientX: number, clientY: number): PickHit | null {
     const box = renderer.domElement.getBoundingClientRect();
-    camera.updateMatrixWorld();
+    const view = viewCamera();
+    view.updateMatrixWorld();
     pickAt.set(((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
-    pickRay.setFromCamera(pickAt, camera);
+    pickRay.setFromCamera(pickAt, view);
     const shown = (o: THREE.Object3D): boolean => {
       for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) return false;
       return true;
@@ -5390,6 +5734,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         item = q.userData.id ?? null;
         break;
       }
+    let lamp: string | null = null;
+    for (let q: THREE.Object3D | null = hit.object; q && !lamp; q = q.parent) lamp = q.userData.lamp ?? null;
     const back = hit.point.clone().addScaledVector(pickRay.ray.direction, -0.12);
     const r3 = (v: number): number => +v.toFixed(3);
     return {
@@ -5398,6 +5744,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       height: r3(hit.point.y),
       inside: [r3(back.x), r3(-back.z)],
       item,
+      lamp,
+      opening: hit.object.userData.opening ?? null,
     };
   }
   function lampShown(id: string): boolean {
@@ -5424,7 +5772,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   function snapshot(): HTMLCanvasElement {
     if (renderer.getPixelRatio() !== fullPixelRatio) setPixelRatio(fullPixelRatio);
     renderer.shadowMap.needsUpdate = shadows.takeUpdate();
-    drawScene(camera);
+    drawScene(viewCamera());
     return renderer.domElement;
   }
   // The home from an eye inside it (EyeView), drawn once and handed over at once as snapshot is: every facade and tall thing
@@ -5466,16 +5814,24 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const projected = new THREE.Vector3();
   function project([x, y]: Point, z = 0): [number, number] {
     // between two frames the controls leave the camera's new place with its old turn (lookAt)
-    camera.updateMatrixWorld();
-    projected.set(x, z, -y).project(camera);
+    const view = viewCamera();
+    view.updateMatrixWorld();
+    projected.set(x, z, -y).project(view);
     return [
       ((projected.x + 1) / 2) * (host.clientWidth || 1),
       ((1 - projected.y) / 2) * (host.clientHeight || 1),
     ];
   }
+  function onPage(point: Point, z: number): [number, number] | null {
+    const [x, y] = project(point, z);
+    if (projected.z >= 1) return null;
+    const box = renderer.domElement.getBoundingClientRect();
+    return [box.left + x, box.top + y];
+  }
   const outsideViewListeners: Array<(on: boolean) => void> = [];
   function setOutsideView(on: boolean): void {
     const changed = on !== outsideView;
+    if (on) inside.leave(false);
     outsideView = on;
     roofLifted = false;
     if (homeRoof) homeRoof.visible = on;
@@ -5596,9 +5952,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     controls,
     pick,
     project,
+    onPage,
     lampShown,
     snapshot,
     eyeShot,
+    inside: inside as InsideControl,
   };
   // a change through the view — a frame; reading it is not one
   const READ = new Set([
@@ -5621,6 +5979,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     'onDrawn',
     'pick',
     'project',
+    'onPage',
     'lampShown',
     'snapshot',
     'eyeShot',
