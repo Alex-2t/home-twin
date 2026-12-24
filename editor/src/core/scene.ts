@@ -35,7 +35,7 @@ import type {ShownDoorLook} from './door-look.ts';
 import {doorMaterial, grainAcross} from './door-material.ts';
 import {doorLeaves} from './door-leaf3d.ts';
 import {windowSashes} from './window-sash3d.ts';
-import {solarSign, type SolarSign, type SolarSigns} from './solar-sign.ts';
+import {liftOver, solarSign, type SignBox, type SolarSign, type SolarSigns} from './solar-sign.ts';
 import type {SolarGroupFacts} from './solar-panels3d.ts';
 import type {SolarUse} from './solar-kinds.ts';
 import type {DrivenLeaves, LeafSurroundings} from './leaf-driver.ts';
@@ -5604,6 +5604,28 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   /** The sign is smaller in a small view (the editor's 3D window, a low card), or it would hide the house. */
   const signScale = (): number =>
     Math.max(SMALLEST_SIGN, Math.min(1, Math.min(host.clientHeight, host.clientWidth) / SIGN_WHOLE_FROM_PX));
+  /** Where a sign stands on the screen with nothing beside it. */
+  function signBox({sprite, size}: SolarSign, cam: THREE.Camera): SignBox {
+    const {x, y} = sprite.getWorldPosition(new THREE.Vector3()).project(cam);
+    const {width, height} = size();
+    const scale = signScale();
+    return {
+      x: (x * host.clientWidth) / 2,
+      y: (y * host.clientHeight) / 2,
+      width: width * scale,
+      height: height * scale,
+    };
+  }
+  /** How much a sign is raised off the other one, a share of its height: from some sides the two stand in one place. */
+  function signLift(use: SolarUse, cam: THREE.Camera): number {
+    const sign = signs.get(use);
+    if (!sign) return 0;
+    const own = signBox(sign, cam);
+    const lifts = [...signs.values()]
+      .filter(other => other !== sign && other.sprite.visible && other.sprite.parent)
+      .map(other => liftOver(own, signBox(other, cam)));
+    return Math.max(0, ...lifts) / own.height;
+  }
   function takeSolarOff(): void {
     if (!homeSolar) return;
     for (const {sprite} of signs.values()) sprite.removeFromParent();
@@ -5623,10 +5645,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       const {solarUse, signSpot} = group.userData as SolarGroupFacts; // solarObject sets them
       const sign =
         signs.get(solarUse) ??
-        solarSign((object, cam) => {
-          const pixel = pixelSizeAt(object, cam);
-          return pixel == null ? null : pixel * signScale();
-        });
+        solarSign(
+          (object, cam) => {
+            const pixel = pixelSizeAt(object, cam);
+            return pixel == null ? null : pixel * signScale();
+          },
+          cam => signLift(solarUse, cam),
+        );
       signs.set(solarUse, sign);
       sign.sprite.position.copy(signSpot);
       group.add(sign.sprite);

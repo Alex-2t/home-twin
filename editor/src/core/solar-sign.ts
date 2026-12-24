@@ -22,6 +22,8 @@ export type SolarSigns = Record<SolarUse, SolarSignText | null>;
 
 export interface SolarSign {
   sprite: THREE.Sprite;
+  /** Its size on the screen, pixels, before a small view makes it smaller. */
+  size(): {width: number; height: number};
   /** Null: nothing is known, no sign. */
   show(text: SolarSignText | null): void;
   dispose(): void;
@@ -156,9 +158,30 @@ function paint(canvas: HTMLCanvasElement, text: SolarSignText): {width: number; 
   return {width, height};
 }
 
-/** The sign, not seen until it is given something to say. `worldPerPixel`: a screen pixel's size where the sign is, metres. */
+/** Where a sign stands on the screen, pixels: its pointer's end (y upwards), and its size. */
+export interface SignBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+/** Between two signs, pixels. */
+const APART = 4;
+
+/** How much a sign is raised, pixels, so it does not lie over the other one: the one that stands higher goes up. */
+export function liftOver(own: SignBox, other: SignBox): number {
+  if (Math.abs(own.x - other.x) >= (own.width + other.width) / 2 + APART) return 0;
+  const isUpper = own.y > other.y || (own.y === other.y && own.x < other.x);
+  return isUpper ? Math.max(0, other.y + other.height + APART - own.y) : 0;
+}
+
+/**
+ * The sign, not seen until it is given something to say. `worldPerPixel`: a screen pixel's size where the sign is, metres;
+ * `lift`: how much it is raised off its place now, a share of its height.
+ */
 export function solarSign(
   worldPerPixel: (sign: THREE.Object3D, camera: THREE.Camera) => number | null,
+  lift: (camera: THREE.Camera) => number,
 ): SolarSign {
   const canvas = document.createElement('canvas');
   let texture: THREE.CanvasTexture | null = null;
@@ -184,10 +207,12 @@ export function solarSign(
     const pixel = worldPerPixel(sprite, camera);
     if (pixel == null) return;
     sprite.scale.set(size.width * pixel, size.height * pixel, 1);
+    sprite.center.y = -lift(camera);
     sprite.updateMatrixWorld();
   };
   return {
     sprite,
+    size: () => size,
     show(text) {
       const said = text && (text.main || text.more) ? text : null;
       sprite.visible = !!said;
