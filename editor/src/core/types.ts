@@ -853,8 +853,16 @@ export interface RoofPlan {
   solar?: RoofSolar;
 }
 
-/** Solar panels laid as one block on a slope or on a flat roof (core/solar-panels.ts); its place there follows the roof. */
+/**
+ * What a block on the roof is made of, besides the usual solar panels: panels all black, or what heats water: flat collectors,
+ * vacuum tubes, either with its tank on the roof over it, and black mats that warm a pool (core/solar-kinds.ts).
+ */
+export type SolarBlockKind = 'black' | 'plate' | 'tubes' | 'plateTank' | 'tubesTank' | 'pool';
+
+/** Solar panels or collectors laid as one block on a slope or a flat roof (core/solar-panels.ts); its place follows the roof. */
 export interface SolarBlock {
+  /** None: the usual solar panels. */
+  kind?: SolarBlockKind;
   /** Its middle, plan metres: it lies on the slope under this point, moved so that as many panels as can lie on it whole. */
   at: Point;
   /** Its rows up the slope, and the panels in a row. */
@@ -867,13 +875,17 @@ export interface SolarBlock {
   turn?: number;
 }
 
-/** The home's solar panels and what they make. */
+/** The home's solar panels and collectors, and what they make. */
 export interface RoofSolar {
   blocks: SolarBlock[];
   /** The sensor of the power they make now (none: Home Assistant's Energy dashboard's). */
   power?: string;
   /** The sensor of the energy they make (none: the Energy dashboard's). What it counted since midnight is shown. */
   energy?: string;
+  /** The temperature of the water the collectors heat: its sensor, or a water heater. */
+  water?: string;
+  /** The sensor of the temperature of the collectors themselves. */
+  collector?: string;
 }
 
 /**

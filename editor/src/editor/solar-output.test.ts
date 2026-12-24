@@ -122,6 +122,9 @@ test('the reader asks once, then again when the energy is old or a new day begin
   const settled = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
   assert.deepEqual(reader.read(), {power: null, today: null}, 'a home with no panels asks nothing');
   await settled();
+  plan = {roof: {form: 'gable', solar: {blocks: [{at: [0, 0], rows: 1, perRow: 1, kind: 'plate'}]}}};
+  assert.deepEqual(reader.read(), {power: null, today: null}, 'nor does one with only water heating');
+  await settled();
   assert.equal(changes, 0);
   plan = {roof};
   reader.read();
@@ -144,10 +147,16 @@ test('the reader asks once, then again when the energy is old or a new day begin
 
 test('the sign says what is known', () => {
   assert.deepEqual(solarSignText({power: 3.24, today: 14.63}), {
-    power: '3.2 kW',
-    today: '14.6 kWh today',
-    isMaking: true,
+    main: '3.2 kW',
+    more: '14.6 kWh today',
+    isOn: true,
+    picture: 'sun',
   });
-  assert.deepEqual(solarSignText({power: 0, today: null}), {power: '0 kW', today: null, isMaking: false});
+  assert.deepEqual(solarSignText({power: 0, today: null}), {
+    main: '0 kW',
+    more: null,
+    isOn: false,
+    picture: 'sun',
+  });
   assert.equal(solarSignText({power: null, today: null}), null);
 });

@@ -122,6 +122,7 @@ import {lampTipSpot, lampUnder, lampsOnScreen} from '../look/lamp-tap.ts';
 import type {LampOnScreen, ScreenSpot} from '../look/lamp-tap.ts';
 import {roomAt} from './ai-pins.ts';
 import {solarSignText} from './solar-output.ts';
+import type {SolarUse} from '../core/solar-kinds.ts';
 import type {EventItem, EventState} from '../look/home-events.ts';
 import type {
   HaEnergyPrefs,
@@ -1019,7 +1020,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   /** The power the solar panels make, for their chip; null: none now, or not known. */
   function solarNow(): string | null {
     const said = solarSignText(ed.solarOutput.read());
-    return said?.isMaking ? said.power : null;
+    return said?.isOn ? said.main : null;
   }
   function nowChips(M: LookModel): void {
     chips = activeChips({
@@ -3318,7 +3319,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const lamp = tappableLampAt(x, y);
     if (lamp) return switchTappedLamp(lamp, [x, y]);
     // a home of several floors stands whole from outside: its panels are tapped, its rooms are not
-    if (ed.outsideLook?.() && ed.view.pick(x, y)?.isSolar) return openSolar();
+    const solarUse = ed.outsideLook?.() ? ed.view.pick(x, y)?.solar : null;
+    if (solarUse) return openSolar(solarUse);
     if (ed.wholeHome?.()) return;
     const hit = ed.view.pick(x, y);
     if (!hit) return;
@@ -3345,10 +3347,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (room && room !== cur()) selectRoom(room);
   }
 
-  /** A tap on the solar panels: their sensor's card in Home Assistant, the power's where it is known. */
-  function openSolar(): void {
+  /** A tap on the solar panels or the collectors: their sensor's card in Home Assistant, the power's or the water's first. */
+  function openSolar(use: SolarUse): void {
     const {power, energy} = ed.solarOutput.sources();
-    const sensor = power[0] ?? energy[0];
+    const {water, collector} = ed.plan.roof?.solar ?? {};
+    const sensor = use === 'power' ? (power[0] ?? energy[0]) : (water ?? collector);
     if (sensor && !ed.ha?.demo) ed.ha?.moreInfo?.(sensor);
   }
 

@@ -307,9 +307,12 @@ test('a roof from a file keeps only what is a roof: its colour goes into an attr
     blocks: [
       {at: [1, 2], rows: 2, perRow: 6, turn: 1},
       {at: [4, 2], rows: 1, perRow: 3},
+      {at: [7, 2], rows: 1, perRow: 1, kind: 'plateTank'},
     ],
     power: 'sensor.pv_power',
     energy: 'sensor.pv_energy',
+    water: 'water_heater.boiler',
+    collector: 'sensor.collector_temperature',
   };
   const withPanels = {form: 'gable', solar};
   assert.deepEqual(migrate(withRoof(structuredClone(withPanels))).roof, withPanels);
@@ -321,14 +324,17 @@ test('a roof from a file keeps only what is a roof: its colour goes into an attr
         {at: 'here', rows: 2, perRow: 6},
         {at: [0, 0], rows: 1e9, perRow: 6},
         {at: [0, 0], rows: 2, perRow: 2, turn: 'half'},
+        {at: [0, 0], rows: 2, perRow: 2, kind: 'toString'},
         'panels',
       ],
       power: markup,
       energy: 'sensor.pv_energy',
+      water: markup,
+      collector: 7,
     },
   };
   assert.deepEqual(quietly(() => migrate(withRoof(oddPanels))).roof?.solar, {
-    blocks: [...solar.blocks, {at: [0, 0], rows: 2, perRow: 2}],
+    blocks: [...solar.blocks, {at: [0, 0], rows: 2, perRow: 2}, {at: [0, 0], rows: 2, perRow: 2}],
     energy: 'sensor.pv_energy',
   });
   assert.deepEqual(quietly(() => migrate(withRoof({form: 'gable', solar: 'yes'}))).roof, {form: 'gable'});

@@ -6,6 +6,7 @@
 // count from zero each day, others for their whole life, and the growth is right for both.
 import {t} from '../i18n/i18n.ts';
 import type {HaEnergyPrefs, HaLayer, HaSensor, Plan, RoofSolar} from '../core/types.ts';
+import {useOf} from '../core/solar-kinds.ts';
 import type {SolarSignText} from '../core/solar-sign.ts';
 import {formatNumber, formatPower} from '../look/stats.ts';
 import {atMinute} from './solar.ts';
@@ -116,9 +117,10 @@ export function solarSignText({power, today}: SolarOutput): SolarSignText | null
   if (power == null && today == null) return null;
   const written = power != null && power < NO_POWER_KW ? `0 ${t('kW')}` : power != null && formatPower(power);
   return {
-    power: written || null,
-    today: today == null ? null : t('{0} today', `${formatNumber(today)} ${t('kWh')}`),
-    isMaking: power != null && power >= NO_POWER_KW,
+    main: written || null,
+    more: today == null ? null : t('{0} today', `${formatNumber(today)} ${t('kWh')}`),
+    isOn: power != null && power >= NO_POWER_KW,
+    picture: 'sun',
   };
 }
 
@@ -188,7 +190,8 @@ export function solarReader(host: {
     sources,
     counted,
     read() {
-      if (isClosed || !solar()?.blocks.length) return {power: null, today: null};
+      const hasPanels = solar()?.blocks.some(block => useOf(block) === 'power');
+      if (isClosed || !hasPanels) return {power: null, today: null};
       readSettings();
       const {power, energy} = sources();
       // at night no state changes, and a new day still begins

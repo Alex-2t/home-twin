@@ -940,11 +940,17 @@ export function outsideMode(ed: Editor): OutsideMode {
   // ---------- the side panel ----------
   m.refresh = () => {
     if (ed.mode !== m) return;
+    const side = $('side-body');
+    // made again under the same press (a colour picked, a group of panels chosen): the panel stays where it was scrolled to
+    const scroll = side.contains(roofSection) ? side.scrollTop : 0;
+    fillSide(side);
+    side.scrollTop = scroll;
+  };
+  function fillSide(side: HTMLElement): void {
     invites.changed();
     light(null); // the rows are made again: the one under the mouse is left without a word
     const plan = roof();
     $('tools').innerHTML = '';
-    const side = $('side-body');
     side.innerHTML = '';
     ed.sideHead(t('Environment'));
     if (ed.environment) {
@@ -1126,8 +1132,7 @@ export function outsideMode(ed: Editor): OutsideMode {
           ? ''
           : t('Click a wall on the plan to choose its shape: a gable or a slope.');
     if (hint) box.append(el(`<p class="roof-hint">${esc(hint)}</p>`));
-    const solarPart = solar.section();
-    if (solarPart) box.append(solarPart);
+    box.append(...solar.section());
     const remove = el(`<button class="roof-remove">${esc(t('Remove the roof'))}</button>`);
     remove.onclick = () => {
       ed.versions.mark('before', 'roof');
@@ -1136,6 +1141,6 @@ export function outsideMode(ed: Editor): OutsideMode {
       m.refresh();
     };
     box.append(remove);
-  };
+  }
   return m;
 }

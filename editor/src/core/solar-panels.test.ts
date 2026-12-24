@@ -9,21 +9,17 @@ import {pointIn} from './geometry.ts';
 import {toSegment} from './roof-lines.ts';
 import {roofShapes} from './roof.ts';
 import {firstSkeleton, type RoofPlane, type RoofShape, type SkeletonOf} from './roof-shape.ts';
-import {
-  blockAt,
-  laidSolar,
-  newSolarBlock,
-  OVER_ROOFING,
-  panelOutline,
-  SOLAR_PANEL,
-  type LaidPanel,
-} from './solar-panels.ts';
+import {isSolarBlockKind, SOLAR_UNITS, type SolarKind} from './solar-kinds.ts';
+import {blockAt, laidSolar, newSolarBlock, panelOutline, type LaidPanel} from './solar-panels.ts';
 import {dwellingOf, storeysOf, withStoreyShown} from './storeys.ts';
 import type {Plan, PlanInput, Point, RoofPlan, SolarBlock} from './types.ts';
 
 await init();
 
 const skeletonOf: SkeletonOf = outlines => firstSkeleton(outlines, rings => buildFromPolygon(rings));
+
+const KINDS = Object.keys(SOLAR_UNITS) as SolarKind[];
+const {width: SHORT, length: LONG} = SOLAR_UNITS.panel;
 
 const FORMS: Array<{name: string; roof: RoofPlan}> = [
   {name: 'gable', roof: {form: 'gable'}},
@@ -57,14 +53,17 @@ function planeUnder(shapes: RoofShape[], {middle}: LaidPanel): RoofPlane | undef
     .find(plane => pointIn([middle[0], middle[1]], flat(plane.points)));
 }
 
-/** How near the panel's corners come to the edges of the plane it lies on, metres of the plan; below 0: off it. */
-function roomRound(plane: RoofPlane, panel: LaidPanel): number {
+/**
+ * How near the panel's corners come to the edges of the plane it lies on, metres of the plan; below 0: off it. `over`: how far
+ * it stands off the roofing.
+ */
+function roomRound(plane: RoofPlane, panel: LaidPanel, over: number): number {
   const rings = [plane.points, ...plane.holes].map(flat);
   // the panel stands off the roofing along its normal, which on a steep slope moves it on the plan too: taken back
   const rise = plane.slope / Math.sqrt(1 + plane.slope * plane.slope);
   const corners = panelOutline(panel).map(([x, y]): Point => [
-    x + plane.up[0] * rise * OVER_ROOFING,
-    y + plane.up[1] * rise * OVER_ROOFING,
+    x + plane.up[0] * rise * over,
+    y + plane.up[1] * rise * over,
   ]);
   const isOn = corners.every(
     corner => pointIn(corner, rings[0]) && !rings.slice(1).some(hole => pointIn(corner, hole)),
@@ -92,23 +91,28 @@ function pointsOver(panel: LaidPanel): Point[] {
 /** Everything wrong with how the blocks lie, in words. */
 function faultsOf(shapes: RoofShape[], roof: RoofPlan): string[] {
   const faults: string[] = [];
-  const panels = laidSolar(shapes, roof.solar).flatMap(block => block.panels);
-  panels.forEach((panel, index) => {
+  const laid = laidSolar(shapes, roof.solar).flatMap(({kind, panels}) =>
+    panels.map(panel => ({panel, unit: SOLAR_UNITS[kind]})),
+  );
+  const panels = laid.map(({panel}) => panel);
+  laid.forEach(({panel, unit}, index) => {
     const plane = planeUnder(shapes, panel);
     if (!plane) {
       faults.push(`panel ${index} is off the roof`);
       return;
     }
-    const room = roomRound(plane, panel);
+    const room = roomRound(plane, panel, unit.over);
     // 20 cm on the slope is a little less on the plan where the slope is steep
     if (room < 0.09) faults.push(`panel ${index} is ${room.toFixed(2)} m from the edge`);
     const [x, y, h] = plane.points[0];
     const [px, py, ph] = panel.middle;
     const roofing = h + plane.slope * ((px - x) * plane.up[0] + (py - y) * plane.up[1]);
-    if (ph <= roofing || ph > roofing + 0.35)
+    // on a flat roof the middle is half the tilted length up
+    const most = plane.slope < 0.01 ? unit.length / 2 : 0.35;
+    if (ph <= roofing || ph > roofing + most)
       faults.push(`panel ${index} is ${ph - roofing} m over the roof`);
     for (const other of panels.slice(index + 1)) {
-      if (Math.hypot(other.middle[0] - px, other.middle[1] - py) > 2 * SOLAR_PANEL.long) continue;
+      if (Math.hypot(other.middle[0] - px, other.middle[1] - py) > 2 * unit.length + 2 * LONG) continue;
       const outline = panelOutline(other);
       if (pointsOver(panel).some(point => pointIn(point, outline)))
         faults.push(`panel ${index} is on another`);
@@ -135,6 +139,58 @@ test('on every typical house, under every form of roof, three blocks lie on the 
       assert.deepEqual(faultsOf(shapes, {...roof, solar: large}), [], `${where}, large`);
     }
   }
+});
+
+test('every kind of panel and collector lies on every form of roof the same way, beside the others', async () => {
+  const all = await houses();
+  for (const {id, plan} of all) {
+    for (const {name, roof} of FORMS) {
+      const shapes = roofShapes(plan, roof, skeletonOf);
+      for (const kind of KINDS) {
+        const blocks: SolarBlock[] = [];
+        for (const next of [kind, 'panel', kind] as const) {
+          const block = newSolarBlock(shapes, {blocks}, 0, 48, next);
+          if (block) blocks.push(block);
+        }
+        const where = `${id}, ${name}, ${kind}`;
+        assert.ok(blocks.length, `${where}: it has room`);
+        assert.deepEqual(faultsOf(shapes, {...roof, solar: {blocks}}), [], where);
+      }
+    }
+  }
+});
+
+test('a new block has its kind and as many units as is usual for it; the usual panel has no kind of its own', () => {
+  const shapes = [onePlane(0.5)];
+  for (const kind of KINDS) {
+    const block = newSolarBlock(shapes, undefined, 0, 48, kind);
+    assert.ok(block, kind);
+    assert.equal(block.kind, kind === 'panel' ? undefined : kind);
+    assert.deepEqual([block.rows, block.perRow], [SOLAR_UNITS[kind].newRows, SOLAR_UNITS[kind].newPerRow]);
+    assert.equal(laidSolar(shapes, {blocks: [block]})[0].kind, kind);
+  }
+  assert.equal(isSolarBlockKind('tubes'), true);
+  for (const unknown of ['panel', 'toString', '', null, 3]) assert.equal(isSolarBlockKind(unknown), false);
+});
+
+test('tubes, and collectors with a tank, stay the right way up however the block is turned', () => {
+  for (const kind of ['tubes', 'plateTank', 'tubesTank'] as const) {
+    const {width, length} = SOLAR_UNITS[kind];
+    const [laid] = laidSolar([onePlane(0.5)], {blocks: [{at: [5, 3], rows: 1, perRow: 1, turn: 1, kind}]});
+    assert.deepEqual([laid.panels[0].width, laid.panels[0].length], [width, length], kind);
+  }
+});
+
+test('on a flat roof collectors are tilted more than panels, and the mats of a pool lie flat', () => {
+  const tilt = (kind: SolarKind): number => {
+    const own = kind === 'panel' ? {} : {kind};
+    const [laid] = laidSolar([onePlane(0)], {blocks: [{at: [5, 3], rows: 1, perRow: 1, ...own}]});
+    return Math.round((Math.asin(laid.panels[0].up[2]) * 180) / Math.PI);
+  };
+  assert.deepEqual(
+    [tilt('panel'), tilt('black'), tilt('plate'), tilt('tubes'), tilt('pool')],
+    [12, 12, 40, 40, 0],
+  );
 });
 
 test('a block stays on the roof when its form or its slope changes', async () => {
@@ -199,11 +255,8 @@ test('a turned block lies on its long side; on a flat roof its rows face another
   const block: SolarBlock = {at: [5, 3], rows: 1, perRow: 2};
   const [upright] = laidSolar([onePlane(0.5)], {blocks: [block]});
   const [lying] = laidSolar([onePlane(0.5)], {blocks: [{...block, turn: 1}]});
-  assert.deepEqual(
-    [upright.panels[0].width, upright.panels[0].length],
-    [SOLAR_PANEL.short, SOLAR_PANEL.long],
-  );
-  assert.deepEqual([lying.panels[0].width, lying.panels[0].length], [SOLAR_PANEL.long, SOLAR_PANEL.short]);
+  assert.deepEqual([upright.panels[0].width, upright.panels[0].length], [SHORT, LONG]);
+  assert.deepEqual([lying.panels[0].width, lying.panels[0].length], [LONG, SHORT]);
   /** The way the panels of a flat roof face, to whole numbers. */
   const facing = (turn: number, north = 0): number[] => {
     const [laid] = laidSolar([onePlane(0)], {blocks: [{...block, turn}]}, north);

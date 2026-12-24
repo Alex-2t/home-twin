@@ -1,4 +1,5 @@
-// Solar panels on the roof in plan terms, no three.js (D-153): where each panel of a block lies on the roof as it is now. The
+// Solar panels and collectors on the roof in plan terms, no three.js (D-153): where each one of a block lies on the roof as it
+// is now ("panel" below is any of them; their kinds and sizes are in core/solar-kinds.ts). The
 // plan keeps a block by its place and its rows (RoofSolar), not its panels' corners, so it stays on the roof when a wall, the
 // slope or the roof's form changes, as the roof's other marks do.
 //
@@ -12,27 +13,16 @@
 import type {RoofPlane, RoofPoint, RoofShape} from './roof-shape.ts';
 import {distance, dot, length, minus, toSegment, unit} from './roof-lines.ts';
 import {pointIn} from './geometry.ts';
+import {kindOf, SOLAR_UNITS, unitOf, type SolarKind, type SolarUnit} from './solar-kinds.ts';
 import type {Point, RoofSolar, SolarBlock} from './types.ts';
 
-/** A usual panel of a home's roof (108 half cells), metres. */
-export const SOLAR_PANEL = {long: 1.72, short: 1.13, thickness: 0.035};
-/** Between two panels of a block, metres. */
-const GAP = 0.02;
 /** Between the panels and the edges of a slope (its eave, ridge, hip or valley), metres. */
 const SLOPE_CLEARANCE = 0.2;
 /** Between the panels and a flat roof's parapet, metres. */
 const DECK_CLEARANCE = 0.4;
-/** The panels' underside over the roofing, metres: they stand on rails. */
-export const OVER_ROOFING = 0.09;
-/** On a flat roof: how the panels are tilted, degrees, and the walk between two rows, metres. */
-const RACK_TILT_DEGREES = 12;
-const RACK_WALK = 0.5;
 /** The most rows of a block and panels in a row. */
 export const MOST_ROWS = 8;
 export const MOST_PER_ROW = 16;
-/** A new block: at most this many rows and panels in a row. */
-const NEW_ROWS = 2;
-const NEW_PER_ROW = 6;
 /** The places a block is tried at when it has no room at its own, metres apart. */
 const TRY_STEP = 0.25;
 /** Panels right at a bed's end keep this much off it, metres: a rounded number does not put them over it. */
@@ -56,6 +46,7 @@ export interface LaidPanel {
 export interface LaidBlock {
   /** Which of the plan's blocks it is. */
   index: number;
+  kind: SolarKind;
   panels: LaidPanel[];
   /** How many of its rows have a panel, and of its places in a row: fewer than it has where the slope is small. */
   rows: number;
@@ -144,23 +135,22 @@ function bedOf(plane: RoofPlane, block: SolarBlock, north: number): Bed {
   };
 }
 
-/** A panel's size in the bed: its width along the row and how much of the bed it takes across. */
-function panelSize(bed: Bed, block: SolarBlock): {width: number; depth: number} {
-  if (bed.isFlat) {
-    const tilt = (RACK_TILT_DEGREES * Math.PI) / 180;
-    return {width: SOLAR_PANEL.long, depth: SOLAR_PANEL.short * Math.cos(tilt)};
-  }
-  const isLying = (block.turn ?? 0) % 2 !== 0;
-  return isLying
-    ? {width: SOLAR_PANEL.long, depth: SOLAR_PANEL.short}
-    : {width: SOLAR_PANEL.short, depth: SOLAR_PANEL.long};
+const tiltOf = ({tilt}: SolarUnit): number => (tilt * Math.PI) / 180;
+
+/** A panel's size as it lies on the bed: its width along the row, its length, and how much of the bed it takes across. */
+function panelSize(bed: Bed, block: SolarBlock): {width: number; length: number; depth: number} {
+  const kindUnit = unitOf(block);
+  const isLying = bed.isFlat ? kindUnit.liesOnRacks : kindUnit.canLie && (block.turn ?? 0) % 2 !== 0;
+  const [width, long] = isLying ? [kindUnit.length, kindUnit.width] : [kindUnit.width, kindUnit.length];
+  return {width, length: long, depth: bed.isFlat ? long * Math.cos(tiltOf(kindUnit)) : long};
 }
 
 /** The block's panels as cells round its middle at [0, 0], row by row from the lowest. */
 function cellsOf(bed: Bed, block: SolarBlock): Cell[] {
   const {width, depth} = panelSize(bed, block);
-  const acrossStep = width + GAP;
-  const upStep = depth + (bed.isFlat ? RACK_WALK : GAP);
+  const {gap, walk} = unitOf(block);
+  const acrossStep = width + gap;
+  const upStep = depth + (bed.isFlat ? walk : gap);
   const cells: Cell[] = [];
   for (let row = 0; row < block.rows; row++) {
     const middleUp = (row - (block.rows - 1) / 2) * upStep;
@@ -243,8 +233,8 @@ function overlap(one: Point[], other: Point[]): boolean {
   return true;
 }
 
-/** Two panels with their middles this far apart on the plan do not touch, whichever way they are turned, metres. */
-const APART = Math.hypot(SOLAR_PANEL.long, SOLAR_PANEL.short) + GAP;
+/** Between the panels of two blocks, metres. */
+const BLOCK_GAP = 0.02;
 
 /** Whether a panel at the cell lies on the bed whole, clear of its edges and of the panels already there. */
 function isFree(bed: Bed, cell: Cell, taken: Point[][]): boolean {
@@ -258,12 +248,14 @@ function isFree(bed: Bed, cell: Cell, taken: Point[][]): boolean {
   }
   if (!taken.length) return true;
   const onPlan = fromBed(bed, middle);
+  const reach = Math.hypot(cell.right - cell.left, cell.high - cell.low) / 2 + BLOCK_GAP;
+  // with their middles further apart than both reach, two panels do not touch, whichever way they are turned
   const near = taken.filter(([one, , opposite]) => {
     const itsMiddle: Point = [(one[0] + opposite[0]) / 2, (one[1] + opposite[1]) / 2];
-    return distance(onPlan, itsMiddle) < APART;
+    return distance(onPlan, itsMiddle) < reach + distance(one, opposite) / 2;
   });
   if (!near.length) return true;
-  const corners = cornersOnPlan(bed, movedCell(cell, [0, 0], GAP / 2));
+  const corners = cornersOnPlan(bed, movedCell(cell, [0, 0], BLOCK_GAP / 2));
   return !near.some(other => overlap(corners, other));
 }
 
@@ -283,7 +275,12 @@ function countFree(bed: Bed, cells: Cell[], at: Point, taken: Point[][], least =
  * where panels that only just fit are between two steps. `spans`: from where to where the block's rows (or columns) are,
  * from its middle.
  */
-function triedAlong(ring: number[], spans: Array<[from: number, to: number]>, clearance: number): number[] {
+function triedAlong(
+  ring: number[],
+  spans: Array<[from: number, to: number]>,
+  clearance: number,
+  gap: number,
+): number[] {
   const least = Math.min(...ring);
   const most = Math.max(...ring);
   const start = least + clearance + ALMOST;
@@ -292,7 +289,7 @@ function triedAlong(ring: number[], spans: Array<[from: number, to: number]>, cl
   for (let place = least; place <= most; place += TRY_STEP) places.push(place);
   const [first] = spans;
   const last = spans[spans.length - 1];
-  const pitch = first[1] - first[0] + GAP;
+  const pitch = first[1] - first[0] + gap;
   spans.forEach(([from, to], index) => {
     // with some of the rows past an end, the others reach the other one: else one more would have had room
     const atStart = start - from;
@@ -306,6 +303,7 @@ function triedAlong(ring: number[], spans: Array<[from: number, to: number]>, cl
 /** The places of the bed a block's middle is tried at, the nearest to `wished` first. */
 function placesToTry(bed: Bed, block: SolarBlock, cells: Cell[], wished: Point): Point[] {
   const [outer] = bed.rings;
+  const {gap} = unitOf(block);
   const columns = cells.slice(0, block.perRow).map(({left, right}): [number, number] => [left, right]);
   const rows = cells
     .filter((_, order) => order % block.perRow === 0)
@@ -314,11 +312,13 @@ function placesToTry(bed: Bed, block: SolarBlock, cells: Cell[], wished: Point):
     outer.map(([x]) => x),
     columns,
     bed.clearance,
+    gap,
   );
   const up = triedAlong(
     outer.map(([, y]) => y),
     rows,
     bed.clearance,
+    gap,
   );
   const places = across.flatMap(x => up.map((y): Point => [x, y]));
   return places.sort((a, b) => distance(a, wished) - distance(b, wished));
@@ -360,23 +360,24 @@ function heightAt(plane: RoofPlane, at: Point): number {
 /** The panel at a cell of the bed. */
 function panelAt(bed: Bed, block: SolarBlock, cell: Cell): LaidPanel {
   const [x, y] = fromBed(bed, cellMiddle(cell));
-  const {width, depth} = panelSize(bed, block);
+  const {width, length: long} = panelSize(bed, block);
+  const kindUnit = unitOf(block);
   const along: RoofVector = [bed.along[0], bed.along[1], 0];
   if (bed.isFlat) {
-    const tilt = (RACK_TILT_DEGREES * Math.PI) / 180;
+    const tilt = tiltOf(kindUnit);
     const up: RoofVector = [bed.up[0] * Math.cos(tilt), bed.up[1] * Math.cos(tilt), Math.sin(tilt)];
-    const height = heightAt(bed.plane, [x, y]) + OVER_ROOFING + (SOLAR_PANEL.short / 2) * Math.sin(tilt);
-    return {middle: [x, y, height], along, up, width, length: SOLAR_PANEL.short};
+    const height = heightAt(bed.plane, [x, y]) + kindUnit.over + (long / 2) * Math.sin(tilt);
+    return {middle: [x, y, height], along, up, width, length: long};
   }
   const rise = bed.plane.slope / bed.stretch;
   const up: RoofVector = [bed.up[0] / bed.stretch, bed.up[1] / bed.stretch, rise];
   // off the roofing along its normal: down the slope as it goes up
   const middle: RoofPoint = [
-    x - bed.up[0] * rise * OVER_ROOFING,
-    y - bed.up[1] * rise * OVER_ROOFING,
-    heightAt(bed.plane, [x, y]) + OVER_ROOFING / bed.stretch,
+    x - bed.up[0] * rise * kindUnit.over,
+    y - bed.up[1] * rise * kindUnit.over,
+    heightAt(bed.plane, [x, y]) + kindUnit.over / bed.stretch,
   ];
-  return {middle, along, up, width, length: depth};
+  return {middle, along, up, width, length: long};
 }
 
 /** How far a point of the plan is from a plane's outline; 0 on it. */
@@ -423,6 +424,7 @@ function laidOn(
   return {
     laid: {
       index,
+      kind: kindOf(block),
       panels,
       rows: rows.size,
       perRow: columns.size,
@@ -434,7 +436,7 @@ function laidOn(
   };
 }
 
-/** The home's solar panels on its roof as it is now, block by block; a block no slope has room for is left out. */
+/** The home's solar panels and collectors on its roof as it is now, block by block; one no slope has room for is left out. */
 export function laidSolar(shapes: RoofShape[], solar: RoofSolar | undefined, north = 0): LaidBlock[] {
   const taken: Point[][] = [];
   const blocks: LaidBlock[] = [];
@@ -467,16 +469,17 @@ const PANEL_REACH = 0.3;
  * racks too: null: none there.
  */
 export function blockAt(blocks: LaidBlock[], at: Point, height?: number): LaidBlock | null {
-  const isThere = (panel: LaidPanel, onRacks: boolean): boolean => {
+  const isThere = (panel: LaidPanel, {kind, onRacks}: LaidBlock): boolean => {
+    const {gap, walk, height: tall} = SOLAR_UNITS[kind];
     const reach: LaidPanel = {
       ...panel,
-      width: panel.width + 2 * GAP,
-      length: panel.length + (onRacks ? RACK_WALK : 0) + 2 * GAP,
+      width: panel.width + 2 * gap,
+      length: panel.length + (onRacks ? walk : 0) + 2 * gap,
     };
     if (!pointIn(at, panelOutline(reach))) return false;
-    return height == null || Math.abs(panel.middle[2] - height) < PANEL_REACH + panel.length / 2;
+    return height == null || Math.abs(panel.middle[2] - height) < PANEL_REACH + tall + panel.length / 2;
   };
-  return blocks.find(({panels, onRacks}) => panels.some(panel => isThere(panel, onRacks))) ?? null;
+  return blocks.find(block => block.panels.some(panel => isThere(panel, block))) ?? null;
 }
 
 /** The midday sun's height a new block's slope is judged by, degrees: between a spring's and a summer's in most of Europe. */
@@ -494,14 +497,15 @@ function sunShare(plane: RoofPlane, isCanopy: boolean, sunward: Point): number {
 }
 
 /**
- * A new block where it makes the most: up to two rows of six on the slope with room for it nearest to the midday sun, clear of
- * the blocks already there. South of the equator (`latitude` below 0) the sun is in the north. Null: no slope has room for it.
+ * A new block where it makes the most: as many as its kind starts with (panels: two rows of six) on the slope with room for it
+ * nearest to the midday sun, clear of the blocks already there. South of the equator (`latitude` below 0) the sun is in the north. Null: no slope has room for it.
  */
 export function newSolarBlock(
   shapes: RoofShape[],
   solar: RoofSolar | undefined,
   north = 0,
   latitude = 0,
+  kind: SolarKind = 'panel',
 ): SolarBlock | null {
   const south = southOf(north);
   const isSouthern = latitude < 0;
@@ -515,7 +519,9 @@ export function newSolarBlock(
         plane.points.reduce((sum, [x]) => sum + x, 0) / plane.points.length,
         plane.points.reduce((sum, [, y]) => sum + y, 0) / plane.points.length,
       ];
-      const block: SolarBlock = {at, rows: NEW_ROWS, perRow: NEW_PER_ROW};
+      const {newRows, newPerRow} = SOLAR_UNITS[kind];
+      const block: SolarBlock = {at, rows: newRows, perRow: newPerRow};
+      if (kind !== 'panel') block.kind = kind;
       if (isSouthern && plane.slope < 0.01) block.turn = 2;
       const found = laidOn(plane, block, 0, north, taken);
       if (!found) continue;

@@ -150,6 +150,7 @@ The home needs a roof first.
 
 Tap **Add solar panels** again for panels on another slope. Each group is listed in the panel by its number of panels.
 
+- **Blue** and **All black** choose how the panels look.
 - **Rotate 90°** lays the panels on their long side. On a flat roof it turns the rows to another side of the house.
 - **Remove** takes the group away, and so does the Delete key.
 - The arrow keys move the group tapped, as they do furniture.
@@ -181,13 +182,38 @@ The panels and the sign are part of the roof: they are seen where the roof is, a
 [dashboard](dashboard.md), a tap on them opens their sensor in Home Assistant, and **Now** has a chip with the power while
 they make any.
 
+## Put solar water heating on the roof
+
+Collectors that heat water are at the end of **Roof** too, under **Solar water heating**. Tap **Add water heating**: two flat
+collectors appear on the sunny slope. They are moved, dragged, added to and removed as the panels are. In their settings pick
+what is on your roof:
+
+| Kind                   | What it is                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------ |
+| **Flat collectors**    | Dark sheets under glass, the tank somewhere in the house                                         |
+| **Vacuum tubes**       | Rows of glass tubes, the tank somewhere in the house                                             |
+| **Flat with a tank**   | Two flat collectors with their water tank over them on the roof                                  |
+| **Tubes with a tank**  | Vacuum tubes plugged into a water tank on the roof                                               |
+| **Pool mats**          | Black mats of thin pipes that warm the water of a pool; on a flat roof they lie flat             |
+
+Tubes and the kinds with a tank work one way up only, so on a slope they have no **Rotate 90°**. On a flat roof the collectors
+stand on frames, steeper than panels do.
+
+To see the water over the collectors, pick its sensors under them in the side panel:
+
+- **Water temperature**: a temperature sensor of the tank, or a water heater. The sign says "Water 54°".
+- **Collector temperature**: the sensor on the collectors themselves. It stands under the water's: "Collector 71°".
+
+Either is enough; with neither there is no sign. The drop on the sign is lit while the collectors are warmer than the water,
+which is when the sun can heat it. On the [dashboard](dashboard.md) a tap on the collectors opens the water's sensor.
+
 <!-- picture: a house from outside with 12 panels on the slope, the sign over them with the power and today's energy -->
 
 ## Remove the roof
 
 1. In **Environment**, tap **Remove the roof** at the bottom of the panel.
 
-The solar panels go with it. Pick a form to put a roof on again. Every roof change can be undone. Putting a roof on and
+The solar panels and the water heating go with it. Pick a form to put a roof on again. Every roof change can be undone. Putting a roof on and
 removing it also keep a copy of the plan in the version history, named **Before changing the roof** (see
 [Versions](versions.md)).
 
@@ -280,6 +306,9 @@ in the floor switch, to go inside.
 
 **My panels show no numbers.** Add your solar panels to Home Assistant's Energy dashboard, or pick their sensors under
 **Solar panels**, at the end of **Roof** in **Environment**.
+
+**Do the numbers depend on how many panels I put on the roof?** No. They are what your inverter tells Home Assistant. The
+panels on the roof are there to look like yours.
 
 **Does the AI build my roof?** No. Open **Environment** after the build and pick a roof form.
 

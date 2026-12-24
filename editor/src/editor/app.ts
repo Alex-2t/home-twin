@@ -45,7 +45,8 @@ import {drawPlan, drawGuides, readPalette} from './draw.ts';
 import {icon, fillIcons} from './icons.ts';
 import {roomsMode, drawRect} from './modes/rooms.ts';
 import {outsideMode} from './modes/outside.ts';
-import {solarReader, solarSignText} from './solar-output.ts';
+import {solarReader} from './solar-output.ts';
+import {solarSigns} from './solar-water.ts';
 import {roofIn3d, roofKey, roofShapes, solarIn3d, solarKey} from '../core/roof.ts';
 import type {RoofShape} from '../core/roof-shape.ts';
 import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from '../core/roof-skeleton.ts';
@@ -1019,7 +1020,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       sensed = live;
       showOpenings();
       ed.view.setVacuums?.(live.vacuums);
-      ed.view.setSolarSign(solarSignText(ed.solarOutput.read()));
+      ed.view.setSolarSigns(solarSigns(ed.solarOutput.read(), ha, plan.roof?.solar));
       // someone in a room (presence.ts): its floor glows; set only when the rooms change, as each change draws the frames anew
       const present = roomsWithSomeoneNow(plan.rooms, ha);
       const presentKey = JSON.stringify([present, switchesNow.heated]);

@@ -1,10 +1,13 @@
-// The solar panels in 3D (D-153): core/solar-panels.ts says where each lies, this file makes them: a dark glass face with its
-// cells and thin wires, an aluminium frame round it, the rails under them on a slope, the racks on a flat roof. They are one
-// group that stands with the roof and goes with it (scene.ts setSolar). Plan (x, y) and height h go to three.js as (x, h, -y).
+// The solar panels and the collectors on the roof in 3D (D-153): core/solar-panels.ts says where each lies, this file makes
+// them: a panel is a dark glass face with its cells and thin wires, a frame round it, the rails under it on a slope, a rack on
+// a flat roof; what heats water is in solar-heaters3d.ts. They are one group that stands with the roof and goes with it
+// (scene.ts setSolar), with a group of its own for what makes power and what heats water: each has its sign.
 
 import * as THREE from 'three';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {OVER_ROOFING, SOLAR_PANEL, type LaidBlock, type LaidPanel, type RoofVector} from './solar-panels.ts';
+import {SOLAR_UNITS, type SolarKind, type SolarUse} from './solar-kinds.ts';
+import type {LaidBlock, LaidPanel} from './solar-panels.ts';
+import {addHeater, addStand, supportOf, type HeaterPlace} from './solar-heaters3d.ts';
+import {axesOf, boxAt, faceAt, solarPieces, toWorld, trayAt, type SolarPieces} from './solar-pieces3d.ts';
 
 /** The frame's edge seen round the glass, metres. */
 const FRAME_EDGE = 0.012;
@@ -19,142 +22,17 @@ const RAIL_PAST_PANEL = 0.05;
 const MARK_WIDTH = 0.05;
 const MARK_OVER = 0.03;
 
-const FRAME_COLOUR = 0x9aa1a8;
-const RAIL_COLOUR = 0xb4b9bd;
-const MARK_COLOUR = 0x3d8bff;
-
-/** The picture of a panel's face, pixels: 24 a cell across. */
-const PICTURE = {width: 600, height: 912};
-/** Its cells: 6 across, 18 half cells up, in two halves with a wider gap between them. */
-const CELLS = {across: 6, up: 18};
-/** The thin wires down each cell. */
-const WIRES = 9;
-
-/** A panel's face: rows of dark blue half cells with thin wires, on a darker sheet. */
-function facePicture(): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = PICTURE.width;
-  canvas.height = PICTURE.height;
-  const context = canvas.getContext('2d')!; // a canvas always has a 2D context
-  context.fillStyle = '#a9b4c0';
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  const border = 12;
-  const gap = 4;
-  const middleGap = 14;
-  const cellWidth = (canvas.width - 2 * border - (CELLS.across - 1) * gap) / CELLS.across;
-  const cellHeight = (canvas.height - 2 * border - (CELLS.up - 2) * gap - middleGap) / CELLS.up;
-  for (let row = 0; row < CELLS.up; row++) {
-    const pastMiddle = row >= CELLS.up / 2 ? middleGap - gap : 0;
-    const y = border + row * (cellHeight + gap) + pastMiddle;
-    for (let column = 0; column < CELLS.across; column++) {
-      const x = border + column * (cellWidth + gap);
-      // no two cells of a panel are quite the same blue
-      const shade = ((row * 7 + column * 5) % 6) - 3;
-      context.fillStyle = `rgb(${17 + shade},${32 + shade},${62 + shade * 2})`;
-      context.fillRect(x, y, cellWidth, cellHeight);
-      context.fillStyle = 'rgba(150,170,195,0.35)';
-      for (let wire = 1; wire <= WIRES; wire++)
-        context.fillRect(x + (cellWidth * wire) / (WIRES + 1), y, 1, cellHeight);
-    }
-  }
-  return canvas;
-}
-
-let glassMaterial: THREE.MeshPhysicalMaterial | null = null;
-let frameMaterial: THREE.MeshStandardMaterial | null = null;
-let railMaterial: THREE.MeshStandardMaterial | null = null;
-let markMaterial: THREE.MeshBasicMaterial | null = null;
-
-// made once and shared by every home shown, as the roof's materials are (roof3d.ts)
-function glass(): THREE.MeshPhysicalMaterial {
-  if (glassMaterial) return glassMaterial;
-  const picture = new THREE.CanvasTexture(facePicture());
-  picture.colorSpace = THREE.SRGBColorSpace;
-  picture.anisotropy = 8;
-  glassMaterial = new THREE.MeshPhysicalMaterial({
-    map: picture,
-    roughness: 0.42,
-    // a panel's glass is made to let the light in, not to throw it back: with the shine of a plain pane the whole flat field
-    // went white at once at the angle the sun mirrors in it (the owner, 2026-12-24)
-    specularIntensity: 0.25,
-    clearcoat: 0.15,
-    clearcoatRoughness: 0.3,
-  });
-  return glassMaterial;
-}
-
-function frames(): THREE.MeshStandardMaterial {
-  frameMaterial ??= new THREE.MeshStandardMaterial({color: FRAME_COLOUR, roughness: 0.4, metalness: 0.6});
-  return frameMaterial;
-}
-
-function rails(): THREE.MeshStandardMaterial {
-  railMaterial ??= new THREE.MeshStandardMaterial({
-    color: RAIL_COLOUR,
-    roughness: 0.5,
-    metalness: 0.5,
-    side: THREE.DoubleSide,
-  });
-  return railMaterial;
-}
-
-function mark(): THREE.MeshBasicMaterial {
-  markMaterial ??= new THREE.MeshBasicMaterial({color: MARK_COLOUR, toneMapped: false});
-  return markMaterial;
-}
-
-function toWorld([x, y, h]: RoofVector): THREE.Vector3 {
-  return new THREE.Vector3(x, h, -y);
-}
-
-/** A panel's own axes in the 3D: x along its row, y up its length, z out of its face; the origin in its underside's middle. */
-function axesOf(panel: LaidPanel): THREE.Matrix4 {
-  const across = toWorld(panel.along);
-  const up = toWorld(panel.up);
-  const out = new THREE.Vector3().crossVectors(across, up);
-  // the face looks to the sky whichever way the row runs
-  if (out.y < 0) {
-    across.negate();
-    out.negate();
-  }
-  return new THREE.Matrix4().makeBasis(across, up, out).setPosition(toWorld(panel.middle));
-}
-
-/** A box in a panel's axes: its middle and its sizes. */
-function boxAt(
-  axes: THREE.Matrix4,
-  middle: [number, number, number],
-  size: [number, number, number],
-): THREE.BufferGeometry {
-  return new THREE.BoxGeometry(...size).translate(...middle).applyMatrix4(axes);
-}
-
-/** The glass face, its picture's top at the panel's top; a panel on its long side has the picture turned with it. */
-function faceGeometry(panel: LaidPanel, axes: THREE.Matrix4): THREE.BufferGeometry {
-  const width = panel.width - 2 * FRAME_EDGE;
-  const long = panel.length - 2 * FRAME_EDGE;
-  const face = new THREE.PlaneGeometry(width, long);
-  if (panel.width > panel.length) {
-    const uv = face.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), 1 - uv.getX(i));
-  }
-  return face.translate(0, 0, SOLAR_PANEL.thickness - GLASS_UNDER_FRAME).applyMatrix4(axes);
-}
-
-/** The frame: four bars round the glass, and the panel's back. */
-function frameGeometry(panel: LaidPanel, axes: THREE.Matrix4): THREE.BufferGeometry[] {
+/** A panel that makes power: its glass and its frame. */
+function addPanel(pieces: SolarPieces, kind: SolarKind, panel: LaidPanel, axes: THREE.Matrix4): void {
+  const {thickness} = SOLAR_UNITS[kind];
   const {width, length: long} = panel;
-  const {thickness} = SOLAR_PANEL;
-  const side = (width - FRAME_EDGE) / 2;
-  const end = (long - FRAME_EDGE) / 2;
-  const middle = thickness / 2;
-  return [
-    boxAt(axes, [-side, 0, middle], [FRAME_EDGE, long, thickness]),
-    boxAt(axes, [side, 0, middle], [FRAME_EDGE, long, thickness]),
-    boxAt(axes, [0, -end, middle], [width, FRAME_EDGE, thickness]),
-    boxAt(axes, [0, end, middle], [width, FRAME_EDGE, thickness]),
-    boxAt(axes, [0, 0, 0.004], [width - FRAME_EDGE, long - FRAME_EDGE, 0.004]),
-  ];
+  const isBlack = kind === 'black';
+  const inside = 2 * FRAME_EDGE;
+  pieces.add(
+    isBlack ? 'blackCells' : 'cells',
+    faceAt(axes, [0, 0, thickness - GLASS_UNDER_FRAME], width - inside, long - inside, width > long),
+  );
+  pieces.add(isBlack ? 'blackMetal' : 'metal', ...trayAt(axes, [0, 0], width, long, thickness, FRAME_EDGE));
 }
 
 /** On a slope: the two rails under a panel, running on under the next one of its row. */
@@ -168,12 +46,12 @@ function railGeometry(panel: LaidPanel, axes: THREE.Matrix4): THREE.BufferGeomet
   );
 }
 
-/** On a flat roof: the sheet closing the rack's high back, and a foot along each side. */
-function rackGeometry(panel: LaidPanel, axes: THREE.Matrix4): THREE.BufferGeometry[] {
+/** On a flat roof: the sheet closing a panel's rack at its high back, and a foot along each side. */
+function rackGeometry(panel: LaidPanel, axes: THREE.Matrix4, over: number): THREE.BufferGeometry[] {
   const top = new THREE.Vector3(0, panel.length / 2, 0).applyMatrix4(axes);
   const low = new THREE.Vector3(0, -panel.length / 2, 0).applyMatrix4(axes);
   const across = new THREE.Vector3().setFromMatrixColumn(axes, 0);
-  const deck = low.y - OVER_ROOFING;
+  const deck = low.y - over;
   const turn = new THREE.Matrix4().makeBasis(
     across,
     new THREE.Vector3(0, 1, 0),
@@ -194,8 +72,8 @@ function rackGeometry(panel: LaidPanel, axes: THREE.Matrix4): THREE.BufferGeomet
 }
 
 /** The mark of the block chosen: a bright line round each of its panels. */
-function markGeometry(panel: LaidPanel, axes: THREE.Matrix4): THREE.BufferGeometry[] {
-  const height = SOLAR_PANEL.thickness + MARK_OVER / 2;
+function markGeometry(panel: LaidPanel, axes: THREE.Matrix4, thickness: number): THREE.BufferGeometry[] {
+  const height = thickness + MARK_OVER / 2;
   const side = panel.width / 2;
   const end = panel.length / 2;
   return [
@@ -206,56 +84,83 @@ function markGeometry(panel: LaidPanel, axes: THREE.Matrix4): THREE.BufferGeomet
   ];
 }
 
-function meshOf(pieces: THREE.BufferGeometry[], material: THREE.Material, name: string): THREE.Mesh | null {
-  if (!pieces.length) return null;
-  const mesh = new THREE.Mesh(mergeGeometries(pieces, false), material);
-  for (const piece of pieces) piece.dispose();
-  mesh.name = name;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+/** Whether another collector of the block stands right beside this one, on this side of it as the 3D sees it. */
+function hasBeside({panels}: LaidBlock, panel: LaidPanel, axes: THREE.Matrix4, side: 1 | -1): boolean {
+  const way = new THREE.Vector3().setFromMatrixColumn(axes, 0);
+  const from = toWorld(panel.middle);
+  return panels.some(other => {
+    const step = toWorld(other.middle).sub(from);
+    const along = step.dot(way) * side;
+    return along > 0.1 && along < panel.width * 1.5 && step.length() < panel.width * 1.5;
+  });
 }
 
-/** How high over the middle of the largest block the sign of what the panels make stands, metres (core/solar-sign.ts). */
+/** One block's panels or collectors, with what they stand on. */
+function addBlock(pieces: SolarPieces, block: LaidBlock, isChosen: boolean): void {
+  const {kind, panels, onRacks} = block;
+  const unit = SOLAR_UNITS[kind];
+  for (const panel of panels) {
+    const axes = axesOf(panel);
+    const place: HeaterPlace = {
+      panel,
+      axes,
+      unit,
+      hasNext: hasBeside(block, panel, axes, 1),
+      hasBefore: hasBeside(block, panel, axes, -1),
+    };
+    if (addHeater(pieces, kind, place)) {
+      if (onRacks) addStand(pieces, kind, place);
+      // a mat lies right on the roofing
+      else if (kind !== 'pool') pieces.add(supportOf(kind), ...railGeometry(panel, axes));
+    } else {
+      addPanel(pieces, kind, panel, axes);
+      pieces.add('support', ...(onRacks ? rackGeometry(panel, axes, unit.over) : railGeometry(panel, axes)));
+    }
+    if (isChosen) pieces.add('mark', ...markGeometry(panel, axes, unit.thickness));
+  }
+}
+
+/** How high over the middle of the largest block the sign stands, metres (core/solar-sign.ts). */
 const SIGN_OVER = 0.25;
 
-/** Where that sign stands, in the 3D. */
+/** Where the sign of these blocks stands, in the 3D. */
 function signSpot(blocks: LaidBlock[]): THREE.Vector3 {
-  const largest = blocks.reduce((best, block) => (block.panels.length > best.panels.length ? block : best));
+  const areaOf = ({panels}: LaidBlock): number =>
+    panels.reduce((sum, {width, length: long}) => sum + width * long, 0);
+  const largest = blocks.reduce((best, block) => (areaOf(block) > areaOf(best) ? block : best));
+  const {height, use} = SOLAR_UNITS[largest.kind];
   const [x, y, h] = largest.middle;
-  return toWorld([x, y, h + SIGN_OVER]);
+  if (use === 'power') return toWorld([x, y, h + height + SIGN_OVER]);
+  // collectors are few and small, and a tank is at their top: the sign stands over their highest edge, off all of them
+  const top = largest.panels.reduce((best, panel) => (panel.middle[2] > best.middle[2] ? panel : best));
+  const half = top.length / 2;
+  return toWorld([x + top.up[0] * half, y + top.up[1] * half, top.middle[2] + top.up[2] * half + height]);
+}
+
+/** What one use's group keeps in its userData: what it is for, and where its sign stands. */
+export interface SolarGroupFacts {
+  solarUse: SolarUse;
+  signSpot: THREE.Vector3;
 }
 
 /**
- * The panels as one group; the block `chosen` (its index in the plan) is marked. Where the sign of what they make stands is in
- * its userData.signSpot. Null: there are none.
+ * The panels and collectors as one group, with one in it for each use there is (SolarGroupFacts); the block `chosen` (its index
+ * in the plan) is marked. Null: there are none.
  */
 export function solarObject(blocks: LaidBlock[], chosen?: number | null): THREE.Group | null {
-  const faces: THREE.BufferGeometry[] = [];
-  const edges: THREE.BufferGeometry[] = [];
-  const supports: THREE.BufferGeometry[] = [];
-  const marks: THREE.BufferGeometry[] = [];
-  for (const {index, panels, onRacks} of blocks) {
-    for (const panel of panels) {
-      const axes = axesOf(panel);
-      faces.push(faceGeometry(panel, axes));
-      edges.push(...frameGeometry(panel, axes));
-      supports.push(...(onRacks ? rackGeometry(panel, axes) : railGeometry(panel, axes)));
-      if (index === chosen) marks.push(...markGeometry(panel, axes));
-    }
+  const all = new THREE.Group();
+  all.name = 'solar';
+  for (const use of ['power', 'water'] as const) {
+    const own = blocks.filter(({kind}) => SOLAR_UNITS[kind].use === use);
+    if (!own.length) continue;
+    const pieces = solarPieces();
+    for (const block of own) addBlock(pieces, block, block.index === chosen);
+    const group = new THREE.Group();
+    group.name = `solar ${use}`;
+    const facts: SolarGroupFacts = {solarUse: use, signSpot: signSpot(own)};
+    Object.assign(group.userData, facts);
+    group.add(...pieces.meshes());
+    all.add(group);
   }
-  if (!faces.length) return null;
-  const group = new THREE.Group();
-  group.name = 'solar panels';
-  group.userData.signSpot = signSpot(blocks);
-  const chosenMark = meshOf(marks, mark(), 'solar mark');
-  if (chosenMark) chosenMark.castShadow = false;
-  for (const mesh of [
-    meshOf(faces, glass(), 'solar glass'),
-    meshOf(edges, frames(), 'solar frames'),
-    meshOf(supports, rails(), 'solar supports'),
-    chosenMark,
-  ])
-    if (mesh) group.add(mesh);
-  return group;
+  return all.children.length ? all : null;
 }

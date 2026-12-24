@@ -1,6 +1,6 @@
-// The solar panels of the "Environment" step (D-153): their section in the side panel, and their blocks on the roof, pressed
-// and dragged on the plan and in the 3D alike. A press on a block opens what it can be: its rows, the panels in a row, turned,
-// removed; a drag takes it to another place or another slope, where it lies as the roof lets it (core/solar-panels.ts).
+// The solar panels and the collectors that heat water of the "Environment" step (D-153): their part of the "Roof" section in the
+// side panel, and their blocks on the roof, pressed and dragged on the plan and in the 3D alike. A press on a block opens what it
+// can be: its kind, its rows, the panels in a row, turned, removed; a drag takes it to another place or another slope, where it lies as the roof lets it (core/solar-panels.ts).
 //
 // In the 3D a drag also turns the house, so only the block chosen is dragged there: the first press chooses it.
 import {t} from '../i18n/i18n.ts';
@@ -14,11 +14,14 @@ import {
   roundedPlace,
   type LaidBlock,
 } from '../core/solar-panels.ts';
+import {kindOf, SOLAR_UNITS, unitOf, useOf, type SolarKind, type SolarUse} from '../core/solar-kinds.ts';
 import {solarKey} from '../core/roof.ts';
 import type {RoofShape} from '../core/roof-shape.ts';
 import type {HaEntityItem, Plan, PlanInput, Point, RoofSolar, SolarBlock, Vector} from '../core/types.ts';
 import {closePop, el, esc, find, panelPop, settingTip} from './ui.ts';
 import {icon} from './icons.ts';
+import {solarCount, solarLook, SOLAR_KINDS} from './solar-pictures.ts';
+import {drawSolarUnit} from './solar-plan.ts';
 import type {PickHit} from '../core/scene.ts';
 import type {Editor} from './editor-types.ts';
 
@@ -32,8 +35,8 @@ export interface SolarEditorHost {
 }
 
 export interface SolarEditor {
-  /** Its part of the "Roof" section, at its end; null: the home has no roof. */
-  section(): HTMLElement | null;
+  /** Its parts of the "Roof" section, at its end; none: the home has no roof. */
+  section(): HTMLElement[];
   /** The block chosen, its index in the plan; null: none. */
   chosen(): number | null;
   /** Nothing is chosen. False: nothing was. */
@@ -67,17 +70,9 @@ const POPUP_WIDTH = 240;
 /** A press on the 3D moved less than this, pixels, is a tap. */
 const TAP_PIXELS = 6;
 
-/** The panels' colours on the plan, the block chosen lit. */
-const GLASS = 'rgba(22,38,70,0.92)';
-const FRAME = 'rgba(214,224,236,0.9)';
-const CHOSEN_GLASS = 'rgba(38,84,160,0.95)';
-const CHOSEN_FRAME = '#a9d0ff';
-
-/** Panels on a slope, beside a block's name in the panel. */
-const PANEL_PICTURE =
-  '<svg viewBox="0 0 32 26" width="28" height="23" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 6 H24 L29 20 H3 Z"/><path d="M5.5 13 H26.5"/><path d="M13.3 6 L11.7 20"/><path d="M18.7 6 L20.3 20"/></svg>';
-
-/** Entities whose names tell of solar panels go first in the choice of sensors. */
+/** Entities whose names tell of solar panels, or of hot water, go first in the choice of sensors. */
+const WATER_NAME =
+  /water|boiler|tank|cylinder|\bdhw\b|speicher|warmwasser|kollektor|collector|solar|panel|ballon|chauffe|calentador|termo|бак|бойлер|вод|коллектор/i; // allow-cyrillic: entity names people give
 const SOLAR_NAME = /solar|\bpv\b|photovolt|inverter|invertor|solax|growatt|fronius|enphase|солнеч|инверт/i; // allow-cyrillic: entity names people give
 
 /** A block being dragged: how its place lies from the pointer, and the plan from before. */
@@ -95,8 +90,8 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
   let laidFor = '';
   let laidOn: RoofShape[] = [];
   let laid: LaidBlock[] = [];
-  /** The last try to add panels found no room for them. */
-  let noRoom = false;
+  /** The last try to add panels, or collectors, found no room for them. */
+  let noRoom: SolarUse | null = null;
   const plan = (): Plan => ed.plan;
   const solar = (): RoofSolar | undefined => plan().roof?.solar;
   const blocks = (): SolarBlock[] => solar()?.blocks ?? [];
@@ -120,7 +115,10 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
     const next: RoofSolar = {...(roof.solar ?? {blocks: []}), ...patch};
     if (!next.power) delete next.power;
     if (!next.energy) delete next.energy;
-    const isEmpty = !next.blocks.length && !next.power && !next.energy;
+    if (!next.water) delete next.water;
+    if (!next.collector) delete next.collector;
+    const hasSensor = !!(next.power || next.energy || next.water || next.collector);
+    const isEmpty = !next.blocks.length && !hasSensor;
     plan().roof = {...roof, solar: next};
     if (isEmpty) delete plan().roof!.solar; // just set
     ed.commit();
@@ -132,6 +130,7 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
       if (at !== index) return block;
       const changed = {...block, ...patch};
       if (!changed.turn) delete changed.turn;
+      if (!changed.kind) delete changed.kind;
       return changed;
     });
     change({blocks: next});
@@ -151,11 +150,12 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
     change({blocks: blocks().filter((_, at) => at !== index)});
   }
 
-  /** A new block where it makes the most, chosen at once. */
-  function add(): void {
+  /** A new block where it makes the most, chosen at once: panels, or two flat collectors. */
+  function add(use: SolarUse): void {
     const latitude = ed.ha.homeConfig?.()?.latitude ?? 0;
-    const block = newSolarBlock(shapes(), solar(), plan().north, latitude);
-    noRoom = !block;
+    const [[kind]] = SOLAR_KINDS[use];
+    const block = newSolarBlock(shapes(), solar(), plan().north, latitude, kind);
+    noRoom = block ? null : use;
     if (!block) {
       ed.mode.refresh();
       return;
@@ -168,7 +168,29 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
 
   // ---------- what a block can be ----------
 
-  const countLabel = (count: number): string => t('{0, plural, one {# panel} other {# panels}}', count);
+  /** Another kind at the same place. Of another size, it starts with as many as is usual for it. */
+  function kindPatch(block: SolarBlock, kind: SolarKind): Partial<SolarBlock> {
+    const patch: Partial<SolarBlock> = {kind: kind === 'panel' ? undefined : kind};
+    const next = SOLAR_UNITS[kind];
+    if (next === unitOf(block)) return patch;
+    return {...patch, rows: next.newRows, perRow: next.newPerRow};
+  }
+
+  /** The kinds a block can be, each with its picture. */
+  function kindButtons(block: SolarBlock, set: (patch: Partial<SolarBlock>) => void): HTMLElement {
+    const box = el(`<div class="roof-forms solar-kinds"></div>`);
+    for (const [kind, {name, picture}] of SOLAR_KINDS[useOf(block)]) {
+      const isOn = kind === kindOf(block);
+      const button = el(
+        `<button class="${isOn ? 'on' : ''}" aria-pressed="${isOn}">${picture}<span>${esc(t(name))}</span></button>`,
+      );
+      button.onclick = () => {
+        if (!isOn) set(kindPatch(block, kind));
+      };
+      box.append(button);
+    }
+    return box;
+  }
 
   /** Whether a block changed so would have more panels than it has. */
   function isWorth(index: number, patch: Partial<SolarBlock>): boolean {
@@ -232,12 +254,16 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
         `<button class="roof-turn">${icon('rotate', 18)}<span>${esc(t('Rotate 90°'))}</span></button>`,
       );
       const quarters = there?.onRacks ? 4 : 2;
+      // a mat on a flat roof lies flat, and tubes or a tank work one way up only
+      const {canLie, tilt} = unitOf(block);
+      turn.hidden = there?.onRacks ? !tilt : !canLie;
       turn.onclick = () => set({turn: ((block.turn ?? 0) + 1) % quarters});
       const away = el(`<button class="roof-remove">${esc(t('Remove'))}</button>`);
       away.onclick = () => remove(index);
       const count = there?.panels.length ?? 0;
       box.replaceChildren(
-        el(`<b class="solar-count">${esc(countLabel(count))}</b>`),
+        el(`<b class="solar-count">${esc(solarCount(kindOf(block), count))}</b>`),
+        kindButtons(block, set),
         rows,
         perRow,
         turn,
@@ -273,17 +299,20 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
 
   // ---------- the side panel ----------
 
-  /** A choice of the sensor of the power or of the energy: Home Assistant's Energy dashboard's by itself, or one of these. */
-  function sensorChoice(field: 'power' | 'energy', label: string): HTMLElement {
-    const counted = ed.solarOutput.counted();
+  /** A choice of an entity for one of the numbers; `none`: what stands for no choice. The ones likely by name go first. */
+  function entityChoice(
+    field: 'power' | 'energy' | 'water' | 'collector',
+    label: string,
+    none: string,
+    isOne: (entity: HaEntityItem) => boolean,
+    likely: RegExp,
+  ): HTMLElement {
     const row = el(`<label class="solar-sensor"><span class="roof-label"></span></label>`);
     find(row, 'span').textContent = label;
     const select = document.createElement('select');
     const own = solar()?.[field];
-    select.add(new Option(counted[field].length ? t('From the Energy dashboard') : t('None'), ''));
-    const isOne = (entity: HaEntityItem): boolean => entity.domain === 'sensor' && entity.cls === field;
-    const named = (entity: HaEntityItem): number =>
-      SOLAR_NAME.test(`${entity.name} ${entity.entity}`) ? 0 : 1;
+    select.add(new Option(none, ''));
+    const named = (entity: HaEntityItem): number => (likely.test(`${entity.name} ${entity.entity}`) ? 0 : 1);
     const choices = ed.ha
       .entities()
       .filter(isOne)
@@ -296,13 +325,23 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
     return row;
   }
 
+  /** A choice of the sensor of the power or of the energy: Home Assistant's Energy dashboard's by itself, or one of these. */
+  function sensorChoice(field: 'power' | 'energy', label: string): HTMLElement {
+    const counted = ed.solarOutput.counted();
+    const none = counted[field].length ? t('From the Energy dashboard') : t('None');
+    const isOne = (entity: HaEntityItem): boolean => entity.domain === 'sensor' && entity.cls === field;
+    return entityChoice(field, label, none, isOne, SOLAR_NAME);
+  }
+
   /** A block by the number of its panels; one the roof has no room for since it changed is here alone, to be removed. */
   function blockRow(index: number): HTMLElement {
     const isChosen = index === chosen;
     const count = laidBlock(index)?.panels.length ?? 0;
-    const note = count ? '' : `<small>${esc(t('No room on this roof'))}</small>`;
+    const kind = kindOf(blocks()[index]);
+    const {name, picture} = solarLook(kind);
+    const note = count ? t(name) : t('No room on this roof');
     const row = el(
-      `<button class="roof-room-row${isChosen ? ' is-chosen' : ''}">${PANEL_PICTURE}<span><b>${esc(countLabel(count))}</b>${note}</span>${icon('right', 14)}</button>`,
+      `<button class="roof-room-row${isChosen ? ' is-chosen' : ''}">${picture}<span><b>${esc(solarCount(kind, count))}</b><small>${esc(note)}</small></span>${icon('right', 14)}</button>`,
     );
     row.onclick = () => {
       const {right, top} = row.getBoundingClientRect();
@@ -312,31 +351,59 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
     return row;
   }
 
-  function fillSection(): HTMLElement | null {
-    if (!plan().roof) return null;
-    const count = laidNow().reduce((sum, {panels}) => sum + panels.length, 0);
+  /** A choice of the sensor of the water's temperature or the collectors'; a water heater tells its water's too. */
+  function temperatureChoice(field: 'water' | 'collector', label: string): HTMLElement {
+    const isOne = ({domain, cls}: HaEntityItem): boolean =>
+      (domain === 'sensor' && cls === 'temperature') || (field === 'water' && domain === 'water_heater');
+    return entityChoice(field, label, t('None'), isOne, WATER_NAME);
+  }
+
+  /** The panels, or the collectors: their blocks, a button for more, and the sensors of what they give. */
+  function useSection(use: SolarUse): HTMLElement {
+    const isPower = use === 'power';
+    const own = blocks()
+      .map((block, index) => ({block, index}))
+      .filter(({block}) => useOf(block) === use);
+    const count = own.reduce((sum, {index}) => sum + (laidBlock(index)?.panels.length ?? 0), 0);
     // a part of the roof, not a section of its own beside it (the owner, 2026-12-24)
-    const box = el(`<div class="roof-solar" id="solar-section"></div>`);
+    const box = el(
+      `<div class="roof-solar" id="${isPower ? 'solar-section' : 'solar-water-section'}"></div>`,
+    );
+    const name = isPower ? t('Solar panels') : t('Solar water heating');
     const head = el(
-      `<div class="roof-row"><span class="roof-label">${esc(t('Solar panels'))}</span>${count ? `<b>${count}</b>` : ''}</div>`,
+      `<div class="roof-row"><span class="roof-label">${esc(name)}</span>${count ? `<b>${count}</b>` : ''}</div>`,
     );
-    settingTip(head, t('Panels on the roof, with the power they make now and the energy today.'));
+    settingTip(
+      head,
+      isPower
+        ? t('Panels on the roof, with the power they make now and the energy today.')
+        : t('Collectors on the roof that heat water, with its temperature over them.'),
+    );
     box.append(head);
-    box.append(...blocks().map((_, index) => blockRow(index)));
-    const more = el(
-      `<button class="soft solar-add">${icon('plus', 15)}<span>${esc(t('Add solar panels'))}</span></button>`,
-    );
-    more.onclick = add;
+    box.append(...own.map(({index}) => blockRow(index)));
+    const label = isPower ? t('Add solar panels') : t('Add water heating');
+    const more = el(`<button class="soft solar-add">${icon('plus', 15)}<span>${esc(label)}</span></button>`);
+    more.onclick = () => add(use);
     box.append(more);
-    if (noRoom) box.append(el(`<p class="roof-hint">${esc(t('No room for more panels'))}</p>`));
-    if (blocks().length) {
-      box.append(
-        el(`<p class="roof-hint">${esc(t('Click the panels to change or drag them.'))}</p>`),
-        sensorChoice('power', t('Power now')),
-        sensorChoice('energy', t('Energy today')),
-      );
+    if (noRoom === use) box.append(el(`<p class="roof-hint">${esc(t('No room for more on this roof'))}</p>`));
+    if (own.length) {
+      const hint = isPower
+        ? t('Click the panels to change or drag them.')
+        : t('Click the collectors to change or drag them.');
+      box.append(el(`<p class="roof-hint">${esc(hint)}</p>`));
+      if (isPower)
+        box.append(sensorChoice('power', t('Power now')), sensorChoice('energy', t('Energy today')));
+      else
+        box.append(
+          temperatureChoice('water', t('Water temperature')),
+          temperatureChoice('collector', t('Collector temperature')),
+        );
     }
     return box;
+  }
+
+  function fillSection(): HTMLElement[] {
+    return plan().roof ? [useSection('power'), useSection('water')] : [];
   }
 
   // ---------- on the plan ----------
@@ -363,18 +430,8 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
   }
 
   function draw(): void {
-    const g = ed.v.ctx;
-    for (const {index, panels} of laidNow()) {
-      const isChosen = index === chosen;
-      g.fillStyle = isChosen ? CHOSEN_GLASS : GLASS;
-      g.strokeStyle = isChosen ? CHOSEN_FRAME : FRAME;
-      g.lineWidth = isChosen ? 2 : 1;
-      for (const panel of panels) {
-        ed.v.path(panelOutline(panel)); // a path of its own
-        g.fill();
-        g.stroke();
-      }
-    }
+    for (const {index, kind, panels} of laidNow())
+      for (const panel of panels) drawSolarUnit(ed.v, kind, panel, index === chosen);
   }
 
   // ---------- in the 3D ----------
@@ -512,7 +569,7 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
     forget() {
       end3d();
       chosen = null;
-      noRoom = false;
+      noRoom = null;
     },
   };
 }

@@ -35,7 +35,9 @@ import type {ShownDoorLook} from './door-look.ts';
 import {doorMaterial, grainAcross} from './door-material.ts';
 import {doorLeaves} from './door-leaf3d.ts';
 import {windowSashes} from './window-sash3d.ts';
-import {solarSign, type SolarSign, type SolarSignText} from './solar-sign.ts';
+import {solarSign, type SolarSign, type SolarSigns} from './solar-sign.ts';
+import type {SolarGroupFacts} from './solar-panels3d.ts';
+import type {SolarUse} from './solar-kinds.ts';
 import type {DrivenLeaves, LeafSurroundings} from './leaf-driver.ts';
 import {DOOR_BELOW_MIDDLE, bestDoorAngle, doorAngles, doorFrame} from './door-view.ts';
 import type {DoorAngle} from './door-view.ts';
@@ -180,8 +182,8 @@ export interface PickHit {
   height: number;
   inside: Point;
   item: string | null;
-  /** The solar panels on the roof were hit. */
-  isSolar: boolean;
+  /** The solar panels ('power') or the collectors ('water') on the roof were hit; null: neither. */
+  solar: SolarUse | null;
 }
 
 /** Direction to the sun or moon in world space and normalized intensities. */
@@ -374,8 +376,8 @@ export interface SceneView {
   setRoofLid(on: boolean): void;
   /** The solar panels on that roof (core/solar-panels3d.ts), given again after each setRoof; they come and go with it. */
   setSolar(panels: THREE.Object3D | null): void;
-  /** What the panels make, on the sign over them; null: not known, no sign. */
-  setSolarSign(text: SolarSignText | null): void;
+  /** What the panels make and how warm the collectors' water is, on the signs over them; null: not known, no sign. */
+  setSolarSigns(texts: SolarSigns): void;
   /**
    * The home seen from a person's eye inside it (the AI build's check against the video: our room from where a frame was
    * filmed), drawn once and handed over at once: every wall and tall thing shown, as inside a room.
@@ -5489,7 +5491,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       height: r3(hit.point.y),
       inside: [r3(back.x), r3(-back.z)],
       item,
-      isSolar: !!homeSolar?.getObjectById(hit.object.id),
+      solar: solarUseOf(hit.object),
     };
   }
   function lampShown(id: string): boolean {
@@ -5588,16 +5590,23 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     roofLid = on;
     if (liftRoofByZoom()) redraw();
   }
-  // The solar panels are the roof's: on its group, so they lift, hide and go with it. The sign of what they make stands on them.
+  // The solar panels are the roof's: on its group, so they lift, hide and go with it. The signs of what they make and of the
+  // water the collectors heat stand on them.
   let homeSolar: THREE.Object3D | null = null;
-  let solarText: SolarSignText | null = null;
-  let sign: SolarSign | null = null;
+  let solarTexts: SolarSigns = {power: null, water: null};
+  const signs = new Map<SolarUse, SolarSign>();
+  function solarUseOf(object: THREE.Object3D): SolarUse | null {
+    if (!homeSolar?.getObjectById(object.id)) return null;
+    for (let part: THREE.Object3D | null = object; part; part = part.parent)
+      if (part.userData.solarUse) return (part.userData as SolarGroupFacts).solarUse;
+    return null;
+  }
   /** The sign is smaller in a small view (the editor's 3D window, a low card), or it would hide the house. */
   const signScale = (): number =>
     Math.max(SMALLEST_SIGN, Math.min(1, Math.min(host.clientHeight, host.clientWidth) / SIGN_WHOLE_FROM_PX));
   function takeSolarOff(): void {
     if (!homeSolar) return;
-    if (sign) homeSolar.remove(sign.sprite);
+    for (const {sprite} of signs.values()) sprite.removeFromParent();
     homeSolar.removeFromParent();
     // the materials are shared by every home's panels: only their geometry goes with them
     homeSolar.traverse(part => {
@@ -5610,17 +5619,23 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (!panels || !homeRoof) return;
     homeSolar = panels;
     homeRoof.add(panels);
-    sign ??= solarSign((object, cam) => {
-      const pixel = pixelSizeAt(object, cam);
-      return pixel == null ? null : pixel * signScale();
-    });
-    sign.sprite.position.copy(panels.userData.signSpot as THREE.Vector3); // solarObject sets it
-    panels.add(sign.sprite);
-    sign.show(solarText);
+    for (const group of panels.children) {
+      const {solarUse, signSpot} = group.userData as SolarGroupFacts; // solarObject sets them
+      const sign =
+        signs.get(solarUse) ??
+        solarSign((object, cam) => {
+          const pixel = pixelSizeAt(object, cam);
+          return pixel == null ? null : pixel * signScale();
+        });
+      signs.set(solarUse, sign);
+      sign.sprite.position.copy(signSpot);
+      group.add(sign.sprite);
+      sign.show(solarTexts[solarUse]);
+    }
   }
-  function setSolarSign(text: SolarSignText | null): void {
-    solarText = text;
-    sign?.show(text);
+  function setSolarSigns(texts: SolarSigns): void {
+    solarTexts = texts;
+    for (const [use, sign] of signs) sign.show(texts[use]);
   }
   function setRoof(roof: THREE.Object3D | null): void {
     takeSolarOff();
@@ -5660,7 +5675,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     setRoof,
     setRoofLid,
     setSolar,
-    setSolarSign,
+    setSolarSigns,
     renderer,
     scene,
     pause,
@@ -5761,7 +5776,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // and the sun's shadows out again, on a wall tablet too. What they draw over the occlusion and casts no shadow (the readings
   // on the walls, an open door's label, a switch's icon, an air conditioner's airflow, the solar panels' sign: all see-through)
   // needs one plain frame, whatever changed.
-  const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts', 'setSolarSign']);
+  const DRAWN_OVER = new Set(['setSensors', 'setClimate', 'setSwitchMarks', 'setContacts', 'setSolarSigns']);
   // These move solid things (a curtain, an appliance's look, a door, a robot): worked out again only when they are given
   // something new; given what they were given before, one plain frame.
   const FED_BY_STATES = new Set(['setFurniture', 'setGarageDoors', 'setDoors', 'setWindows', 'setVacuums']);

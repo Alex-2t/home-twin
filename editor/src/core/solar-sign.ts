@@ -1,18 +1,24 @@
-// The sign over the solar panels in 3D (D-153): the power they make now, under it the energy they made today. It keeps its size
+// The sign over the solar panels in 3D (D-153): the power they make now, under it the energy they made today; over collectors, how
+// warm the water is, under it how warm they are. It keeps its size
 // on the screen at any zoom and is seen over whatever stands before it, so it reads from every side of the house; it stands on
 // the panels' group, and so comes and goes with the roof.
 
 import * as THREE from 'three';
+import type {SolarUse} from './solar-kinds.ts';
 
 /** What the sign says, ready to be shown; a null part is left out. */
 export interface SolarSignText {
-  /** The power now: "3.2 kW". */
-  power: string | null;
-  /** The energy today: "14.6 kWh today". */
-  today: string | null;
-  /** They make power now: the sun on it is lit. */
-  isMaking: boolean;
+  /** The first line: "3.2 kW", "Water 54°". */
+  main: string | null;
+  /** The quieter one under it: "14.6 kWh today", "Collector 71°". */
+  more: string | null;
+  /** The sun does its work now: the picture beside the text is lit. */
+  isOn: boolean;
+  picture: 'sun' | 'drop';
 }
+
+/** The signs on a roof: over the panels, and over what heats water; null: nothing is known, no sign. */
+export type SolarSigns = Record<SolarUse, SolarSignText | null>;
 
 export interface SolarSign {
   sprite: THREE.Sprite;
@@ -38,7 +44,8 @@ const BACKGROUND = 'rgba(22,26,32,0.88)';
 const TEXT = '#ffffff';
 const QUIET_TEXT = 'rgba(255,255,255,0.74)';
 const SUN = '#ffc845';
-const SUN_ASLEEP = 'rgba(255,255,255,0.5)';
+const DROP = '#63c7ff';
+const ASLEEP = 'rgba(255,255,255,0.5)';
 
 interface SignLine {
   text: string;
@@ -47,13 +54,13 @@ interface SignLine {
   colour: string;
 }
 
-function linesOf({power, today}: SolarSignText): SignLine[] {
+function linesOf({main, more}: SolarSignText): SignLine[] {
   const lines: SignLine[] = [];
-  if (power) lines.push({text: power, size: FIRST_LINE, weight: 700, colour: TEXT});
-  if (today) {
-    const isAlone = !power;
+  if (main) lines.push({text: main, size: FIRST_LINE, weight: 700, colour: TEXT});
+  if (more) {
+    const isAlone = !main;
     lines.push({
-      text: today,
+      text: more,
       size: isAlone ? FIRST_LINE : SECOND_LINE,
       weight: isAlone ? 700 : 500,
       colour: isAlone ? TEXT : QUIET_TEXT,
@@ -83,6 +90,33 @@ function paintSun(context: CanvasRenderingContext2D, x: number, y: number, colou
   context.stroke();
 }
 
+/** The drop of water beside the text, its middle at x, y. */
+function paintDrop(context: CanvasRenderingContext2D, x: number, y: number, colour: string): void {
+  const radius = ICON * 0.3;
+  const middle = y + ICON * 0.12;
+  context.fillStyle = colour;
+  context.beginPath();
+  context.moveTo(x, y - ICON * 0.46);
+  context.bezierCurveTo(
+    x + radius * 0.5,
+    y - ICON * 0.2,
+    x + radius,
+    middle - radius * 0.6,
+    x + radius,
+    middle,
+  );
+  context.arc(x, middle, radius, 0, Math.PI);
+  context.bezierCurveTo(
+    x - radius,
+    middle - radius * 0.6,
+    x - radius * 0.5,
+    y - ICON * 0.2,
+    x,
+    y - ICON * 0.46,
+  );
+  context.fill();
+}
+
 /** Draws the sign; gives its size on the screen, pixels. */
 function paint(canvas: HTMLCanvasElement, text: SolarSignText): {width: number; height: number} {
   const context = canvas.getContext('2d')!; // a canvas always has a 2D context
@@ -108,7 +142,9 @@ function paint(canvas: HTMLCanvasElement, text: SolarSignText): {width: number; 
   context.lineTo(width / 2 + POINTER, body);
   context.lineTo(width / 2, height);
   context.fill();
-  paintSun(context, PADDING + ICON / 2, body / 2, text.isMaking ? SUN : SUN_ASLEEP);
+  const isSun = text.picture === 'sun';
+  const lit = isSun ? SUN : DROP;
+  (isSun ? paintSun : paintDrop)(context, PADDING + ICON / 2, body / 2, text.isOn ? lit : ASLEEP);
   context.textBaseline = 'middle';
   let y = (body - textHeight) / 2;
   for (const line of lines) {
@@ -153,7 +189,7 @@ export function solarSign(
   return {
     sprite,
     show(text) {
-      const said = text && (text.power || text.today) ? text : null;
+      const said = text && (text.main || text.more) ? text : null;
       sprite.visible = !!said;
       const key = JSON.stringify(said);
       if (!said || key === shown) return;
