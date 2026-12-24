@@ -74,9 +74,11 @@ function glass(): THREE.MeshPhysicalMaterial {
   glassMaterial = new THREE.MeshPhysicalMaterial({
     map: picture,
     roughness: 0.42,
-    metalness: 0.1,
-    clearcoat: 1,
-    clearcoatRoughness: 0.06,
+    // a panel's glass is made to let the light in, not to throw it back: with the shine of a plain pane the whole flat field
+    // went white at once at the angle the sun mirrors in it (the owner, 2026-12-24)
+    specularIntensity: 0.25,
+    clearcoat: 0.15,
+    clearcoatRoughness: 0.3,
   });
   return glassMaterial;
 }

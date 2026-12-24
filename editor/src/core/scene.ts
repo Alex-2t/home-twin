@@ -788,36 +788,54 @@ interface OcclusionInternals {
   pdRenderTarget: THREE.WebGLRenderTarget;
 }
 
+/** The normals of the occlusion's own picture, of the faces a thing's material shows: front, back or both. */
+function normalsOf(side: THREE.Side): THREE.MeshNormalMaterial {
+  const material = new THREE.MeshNormalMaterial({side, blending: THREE.NoBlending});
+  // drawn as it is, not as the one material GTAOPass sets for the whole scene
+  material.allowOverride = false;
+  return material;
+}
+
 /**
- * What casts no ambient occlusion: see-through things (window glass, a lamp's glow, the shadow under the house, the platform),
- * those that write no depth (the backdrop), besides the points and lines three.js leaves out itself. The occlusion's own
- * picture of depths would otherwise have them solid, and shade what is seen through them (a lamp's glow drew a black square).
- * Their materials are hidden for that picture, not the meshes: a hidden mesh hides the lamps' lights under it, and the rooms'
- * light mask, worked out on every render, then lost them.
+ * What the ambient occlusion sees: the same faces as the picture does. GTAOPass draws its picture of depths and normals with
+ * one material, front faces only: a board seen from its back (a roof's fascia, thin and drawn from both sides) was missing
+ * there, and the shade of the wall behind it lay over the board, as if it were see-through once the view stopped (the owner,
+ * 2026-12-24). So each mesh is given normals of its own material's side for that picture.
+ *
+ * Left out of it: see-through things (window glass, a lamp's glow, the shadow under the house, the platform), those that write
+ * no depth (the backdrop), besides the points and lines three.js leaves out itself. The occlusion would otherwise have them
+ * solid, and shade what is seen through them (a lamp's glow drew a black square). They get a material that draws nothing, the
+ * mesh is not hidden: a hidden mesh hides the lamps' lights under it, and the rooms' light mask, worked out on every render,
+ * then lost them.
  */
-function hideFromOcclusion(occlusion: GTAOPass, scene: THREE.Scene): void {
+function dressForOcclusion(occlusion: GTAOPass, scene: THREE.Scene): void {
   const pass = occlusion as unknown as OcclusionInternals;
   const ownHide = pass._overrideVisibility.bind(occlusion);
   const ownRestore = pass._restoreVisibility.bind(occlusion);
-  const hidden: THREE.Material[] = [];
+  const normals = new Map(
+    [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide].map(side => [side as THREE.Side, normalsOf(side)]),
+  );
+  const nothing = new THREE.MeshNormalMaterial({visible: false});
+  // a mesh or a sprite (a lamp's halo)
+  type Drawn = THREE.Object3D & {material?: THREE.Material | THREE.Material[]};
+  const dressed: Array<{object: Drawn; material: THREE.Material | THREE.Material[]}> = [];
   pass._overrideVisibility = () => {
     ownHide();
     scene.traverseVisible(object => {
-      // a mesh or a sprite (a lamp's halo)
-      const drawn = object as THREE.Object3D & {material?: THREE.Material | THREE.Material[]};
+      const drawn = object as Drawn;
       if (!drawn.material) return;
-      for (const material of [drawn.material].flat()) {
-        if (material.visible && (drawnLate(object, material) || !material.depthWrite)) {
-          material.visible = false;
-          hidden.push(material);
-        }
-      }
+      const seenAs = (material: THREE.Material): THREE.Material =>
+        !material.visible || drawnLate(object, material) || !material.depthWrite
+          ? nothing
+          : normals.get(material.side)!; // every side has one
+      dressed.push({object: drawn, material: drawn.material});
+      drawn.material = Array.isArray(drawn.material) ? drawn.material.map(seenAs) : seenAs(drawn.material);
     });
   };
   pass._restoreVisibility = () => {
     ownRestore();
-    for (const material of hidden) material.visible = true;
-    hidden.length = 0;
+    for (const {object, material} of dressed) object.material = material;
+    dressed.length = 0;
   };
 }
 
@@ -974,7 +992,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   occlusion.updateGtaoMaterial(GTAO);
   occlusion.updatePdMaterial(GTAO_DENOISE);
   occlusion.output = GTAOPass.OUTPUT.Off;
-  hideFromOcclusion(occlusion, scene);
+  dressForOcclusion(occlusion, scene);
   const occlusionParts = occlusion as unknown as OcclusionInternals;
   occlusionParts.blendMaterial.uniforms.intensity.value = GTAO_STRENGTH;
   greyOcclusionBlend(occlusionParts.blendMaterial);
