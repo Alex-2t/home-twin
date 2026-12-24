@@ -63,6 +63,7 @@ import {autoStepText} from './editor/picture-panel.ts';
 import {haBacklights, haPlanLights, mergePlanLights} from './editor/ha.ts';
 import {createLook} from './editor/look.ts';
 import {NOT_ADMIN_CSS} from './look/roles.ts';
+import {stopTapThrough} from './look/tap-through.ts';
 import {t} from './i18n/i18n.ts';
 import {readMode, saveMode, nextMode, isNight, onModeChange} from './core/daynight.ts';
 import type {SceneView, SkyLight} from './core/scene.ts';
@@ -283,6 +284,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   };
   const disposeIsland = bindIsland(ed, undefined, () => config.dashboard);
   const look = createLook(ed, box);
+  stopTapThrough(box);
   const lookRoot = box.querySelector('#look')?.shadowRoot;
   const adminCss = document.createElement('style');
   lookRoot?.append(adminCss);

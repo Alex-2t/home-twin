@@ -7,6 +7,8 @@ import {listDrag} from './list-drag.ts';
 import type {ListPointer} from './list-drag.ts';
 import {modelDrag} from './model-drag.ts';
 import type {ModelPoint} from './model-drag.ts';
+import {planPinch} from './plan-pinch.ts';
+import type {PinchStep} from './plan-pinch.ts';
 import {bounds, draggedBox, rectangular, resizeYard, sizedBox, straightenYard} from '../core/yard-size.ts';
 import type {PlotBox} from '../core/yard-size.ts';
 import {
@@ -23,6 +25,7 @@ import {
   snappedWay,
   toDecimetres,
 } from '../core/yard-move.ts';
+import {clamp} from '../core/facade-spec.ts';
 import {area, pointIn, segDist} from '../core/geometry.ts';
 import {allRooms} from '../core/storeys.ts';
 import type {GardenGroup, PlantKind} from '../core/yard.ts';
@@ -69,6 +72,10 @@ const paint = (key: string): string => (Object.hasOwn(colours, key) ? colours[ke
 const round = (n: number): number => Math.round(n * 100) / 100;
 /** How far the pointer goes, CSS pixels, before a press on the plan is a drag. */
 const PLAN_DRAG_SLOP = 4;
+/** How small and how large the plan gets: by its buttons, which keep it in the middle, and by two fingers, which also move it. */
+const LEAST_ZOOM = 0.2;
+const BUTTONS_ZOOM = 1.25;
+const FINGERS_ZOOM = 5;
 /** How far past its rooms the house reaches, metres: its walls and its roof's eaves. */
 const HOUSE_REACH_METRES = 1.5;
 function initial(plan: Plan): Yard {
@@ -221,6 +228,11 @@ function editYard(ed: Editor): void {
   let ownChosen: PlantKind | null = null;
   let material = 'paving';
   let zoom = 1;
+  /** How far two fingers have moved the plan's picture from its middle, metres; y is down, as in the picture. */
+  let shift: Point = [0, 0];
+  const pinch = planPinch();
+  /** What a finger's tap does, told once it is lifted: until then a second finger may make a pinch of it. */
+  let tap: {pointer: number; act(): void} | null = null;
   let drag: Drag | null = null;
   /** The side a fence tile is over. */
   let landing = -1;
@@ -229,8 +241,8 @@ function editYard(ed: Editor): void {
   const apply = button(t('Apply'), () => save(yard), true);
   const cancel = button(t('Cancel'), () => dialog.close());
   actions.append(undo, redo, cancel, apply);
-  function scale(value: number): void {
-    zoom = Math.min(1.25, Math.max(0.2, value));
+  function scale(value: number, most = Math.max(BUTTONS_ZOOM, zoom)): void {
+    zoom = Math.min(most, Math.max(LEAST_ZOOM, value));
     draw();
   }
   find(dialog, '.yard-plan .yard-tools').append(
@@ -772,9 +784,12 @@ function editYard(ed: Editor): void {
     board.classList.toggle('placing', !!drawing || (mode === 'plant' && adding));
     if (!drag) {
       const {left: x, bottom: y, right: u, top: v} = bounds([...ring, ...corners]);
-      const w = ((u - x + 2) * 1.28) / zoom;
-      const h = ((v - y + 2) * 1.28) / zoom;
-      frame = {x: (x + u - w) / 2, y: (-v - y - h) / 2, w, h};
+      const whole = [(u - x + 2) * 1.28, (v - y + 2) * 1.28];
+      const [w, h] = whole.map(metres => metres / zoom);
+      // the picture moves within the whole plan: at its whole size and smaller it is in the middle
+      const [mostX, mostY] = whole.map(metres => Math.max(0, (metres - metres / zoom) / 2));
+      shift = [clamp(shift[0], -mostX, mostX), clamp(shift[1], -mostY, mostY)];
+      frame = {x: (x + u - w) / 2 + shift[0], y: (-v - y - h) / 2 + shift[1], w, h};
       showFrame(frame.x, frame.y);
       unit = Math.max(w / Math.max(1, board.clientWidth), h / Math.max(1, board.clientHeight));
     } else if (inHand('house', 0)) {
@@ -1013,23 +1028,55 @@ function editYard(ed: Editor): void {
     if (mode === 'plant' || mode === 'bed') selected = -1;
     render();
   }
+  /** A finger came down on the plan; true: it is one of the pinch's, and what the first one began is dropped. */
+  function fingerDown({pointerId, clientX, clientY, isPrimary}: PointerEvent): boolean {
+    if (pinch.down(pointerId, clientX, clientY, isPrimary)) {
+      tap = null;
+      undoDrag();
+    }
+    if (!pinch.owns(pointerId)) return false;
+    pinch.fingers().forEach(finger => board.setPointerCapture(finger));
+    return true;
+  }
+  /** Two fingers: what was between them stays between them. */
+  function zoomByFingers({x, y, k, dx, dy}: PinchStep): void {
+    const [heldX, heldY] = onPlan({clientX: x - dx, clientY: y - dy});
+    scale(zoom * k, FINGERS_ZOOM);
+    const [nowX, nowY] = onPlan({clientX: x, clientY: y});
+    shift = [shift[0] + heldX - nowX, shift[1] + nowY - heldY];
+    draw();
+  }
+  /** What a click on the plan does: a mouse's at once, a finger's when it is lifted. */
+  function press(event: PointerEvent, act: () => void): void {
+    if (event.pointerType !== 'touch') {
+      act();
+      return;
+    }
+    tap = {pointer: event.pointerId, act};
+    board.setPointerCapture(event.pointerId);
+  }
   board.onpointerdown = event => {
+    if (event.pointerType === 'touch' && fingerDown(event)) return;
     if (drag || event.button !== 0) return;
     const p = cursor(event);
     if (drawing) {
-      drawing.push(p);
-      render();
+      press(event, () => {
+        drawing?.push(p);
+        render();
+      });
       return;
     }
     if (mode === 'plant' && adding) {
-      plantAt(p);
-      render();
+      press(event, () => {
+        plantAt(p);
+        render();
+      });
       return;
     }
     const things = thingsUnder(event);
     const handle = things.length ? handleOf(things[0]) : undefined;
     if (!handle) {
-      clickPlan(things, p);
+      press(event, () => clickPlan(things, p));
       return;
     }
     const isOfThisTab = TAB_OF[handle.kind] === mode;
@@ -1041,6 +1088,8 @@ function editYard(ed: Editor): void {
     render();
   };
   board.onpointermove = event => {
+    const step = pinch.move(event.pointerId, event.clientX, event.clientY);
+    if (step) zoomByFingers(step);
     if (!drag || event.pointerId !== drag.pointer) return;
     const {press} = drag;
     const gone = Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY);
@@ -1167,7 +1216,16 @@ function editYard(ed: Editor): void {
     if (field) field.value = num(gate.at, undefined, {grouping: false});
   }
   board.onpointerup = event => {
+    pinch.up(event.pointerId);
     if (event.pointerId === drag?.pointer) endDrag();
+    if (event.pointerId !== tap?.pointer) return;
+    const {act} = tap;
+    tap = null;
+    act();
+  };
+  board.onpointercancel = event => {
+    pinch.up(event.pointerId);
+    tap = null;
   };
   function endDrag(): void {
     if (!drag) return;

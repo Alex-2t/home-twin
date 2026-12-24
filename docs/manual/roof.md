@@ -20,8 +20,8 @@ Draw on the plan and watch the draft change in 3D. Whatever you see on the plan,
 a corner of the plot, a gate, a ground patch, a garden object. The house, the gates, the patches and the objects move
 from any tab. What meets the fence stops there and slides along it. Esc puts back what is in your hand.
 Finish a new outline with **Done** to see it in 3D. Drag the model to turn it, scroll or pinch to zoom,
-and use the house button to fit the whole plot again. The moon button toggles **Night preview** without
-changing the dashboard settings or switching any devices.
+and use the house button to fit the whole plot again. On a touch screen, two fingers zoom the plan and move it too.
+The moon button toggles **Night preview** without changing the dashboard settings or switching any devices.
 
 1. In **Plot**, drag the house to its place. While it moves, the plan shows how far it is from each side of the plot.
    In 3D, rest on the house for a moment first: a press that moves at once turns the view. The fence, the gates, the

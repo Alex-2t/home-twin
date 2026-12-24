@@ -88,6 +88,7 @@ import {SHOWCASE} from './showcase.ts';
 import {eveningRooms, shownByDay} from '../core/evening.ts';
 import {homeFacts} from './gallery.ts';
 import {NOT_ADMIN_CSS} from '../look/roles.ts';
+import {stopTapThrough} from '../look/tap-through.ts';
 import {liveScene, shareStackedCovers} from '../core/devices.ts';
 import type {LiveScene} from '../core/devices.ts';
 import {isGarageDoor} from '../core/garage-door.ts';
@@ -178,6 +179,8 @@ const isMouseWheel = (e: WheelEvent & {wheelDeltaY?: number}): boolean =>
 const UI = 'home-twin-editor:ui';
 // How far the pointer may go between pressing the right button and letting it go for a right-click, not a pan, px.
 const RIGHT_CLICK_PX = 5;
+/** The panel over the selection is not narrowed below this, CSS pixels: its row of buttons needs it. */
+const LEAST_PANEL_WIDTH = 280;
 // the scene settings and the dashboard layout are not plan edits: a restored or undone plan keeps the ones there are now
 const previewSettings = [
   'scenes',
@@ -1418,6 +1421,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   function placeCtx(keep: CtxPlace | null = null): void {
     const c = $('ctx');
     if (c.hidden) return;
+    c.classList.remove('tight');
+    c.style.width = '';
     const box = ed.mode.anchor?.();
     if (!box) {
       c.hidden = true;
@@ -1454,8 +1459,6 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     // Only panels that are horizontally under the panel get in the way.
     // an open left panel (not pinned) lies over the plan — the panel above an object does not go under it
     const cr = ed.v.cv.getBoundingClientRect();
-    const w = c.offsetWidth;
-    const h = c.offsetHeight;
     let sr = floatingOpen() ? side.getBoundingClientRect().right - cr.left + 8 : 6;
     // the panel's right limit: the canvas's edge, or the AI build's review panel over the plan's right side (bareRight; the
     // owner, 2026-12-01: the "Which room is this" panel went under it on the rooms check)
@@ -1477,6 +1480,15 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       const stackBox = floorsStack.getBoundingClientRect();
       if (stackBox.width) sl = Math.min(sl, stackBox.left - cr.left - 8);
     }
+    // The plan beside the 3D on a tablet, with the list open over it: the panel was wider than what is left between them and
+    // went under the 3D with its right part. There its lines wrap.
+    const room = Math.max(LEAST_PANEL_WIDTH, sl - sr);
+    if (c.offsetWidth > room) {
+      c.classList.add('tight');
+      c.style.width = room + 'px';
+    }
+    const w = c.offsetWidth;
+    const h = c.offsetHeight;
     // a collapsed left panel — the header under the logo: also at the top
     const bounds = (x: number): [number, number] => {
       const across = (id: string): DOMRect | null => {
@@ -1771,6 +1783,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     } catch {}
   };
   const work = $('work');
+  stopTapThrough(work);
   const side = $('side');
   const panes: Record<Pane, HTMLElement> = {plan: $('pane-plan'), '3d': $('pane-3d')};
   const root = document.documentElement.style;

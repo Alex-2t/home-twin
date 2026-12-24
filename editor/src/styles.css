@@ -2003,6 +2003,24 @@ html[data-theme='dark'] .ul-thumb {
 .ctx.below {
   transform: translate(-50%, 0);
 }
+/* no room for its width (app.ts placeCtx): the lines wrap, the materials' swatches too; the grip stays in its corner */
+.ctx.tight :is(.line, .mat-row, .mat-group) {
+  flex-wrap: wrap;
+}
+.ctx.tight .props {
+  grid-template-columns: fit-content(96px) minmax(0, 1fr);
+}
+.ctx.tight .mat-rows {
+  min-width: 0;
+}
+.ctx.tight .line:has(> .grip) {
+  padding-right: 26px;
+}
+.ctx.tight .ib.grip {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+}
 .ctx.glide {
   transition:
     left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -11149,6 +11167,10 @@ button.pic-reload-btn {
   cursor: crosshair;
   user-select: none;
 }
+/* the page's own spacing is in pixels, the drawing in metres: the figures ran into each other; their dark edge needs room too */
+#yard-editor .yard-plan > svg text {
+  letter-spacing: 0.06em;
+}
 #yard-editor
   .yard-plan
   svg:where(:not(.placing, .dragging))
@@ -11861,6 +11883,14 @@ button.cm-drop small {
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
+}
+/* a finger gets more than the cross shows: the photo's whole corner */
+@media (pointer: coarse) {
+  .cm-photo-tile .ib::after {
+    content: '';
+    position: absolute;
+    inset: -4px -4px -14px -14px;
+  }
 }
 button.cm-more {
   border-style: dashed;
