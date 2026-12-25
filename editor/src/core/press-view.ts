@@ -42,7 +42,7 @@ export const isHomeView = (x: unknown): boolean =>
 /** A view for a press as a plan file may hold it. */
 export const isPressView = (x: unknown): boolean =>
   isObject(x) &&
-  (x.view === null || isHomeView(x.view)) &&
+  isHomeView(x.view) &&
   (x.turn == null || x.turn === 'left' || x.turn === 'right') &&
   (x.pace == null || x.pace === 'slow' || x.pace === 'fast' || x.pace === 'cut');
 
@@ -92,8 +92,7 @@ export const viewOnPlan = (view: HomeView, room: Pick<Room, 'polygon'>): HomeVie
 
 /** Every view a room keeps, changed in place. */
 function changeViews(room: Room, change: (view: HomeView) => HomeView): void {
-  const changed = (press: PressView): PressView =>
-    press.view ? {...press, view: change(press.view)} : press;
+  const changed = (press: PressView): PressView => ({...press, view: change(press.view)});
   if (room.press) room.press = changed(room.press);
   if (!room.devicePress) return;
   const devices = Object.entries(room.devicePress).map(([id, press]) => [id, changed(press)] as const);

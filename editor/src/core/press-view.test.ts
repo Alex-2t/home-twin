@@ -37,7 +37,7 @@ const SQUARE: Outline = [
   [10, 4],
 ];
 const home = (): Plan => ({...emptyPlan(), rooms: [room('kitchen', L_SHAPED), room('hall', SQUARE)]});
-const press = (view: HomeView | null, more: Partial<PressView> = {}): PressView => ({view, ...more});
+const press = (view: HomeView, more: Partial<PressView> = {}): PressView => ({view, ...more});
 
 const near = (actual: readonly number[], expected: readonly number[], what: string): void =>
   actual.forEach((value, i) =>
@@ -113,7 +113,7 @@ test('the first view is free: another asks for the package, the same one and a h
   assert.ok(!mayCustomize(plan, place), 'the free one is taken');
   assert.ok(!mayCustomize(plan, {room: 'kitchen', device: null}), "the lamp's room is another press");
   assert.ok(mayCustomize(plan, {room: 'hall', device: LAMP}), 'the free one is changed');
-  setPress(hall, null, press(null));
+  setPress(hall, null, press(VIEW));
   assert.ok(mayCustomize(plan, {room: 'kitchen', device: null}), 'two: a package was there');
   setPress(kitchen, LAMP, null);
   setPress(hall, null, null);
@@ -136,7 +136,7 @@ test('views are found on every floor, and rooms of the same id on two floors are
     "the upper floor's kitchen is another room",
   );
   assert.ok(mayCustomize(plan, {room: 'kitchen', device: null}, ground));
-  setPress(plan.rooms[0], LAMP, press(null));
+  setPress(plan.rooms[0], LAMP, press(VIEW));
   for (const shown of [upper, ground]) {
     const seen = withStoreyShown(plan, shown);
     assert.equal(devicePress(seen, LAMP)?.floor, upper);
@@ -149,7 +149,7 @@ test('a plan file keeps the views; a broken one is refused, and mended by droppi
   const plan = home();
   const [kitchen, hall] = plan.rooms;
   setPress(kitchen, null, press(VIEW, {turn: 'right', pace: 'cut'}));
-  setPress(kitchen, LAMP, press(null));
+  setPress(kitchen, LAMP, press(VIEW));
   assert.deepEqual(readPlan(JSON.stringify(plan)).rooms, plan.rooms);
   Object.assign(hall, {press: {view: {t: [1, 2]}}, devicePress: {[LAMP]: {view: null, pace: 'warp'}}});
   assert.throws(() => readPlan(JSON.stringify(plan)));

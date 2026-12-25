@@ -357,13 +357,13 @@ can set your own view for either: the kitchen from the window side, or the TV wa
 1. Open **Customize panel** and press the gear on a card, beside its ×. A window opens with your home in it, live.
 2. Choose what is pressed in the list on the left (on a phone, in the row above the home): a room in **Rooms**, a lamp, a
    curtain or an air conditioner in **Lights & climate**, a robot in **Cleaning**.
-3. Turn, move and zoom the home until it looks right. That makes it **My own view**.
+3. Turn, move and zoom the home until it looks right.
 4. Press **Save**. The window stays open: choose the next one, or close it with ×. A press beside the window closes it too,
    unless a view you turned is not saved yet.
 
 **Turns to it** is which way the home turns there (**Shortest**, **Left** or **Right**), **Speed** is how fast: **Slow**,
-**Usual**, **Fast** or **At once**. **Try it** plays the press. **Automatic** gives a room the picked angle again; **Stays
-still** leaves the 3D where it is. In the editor ⌘Z (Ctrl+Z) takes a saved view back.
+**Usual**, **Fast** or **At once**. **Try it** plays the press. **Reset** takes your view away at once: a room is shown at the
+picked angle again, a lamp leaves the 3D as it is. In the editor ⌘Z (Ctrl+Z) takes a saved view or a reset back.
 
 What has a view of its own carries a green dot in the list, and its card's gear is green. A room's own cards (its page's gear)
 have the same gears for its lamps, climate, curtains and switches, and so does a custom card for the devices on it. A card with
@@ -375,10 +375,10 @@ The view belongs to its room: it moves and turns with it on the plan, and goes w
 
 **The first one is free.** More come with a [package](ai-build.md#packages) of the AI build, for every room and device and for
 good, also after the package ends. For a second one press **Get a package** and sign in, in the editor's **Preview**; if your
-account ever had a package, it opens at once. To move the free one, press **Change it**, set its room back to **Automatic** or
-its device to **Stays still**, and save. What is saved works for everyone in the home, with no account.
+account ever had a package, it opens at once. To move the free one, press **Change it**, then **Reset**. What is
+saved works for everyone in the home, with no account.
 
-<!-- picture: the window of the Rooms card's gear, the kitchen chosen, My own view, the home turned to the window side -->
+<!-- picture: the window of the Rooms card's gear, the kitchen chosen, the home turned to the window side -->
 
 ## Change the order of rooms
 

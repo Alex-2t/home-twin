@@ -478,10 +478,9 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .press-dot{width:7px;height:7px;flex-shrink:0;border-radius:50%;background:var(--green)}.press-group{margin:10px 10px 4px;font-size:11px;color:var(--muted)}.press-group:first-child{margin-top:4px}
 .press-home{position:relative;display:flex;flex-direction:column;align-items:center;padding:12px}.press-hint{max-width:100%;margin:0;padding:7px 13px;border-radius:12px;background:color-mix(in srgb,var(--card) 90%,transparent);font-size:12px;line-height:1.4;text-align:center}
 .press-lead{margin:auto;max-width:340px;padding:18px 20px;border-radius:16px;pointer-events:auto;background:var(--card);box-shadow:0 14px 44px #0006;font-size:13px;line-height:1.5;text-align:center;color:var(--muted)}.press-lead b{display:block;margin-bottom:4px;font-size:14px;color:var(--ink)}.press-lead p{margin:0}.press-lead .press-buttons{justify-content:center;margin-top:14px}
-.press-window footer{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;padding:10px 12px;border-top:1px solid var(--line)}.press-window footer[inert]>*,.press-way[inert]{opacity:.4}
-.press-choices{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--fill)}.press-choices button{flex:1 1 auto;min-height:34px;padding:4px 12px;border-radius:9px;background:transparent;color:var(--muted);font-size:12px;font-weight:500;line-height:1.2}.press-choices button:hover{color:var(--ink)}.press-choices button[aria-pressed='true']{background:var(--green);color:#fff}
+.press-window footer{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;padding:10px 12px;border-top:1px solid var(--line)}.press-window footer[inert]>*{opacity:.4}
 .press-way{display:flex;gap:8px}.press-menu{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:10px;color:var(--muted)}.press-menu select{min-width:118px;min-height:32px;padding:4px 24px 4px 9px;border:1px solid var(--line);border-radius:9px;appearance:none;-webkit-appearance:none;background:var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") no-repeat right 8px center/11px;color:var(--ink);font:inherit;font-size:12px;text-overflow:ellipsis}
-.press-buttons{display:flex;gap:8px}.press-window footer .press-buttons{margin-left:auto}.press-buttons .all-off{min-height:40px;margin:0;padding:6px 18px;border-radius:12px;color:var(--ink);background:var(--fill-hi);font-size:13px;font-weight:500}.press-buttons .all-off.primary{color:#fff;background:color-mix(in srgb,var(--green) 82%,#000)}.press-buttons .all-off.primary:hover{background:var(--green)}.press-buttons .all-off:disabled{opacity:.5}
+.press-buttons{display:flex;gap:8px}.press-window footer .press-buttons{margin-left:auto}.press-buttons .all-off{min-height:40px;margin:0;padding:6px 18px;border-radius:12px;color:var(--ink);background:var(--fill-hi);font-size:13px;font-weight:500}.press-buttons .all-off.primary{color:#fff;background:color-mix(in srgb,var(--green) 82%,#000)}.press-buttons .all-off.primary:hover{background:var(--green)}.press-buttons .all-off.plain{background:transparent;color:var(--muted)}.press-buttons .all-off.plain:hover{background:var(--fill);color:var(--ink)}.press-buttons .all-off:disabled{opacity:.5}
 .press-window :is(button,select):focus-visible{outline:2px solid var(--green);outline-offset:-2px}.edit-x.set{color:var(--green)}
 @container twin (height<560px){
 .press-window{width:100%;height:100%;border-radius:0;grid-template-columns:168px minmax(0,1fr)}.press-window header{padding:5px 10px}
@@ -491,7 +490,7 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .press-window{width:100%;height:100%;border-radius:0;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr)}
 .press-window header{flex-wrap:wrap;padding:8px 10px}.press-tabs{order:1;flex:1 0 100%;margin-left:0}
 .press-things{grid-row:2;flex-direction:row;align-items:center;gap:6px;padding:8px 10px;scroll-padding-inline:10px;overflow:auto hidden;border-right:0;border-bottom:1px solid var(--line);scrollbar-width:none}.press-things button{min-height:38px;max-width:200px;background:var(--fill)}.press-group{flex-shrink:0;margin:0 0 0 6px}.press-group:first-child{margin:0}
-.press-window footer{flex-flow:column;align-items:stretch;gap:9px}.press-menu{flex:1}.press-menu select{width:100%;min-width:0;min-height:38px}.press-window footer .press-buttons{margin-left:0}.press-window footer .all-off{flex:1;min-height:44px}
+.press-window footer{flex-flow:column;align-items:stretch;gap:9px}.press-menu{flex:1}.press-menu select{width:100%;min-width:0;min-height:38px}.press-window footer .press-buttons{margin-left:0}.press-window footer .all-off{flex:1;min-height:44px;padding:6px 10px}.press-window footer .plain svg{display:none}
 }
 .layout-tray{position:absolute;inset:var(--tray-top,8px) 8px 8px;z-index:7;pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px 14px 18px;border-radius:18px;
   background:color-mix(in srgb,var(--paper) 80%,transparent);backdrop-filter:blur(26px) saturate(1.25);-webkit-backdrop-filter:blur(26px) saturate(1.25);
@@ -4543,7 +4542,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   // The camera goes as a view kept on this room says; the readings of the room opened come to a wall seen from there (RoomView).
   function flyAsSaved(press: PressView, room: Room): void {
-    if (press.view) ed.view.flyTo(viewOnPlan(press.view, room), press);
+    ed.view.flyTo(viewOnPlan(press.view, room), press);
     if (cur() !== room.id) return;
     const {theta} = ed.view.flightTo() ?? ed.view.getView();
     ed.setRoomView?.({room: room.id, cam: [Math.sin(theta), -Math.cos(theta)]});
@@ -4555,7 +4554,6 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       return false;
     const own = devicePress(ed.plan, device);
     if (!own) return false;
-    if (!own.press.view) return true;
     const shown = !ed.wholeHome?.() && !ed.outsideLook?.() && shownStorey(ed.plan).id === own.floor;
     if (!shown) {
       if (nav.current.level !== 'overview') return false;

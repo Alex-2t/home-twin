@@ -729,8 +729,8 @@ export interface PanelLayout {
 
 /** One's own view for a press on the dashboard (D-162, press-view.ts): where the camera goes, and how it gets there. */
 export interface PressView {
-  /** Where the camera flies, its target `t` counted from the middle of the floor of the room that keeps it; null: it stays where it is. */
-  view: HomeView | null;
+  /** Where the camera flies, its target `t` counted from the middle of the floor of the room that keeps it. */
+  view: HomeView;
   /** Which way the home turns on the way there; none: the shortest. */
   turn?: 'left' | 'right';
   /** How fast; 'cut': at once, with no flight; none: as usual. */
