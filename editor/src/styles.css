@@ -10,14 +10,14 @@ html[data-theme='light'] {
   --line2: rgba(17, 19, 26, 0.14);
   --tx: #111318;
   --mut: #6b7080;
-  --sub: #9a9eab;
+  --sub: #828796;
   --acc: #4f46e5;
   --acc-tx: #fff;
   --acc2: rgba(79, 70, 229, 0.12);
   --hov: rgba(17, 19, 26, 0.055);
   --chip: rgba(17, 19, 26, 0.045);
   --bad: #e5484d;
-  --warn: #b86e00;
+  --warn: #a05c00;
   --warn-bg: rgba(245, 165, 36, 0.12);
   --inv: #111318;
   --inv-tx: #fff;
@@ -31,6 +31,7 @@ html[data-theme='light'] {
   --win: #5f9ee8;
   --door: #9aa0ad;
   --lamp: #f59e0b;
+  --lamp-ink: #b86e00; /* a lit lamp as a small icon on a panel, not on the plan */
   --glow: 0.45;
   --label: #111318;
   --label2: #6b7080;
@@ -68,6 +69,7 @@ html[data-theme='dark'] {
   --win: #4cc3ff;
   --door: #6b7080;
   --lamp: #ffc46b;
+  --lamp-ink: #ffc46b;
   --glow: 0.55;
   --label: #eceef3;
   --label2: #8a8fa0;
@@ -540,7 +542,7 @@ input[type='checkbox'] {
     [data-mode='outside'],
     #look-btn
   ):not(.on):not(:hover) {
-  opacity: 0.42;
+  opacity: 0.6;
 }
 .modes.early em {
   display: none;
@@ -565,6 +567,11 @@ body[data-showcase] :is(#brand, #modes, #topr, #side, #help, .help-sep, .gal-bac
 .modes em.done {
   background: var(--chip);
   color: var(--mut);
+}
+/* on the step that is open, on its inverted ground */
+.modes button.on em {
+  background: color-mix(in srgb, var(--inv-tx) 18%, transparent);
+  color: var(--inv-tx);
 }
 .topr {
   right: 12px;
@@ -875,6 +882,7 @@ body:not([data-mode='rooms']) #rotate-plan {
 .roof-coverings button:not(.on, :disabled):hover,
 .dash-modes button[aria-pressed='false']:hover {
   background: var(--line2);
+  color: var(--tx);
 }
 .dash-modes button[aria-pressed='false']:hover {
   border-color: color-mix(in srgb, var(--acc) 55%, transparent);
@@ -1353,7 +1361,8 @@ body:not([data-mode='rooms']) #rotate-plan {
   padding-top: 60px;
   background: var(--panel-solid);
 }
-.work.pinned.side-open .pane.main {
+/* not in Preview: there the panel is hidden, and its column stood empty */
+:where(body:not([data-look='on'])) .work.pinned.side-open .pane.main {
   left: var(--side);
 }
 /* the panel's right edge widens or narrows it (app.ts); not while folded or on a phone */
@@ -1422,6 +1431,7 @@ body:not([data-mode='rooms']) #rotate-plan {
 }
 .side-head .pin.on {
   color: var(--acc);
+  background: var(--acc2);
 }
 .side-body {
   overflow: auto;
@@ -1782,7 +1792,7 @@ button.cat-more {
   font:
     600 10.5px Inter,
     system-ui;
-  color: var(--sub);
+  color: var(--mut);
   border: 1px solid var(--line2);
   border-radius: 5px;
   padding: 0 5px;
@@ -1982,7 +1992,7 @@ html[data-theme='dark'] .ul-thumb {
   background: var(--hov);
 }
 .bulb.on {
-  color: var(--lamp);
+  color: var(--lamp-ink);
 }
 .bulb.on .ic {
   fill: color-mix(in srgb, var(--lamp) 30%, transparent);
@@ -4812,7 +4822,7 @@ a.gcard:focus-visible {
   display: inline-flex;
   padding: 4px;
   margin: -4px;
-  opacity: 0.55;
+  opacity: 0.75;
   cursor: help;
 }
 .ctx button.mb .qi:hover {
@@ -5349,6 +5359,7 @@ a.gcard:focus-visible {
   width: 24px;
   padding: 0;
   color: var(--mut);
+  opacity: 1;
 }
 .banner.wizard-card.docked .wizard-exit span {
   display: none;
@@ -11090,6 +11101,9 @@ button.pic-reload-btn {
 #yard-editor button.yard-tool {
   width: 36px;
   padding: 0;
+  color: var(--tx);
+}
+#yard-editor :is(nav, .yard-layout) button:hover {
   color: var(--tx);
 }
 #yard-editor nav button.chosen:not(:disabled),

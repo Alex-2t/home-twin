@@ -12,14 +12,28 @@
   --paper: var(--primary-background-color, #f4f3ee);
   --card: var(--ha-card-background, var(--card-background-color, #fffefa));
   --ink: var(--primary-text-color, #273a35);
-  --muted: var(--secondary-text-color, #88918b);
+  --muted: var(--secondary-text-color, #5f6964);
   --line: var(--divider-color, #e1e4dc);
-  --green: #6f9a82;
-  --amber: #c5944b;
+  /* The colours of a light panel are dark enough to be read on white, both as an icon and as letters: these, and what
+     stands after the comma in every var(--color-red, …) here. A theme of Home Assistant that has a --color-red of its own
+     goes first, so it is not set here. A dark panel has its own: some below, the rest set on the host (look.ts, DARK). */
+  --green: #437a5c;
+  --amber: #a35f00;
+  --warn: #8a6500;
+  /* the ground of a button that says yes: white letters on it */
+  --primary: color-mix(in srgb, var(--green) 82%, #000);
+  /* what lights up (a lamp's tile, a lit room's row) is a lighter one of the same colour: the dark one makes it muddy */
+  --lit-part: 60%;
   --view: color-mix(in srgb, var(--ink) 6%, var(--paper));
   --fill: color-mix(in srgb, var(--ink) 6%, var(--card));
   --fill-hi: color-mix(in srgb, var(--ink) 13%, var(--card));
   --fill-sunk: color-mix(in srgb, var(--ink) 5%, var(--paper));
+}
+:host(.on-dark) {
+  --green: #6f9a82;
+  --amber: #c5944b;
+  --warn: #e0a800;
+  --lit-part: 100%;
 }
 * {
   box-sizing: border-box;
@@ -31,6 +45,10 @@ input {
 button {
   cursor: pointer;
   color: inherit;
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 button:focus-visible,
 input:focus-visible {
@@ -627,7 +645,8 @@ p {
   cursor: grab;
   touch-action: none;
 }
-.man-btn[aria-pressed='true'] {
+.man-btn[aria-pressed='true'],
+.view-controls .man-btn[aria-pressed='true']:hover {
   cursor: pointer;
   background: var(--ink);
   color: var(--paper);
@@ -1427,7 +1446,7 @@ h2 {
   --k: var(--tile-accent);
 }
 .type-alert {
-  --k: rgb(var(--color-red, 219, 68, 55));
+  --k: rgb(var(--color-red, 196, 52, 40));
 }
 .type-manual {
   --k: var(--tile-accent);
@@ -1436,13 +1455,13 @@ h2 {
    the other colors are pastel, it is garish. Mixed with the text color, it
    becomes a pastel on the dark theme and a deep purple on the light one. */
 .type-automation {
-  --k: color-mix(in srgb, rgb(var(--color-purple, 146, 107, 199)) 58%, var(--ink));
+  --k: color-mix(in srgb, rgb(var(--color-purple, 118, 78, 176)) 58%, var(--ink));
 }
 .type-hint {
   --k: var(--green);
 }
 .type-link {
-  --k: color-mix(in srgb, rgb(var(--color-blue, 66, 133, 244)) 45%, var(--muted));
+  --k: color-mix(in srgb, rgb(var(--color-blue, 36, 99, 204)) 45%, var(--muted));
 }
 .notification.resolved {
   --k: var(--green);
@@ -1872,7 +1891,7 @@ button.ns-row:focus-visible {
 }
 
 .tv-remote {
-  --tv-accent: rgb(var(--color-green, 111, 154, 130));
+  --tv-accent: rgb(var(--color-green, 62, 118, 88));
   margin: 18px 0 24px;
   padding: 16px;
   background: var(--fill);
@@ -2040,6 +2059,10 @@ button.ns-row:focus-visible {
   border-radius: 50%;
   outline-offset: 2px;
 }
+/* the dial's colour is too light for letters */
+.ac-control {
+  --ac-ink: color-mix(in srgb, var(--ac-color) 50%, var(--ink));
+}
 .ac-dial-track,
 .ac-dial-fill {
   fill: none;
@@ -2065,7 +2088,7 @@ button.ns-row:focus-visible {
 }
 .ac-dial-status {
   font-size: 11px;
-  fill: var(--ac-color);
+  fill: var(--ac-ink);
 }
 .ac-dial-value {
   font-size: 40px;
@@ -2079,7 +2102,7 @@ button.ns-row:focus-visible {
 }
 .ac-dial-current {
   font-size: 12px;
-  fill: var(--ac-color);
+  fill: var(--ac-ink);
 }
 .ac-temperature-buttons {
   display: flex;
@@ -2115,7 +2138,7 @@ button.ns-row:focus-visible {
   margin-bottom: 14px;
 }
 .ac-power-row .ac-button {
-  color: var(--ac-color);
+  color: var(--ac-ink);
 }
 .ac-readings {
   margin: 16px 0;
@@ -2313,10 +2336,10 @@ button.ns-row:focus-visible {
   --badge: var(--tile-accent);
 }
 .room-badge.climate {
-  --badge: var(--m, rgb(var(--color-blue, 66, 133, 244)));
+  --badge: var(--m, rgb(var(--color-blue, 36, 99, 204)));
 }
 .room-badge.media {
-  --badge: rgb(var(--color-purple, 146, 107, 199));
+  --badge: rgb(var(--color-purple, 118, 78, 176));
 }
 .room-badge.appliance {
   --badge: var(--green);
@@ -2833,7 +2856,7 @@ button.light-control.extra:hover .light-label strong {
    ────────────────────────────────────────────────────────────────────────── */
 :host {
   --ulm-radius: var(--border-radius, 20px);
-  --tile-accent: rgb(var(--color-yellow, 197, 148, 75));
+  --tile-accent: rgb(var(--color-yellow, 168, 98, 0));
 }
 
 /* Light tiles: two columns, as in a horizontal-stack of card_light. */
@@ -2902,14 +2925,14 @@ button.light-control.extra:hover .light-label strong {
 }
 /* a switch that must stay on (D-147) while it asks for the second tap: red, as the water valve's */
 .tile.switch.confirm {
-  border-color: color-mix(in srgb, rgb(var(--color-red, 219, 68, 55)) 55%, var(--line));
+  border-color: color-mix(in srgb, rgb(var(--color-red, 196, 52, 40)) 55%, var(--line));
 }
 .tile.switch.confirm .tile-chip {
-  background: color-mix(in srgb, rgb(var(--color-red, 219, 68, 55)) 18%, transparent);
-  color: rgb(var(--color-red, 219, 68, 55));
+  background: color-mix(in srgb, rgb(var(--color-red, 196, 52, 40)) 18%, transparent);
+  color: rgb(var(--color-red, 196, 52, 40));
 }
 .tile.switch.confirm small {
-  color: rgb(var(--color-red, 219, 68, 55));
+  color: rgb(var(--color-red, 196, 52, 40));
   white-space: normal; /* "Tap again to turn off" whole in a half-width tile */
 }
 .tile-text {
@@ -2959,6 +2982,7 @@ button.light-control.extra:hover .light-label strong {
     box-shadow 0.25s,
     background 0.2s;
   --lamp-lit: #ffd58f;
+  --lit: color-mix(in srgb, var(--tile-accent) var(--lit-part), #fff);
 }
 .light-glow {
   position: absolute;
@@ -2968,15 +2992,11 @@ button.light-control.extra:hover .light-label strong {
   pointer-events: none;
   transition: opacity 0.3s;
   background:
-    radial-gradient(
-      90% 150% at 0 0,
-      color-mix(in srgb, var(--tile-accent) 34%, transparent),
-      transparent 70%
-    ),
+    radial-gradient(90% 150% at 0 0, color-mix(in srgb, var(--lit) 34%, transparent), transparent 70%),
     linear-gradient(
       90deg,
-      color-mix(in srgb, var(--tile-accent) 22%, transparent) 0,
-      color-mix(in srgb, var(--tile-accent) 13%, transparent) calc(var(--lv, 100%) - 8%),
+      color-mix(in srgb, var(--lit) 22%, transparent) 0,
+      color-mix(in srgb, var(--lit) 13%, transparent) calc(var(--lv, 100%) - 8%),
       transparent calc(var(--lv, 100%) + 8%)
     );
 }
@@ -2984,8 +3004,8 @@ button.light-control.extra:hover .light-label strong {
   opacity: 1;
 }
 .light-tile.on {
-  border-color: color-mix(in srgb, var(--tile-accent) 38%, var(--line));
-  box-shadow: 0 0 22px -9px color-mix(in srgb, var(--tile-accent) 70%, transparent);
+  border-color: color-mix(in srgb, var(--lit) 38%, var(--line));
+  box-shadow: 0 0 22px -9px color-mix(in srgb, var(--lit) 70%, transparent);
 }
 .light-tile .tile-chip {
   border-radius: 50%;
@@ -3030,7 +3050,7 @@ button.light-control.extra:hover .light-label strong {
    ring, and the line reads "No response" by a red dot. The tile keeps the lamp as Home Assistant has it: lit only once it is. */
 :host {
   --wait-arc: color-mix(in srgb, var(--tile-accent) 80%, #fff);
-  --silent: color-mix(in srgb, rgb(var(--color-red, 219, 68, 55)) 82%, var(--ink));
+  --silent: color-mix(in srgb, rgb(var(--color-red, 196, 52, 40)) 82%, var(--ink));
 }
 .light-tile .tile-chip {
   position: relative;
@@ -3212,7 +3232,11 @@ button.light-control.extra:hover .light-label strong {
   top: 0;
   bottom: 0;
   width: var(--level, 0%);
-  background: color-mix(in srgb, var(--tile-accent) 38%, transparent);
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--tile-accent) var(--lit-part), #fff) 38%,
+    transparent
+  );
   transition: width 0.2s;
 }
 .bar input {
@@ -3506,8 +3530,9 @@ div.tile:not(.wide) {
 }
 .room-chip.selected,
 .night .room-chip.selected {
-  background: color-mix(in srgb, var(--tile-accent) 16%, var(--card));
-  border-color: color-mix(in srgb, var(--tile-accent) 42%, transparent);
+  --lit: color-mix(in srgb, var(--tile-accent) var(--lit-part), #fff);
+  background: color-mix(in srgb, var(--lit) 16%, var(--card));
+  border-color: color-mix(in srgb, var(--lit) 42%, transparent);
   color: var(--ink);
 }
 .view-controls,
@@ -4320,26 +4345,26 @@ div.tile:not(.wide) {
 .now-chip i {
   font-style: normal;
   font-variant-numeric: tabular-nums;
-  opacity: 0.7;
+  opacity: 0.9;
 }
 .now-chip.light {
   --k: var(--tile-accent);
 }
 .now-chip.climate {
-  --k: var(--m, rgb(var(--color-blue, 66, 133, 244)));
+  --k: var(--m, rgb(var(--color-blue, 36, 99, 204)));
 }
 .now-chip.media {
-  --k: rgb(var(--color-purple, 146, 107, 199));
+  --k: rgb(var(--color-purple, 118, 78, 176));
 }
 .now-chip.appliance {
   --k: var(--green);
 }
 .now-chip.solar,
 .now-chip.warn {
-  --k: #e0a800;
+  --k: var(--warn);
 }
 .now-chip.alert {
-  --k: rgb(var(--color-red, 219, 68, 55));
+  --k: rgb(var(--color-red, 196, 52, 40));
   font-weight: 500;
 }
 .now-empty {
@@ -4387,16 +4412,16 @@ div.tile:not(.wide) {
    alerts or lights; cool is light blue; dry is a muted lilac;
    fan is teal; auto is green. The boiler heats, so it uses the heat color. */
 .mode-cool {
-  --m: rgb(var(--color-blue, 66, 133, 244));
+  --m: rgb(var(--color-blue, 36, 99, 204));
 }
 .mode-heat {
-  --m: color-mix(in srgb, rgb(var(--color-red, 222, 104, 72)) 62%, rgb(var(--color-yellow, 197, 148, 75)));
+  --m: color-mix(in srgb, rgb(var(--color-red, 196, 52, 40)) 62%, rgb(var(--color-yellow, 168, 98, 0)));
 }
 .mode-dry {
-  --m: color-mix(in srgb, rgb(var(--color-purple, 146, 107, 199)) 58%, var(--ink));
+  --m: color-mix(in srgb, rgb(var(--color-purple, 118, 78, 176)) 58%, var(--ink));
 }
 .mode-fan {
-  --m: color-mix(in srgb, rgb(var(--color-blue, 66, 133, 244)) 50%, var(--green));
+  --m: color-mix(in srgb, rgb(var(--color-blue, 36, 99, 204)) 50%, var(--green));
 }
 .mode-auto {
   --m: var(--green);
@@ -4410,7 +4435,7 @@ div.tile:not(.wide) {
   gap: 8px;
 }
 .ctile {
-  --k: rgb(var(--color-blue, 66, 133, 244));
+  --k: rgb(var(--color-blue, 36, 99, 204));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -4461,12 +4486,12 @@ div.tile:not(.wide) {
   margin-left: auto;
 }
 .ltile-lamp.ac {
-  --k: var(--m, rgb(var(--color-blue, 66, 133, 244)));
+  --k: var(--m, rgb(var(--color-blue, 36, 99, 204)));
   flex-shrink: 0;
 }
 /* blinds in the tile are green, like the blind tile on the room screen: only lights glow yellow */
 .ltile-lamp.cover {
-  --k: rgb(var(--color-green, 111, 154, 130));
+  --k: rgb(var(--color-green, 62, 118, 88));
 }
 .ltile-lamp.more {
   font-size: 11px;
@@ -4749,22 +4774,19 @@ button.ctile-head:hover strong {
   display: none;
 }
 .room-row-sub .tone-stuffy {
-  color: #d39b00;
+  color: var(--warn);
 }
 .room-row-sub .tone-bad {
-  color: rgb(var(--color-red, 219, 68, 55));
+  color: rgb(var(--color-red, 196, 52, 40));
 }
 .room-row.lit {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--tile-accent) 10%, transparent),
-    transparent 55%
-  );
+  --lit: color-mix(in srgb, var(--tile-accent) var(--lit-part), #fff);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--lit) 10%, transparent), transparent 55%);
 }
 .room-row.lit:hover {
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--tile-accent) 14%, var(--card)),
+    color-mix(in srgb, var(--lit) 14%, var(--card)),
     color-mix(in srgb, var(--ink) 5%, var(--card)) 55%
   );
 }
@@ -4776,8 +4798,8 @@ button.ctile-head:hover strong {
   bottom: 12px;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: var(--tile-accent);
-  box-shadow: 0 0 10px 1px color-mix(in srgb, var(--tile-accent) 55%, transparent);
+  background: var(--lit);
+  box-shadow: 0 0 10px 1px color-mix(in srgb, var(--lit) 55%, transparent);
 }
 .room-row > svg.room-spark {
   width: 44px;
@@ -4976,18 +4998,18 @@ button.mini-tile:hover:not(:disabled) {
   text-overflow: ellipsis;
 }
 .water-tile.open .mini-chip {
-  --k: rgb(var(--color-blue, 66, 133, 244));
+  --k: rgb(var(--color-blue, 36, 99, 204));
 }
 .water-tile.closed .mini-chip,
 .water-tile.confirm .mini-chip {
-  --k: rgb(var(--color-red, 219, 68, 55));
+  --k: rgb(var(--color-red, 196, 52, 40));
 }
 .water-tile.closed small,
 .water-tile.confirm small {
-  color: rgb(var(--color-red, 219, 68, 55));
+  color: rgb(var(--color-red, 196, 52, 40));
 }
 .water-tile.confirm {
-  border-color: color-mix(in srgb, rgb(var(--color-red, 219, 68, 55)) 55%, var(--line));
+  border-color: color-mix(in srgb, rgb(var(--color-red, 196, 52, 40)) 55%, var(--line));
 }
 .water-tile.unbound,
 .water-tile.unavailable,
@@ -4999,7 +5021,7 @@ button.mini-tile:hover:not(:disabled) {
 }
 @keyframes tile-flash {
   30% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, rgb(var(--color-red, 219, 68, 55)) 45%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, rgb(var(--color-red, 196, 52, 40)) 45%, transparent);
   }
 }
 /* “Leaks”: a summary and a button per sensor beneath it. Dry is green; water is
@@ -5020,17 +5042,17 @@ button.mini-tile:hover:not(:disabled) {
   --k: var(--muted);
 }
 .leak-tile.warn small {
-  color: #d39b00;
+  color: var(--warn);
 }
 .leak-tile.leak {
-  border-color: color-mix(in srgb, rgb(var(--color-red, 219, 68, 55)) 55%, var(--line));
-  background: color-mix(in srgb, rgb(var(--color-red, 219, 68, 55)) 7%, var(--card));
+  border-color: color-mix(in srgb, rgb(var(--color-red, 196, 52, 40)) 55%, var(--line));
+  background: color-mix(in srgb, rgb(var(--color-red, 196, 52, 40)) 7%, var(--card));
 }
 .leak-tile.leak .mini-chip {
-  --k: rgb(var(--color-red, 219, 68, 55));
+  --k: rgb(var(--color-red, 196, 52, 40));
 }
 .leak-tile.leak small {
-  color: rgb(var(--color-red, 219, 68, 55));
+  color: rgb(var(--color-red, 196, 52, 40));
   font-weight: 500;
 }
 .leak-pills {
@@ -5065,10 +5087,10 @@ button.mini-tile:hover:not(:disabled) {
   background: var(--k);
 }
 .leak-pill.low {
-  --k: #d39b00;
+  --k: var(--warn);
 }
 .leak-pill.leak {
-  --k: rgb(var(--color-red, 219, 68, 55));
+  --k: rgb(var(--color-red, 196, 52, 40));
   background: color-mix(in srgb, var(--k) 16%, var(--card));
 }
 .leak-pill.leak i {
@@ -5173,7 +5195,7 @@ button.mini-tile:hover:not(:disabled) {
 }
 .room-chip:not(.selected):hover svg,
 .room-chip:not(.selected):focus-visible svg {
-  color: color-mix(in srgb, var(--glow) 75%, var(--ink));
+  color: color-mix(in srgb, var(--glow) 45%, var(--ink));
 }
 .room-chip svg {
   transition: color 0.2s;
@@ -5685,11 +5707,11 @@ button.mini-tile:hover:not(:disabled) {
 :host {
   --tone-heat: color-mix(
     in srgb,
-    rgb(var(--color-red, 222, 104, 72)) 62%,
-    rgb(var(--color-yellow, 197, 148, 75))
+    rgb(var(--color-red, 196, 52, 40)) 62%,
+    rgb(var(--color-yellow, 168, 98, 0))
   );
-  --tone-cool: rgb(var(--color-blue, 66, 133, 244));
-  --tone-alert: rgb(var(--color-red, 222, 104, 72));
+  --tone-cool: rgb(var(--color-blue, 36, 99, 204));
+  --tone-alert: rgb(var(--color-red, 196, 52, 40));
 }
 .stats-tiles {
   display: grid;
@@ -5710,10 +5732,10 @@ button.mini-tile:hover:not(:disabled) {
   --section: var(--tile-accent);
 }
 [data-section='climate'] {
-  --section: rgb(var(--color-blue, 66, 133, 244));
+  --section: rgb(var(--color-blue, 36, 99, 204));
 }
 [data-section='appliances'] {
-  --section: rgb(var(--color-purple, 146, 107, 199));
+  --section: rgb(var(--color-purple, 118, 78, 176));
 }
 [data-section='home'] {
   --section: var(--green);
@@ -6099,7 +6121,7 @@ button.mini-tile:hover:not(:disabled) {
 }
 .dc-card {
   --theme: var(--color-theme, 39, 58, 53);
-  --k: rgb(var(--color-yellow, 197, 148, 75));
+  --k: rgb(var(--color-yellow, 168, 98, 0));
   display: block;
   width: 100%;
   box-sizing: border-box;
@@ -6213,7 +6235,7 @@ button.mini-tile:hover:not(:disabled) {
   background: var(--k);
 }
 .dc-slider.cover::before {
-  background: color-mix(in srgb, rgb(var(--color-green, 111, 154, 130)) 80%, var(--card));
+  background: color-mix(in srgb, rgb(var(--color-green, 62, 118, 88)) 80%, var(--card));
 }
 .dc-slider input {
   position: absolute;
@@ -6338,8 +6360,8 @@ button.mini-tile:hover:not(:disabled) {
 }
 /* card_cover: a green circle when open, three buttons, a position slider. */
 .dc-cover.on .dc-cell {
-  background: color-mix(in srgb, rgb(var(--color-green, 111, 154, 130)) 20%, transparent);
-  color: rgb(var(--color-green, 111, 154, 130));
+  background: color-mix(in srgb, rgb(var(--color-green, 62, 118, 88)) 20%, transparent);
+  color: rgb(var(--color-green, 62, 118, 88));
 }
 .dc-buttons {
   display: flex;
@@ -6699,7 +6721,7 @@ button.mini-tile:hover:not(:disabled) {
   margin: 6px 10px;
   font-size: 12px;
   line-height: 1.35;
-  color: var(--color-red);
+  color: rgb(var(--color-red, 196, 52, 40));
 }
 .pic-more {
   margin-top: 4px;
@@ -6782,7 +6804,19 @@ button.mini-tile:hover:not(:disabled) {
   --floor-selection: #36536fe6;
   --color-blue: 24, 80, 146;
   --color-red: 166, 49, 37;
+  --color-green: 33, 102, 74;
+  --color-yellow: 132, 81, 17;
+  --color-purple: 94, 58, 150;
+  --color-theme: 16, 38, 60;
   --green: #21664a;
+  --primary: #1b543d;
+  --amber: #845111;
+  --lit-part: 100%;
+  --glass-card: 86%;
+  /* made of the sky's own colours again: the ones above are the theme's. For the windows beside the panel too, not in .main */
+  --fill: color-mix(in srgb, var(--ink) 6%, var(--card));
+  --fill-hi: color-mix(in srgb, var(--ink) 13%, var(--card));
+  --fill-sunk: color-mix(in srgb, var(--ink) 5%, var(--paper));
   color: var(--ink);
 }
 .island-view.dim-sky {
@@ -6802,12 +6836,14 @@ button.mini-tile:hover:not(:disabled) {
   --floor-selection: #a7c4ff42;
   --color-blue: 154, 203, 255;
   --color-red: 255, 156, 142;
+  --color-green: 148, 219, 179;
+  --color-yellow: 255, 218, 135;
+  --color-purple: 201, 178, 255;
+  --color-theme: 238, 243, 255;
   --green: #94dbb3;
-}
-.island-view .main {
-  --fill: color-mix(in srgb, var(--ink) 6%, var(--card));
-  --fill-hi: color-mix(in srgb, var(--ink) 13%, var(--card));
-  --fill-sunk: color-mix(in srgb, var(--ink) 5%, var(--paper));
+  --primary: #38795b;
+  --amber: #ffda87;
+  --glass-card: 66%;
 }
 .island-view .panel-glass {
   top: -22px;
@@ -6852,18 +6888,8 @@ button.mini-tile:hover:not(:disabled) {
   color: #d0dcf5;
   text-shadow: 0 1px 3px #07122f66;
 }
-.island-view .now-chip i {
-  opacity: 0.9;
-}
-.island-view .now-chip.solar,
-.island-view .now-chip.warn {
-  --k: var(--warn);
-}
 .island-view .now-chip.mode-heat {
   --m: var(--heat);
-}
-.island-view .room-row-sub .tone-stuffy {
-  color: var(--warn);
 }
 .island-view .room-row.lit::before {
   background: #ffcb63;
