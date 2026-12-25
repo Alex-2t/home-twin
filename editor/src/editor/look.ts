@@ -465,7 +465,7 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .edit-tile{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:30px;padding:3px 3px 3px 8px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--ink);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .edit-tile[hidden]{display:none}.edit-tile>svg{width:15px;height:15px;color:var(--muted)}.edit-tile>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.edit-tile .edit-x{width:22px;height:22px}
 .layout-tray .edit-tile{background:var(--card)}.edit-card .edit-tile{background:var(--fill)}
-.press-list{margin-top:10px;border:1px solid var(--line);border-radius:12px}.press-list summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:5px 12px 5px 8px;border-radius:12px;cursor:pointer;list-style:none}.press-list summary::-webkit-details-marker{display:none}
+.press-list{margin-bottom:14px;border:1px solid var(--line);border-radius:12px}.press-list summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:5px 12px 5px 8px;border-radius:12px;cursor:pointer;list-style:none}.press-list summary::-webkit-details-marker{display:none}
 .press-list summary>svg{flex:none;width:14px;height:14px;color:var(--muted);transition:transform .15s}.press-list[open] summary>svg{transform:rotate(90deg)}
 .press-list summary:focus-visible,.press-row:focus-visible,.press-choices button:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
 .press-list .layout-hint{margin:4px 12px 8px}.press-list .layout-text small{white-space:normal}.press-list .press-more{margin:0;padding:9px 12px;border-top:1px solid var(--line)}
@@ -2105,8 +2105,16 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       !draft.room && !draft.resetRoomOrder && hasRoomOrder(ed.plan)
         ? `<button class="scene-reset" data-action="room-order-reset">${escape(t('Room order as on the plan'))}</button>`
         : '';
-    box.innerHTML = `<p class="layout-hint">${escape(t('Drag cards and devices. Anything extra goes back to “Add to panel”.'))}</p>
-      <div class="edit-cards">${content}</div>${ed.mayEditPlan?.() === false ? '' : presses.listHtml(pressThings(), draft.room ? '' : t('For a device in a room: open the room, then its gear.'))}
+    // First of all: under the cards nobody finds it.
+    const pressList =
+      ed.mayEditPlan?.() === false
+        ? ''
+        : presses.listHtml(
+            pressThings(),
+            draft.room ? '' : t('For a device in a room: open the room, then its gear.'),
+          );
+    box.innerHTML = `${pressList}<p class="layout-hint">${escape(t('Drag cards and devices. Anything extra goes back to “Add to panel”.'))}</p>
+      <div class="edit-cards">${content}</div>
       <div class="scene-editor-actions"><button class="all-off primary" data-action="layout-save">${escape(t('Done'))}</button><button class="all-off" data-action="layout-cancel">${escape(t('Cancel'))}</button></div>
       <button class="scene-reset" data-action="layout-reset">${escape(t('Restore default'))}</button>${roomOrderReset}`;
     $('.sidebar').scrollTop = y;

@@ -355,7 +355,7 @@ A press on a room turns the 3D to it at an angle Home Twin picks; a press on a l
 can set your own view for either: the kitchen from the window side, or the TV wall when you press its light.
 
 1. Open **Customize panel** (the gear) on the overview for a room, or on a room's page for the room and its devices.
-2. Open **View on a press** under the cards and choose a room or a device. Or tap it in the 3D.
+2. Open **View on a press** at the top and choose a room or a device. Or tap it in the 3D.
 3. Turn, move and zoom the 3D until it looks right. That makes it **My own view**.
 4. Under **Turns to it** choose which way the home turns there (**Shortest**, **Left** or **Right**), and under **Speed**
    how fast: **Slow**, **Usual**, **Fast** or **At once**.
