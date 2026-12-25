@@ -148,6 +148,10 @@ export interface Room {
   buttonOrder?: number;
   /** The room screen's dashboard layout in Preview (look/layout.ts). */
   panel?: PanelLayout;
+  /** What the 3D does when the room is pressed on the dashboard (press-view.ts); none: it flies in at an angle it picks. */
+  press?: PressView;
+  /** The same for what stands in the room or is seen from it, by its Home Assistant entity (a lamp with none: its id). */
+  devicePress?: Record<string, PressView>;
   /** Readings used to live on the room (the first draft of D-033); the format's step to version 1 deletes them (plan-format.ts). */
   sens?: unknown;
 }
@@ -721,6 +725,16 @@ export interface PanelLayout {
   removed?: string[];
   /** The view chosen for a climate device, by its entity id; one that is not here follows the card (look/layout.ts). */
   views?: Record<string, ClimateCardView>;
+}
+
+/** One's own view for a press on the dashboard (D-162, press-view.ts): where the camera goes, and how it gets there. */
+export interface PressView {
+  /** Where the camera flies, its target `t` counted from the middle of the floor of the room that keeps it; null: it stays where it is. */
+  view: HomeView | null;
+  /** Which way the home turns on the way there; none: the shortest. */
+  turn?: 'left' | 'right';
+  /** How fast; 'cut': at once, with no flight; none: as usual. */
+  pace?: 'slow' | 'fast' | 'cut';
 }
 
 /** The home view in 3D (scene.ts): the camera's target in three.js space (y up, z = −plan y), its angles and the frame. */

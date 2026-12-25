@@ -35,10 +35,20 @@ export interface FixChoice {
 /** The parts of a plan a fix is compared and taken by. */
 type FixPlan = Pick<Plan, 'rooms' | 'openings' | 'furniture' | 'lights' | 'wall'>;
 
-// A room's fields that are its walls (with the openings, one part of a fix), and those that are the user's own (its name,
-// its HA area): neither is the room's contents. The rest is (its finishes: floor, wall colours and pieces).
+// A room's fields that are its walls (with the openings, one part of a fix), and those that are the user's own (its name, its
+// HA area, its place and its screen on the dashboard, its views for a press): neither is the room's contents. The rest is (its
+// finishes: floor, wall colours and pieces).
 const ROOM_GEOMETRY_KEYS = ['polygon', 'wt', 'rail', 'railGlass', 'solid'] as const;
-const ROOM_OWN_KEYS = ['id', 'name', 'area', 'noArea', 'buttonOrder'] as const;
+const ROOM_OWN_KEYS = [
+  'id',
+  'name',
+  'area',
+  'noArea',
+  'buttonOrder',
+  'panel',
+  'press',
+  'devicePress',
+] as const;
 
 /** A room's fields of these keys only. */
 function roomPart(room: Room, keys: readonly string[]): Partial<Room> {

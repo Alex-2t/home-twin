@@ -253,6 +253,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     sensorCtx: () => ({sensors: ha.sensors?.() || [], areas: ha.areas(), state: e => ha.state?.(e) ?? null}),
     history: {save: p => save(p)},
     mayEditPlan: () => !!hass.user?.is_admin,
+    openEditor,
     setRoomView: view => {
       if (roomView === view) return;
       roomView = view;
@@ -282,6 +283,10 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       },
     }),
   };
+  function openEditor(): void {
+    history.pushState(null, '', '/home-twin');
+    window.dispatchEvent(new CustomEvent('location-changed'));
+  }
   const disposeIsland = bindIsland(ed, undefined, () => config.dashboard);
   const look = createLook(ed, box);
   stopTapThrough(box);
@@ -691,10 +696,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     emptyEl.innerHTML =
       `<b>${esc(t('Your home is not drawn yet'))}</b><span>${esc(admin ? t('Draw it in the Home Twin editor — it shows up here.') : t('An administrator can draw it in Home Twin.'))}</span>` +
       (admin ? `<button type="button">${esc(t('Open the editor'))}</button>` : '');
-    emptyEl.querySelector('button')?.addEventListener('click', () => {
-      history.pushState(null, '', '/home-twin');
-      window.dispatchEvent(new CustomEvent('location-changed'));
-    });
+    emptyEl.querySelector('button')?.addEventListener('click', openEditor);
   }
   // the panel's own settings (scenes, layout) — into the plan in HA; our own write comes back through the subscription — not reloaded
   let saveT: ReturnType<typeof setTimeout> | number = 0;

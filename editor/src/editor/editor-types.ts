@@ -763,6 +763,8 @@ export interface Editor {
   reportProblem?(): void;
   /** The user's own models (custom-models.ts): set where the service draws them, which the catalogs then offer. */
   customModels?: CustomModels;
+  /** The package that opens one's own view for every press (press-package.ts). */
+  pressPackage?: PressPackage;
 
   // ---------- modes, tools and the pointer ----------
   modes: EditorModes;
@@ -905,7 +907,19 @@ export type LookEditor = Pick<
   setOutsideLook?(on: boolean): void;
   /** What covers the 3D has changed (the floating floor switch came or went): the model is fitted beside it again. */
   insets3d?(): void;
+  /** The change is a step ⌘Z takes back (Editor.commit); the card has no undo, it saves (history). */
+  commit?(): void;
+  /** The package that opens one's own view for every press (press-package.ts); none on the dashboard, which never talks to our server. */
+  pressPackage?: PressPackage;
+  /** To the editor, from the dashboard; none: this is the editor. */
+  openEditor?(): void;
 };
+
+/** Sells the package that opens more views for a press than the free one (D-162, press-package.ts). */
+export interface PressPackage {
+  /** Whether more may be set up: at once where the account has had a package, else after its window. free: what the free one is of. */
+  open(free: string): Promise<boolean>;
+}
 
 /** Preview's panel (look.ts createLook). */
 export interface LookPanel {

@@ -28,9 +28,9 @@ import type {Account, Offer, Provider} from './ai-account.ts';
 
 /**
  * Why the sign-in is asked for now: its title says so. 'plan': a new home's plan, read free once an account (D-144);
- * 'model': a model of the user's own (custom-model-dialog.ts).
+ * 'model': a model of the user's own (custom-model-dialog.ts); 'press': a view of one's own for a press (press-package.ts).
  */
-export type SignInReason = 'plan' | 'build' | 'see' | 'account' | 'model';
+export type SignInReason = 'plan' | 'build' | 'see' | 'account' | 'model' | 'press';
 
 /** What openSignIn is given. */
 export interface SignInOptions {
@@ -105,6 +105,7 @@ const TITLES: Record<SignInReason, string> = {
   see: N('Sign in to see this build'),
   account: N('Sign in'),
   model: N('Sign in to add your model'),
+  press: N('Sign in to add more views'),
 };
 
 /** The line under the title: why an account; for the free plan, that it is one per account and asks for no card. */
@@ -114,6 +115,7 @@ const LEADS: Record<SignInReason, string> = {
   see: N('Your builds stay with your account, on any device.'),
   account: N('Your builds stay with your account, on any device.'),
   model: N('Your first model is free. No card needed.'),
+  press: N('Had a package before? Your views are open.'),
 };
 
 const PROVIDER_NAMES: Record<Provider, string> = {google: 'Google', github: 'GitHub'};

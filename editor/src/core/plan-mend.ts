@@ -17,6 +17,7 @@ import {isSolarBlockKind} from './solar-kinds.ts';
 import {isIslandHolidays, isIslandTime, isIslandCondition, isDashboards} from './dashboards.ts';
 import {byId} from './catalog.ts';
 import {isHex} from './color.ts';
+import {isDevicePress, isHomeView, isPressView} from './press-view.ts';
 import type {Plan} from './types.ts';
 
 /** A JSON object: its fields are unknown until checked. */
@@ -57,16 +58,6 @@ export function isPanelLayout(x: unknown): boolean {
     x.cards.every(cardOk) && (x.removed == null || (Array.isArray(x.removed) && x.removed.every(isText)))
   );
 }
-
-/** The home view in 3D as the file check takes it. */
-const isHomeView = (x: unknown): boolean =>
-  isObject(x) &&
-  Array.isArray(x.t) &&
-  x.t.length === 3 &&
-  x.t.every(isNumber) &&
-  isPoint(x.fit) &&
-  isNumber(x.theta) &&
-  isNumber(x.phi);
 
 /** Preview scene settings as the file check takes them: {scene: {kind:id: {action}}}. */
 const isScenes = (x: unknown): boolean =>
@@ -184,6 +175,8 @@ export class PlanMender {
     this.dropField(room, list, 'zone', x => isObject(x) && isPoint(x.a) && isPoint(x.b));
     this.dropField(room, list, 'panel', isPanelLayout);
     this.dropField(room, list, 'buttonOrder', isButtonOrder);
+    this.dropField(room, list, 'press', isPressView);
+    this.dropField(room, list, 'devicePress', isDevicePress);
     this.dropField(room, list, 'railGlass', x => typeof x === 'boolean');
     // per edge: a value that is not one becomes “as the room has it” (null)
     this.mendEdgeList(room, 'wt', x => isNumber(x) && x >= 0);

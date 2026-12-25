@@ -212,6 +212,13 @@ Additions within version 1, no step needed (an older plan reads as it did):
   surfaces). Without them a door is white and panelled (`loft`: black), as every door was before. A form, colour or wood
   that is not known counts as none. Windows, doors with `glass` and garage doors do not read it. Older readers draw white
   doors and frames.
+- **One's own view for a press (D-162, 2026-12-25).** A room's optional `press` is what the 3D does when the room is pressed
+  on the dashboard, and its optional `devicePress` the same for devices, by the entity id (a lamp with none: its `id`); a
+  device is in one room's list only. `view` is a view as in the plan's `view`, with its target `t` counted from the centre of
+  mass of the room's outline: metres along the plan's x, up, and against the plan's y. `null`: the 3D stays as it is. Optional
+  `turn` (`left` or `right`) is the way the home turns there, the shortest without it; optional `pace` is `slow`, `fast` or
+  `cut` (at once), the usual one without it. Turning or scaling the plan changes the views with it. Without them a room is
+  shown at an angle picked for it and a device leaves the 3D alone, as before. Older readers ignore the fields.
 - **Facade lighting (2026-12-24).** Optional `plan.facadeLights` is the whole home's list of wall-mounted lights.
   Absent means none. Each has its own `id`, a `kind` (`cylinder`, `cube`, `blade`, `coach`, `spot`, `flood`, `pir`,
   `twin`, `wash`, `eaves`), `floor` (storey id, `main` for a single floor without an id), `room` (room id), `edge`

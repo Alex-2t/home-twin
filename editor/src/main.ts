@@ -13,6 +13,7 @@ import {offerFixWithAi} from './editor/ai-after.ts';
 import {keepPlanOnAccount} from './editor/account-plan.ts';
 import {offerProblemReports} from './editor/report-problem.ts';
 import {offerCustomModels} from './editor/custom-models.ts';
+import {pressPackage} from './editor/press-package.ts';
 import {startVisits} from './editor/visits.ts';
 import {localizeDemo} from './i18n/demo-names.ts';
 import {getLang} from './i18n/i18n.ts';
@@ -67,6 +68,8 @@ const ed = await boot({
 }).catch(bootFailed);
 // A page that shows this home twice (a desktop window and a phone, ?link=<id>) gets one home in both (D-118).
 linkWindows(ha, ed);
+// More views for a press than the free one come with a package (press-package.ts).
+ed.pressPackage = pressPackage({api: '', inHa: false});
 // The AI build (D-072, D-073, D-074): offered on the start screen where its service answers (locally: the harness's build server
 // serves this page), with the build on its way if there is one; ?build=<id> opens that build's progress, ?ai=new the upload.
 // Back from the checkout (?payment_id=…) the payment is counted on the account, then the page it left opens again (D-086,

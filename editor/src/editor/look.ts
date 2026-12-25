@@ -28,6 +28,8 @@ import {
   storeysOf,
   withStoreyShown,
 } from '../core/storeys.ts';
+import {pressViews} from './press-views.ts';
+import type {PressThing} from './press-views.ts';
 import {switchWithFeedback} from './view-switch.ts';
 import CARD_CSS from '../look/card.css';
 import {
@@ -89,6 +91,7 @@ import {doorbellCamera, doorbellsOf, newRings} from '../look/doorbell.ts';
 import type {Doorbell} from '../look/doorbell.ts';
 import {drawDemoFeed, openCameraPreview} from '../look/camera.ts';
 import {vacuumDevices, vacuumStatus, vacuumButton, vacuumHomeEnabled, vacuumCommand} from '../look/vacuum.ts';
+import {devicePress, savedPresses, viewOnPlan} from '../core/press-view.ts';
 import {roomOfArea} from '../core/sensors.ts';
 import type {PlacedSensor} from '../core/sensors.ts';
 import {SECTIONS as STATS, availableSections, loadSection, sectionMap, energySources} from '../look/stats.ts';
@@ -160,6 +163,7 @@ import type {
   PlanLight,
   Point,
   Outline,
+  PressView,
   Room,
   RoomAc,
   RoomClimate,
@@ -461,6 +465,18 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .edit-tile{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:30px;padding:3px 3px 3px 8px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--ink);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .edit-tile[hidden]{display:none}.edit-tile>svg{width:15px;height:15px;color:var(--muted)}.edit-tile>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.edit-tile .edit-x{width:22px;height:22px}
 .layout-tray .edit-tile{background:var(--card)}.edit-card .edit-tile{background:var(--fill)}
+.press-list{margin-top:10px;border:1px solid var(--line);border-radius:12px}.press-list summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:5px 12px 5px 8px;border-radius:12px;cursor:pointer;list-style:none}.press-list summary::-webkit-details-marker{display:none}
+.press-list summary>svg{flex:none;width:14px;height:14px;color:var(--muted);transition:transform .15s}.press-list[open] summary>svg{transform:rotate(90deg)}
+.press-list summary:focus-visible,.press-row:focus-visible,.press-choices button:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.press-list .layout-hint{margin:4px 12px 8px}.press-list .layout-text small{white-space:normal}.press-list .press-more{margin:0;padding:9px 12px;border-top:1px solid var(--line)}
+.press-row{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:6px 12px;border-top:1px solid var(--line);background:transparent;color:var(--ink);font-size:12px;text-align:left}.press-rows:last-child .press-row:last-child{border-radius:0 0 12px 12px}.press-row:hover{background:var(--fill)}
+.press-row>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.press-row small{flex:none;color:var(--muted);font-size:11px}.press-row.set small{color:var(--green);font-weight:600}
+.press-row>svg{flex:none;width:16px;height:16px;color:var(--muted)}.press-row>svg:last-child{width:12px;height:12px}.press-row:disabled{cursor:progress}
+.press-editor{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;flex-shrink:0}.press-editor[hidden]{display:none}
+.press-editor .section-label{margin:16px 2px 8px}.press-editor .layout-hint{margin:10px 2px 0;font-size:12px}.press-editor .scene-editor-actions{padding-top:16px}
+.press-choices{display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fill)}.press-choices button{flex:1 1 auto;min-height:36px;padding:4px 6px;border-radius:8px;background:transparent;color:var(--muted);font-size:12px;font-weight:500;line-height:1.2}
+.press-choices button:hover{color:var(--ink)}.press-choices button[aria-pressed='true']{background:var(--green);color:#fff}
+.press-lead{margin:0 2px;font-size:12px;line-height:1.5;color:var(--muted)}.press-lead b{display:block;margin-bottom:4px;font-size:14px;color:var(--ink)}
 .layout-tray{position:absolute;inset:var(--tray-top,8px) 8px 8px;z-index:7;pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px 14px 18px;border-radius:18px;
   background:color-mix(in srgb,var(--paper) 80%,transparent);backdrop-filter:blur(26px) saturate(1.25);-webkit-backdrop-filter:blur(26px) saturate(1.25);
   border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);box-shadow:0 14px 40px #00000040;animation:tray-in .28s cubic-bezier(.2,.8,.2,1);transition:outline-color .15s}
@@ -582,7 +598,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         <section class="vacuum-panel live compact is-empty" aria-label="${escape(t('Cleaning|section'))}"><div class="section-head"><span>${escape(t('Cleaning|section'))}</span></div><div class="vacuum-cards"></div></section>
         <section class="stats-panel is-empty" aria-label="${escape(t('Statistics'))}"><div class="section-head"><span>${escape(t('Statistics'))}</span></div><div class="stats-tile-host"></div></section>
         <section class="room-panel" aria-live="polite" hidden></section><section class="stats-view" aria-label="${escape(t('Statistics'))}" hidden></section><section class="scene-editor" hidden></section>
-        <section class="layout-editor" aria-label="${escape(t('Panel layout'))}" hidden></section>
+        <section class="layout-editor" aria-label="${escape(t('Panel layout'))}" hidden></section><section class="press-editor" aria-label="${escape(t('View on a press'))}" hidden></section>
       </aside></div></main>${NOTE_SETTINGS_MARKUP()}</div>`;
   // our own markup inside the panel, typed as present like ui.ts $ (a missing one fails at its first use; a check still works)
   const $ = <ElementType extends Element = HTMLElement>(s: string): ElementType =>
@@ -1577,7 +1593,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     ed.view.setGlow?.([]);
     const r = v.room && ed.plan.rooms.find(x => x.id === v.room);
     ed.view.setOutline?.(r ? r.id : null);
-    if (r) flyToRoom(r);
+    if (!flyToDevice(id) && r) flyToRoom(r);
     render();
     $('.sidebar').scrollTop = 0;
   }
@@ -1991,6 +2007,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   });
   function closeLayout(): void {
     dragStop();
+    presses.drop();
     lay = null;
     render();
     $('.sidebar').scrollTop = 0;
@@ -2089,11 +2106,134 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         ? `<button class="scene-reset" data-action="room-order-reset">${escape(t('Room order as on the plan'))}</button>`
         : '';
     box.innerHTML = `<p class="layout-hint">${escape(t('Drag cards and devices. Anything extra goes back to “Add to panel”.'))}</p>
-      <div class="edit-cards">${content}</div>
+      <div class="edit-cards">${content}</div>${ed.mayEditPlan?.() === false ? '' : presses.listHtml(pressThings(), draft.room ? '' : t('For a device in a room: open the room, then its gear.'))}
       <div class="scene-editor-actions"><button class="all-off primary" data-action="layout-save">${escape(t('Done'))}</button><button class="all-off" data-action="layout-cancel">${escape(t('Cancel'))}</button></div>
       <button class="scene-reset" data-action="layout-reset">${escape(t('Restore default'))}</button>${roomOrderReset}`;
     $('.sidebar').scrollTop = y;
     tray();
+  }
+  // “View on a press” in “Customize panel” (D-162, press-views.ts): what each press shows in the 3D.
+  const presses = pressViews(ed, {
+    section: () => $('.press-editor'),
+    list: () => $('.layout-editor'),
+    floorShown: () => (ed.wholeHome?.() || ed.outsideLook?.() ? null : shownStorey(ed.plan).id),
+    toFloor(floor, then) {
+      const draft = lay;
+      const name = storeysOf(ed.plan).find(storey => storey.id === floor)?.name ?? '';
+      switchView(name, () => {
+        showFloor(floor);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            openLayout();
+            // the overview's layout is the whole home's: what was changed in it so far stays
+            if (lay && draft && !draft.room) lay = {...draft, empty: lay.empty};
+            then();
+          }),
+        );
+      });
+    },
+    flyUsual({room, device}) {
+      const shown = planRoom(room);
+      if (!shown) return;
+      if (device === null) focusRoom(shown);
+      else flyToRoom(shown);
+    },
+    fly: flyAsSaved,
+    flyBack() {
+      const room = lay?.room && planRoom(lay.room);
+      if (room) return flyToRoom(room);
+      ed.setRoomView?.(null);
+      ed.view.home();
+    },
+    redraw() {
+      render();
+      if (lay && presses.title() === null) layoutEditor();
+      else $('.sidebar').scrollTop = 0;
+    },
+  });
+  // A room's devices that are pressed on the panel, as the list names them.
+  function deviceThings(room: LookRoom): PressThing[] {
+    const thing = (device: string, name: string, itsIcon: string): PressThing => ({
+      room: room.id,
+      device,
+      name,
+      icon: itsIcon,
+      moves: false,
+    });
+    return [
+      ...room.lamps.map(lamp =>
+        thing(lampById(lamp.id)?.entity ?? lamp.id, lamp.name, lampIcon(lamp.form, lamp.opt)),
+      ),
+      ...room.climate.map(device => thing(device.id, device.name, device.heater ? 'flame' : 'wind')),
+      ...(room.dev.air ?? []).map(device => thing(device.entity, device.name, 'fan')),
+      ...room.covers.map(cover => thing(cover.entity, cover.name, cover.blind ? 'blind' : 'curtain')),
+      ...room.dev.contacts
+        .filter(contact => contact.opener)
+        .map(contact => thing(contact.entity, contact.name, 'garage')),
+      ...room.dev.switches.map(device => thing(device.entity, device.name, device.icon)),
+    ];
+  }
+  // What the list has: on the overview its rooms, its robots, the devices of its custom cards and any with a view of its own; on
+  // a room's screen that room and its devices.
+  function pressThings(): PressThing[] {
+    // it runs only while “Customize panel” is open
+    const draft = lay!;
+    const M = model();
+    const everyRoom = model(true).rooms;
+    const known = new Map(everyRoom.flatMap(deviceThings).map(thing => [thing.device, thing]));
+    const all = favItems();
+    const byEntity = (entity: string): PressThing => {
+      const item = all.get(entity) ?? {entity, name: entity, domain: entity.split('.')[0]};
+      const room = roomOfArea(ed.plan, item.area)?.id ?? null;
+      const itsIcon = favView(item, {state: 'off', attributes: {}}).icon;
+      return known.get(entity) ?? {room, device: entity, name: item.name, icon: itsIcon, moves: false};
+    };
+    const robots = vacOf(M).map((robot): PressThing => ({
+      room: robot.room,
+      device: robot.entity,
+      name: robot.name,
+      icon: 'vacuum',
+      moves: true,
+    }));
+    for (const robot of robots) known.set(robot.device, robot);
+    const rooms = draft.room ? M.rooms.filter(room => room.id === draft.room) : roomButtons(M.rooms);
+    const things = [
+      ...rooms.map((room): PressThing => ({
+        room: room.id,
+        device: null,
+        name: room.name,
+        icon: ROOM_IC[room.kind] || 'home',
+        moves: true,
+      })),
+      ...(draft.room ? rooms.flatMap(deviceThings) : []),
+      ...robots.filter(robot => !draft.room || robot.room === draft.room),
+      ...draft.cards
+        .filter(isFav)
+        .flatMap(card => card.entities)
+        .map(byEntity),
+      ...savedPresses(ed.plan)
+        .filter(saved => saved.device !== null && !draft.room)
+        .map(saved => byEntity(saved.device!)), // the filter leaves the devices
+    ];
+    const listed = new Map(things.map(thing => [thing.device ?? `room ${thing.room}`, thing]));
+    return [...listed.values()];
+  }
+  // “Customize panel” is open and the 3D is tapped: the lamp, the device or the room under the tap opens its page, as its line in
+  // the list does. While a page is open the 3D is only turned.
+  function chooseTapped(x: number, y: number): void {
+    if (presses.title() !== null || ed.wholeHome?.() || ed.mayEditPlan?.() === false) return;
+    const hit = ed.view.pick(x, y);
+    if (!hit) return;
+    const lamp = lampUnder(roomLampsOnScreen(), [x, y]);
+    const device = lamp
+      ? (lampById(lamp)?.entity ?? lamp)
+      : ed.plan.devices.find(record => record.furn === hit.item)?.entity;
+    const things = pressThings();
+    const room = listedRoom(hit.inside);
+    const thing =
+      (device && things.find(each => each.device === device)) ||
+      things.find(each => each.device === null && each.room === room);
+    if (thing) void presses.choose(thing);
   }
   // shade: removed built-in cards and a new “Favorites”, below — HA entities by plan room (those already on the panel are not shown;
   // in room settings the room's devices come first)
@@ -3314,10 +3454,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       lastFloatInset = floatWidth;
       ed.insets3d?.();
     }
+    // one press's own view being set up, in place of the layout (press-views.ts)
+    const pressTitle = lay ? presses.title() : null;
     $('.panel-path').textContent = lay
-      ? lay.room
-        ? t('Layout: {0}', r?.short || '')
-        : t('Panel layout')
+      ? pressTitle !== null
+        ? pressTitle
+        : lay.room
+          ? t('Layout: {0}', r?.short || '')
+          : t('Panel layout')
       : editing
         ? t('Scene settings')
         : overview
@@ -3331,8 +3475,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     $('.room-panel').hidden = level || dev || nav.current.level === 'stats' || !!lay;
     $('.scene-editor').hidden = !editing;
     $('.stats-view').hidden = !stats;
-    $('.layout-editor').hidden = !lay;
-    $('.layout-tray').hidden = !lay;
+    $('.layout-editor').hidden = !lay || pressTitle !== null;
+    $('.layout-tray').hidden = !lay || pressTitle !== null;
+    $('.press-editor').hidden = pressTitle === null;
     for (const s of $$('.fav-panel')) s.hidden = !overview;
     const gear = nav.current.level === 'room' && !lay && !editing;
     const end = $('[data-nav-end]');
@@ -3465,6 +3610,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     dragStop();
     editing = null;
     drafts = {};
+    presses.drop();
     lay = null;
     nav.room(id, ed.view.getView?.(), fromIsland);
     ed.view.setGlow?.([]);
@@ -3477,11 +3623,13 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     $('.sidebar').scrollTop = 0;
   }
   // A tap on the 3D (model-tap.ts): in a room opened, one of its lamps under it is switched (lamp-tap.ts); else the room under
-  // it opens, as its chip opens it. Not while a scene or the panel's layout is being changed (a tap would throw the changes
-  // away), and not on a compact card, which opens the whole card itself (card-main.ts).
+  // it opens, as its chip opens it. Not while a scene is being changed (a tap would throw the changes away); while the panel's
+  // layout is, it chooses what a view is set up for (chooseTapped). Not on a compact card, which opens the whole card itself
+  // (card-main.ts).
   function tapModel(x: number, y: number): void {
     if (!on || host.classList.contains('compact')) return;
-    if (editing || lay || dnd) return;
+    if (editing || dnd) return;
+    if (lay) return chooseTapped(x, y);
     if (insideShown) return tapInside(x, y);
     const hit = ed.view.pick(x, y);
     if (hit?.item?.startsWith('gate:') && ed.view.outsideViewOn()) {
@@ -3530,10 +3678,16 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         const card =
           root.querySelector(`[data-ac-card="${key}"]`) ?? root.querySelector(`[data-air-card="${key}"]`);
         card?.scrollIntoView({block: 'center'});
+        flyToDevice(entity);
         return true;
       }
     }
-    return false;
+    // any other device with a view of its own: its room opens, and the 3D goes to that view
+    const own = entity && !ed.outsideLook?.() ? devicePress(ed.plan, entity) : undefined;
+    if (!entity || !own) return false;
+    if (own.room !== cur() && isListed(own.room)) selectRoom(own.room);
+    flyToDevice(entity);
+    return true;
   }
 
   // ---------- the home from inside it, at eye level (core/inside-view.ts) ----------
@@ -4189,8 +4343,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // The lamps of the room opened, each with its fitting on the page. None outside a room, in the whole home of several floors
   // (its floors are drawn stacked), on a compact card, or while the panel is being changed.
   function openRoomLampsOnScreen(): LampOnScreen[] {
-    if (nav.current.level !== 'room' || !takesTips()) return [];
-    const room = cur();
+    return takesTips() ? roomLampsOnScreen() : [];
+  }
+  function roomLampsOnScreen(): LampOnScreen[] {
+    const room = nav.current.level === 'room' ? cur() : null;
     if (!room || !ed.view.renderer?.domElement) return [];
     // a lamp on a wall hidden to show the room is not drawn, and takes no tap
     const drawn = ed.plan.lights.filter(light => ed.view.lampShown(light.id));
@@ -4204,6 +4360,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function switchTappedLamp(id: string, pointer: ScreenSpot): void {
     const turnOn = !lampState(id).on;
     turn([id], turnOn);
+    flyToDevice(lampById(id)?.entity ?? id);
     tappedLamp = {id, until: performance.now() + LAMP_TIP_MS};
     lampPointer = pointer;
     showLampTip();
@@ -4277,8 +4434,40 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     return isListed(room.id) ? room.id : null;
   }
   const isListed = (id: string): boolean => model().rooms.some(room => room.id === id);
-  // the camera flies to the room from a side that shows its readings too, and they come to a wall seen from there (RoomView)
+  // To a room pressed: as it was set up (D-162, core/press-view.ts), else from an angle picked for it.
   function flyToRoom(room: Room): void {
+    if (room.press) flyAsSaved(room.press, room);
+    else focusRoom(room);
+  }
+  // The camera goes as a view kept on this room says; the readings of the room opened come to a wall seen from there (RoomView).
+  function flyAsSaved(press: PressView, room: Room): void {
+    if (press.view) ed.view.flyTo(viewOnPlan(press.view, room), press);
+    if (cur() !== room.id) return;
+    const {theta} = ed.view.flightTo() ?? ed.view.getView();
+    ed.setRoomView?.({room: room.id, cam: [Math.sin(theta), -Math.cos(theta)]});
+  }
+  // A device pressed goes to its own view, when one was set up; → whether it was. Its floor is shown for it from the overview; a
+  // room's screen stays in its room. Not inside the home, where one walks, nor on a compact card, which only looks.
+  function flyToDevice(device: string): boolean {
+    if (insideShown || editing || lay || round || host.classList.contains('compact')) return false;
+    const own = devicePress(ed.plan, device);
+    if (!own) return false;
+    if (!own.press.view) return true;
+    const shown = !ed.wholeHome?.() && !ed.outsideLook?.() && shownStorey(ed.plan).id === own.floor;
+    if (!shown) {
+      if (nav.current.level !== 'overview') return false;
+      switchView(storeysOf(ed.plan).find(({id}) => id === own.floor)?.name ?? '', () => {
+        showFloor(own.floor);
+        requestAnimationFrame(() => requestAnimationFrame(() => flyToDevice(device)));
+      });
+      return true;
+    }
+    const room = planRoom(own.room);
+    if (room) flyAsSaved(own.press, room);
+    return !!room;
+  }
+  // the camera flies to the room from a side that shows its readings too, and they come to a wall seen from there (RoomView)
+  function focusRoom(room: Room): void {
     const readings = (toCamera: Vector): PlacedSensor[] => ed.roomReadings?.(room.id, toCamera) ?? [];
     const angle = ed.view.focus(room.polygon, {pad: 1.25, readings});
     if (!angle) return ed.setRoomView?.(null);
@@ -4300,6 +4489,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function resetNavigation(): void {
     editing = null;
     drafts = {};
+    presses.drop();
     lay = null;
     nav.home();
     ed.setRoomView?.(null);
@@ -4348,8 +4538,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     // each action's button carries the id or the room its action reads
     const {action: a, id, room} = b.dataset as DOMStringMap & {id: string; room: string};
     if (a === 'room') selectRoom(room);
+    else if (a?.startsWith('press-')) presses.act(a, b);
     else if (a === 'back') {
-      if (lay) closeLayout();
+      if (presses.title() !== null) presses.close();
+      else if (lay) closeLayout();
       else if (editing) closeEditor();
       else if (insideShown) stepOut();
       else goBack();
@@ -4575,6 +4767,29 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       } else if (c.rooms.length === 1) selectRoom(c.rooms[0]);
       else if (c.rooms.length) flash(c.rooms);
     }
+  });
+  // A press on a device's own control takes the 3D to the device's own view, when one was set up (flyToDevice). A − or a + of it, a
+  // slider or a curtain's stop leaves the 3D alone, and so does the end of a brightness drag.
+  const DEVICE_PRESSES = new Set([
+    'ltile-lamp',
+    'ctile-power',
+    'expand-climate',
+    'cover-toggle',
+    'cover',
+    'switch',
+    'garage',
+    'fav',
+    'vacuum-start',
+    'vacuum-home',
+  ]);
+  onRoot('click', e => {
+    const button = (e.target as Element).closest<HTMLButtonElement>('[data-action]');
+    if (!button || button.disabled) return;
+    const {action = '', id, command} = button.dataset;
+    const isPower = (action === 'ac' || action === 'air') && command === 'power';
+    if (!id || command === 'stop' || !(isPower || DEVICE_PRESSES.has(action))) return;
+    if (action !== 'ltile-lamp') flyToDevice(id);
+    else if (performance.now() >= dimClickUntil) flyToDevice(lampById(id)?.entity ?? id);
   });
   // curtain slider: the bar and percentage update right away, the command is sent on release
   onRoot('input', e => {
@@ -4883,6 +5098,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       press.stop();
       waits.stop();
       targets.stop();
+      presses.drop();
       lay = null;
     },
     esc() {
@@ -4892,6 +5108,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       }
       if (dnd) {
         dragStop();
+        return true;
+      }
+      if (presses.title() !== null) {
+        presses.close();
         return true;
       }
       if (lay) {

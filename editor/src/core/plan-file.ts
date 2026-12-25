@@ -17,6 +17,7 @@ import {checkItem} from './parts.ts';
 import {isHex} from './color.ts';
 import {CEILING_RANGE} from './geometry.ts';
 import {isButtonOrder, isPanelLayout} from './plan-mend.ts';
+import {isDevicePress, isPressView} from './press-view.ts';
 import type {Plan, PlanInput, Point} from './types.ts';
 
 // A JSON object: its fields are unknown until checked.
@@ -94,6 +95,8 @@ export function readPlan(text: string): Plan {
       optional(r.zone, 'area', str);
     }
     optional(r, 'buttonOrder', isButtonOrder);
+    optional(r, 'press', isPressView); // what the 3D does when the room, or a device in it, is pressed
+    optional(r, 'devicePress', isDevicePress);
     optional(r, 'panel', isPanelLayout); // the room screen layout
   }
   for (const o of objects(p.openings)) {

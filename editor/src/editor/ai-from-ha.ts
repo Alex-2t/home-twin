@@ -7,6 +7,7 @@ import {watchFixes} from './ai-fix.ts';
 import {offerFixWithAi} from './ai-after.ts';
 import {offerProblemReports} from './report-problem.ts';
 import {offerCustomModels} from './custom-models.ts';
+import {pressPackage} from './press-package.ts';
 import {tellOfNewerRelease} from './whats-new.ts';
 import {startVisits} from './visits.ts';
 import {offerStatsChoice} from './stats-ask.ts';
@@ -50,6 +51,8 @@ async function proxyOf(hass: Hass): Promise<Proxy | null> {
  */
 export async function aiBuildInPanel(ed: Editor, hass: Hass, at: AiPage | null = null): Promise<void> {
   const proxy = await proxyOf(hass);
+  // more views for a press than the free one come with a package (press-package.ts)
+  if (proxy) ed.pressPackage = pressPackage({api: proxy.api, inHa: true});
   const service = proxy && (await aiService(proxy.api));
   if (!proxy || !service) {
     // no AI build here (now): the path goes back to the editor's page

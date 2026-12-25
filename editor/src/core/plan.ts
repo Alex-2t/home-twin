@@ -22,6 +22,7 @@ import {carryOpen, closeOuterOpen, openSpans, openStretchesOf, wallRuns} from '.
 import {mendPlan} from './plan-mend.ts';
 import {withoutShortSides} from './short-sides.ts';
 import {PLAN_VERSION, upgradeFormat} from './plan-format.ts';
+import {scalePressViews, turnPressViews} from './press-view.ts';
 import {
   splitPieces,
   joinPieces,
@@ -1020,6 +1021,7 @@ export function rotatePlan(plan: Pick<Plan, 'rooms' | 'furniture' | 'lights'>, c
   for (const r of plan.rooms) {
     r.polygon = r.polygon.map(R);
     mapFloorPieces(r, R);
+    turnPressViews(r, th);
   }
   for (const f of plan.furniture) {
     [f.x, f.y] = R([f.x, f.y]);
@@ -1414,6 +1416,7 @@ export function scalePlan(plan: PlanCore, c: Point, k: number): void {
   for (const r of plan.rooms) {
     r.polygon = r.polygon.map(S);
     mapFloorPieces(r, S);
+    scalePressViews(r, k);
   }
   for (const o of plan.openings) if (o.at) o.at = {...o.at, s0: o.at.s0 * k, s1: o.at.s1 * k, d: o.at.d * k};
   for (const f of plan.furniture) {

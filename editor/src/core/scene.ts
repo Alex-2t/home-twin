@@ -133,6 +133,7 @@ import type {
   PlacedOpening,
   PlanLight,
   Point,
+  PressView,
   Room,
   Storey,
   Vec3,
@@ -140,6 +141,7 @@ import type {
   WallBand,
   WallPlan,
 } from './types.ts';
+import {PACE_TIMES, flightTurn} from './press-view.ts';
 export {floorColor} from './surfaces.ts';
 
 /** One line of a reading on a wall: its caption, its number as text, its level (0 normal, 1 attention, 2 bad), digit size, colour. */
@@ -296,12 +298,16 @@ export interface SceneView {
   /** To the home view, smoothly. */
   home(): void;
   getView(): HomeView;
+  /** The view the camera is flying to; null: it stands, or is turned by hand. */
+  flightTo(): HomeView | null;
   /** The view as the whole canvas shows it, whatever panel floats over it (a pin's camera: getFrameView). */
   getFrameView(): HomeView;
   setHome(view: HomeView | null | undefined): void;
   /** Called when the view is moved by hand (true) or goes back to the home view (false). */
   onMoved(listener: (moved: boolean) => void): void;
   moved(): boolean;
+  /** Called each time the user turns, moves or zooms the view by hand. */
+  onHandled(listener: () => void): void;
   /** Turns the camera round the target by an angle in radians; false while a flight is on. */
   spin(angle: number): boolean;
   setClimate(list: ClimateSpot[]): void;
@@ -316,8 +322,11 @@ export interface SceneView {
   setWindows(list: DoorLeafState[]): void;
   /** Robot vacuums: each drives round the home from its dock while HA says it is cleaning (vacuum-route.ts). */
   setVacuums(list: VacuumSpot[]): void;
-  /** To a saved view, smoothly; none: home. */
-  flyTo(view?: HomeView | null): void;
+  /**
+   * To a saved view, smoothly; none: home. way: a press's own (press-view.ts): which way the home turns and how fast; the view
+   * then stays when the walls are built again, as a room's does.
+   */
+  flyTo(view?: HomeView | null, way?: FlightWay): void;
   /**
    * Close to a door, smoothly, from the side that shows it (the door selected on the plan); null: back to the view there was
    * before the first door, unless it was moved by hand since. → false: the walls as built have no such door (yet), or the home
@@ -608,6 +617,9 @@ interface CloseUp {
   /** Moved by hand since the camera came close: it stays where the hand left it. */
   touched: boolean;
 }
+/** How the camera gets to a view (press-view.ts). */
+export type FlightWay = Pick<PressView, 'turn' | 'pace'>;
+
 /** A camera flight: when it started, how long it takes, how far it turns, from and to. */
 interface Tween {
   t0: number;
@@ -4413,9 +4425,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     userMoved = m;
     onMoved?.(m);
   };
+  let onHandled: (() => void) | null = null;
   const movedByHand = (): void => {
     if (closeUp) closeUp.touched = true;
     setMoved(true);
+    onHandled?.();
   };
   // Fit the model by its on-screen silhouette: frame corners are converted to camera space, center and scale come from them.
   let lastBox: THREE.Box3 | null = null;
@@ -4470,19 +4484,20 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const DEG = THREE.MathUtils.degToRad;
   const FLY = (turn: number): number => 700 + Math.abs(turn) * 100;
   // Fly to a saved view (getView): “Back” from a room in Preview returns the previous frame.
-  function flyTo(v?: HomeView | null): void {
+  function flyTo(v?: HomeView | null, way?: FlightWay): void {
     if (!v) return goHome();
     closeUp = null;
-    startFlight(v);
+    startFlight(v, way);
+    if (way) setMoved(true);
   }
-  function startFlight(v: HomeView): void {
+  function startFlight(v: HomeView, {turn, pace}: FlightWay = {}): void {
     const s0 = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
     const f0 = (camera.userData.fit || v.fit).map((x: number) => x / camera.zoom);
-    let dt = v.theta - s0.theta;
-    dt = Math.atan2(Math.sin(dt), Math.cos(dt));
+    const dt = flightTurn(v.theta - s0.theta, turn);
     tween = {
       t0: performance.now(),
-      dur: FLY(dt),
+      // a flight of no time still takes its one step
+      dur: Math.max(1, FLY(dt) * (pace ? PACE_TIMES[pace] : 1)),
       turn: dt,
       from: {t: controls.target.clone(), theta: s0.theta, phi: s0.phi, r: s0.radius, fit: f0},
       to: {t: new THREE.Vector3().fromArray(v.t), theta: s0.theta + dt, phi: v.phi, r: 24, fit: [...v.fit]},
@@ -4738,16 +4753,15 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     top: top ?? OPENING[kind].top,
   });
   const middleOf = ({a, b}: PlacedOpening): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const flightTo = (): HomeView | null =>
+    tween && {
+      t: tween.to.t.toArray() as Vec3,
+      theta: tween.to.theta,
+      phi: tween.to.phi,
+      fit: [tween.to.fit[0], tween.to.fit[1]],
+    };
   /** Where the camera is, or where it is flying to. */
-  const viewAimedAt = (): HomeView =>
-    tween
-      ? {
-          t: tween.to.t.toArray() as Vec3,
-          theta: tween.to.theta,
-          phi: tween.to.phi,
-          fit: [tween.to.fit[0], tween.to.fit[1]],
-        }
-      : getView();
+  const viewAimedAt = (): HomeView => flightTo() ?? getView();
   function comeClose(at: Point, view: HomeView, opening?: string): void {
     const back = closeUp?.back ?? viewAimedAt();
     const backMoved = closeUp?.backMoved ?? userMoved;
@@ -6645,6 +6659,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     onMoved: (f: (moved: boolean) => void) => {
       onMoved = f;
     },
+    onHandled: (listener: () => void) => {
+      onHandled = listener;
+    },
     moved: () => userMoved,
     spin,
     setClimate,
@@ -6656,6 +6673,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     setWindows,
     setVacuums,
     flyTo,
+    flightTo,
     lookAtOpening,
     lookAtRoom,
     isClose,

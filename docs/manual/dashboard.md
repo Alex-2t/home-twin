@@ -147,7 +147,8 @@ smoke, a vacuum's error) always show.
 
 1. Tap the room in the 3D, its row in **Rooms**, its name in **Lights & climate**, or its chip in the strip under the
    3D. With a mouse, pointing at a row or a chip makes the room's floor glow.
-2. The camera flies to the room, its floor is outlined, and the panel shows the room's page.
+2. The camera flies to the room, its floor is outlined, and the panel shows the room's page. To choose the angle yourself, see
+   [Choose what the 3D shows on a press](#choose-what-the-3d-shows-on-a-press).
 3. To go back, tap the arrow (**Back**) at the top of the panel: the camera returns to where it was. The house button
    (**Whole home**) at the bottom left of the 3D goes back to the overview from anywhere.
 
@@ -348,6 +349,31 @@ whichever floor is shown: closed, it asks **Tap again to open** first, and a tap
 else (a lock, a valve, a sensor, a camera…) opens its window in
 Home Assistant, so a stray tap never unlocks a door.
 
+## Choose what the 3D shows on a press
+
+A press on a room turns the 3D to it at an angle Home Twin picks; a press on a lamp or a curtain leaves the 3D as it is. You
+can set your own view for either: the kitchen from the window side, or the TV wall when you press its light.
+
+1. Open **Customize panel** (the gear) on the overview for a room, or on a room's page for the room and its devices.
+2. Open **View on a press** under the cards and choose a room or a device. Or tap it in the 3D.
+3. Turn, move and zoom the 3D until it looks right. That makes it **My own view**.
+4. Under **Turns to it** choose which way the home turns there (**Shortest**, **Left** or **Right**), and under **Speed**
+   how fast: **Slow**, **Usual**, **Fast** or **At once**.
+5. **Try it** plays the press. **Save** keeps the view; in the editor ⌘Z (Ctrl+Z) takes it back.
+
+**Automatic** gives a room the picked angle again. **Stays still** leaves the 3D where it is.
+
+The view comes with a tap on a device's tile, on its name or its power button, or on the lamp itself in the 3D; − and +,
+sliders and a curtain's stop leave the 3D alone. If the device is on another floor, a tap in the overview shows that floor.
+The view belongs to its room: it moves and turns with it on the plan, and goes when the room is deleted.
+
+**The first one is free.** More come with a [package](ai-build.md#packages) of the AI build, for every room and device and for
+good, also after the package ends. A second one asks you to sign in, in the editor's **Preview**; if your account ever had a
+package, it opens at once. To move the free one, first set its room back to **Automatic**, or its device to **Stays still**. What is
+saved works for everyone in the home, with no account.
+
+<!-- picture: View on a press open for the kitchen, My own view chosen, the home turned to the window side -->
+
 ## Change the order of rooms
 
 Drag a room where you see it: a button of the strip under the model along the strip, or a row of **Rooms** up and down
@@ -399,6 +425,8 @@ closes. The window closes by itself after 3 minutes; another ring keeps it open 
 Hidden entities and those with an entity category are left out. The controls call Home Assistant's usual services, such
 as `light.turn_on`, `cover.set_cover_position` or `climate.set_temperature`.
 
+A view set for a press is in its room: `press` for the room, `devicePress` for a device by its entity.
+
 In the plan file, the overview's cards are in `panel` and a room's in the room's `panel`: `cards` in order (a built-in
 card by its `id`; a Favorites card with `type: 'entities'`, `title` and `entities`) and `removed`, and
 `views` for the climate devices whose line or dial was chosen. A room's `buttonOrder`
@@ -426,6 +454,8 @@ stores its place among the buttons. Changed scenes are in `scenes`, an `action` 
 the tablet. Or add the Home Twin card to the tablet's own dashboard.
 
 **Can my family change the panel or the scenes?** Only Home Assistant administrators can. Everyone uses the controls.
+
+**Can the 3D show the TV when I press its light?** Yes: set [a view for that press](#choose-what-the-3d-shows-on-a-press).
 
 **The Home scene does nothing.** It finds the hallway and the kitchen by their names. Tap **Customize** under **Scenes**
 and pick the lights it turns on.
