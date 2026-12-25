@@ -61,6 +61,12 @@ export function pressPackage(place: PackagePlace): PressPackage {
     opened = false;
   });
   return {
+    async has() {
+      if (opened) return true;
+      const known = await ask(place.api).catch(() => null);
+      opened = known !== null && isOpened(known);
+      return opened;
+    },
     async open(free) {
       if (opened) return true;
       const known = await ask(place.api).catch((error: unknown) => refusalText(error));

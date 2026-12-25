@@ -268,7 +268,8 @@ floors, floor by floor.
 
 ## A room's page
 
-At the top: **Back**, the room's name and a gear (**Customize panel**). The sections, in this order unless you change
+At the top: **Back**, the room's name and a gear: [what the 3D shows on a press](#choose-what-the-3d-shows-on-a-press) and
+**Cards of the room**. The sections, in this order unless you change
 it, each only when the room has something for it:
 
 1. **Lighting**: a tile per lamp; tap to switch it. A lamp with a dimmer glows as far as its brightness and shows its
@@ -325,7 +326,8 @@ floor, whichever one the panel shows.
 
 ## Customize the panel
 
-1. In the overview, tap the gear beside **Whole home**. For a room, open it and tap the gear at the top of its page.
+1. In the overview, tap the gear beside **Whole home**. For a room, tap its gear, at the top
+   of its page or in **Rooms**, then **Cards of the room**.
 2. The panel turns into a list of its cards, and **Add to panel** slides out beside it.
 3. Reorder: drag a card up or down; with a finger, hold it a moment first. From the keyboard: its handle and ↑ ↓.
 4. Remove: tap × on a card, or drag it onto **Add to panel**. A card with nothing in it now says **Empty now — hidden in
@@ -354,12 +356,17 @@ Home Assistant, so a stray tap never unlocks a door.
 A press on a room turns the 3D to it at an angle Home Twin picks; a press on a lamp or a curtain leaves the 3D as it is. You
 can set your own view for either: the kitchen from the window side, or the TV wall when you press its light.
 
-1. Open **Customize panel** (the gear) on the overview for a room, or on a room's page for the room and its devices.
-2. Open **View on a press** at the top and choose a room or a device. Or tap it in the 3D.
+1. In **Rooms**, press the gear at the end of the room's row; on a room's own page, the gear at its top. A small window opens
+   beside the panel, on a phone under the 3D, and the 3D goes to the room.
+2. Under **You press** choose **The whole room** or one of its devices.
 3. Turn, move and zoom the 3D until it looks right. That makes it **My own view**.
-4. Under **Turns to it** choose which way the home turns there (**Shortest**, **Left** or **Right**), and under **Speed**
-   how fast: **Slow**, **Usual**, **Fast** or **At once**.
-5. **Try it** plays the press. **Save** keeps the view; in the editor ⌘Z (Ctrl+Z) takes it back.
+4. **Turns to it** is which way the home turns there (**Shortest**, **Left** or **Right**), **Speed** is how fast: **Slow**,
+   **Usual**, **Fast** or **At once**.
+5. **Try it** plays the press. **Save** keeps the view; in the editor ⌘Z (Ctrl+Z) takes it back. The cross closes the window
+   with nothing saved.
+
+The gear of a room with a view of its own is green. A robot vacuum has its gear on its own page, and a device on a custom card
+on its tile in **Customize panel**. The gears are there for those who may change the plan.
 
 **Automatic** gives a room the picked angle again. **Stays still** leaves the 3D where it is.
 
@@ -368,11 +375,11 @@ sliders and a curtain's stop leave the 3D alone. If the device is on another flo
 The view belongs to its room: it moves and turns with it on the plan, and goes when the room is deleted.
 
 **The first one is free.** More come with a [package](ai-build.md#packages) of the AI build, for every room and device and for
-good, also after the package ends. A second one asks you to sign in, in the editor's **Preview**; if your account ever had a
+good, also after the package ends. For a second one press **Get a package** and sign in, in the editor's **Preview**; if your account ever had a
 package, it opens at once. To move the free one, first set its room back to **Automatic**, or its device to **Stays still**. What is
 saved works for everyone in the home, with no account.
 
-<!-- picture: View on a press open for the kitchen, My own view chosen, the home turned to the window side -->
+<!-- picture: the window of the kitchen's gear beside the panel, My own view chosen, the home turned to the window side -->
 
 ## Change the order of rooms
 
@@ -407,7 +414,7 @@ closes. The window closes by itself after 3 minutes; another ring keeps it open 
 
 - **Everyone** who can open the dashboard sees the home and uses its controls; Home Assistant's own permissions decide
   what a command may do.
-- **Administrators** also see **Customize panel** and the scenes' **Customize**. What they change is saved in the plan
+- **Administrators** also see **Customize panel**, the rooms' gears and the scenes' **Customize**. What they change is saved in the plan
   in Home Assistant, so every dashboard and card shows it.
 - A card with no home yet says **Your home is not drawn yet**, with **Open the editor** for an administrator.
 

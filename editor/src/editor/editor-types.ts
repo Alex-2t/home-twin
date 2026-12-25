@@ -917,6 +917,8 @@ export type LookEditor = Pick<
 
 /** Sells the package that opens more views for a press than the free one (D-162, press-package.ts). */
 export interface PressPackage {
+  /** Whether the account has had a package; no answer from our server: no. Nothing is shown. */
+  has(): Promise<boolean>;
   /** Whether more may be set up: at once where the account has had a package, else after its window. free: what the free one is of. */
   open(free: string): Promise<boolean>;
 }

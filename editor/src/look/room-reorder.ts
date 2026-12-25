@@ -394,7 +394,8 @@ export function roomReorder(root: ShadowRoot | HTMLElement, host: RoomReorderHos
     const list = found.lane.list();
     const again = list ? itemsOf(found.lane, list).find(item => idOf(item) === id) : undefined;
     if (!again) return;
-    again.focus({preventScroll: true});
+    // a row of “Rooms” holds the room's button beside its gear; a button of the strip is the room itself
+    (again.querySelector('button') ?? again).focus({preventScroll: true});
     again.scrollIntoView({block: 'nearest', inline: 'nearest'});
     host.announce(again, to + 1, items.length);
   });

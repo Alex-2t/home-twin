@@ -7,11 +7,11 @@ import {ADMIN_ONLY_ACTIONS, NOT_ADMIN_CSS} from './roles.ts';
 const LOOK = fs.readFileSync(new URL('../editor/look.ts', import.meta.url), 'utf8');
 const CARD = fs.readFileSync(new URL('../card-main.ts', import.meta.url), 'utf8');
 
-/** The actions of look.ts's click handler whose branch opens a settings editor (openLayout, openScene). */
+/** The actions of look.ts's click handler whose branch opens a settings editor (openLayout, openPress, openScene). */
 function editorActions(): string[] {
   const branches = LOOK.split("a === '").slice(1);
   return branches
-    .filter(branch => /\bopen(Layout|Scene)\(/.test(branch.split("a === '")[0]))
+    .filter(branch => /\bopen(Layout|Press|Scene)\(/.test(branch.split("a === '")[0]))
     .map(branch => branch.slice(0, branch.indexOf("'")));
 }
 
@@ -24,10 +24,11 @@ test('every action that opens a settings editor is hidden from non-administrator
   }
 });
 
-test('the button at the top of a room screen, which turns into “Customize panel”, is hidden by its action', () => {
+test('the button at the top of a room screen, the gear of the room there, is hidden by its action', () => {
   // look.ts gives the round button its action as the screen changes: by class it would stay visible
-  assert.match(LOOK, /end\.dataset\.action = gear \? 'layout-edit' : 'home'/);
-  assert.ok(NOT_ADMIN_CSS.startsWith('[data-action=layout-edit]'));
+  assert.match(LOOK, /if \(isOwn && level === 'room'\) action = 'room-gear';/);
+  assert.match(LOOK, /end\.dataset\.action = action;/);
+  assert.ok(NOT_ADMIN_CSS.includes('[data-action=room-gear]'));
 });
 
 test('the card applies the rules for a user who is not an administrator', () => {

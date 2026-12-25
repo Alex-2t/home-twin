@@ -2278,7 +2278,7 @@ button.ns-row:focus-visible {
   border-top: 1px solid var(--line);
   transition: background 0.15s;
 }
-.room-row:first-child {
+.room-line:first-child .room-row {
   border-top: 0;
 }
 .room-row:hover {
@@ -6892,7 +6892,7 @@ button.mini-tile:hover:not(:disabled) {
    it by a long press). The rooms it passes make way; let go, it glides into
    its place. */
 .room-chip,
-.room-row {
+.room-line {
   position: relative;
   -webkit-touch-callout: none;
   user-select: none;
@@ -6934,14 +6934,14 @@ button.mini-tile:hover:not(:disabled) {
   height: 13px;
 }
 @media (hover: hover) {
-  :is(.room-strip, .room-list):not(.reordering) :is(.room-chip, .room-row):hover .room-grip {
+  :is(.room-strip, .room-list):not(.reordering) :is(.room-chip, .room-line):hover .room-grip {
     opacity: 1;
   }
 }
 :is(.room-strip, .room-list).reordering {
   cursor: grabbing;
 }
-:is(.room-strip, .room-list).reordering :is(.room-chip, .room-row) {
+:is(.room-strip, .room-list).reordering :is(.room-chip, .room-line) {
   transition:
     translate 0.18s ease,
     background 0.2s;
@@ -6958,7 +6958,7 @@ button.mini-tile:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--glow) 50%, transparent);
   box-shadow: 0 10px 24px #273a3533;
 }
-.room-list.reordering .room-row.room-lifted {
+.room-list.reordering .room-line.room-lifted {
   box-shadow:
     0 6px 18px #273a3526,
     inset 0 0 0 1px color-mix(in srgb, var(--glow) 50%, transparent);
