@@ -789,6 +789,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (ed.mode.id !== id && ed.modes.lights.guardLeave?.(() => ed.setMode(id))) return;
     if (ed.tool !== 'select' && ed.mode.id !== id) ed.setTool('select');
     const switchingEnvironment = (ed.mode.id === 'outside') !== (id === 'outside');
+    if (lookUI.isPressing()) lookUI.dropPress();
     ed.mode.leave?.();
     ed.mode = ed.modes[id];
     dropSelection();
@@ -955,6 +956,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   }
   function lookAtPicked(): void {
     clearTimeout(restOverRoom);
+    // the window of a press has the 3D: what is picked is looked at again once it is closed (scene.ts keepView)
+    if (ed.presses.isOpen()) return;
     const opening = pickedOpening()?.id;
     const work = opening ? null : placeOfWork();
     if (work === undefined) return;
@@ -1866,6 +1869,25 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (!ed.island?.active) requestAnimationFrame(() => requestAnimationFrame(() => ed.view.home()));
   };
   const lookUI = createLook(ed, work);
+  ed.presses = {
+    open(target) {
+      const {mode} = ed;
+      const picked = {...ed.sel};
+      // the home in the window is seen as on the dashboard, no floor lit for being picked
+      ed.view.select(null);
+      lookUI.openPress(target, () => {
+        if (ed.mode !== mode) return;
+        // another floor may have been shown in the window, which lets go of what was picked
+        ed.sel = picked;
+        ed.view.select(picked.room ?? null);
+        mode.refresh?.();
+        ed.draw();
+        document.querySelector<HTMLElement>('#ctx [data-press-gear]')?.focus({preventScroll: true});
+      });
+    },
+    isSet: lookUI.isPressSet,
+    isOpen: lookUI.isPressing,
+  };
   // the showcase (?show): the home panel offers nothing that changes the plan, and the editor's tools are hidden (styles.css)
   if (SHOWCASE) {
     const notAdmin = document.createElement('style');
@@ -2599,7 +2621,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   $('side-head').onclick = $('side-chev').onclick = () => ed.toggleSide();
   const floatingOpen = (): boolean => !ui.pinned && !side.hidden && !side.classList.contains('closed');
   function insets3d(): void {
-    if (ed.yardPreview) {
+    if (ed.yardPreview || lookUI.isPressing()) {
       ed.view.setInsets(0);
       return;
     }
@@ -3190,6 +3212,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       !e.ctrlKey &&
       pointerOnPlan &&
       !look &&
+      !lookUI.isPressing() &&
       ed.tool === 'split' &&
       !!ed.mode.flipCut &&
       keyTargetOf(target) !== 'field' &&
@@ -3206,10 +3229,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (!spaceOverPlan && !undoInBanner && !editorKeyAllowed(keyTargetOf(target), e.key)) return;
     // Delete removes what is selected: on a list row that is not the selected one it would remove something else
     if ((e.key === 'Delete' || e.key === 'Backspace') && target.closest?.('.row:not(.sel)')) return;
-    if (look) {
+    // there are no edits in “Preview” and under the window of a press: the editor keys do not work
+    if (look || lookUI.isPressing()) {
       if (e.key === 'Escape') lookUI.esc();
       return;
-    } // there are no edits in “Preview”: the editor keys do not work
+    }
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key.toLowerCase();
     if (mod && /^[zя]$/.test(k)) {
@@ -3278,7 +3302,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // catalog keeps them. They never move the camera: a press a mode takes does not reach the page either.
   function nudgeByKey(e: KeyboardEvent, target: Element): void {
     if (!nudgeKeyAllowed(keyTargetOf(target), target, e.defaultPrevented)) return;
-    if (look || ed.drag || ed.capture) return; // no edits in “Preview”; a drag or a tool has the plan
+    if (look || lookUI.isPressing() || ed.drag || ed.capture) return; // no edits in “Preview”; a drag or a tool has the plan
     const step = nudgeStep(e, mainPane() === '3d' ? cameraAxes() : PLAN_AXES);
     if (!step) return;
     nudgePressedAt = e.timeStamp;
@@ -3350,6 +3374,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (v === look) return;
     // the showcase is Preview only
     if (SHOWCASE && !v) return;
+    if (lookUI.isPressing()) lookUI.dropPress();
     if (v) {
       if (ed.modes.lights.guardLeave?.(() => ed.setLook(true))) return;
       if (ed.mode.id === 'outside') ed.mode.reset?.();

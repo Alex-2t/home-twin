@@ -177,6 +177,9 @@ On the dashboard (the Home Twin panel and card) and in the editor's **Preview**:
   finger sees them for a moment after the tap. A drag that starts on a lamp turns the view. In the whole home's view a
   tap opens the room.
 
+The gear in the panel of a lamp you picked sets [what the 3D shows when the lamp is
+pressed](dashboard.md#choose-what-the-3d-shows-on-a-press).
+
 Skipped lamps and lamps not checked in the setup have no tile. See [The dashboard](dashboard.md) for room tiles, **Turn
 lights off** and scenes.
 

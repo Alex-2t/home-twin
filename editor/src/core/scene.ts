@@ -300,7 +300,7 @@ export interface SceneView {
   getView(): HomeView;
   /** The view the camera is flying to; null: it stands, or is turned by hand. */
   flightTo(): HomeView | null;
-  /** Remembers the view, and whether it was moved by hand; the function returned puts it back, at once. */
+  /** Remembers the view, whether it was moved by hand and what it is close to; the function returned puts it back, at once. */
   keepView(): () => void;
   /** The view as the whole canvas shows it, whatever panel floats over it (a pin's camera: getFrameView). */
   getFrameView(): HomeView;
@@ -4770,12 +4770,23 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     };
   /** Where the camera is, or where it is flying to. */
   const viewAimedAt = (): HomeView => flightTo() ?? getView();
+  /** What is left of a turn by hand stops: it would carry on a view put back. */
+  function stopInertia(): void {
+    const {enableDamping} = controls;
+    // with no damping the controls use up the rest of the turn at once
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = enableDamping;
+  }
   function keepView(): () => void {
     const view = viewAimedAt();
     const wasMoved = userMoved;
+    // the close look a step of the editor took by itself is one again: the way back from it is kept
+    const wasClose = closeUp && {...closeUp};
     return () => {
       tween = null;
-      closeUp = null;
+      closeUp = wasClose;
+      stopInertia();
       applyView(view);
       setMoved(wasMoved);
     };

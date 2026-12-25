@@ -89,6 +89,7 @@ import {replaceAfterRelink} from '../../core/devices.ts';
 import {$, el, esc, find, fmtArea, popover, panelPop, closePop, popClosedAt} from '../ui.ts';
 import type {PopoverItem} from '../ui.ts';
 import {icon} from '../icons.ts';
+import {pressGear} from '../press-gear.ts';
 import {addStairs, asksForStairs, hasStairsTool, stairsAsk} from '../stairs-ui.ts';
 import {FONT, dimLabel, labelAt, pal} from '../draw.ts';
 import {openingsTool} from './openings.ts';
@@ -2736,6 +2737,7 @@ export function roomsMode(ed: Editor): RoomsMode {
       el(`<small>${r.solid ? t('solid') : fmtArea(area(r.polygon))}</small>`),
       ...(r.solid ? [] : [link]),
       more,
+      ...(r.solid ? [] : [pressGear(ed, {room: r.id, device: null})]),
       del,
     );
     const lines = [line];

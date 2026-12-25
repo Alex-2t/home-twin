@@ -15,6 +15,7 @@ import type {PlanHistory} from './history.ts';
 import type {AiPage} from './route.ts';
 import type {PlanVersion, VersionKind} from './versions.ts';
 import type {CustomModels} from './custom-models.ts';
+import type {PressTarget} from './press-views.ts';
 import type {WizardPath} from './wizard-path.ts';
 import type {
   DayNightMode,
@@ -600,6 +601,14 @@ export interface Editor {
   setOutsideLook?(on: boolean): void;
   /** What covers the 3D has changed (Preview's floating floor switch came or went): the model is fitted beside it again. */
   insets3d?(): void;
+  /** What a press on the dashboard does (D-162), set up from a step: the gear in the bar of what is picked (press-gear.ts). */
+  presses: {
+    /** Opens Preview's window of it over the step; closed, the step is as it was. */
+    open(target: PressTarget): void;
+    isSet(target: PressTarget): boolean;
+    /** The window is open: the 3D is lent to it, and the step's own keys and drags wait. */
+    isOpen(): boolean;
+  };
   /** The floors changed (a floor added, renamed or taken away): `next` becomes the plan, as an edit. */
   changeStoreys(next: Plan): void;
   /** The plan photo kept for the floor this plan shows is the one loaded and saved from now on (D-145). */
@@ -940,6 +949,14 @@ export interface LookPanel {
   room(id: string): void;
   /** The room the panel lists under a spot of the 3D (clientX, clientY); null: none there. */
   roomAt(x: number, y: number): string | null;
+  /** Over a step of the editor: the window of what a press does (press-views.ts), alone; closed: it is gone, the 3D as it was. */
+  openPress(target: PressTarget, closed: () => void): void;
+  /** Whether a press on a room or a device has a view of its own. */
+  isPressSet(target: PressTarget): boolean;
+  /** Whether that window is open over a step, or on its way: the 3D is lent to it. */
+  isPressing(): boolean;
+  /** The step is left: the window is gone, with nothing put back but the 3D itself. */
+  dropPress(): void;
 }
 
 /** The home kept from before the plan was started over or replaced, where HA keeps it: its name (none: unnamed), its rooms. */

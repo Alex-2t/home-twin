@@ -292,6 +292,9 @@ or not:
   **Continue**. Tap its name for **Return to dock**. A robot Home Assistant has no state for shows in **Security**
   instead.
 
+The gear in the panel of a device you picked sets [what the 3D shows when the device is
+pressed](dashboard.md#choose-what-the-3d-shows-on-a-press).
+
 ## With Home Assistant
 
 - Fans use `fan.turn_on`, `fan.turn_off` and the controls supported by each entity, including

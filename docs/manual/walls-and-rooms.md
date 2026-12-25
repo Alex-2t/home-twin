@@ -205,6 +205,9 @@ space between two rooms, all as high as the ceiling. Railings, shafts, columns a
 line instead). When a room has a problem, the 3D stops updating and a note at the bottom of the plan says which room,
 for example "“Hall” overlaps “Kitchen” — 3D on hold". Click it to select that room.
 
+The gear in the selected room's panel sets [the angle the 3D shows the room at](dashboard.md#choose-what-the-3d-shows-on-a-press)
+when it is pressed on the dashboard.
+
 ## Good to know
 
 - A room's side lengths and area are those of its outline. The walls' inner faces stand 5 cm inside the outline, so

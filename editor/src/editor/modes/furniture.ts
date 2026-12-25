@@ -42,6 +42,7 @@ import {
   syncRun,
   RUN_MIN,
 } from '../../core/runs.ts';
+import {entityOfItem} from '../../core/devices.ts';
 import {roomAt} from '../../core/plan.ts';
 import {roomKind} from '../../core/overview.ts';
 import {notePlaced} from '../visits.ts';
@@ -55,6 +56,7 @@ import {
 } from '../../core/materials.ts';
 import {$, el, esc, find as findElement, pictureTip, popoverAt, section, tip} from '../ui.ts';
 import {icon} from '../icons.ts';
+import {pressGear} from '../press-gear.ts';
 import {dimLabel, drawRun, furnitureDrawOrder, pal} from '../draw.ts';
 import type {Ring, RunGeo, RunHandles} from '../../core/runs.ts';
 import type {
@@ -957,7 +959,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   const is3dBig = (): boolean => ed.role('3d') === 'main' || ed.role('3d') === 'dock';
   let planBefore: Plan | null = null;
   const pieceDrag = modelDrag<PressedItem>(ed.view, {
-    isOn: () => ed.mode === m && !ed.look() && !ed.bare(),
+    isOn: () => ed.mode === m && !ed.look() && !ed.bare() && !ed.presses.isOpen(),
     at({clientX, clientY}) {
       if (placing?.click || !is3dBig()) return null;
       const hit = ed.view.pick(clientX, clientY);
@@ -1992,6 +1994,9 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         lines.push(ml);
       }
     } else line.append(el(`<small>${t('{0}×{1} cm', cm(f.w), cm(f.d))}</small>`));
+    // a piece Home Assistant knows of: what a press on its device does
+    const entity = entityOfItem(plan(), f);
+    if (entity) line.append(pressGear(ed, {room: roomAt(plan(), [f.x, f.y])?.id ?? null, device: entity}));
     line.append(del);
     ed.showCtx(labelColumn(lines));
   }

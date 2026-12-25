@@ -1126,3 +1126,13 @@ export function replaceAfterRelink(
   }
   return moved;
 }
+
+/** What Home Assistant has a piece of furniture linked to: its device, the switch that powers it, or the entity it shows. */
+export function entityOfItem(
+  plan: Pick<Plan, 'devices' | 'switches'>,
+  item: Pick<FurnitureItem, 'id' | 'displayEntity'>,
+): string | undefined {
+  const device = plan.devices.find(({furn}) => furn === item.id);
+  const powered = plan.switches?.find(({furn}) => furn === item.id);
+  return device?.entity ?? powered?.entity ?? item.displayEntity;
+}

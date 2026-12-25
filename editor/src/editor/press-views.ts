@@ -1,6 +1,7 @@
-// The window of a card's gear in “Customize panel” (D-162): what the 3D does when a room or a device of the card is pressed. The home
-// stands in the window, live: it is turned as it is to be seen, then saved. Also which way it turns there and how fast; “Try it”
-// plays the press. There is no choice between an automatic view and one's own: whatever is changed makes it one's own, “Reset”
+// The window of a gear (D-162): what the 3D does when a room or a device is pressed on the dashboard. A gear stands on each card of
+// “Customize panel” with something to press, on each device of its “Add to panel”, and in the bar of a room or a device picked in a
+// step of the editor (press-gear.ts): one window, one setting. The home stands in the window, live: it is turned as it is to be
+// seen, then saved. Also which way it turns there and how fast; “Try it” plays the press. There is no choice between an automatic view and one's own: whatever is changed makes it one's own, “Reset”
 // gives the automatic one back (the owner, 2026-12-25). What a view is and where it is kept: core/press-view.ts.
 //   Over the rooms stands the home itself (the floor, in a home of several): its home view, the one “Save view” of the editor saves
 // too. It is no press: free as it always was, with no way of the turn and nothing to try.
@@ -45,7 +46,14 @@ export interface PressGroup {
   things: PressThing[];
 }
 
-/** What a gear opens the window for: a card and what is pressed on it. */
+/** What is pressed, as the plan knows it: a room of the floor shown by its id, a device by its entity (a lamp with none: its id). */
+export interface PressTarget {
+  /** null: the room is not known, the device's entity tells it. */
+  room: string | null;
+  device: string | null;
+}
+
+/** What a gear opens the window for: a card and what is pressed on it, a room and its devices. */
 export interface PressScope {
   title: string;
   icon: string;
@@ -60,7 +68,7 @@ export interface PressStage {
   box(): HTMLElement;
   /** The floor the 3D shows by itself; null: the whole home, or the home from outside. */
   floorShown(): string | null;
-  /** Shows a floor, “Customize panel” still open on it, then goes on. */
+  /** Shows a floor under the window, then goes on, unless the window was given up meanwhile. */
   toFloor(floor: string, then: () => void): void;
   /** A room or a device that has a view saved, on whichever card it is. */
   thingOf(saved: SavedPress): PressThing;
@@ -70,10 +78,8 @@ export interface PressStage {
   fly(press: PressView, room: Room): void;
   /** The room set up is outlined on its floor; null: none (a device). */
   outline(room: string | null): void;
-  /** The page shows the home as it was before the window. */
-  flyBack(): void;
-  /** The focus goes back to the gear that opened the window. */
-  focusGear(): void;
+  /** The page shows the home as it was before the window; the focus goes back to the gear that opened it. */
+  leave(): void;
   /** The window has come or gone: the panel moves the 3D into it, or back to the page. */
   placed(): void;
 }
@@ -123,6 +129,9 @@ interface PressTab {
   name: () => string;
   icon: string;
 }
+/** The place in the window the panel moves the 3D into (view-loan.ts). */
+export const HOME_SLOT = 'home';
+
 const TABS: PressTab[] = [{id: 'view', name: () => t('View in 3D'), icon: 'cube'}];
 
 // “Try it”: the home stands for a moment before the press, as it does when one presses.
@@ -397,9 +406,7 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
   function close(): void {
     if (!page) return;
     drop();
-    stage.placed();
-    stage.focusGear();
-    stage.flyBack();
+    stage.leave();
   }
 
   function drop(): void {
@@ -510,7 +517,7 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
     const close = esc(t('Close'));
     const over = 'draft' in open ? hintHtml(open.draft) : refusalHtml(open.refusal);
     return `<header><span class="mini-chip">${icon(scope.icon)}</span><strong>${esc(scope.title)}</strong>${tabsHtml()}<button class="edit-x" data-action="press-cancel" title="${close}" aria-label="${close}">${icon('close')}</button></header>
-      ${thingsHtml(open)}<div class="press-home">${over}</div>${controlsHtml(draft)}`;
+      ${thingsHtml(open)}<div class="press-home"><slot name="${HOME_SLOT}"></slot>${over}</div>${controlsHtml(draft)}`;
   }
 
   /** Draws the window, the focus on the same control and the list where it was. */

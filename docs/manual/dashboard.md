@@ -354,13 +354,19 @@ Home Assistant, so a stray tap never unlocks a door.
 A press on a room turns the 3D to it at an angle Home Twin picks; a press on a lamp or a curtain leaves the 3D as it is. You
 can set your own view for either: the kitchen from the window side, or the TV wall when you press its light.
 
-1. Open **Customize panel** and press the gear on a card, beside its ×. A window opens with your home in it, live; the
-   home on the page behind it stands still meanwhile.
-2. Choose what is pressed in the list on the left (on a phone, in the row above the home): a room in **Rooms**, a lamp, a
-   curtain or an air conditioner in **Lights & climate**, a robot in **Cleaning**.
+1. Press a gear, wherever you are:
+   - in **Customize panel**, on a card, beside its ×: everything that is pressed on the card;
+   - in **Customize panel**, on a device or a scene of **Add to panel**, beside its +: a door, a lock, a sensor too;
+   - in the editor's steps, in the bar of what you picked on the plan, left of the bin (**What a press on the dashboard
+     does**): a room in **Plan**, a lamp in **Lights**, any device in **Devices**, a piece linked to a device in
+     **Furniture**.
+
+   One window opens from all of them, with your home in it, live; the home on the page behind it stands still meanwhile.
+2. Choose what is pressed in the list on the left (on a phone, in the row above the home). The gear of a single thing opens on
+   it, with its room and the room's other devices in the list.
 3. Turn, move and zoom the home until it looks right. From a room you can zoom out until the whole home is seen.
 4. Press **Save**. The window stays open: choose the next one, or close it with ×. A press beside the window closes it too,
-   unless a view you turned is not saved yet.
+   unless a view you turned is not saved yet. In a step the same thing is still picked then.
 
 **Turns to it** is which way the home turns there (**Shortest**, **Left** or **Right**), **Speed** is how fast: **Slow**,
 **Usual**, **Fast** or **At once**. **Try it** plays the press. **Reset** takes your view away at once: a room is shown at the
@@ -370,7 +376,7 @@ picked angle again, a lamp leaves the 3D as it is. In the editor ⌘Z (Ctrl+Z) t
 [home view](3d-view.md#set-the-home-view) that **Save view** in **Sensors** sets. In a home of several floors each floor has its
 own, **Whole floor**. It is always free, does not use up the free view below, and has no turn or speed to choose.
 
-What has a view of its own carries a green dot in the list, and its card's gear is green. A room's own cards (its page's gear)
+What has a view of its own carries a green dot in the list, and its gear is green (in the editor's steps, violet). A room's own cards (its page's gear)
 have the same gears for its lamps, climate, curtains and switches, and so does a custom card for the devices on it. A card with
 nothing to turn to (**Now**, **Scenes**, **Security**, **Statistics**) has no gear.
 
@@ -380,7 +386,7 @@ The view belongs to its room: it moves and turns with it on the plan, and goes w
 
 **The first one is free.** More come with a [package](ai-build.md#packages) of the AI build, for every room and device. Buy it
 once, and all pro features are free for you for good, also after the package ends. For a second one press **Get a package** and
-sign in, in the editor's **Preview**; if your account ever had a package, it opens at once. To move the free one, press
+sign in, in the editor; if your account ever had a package, it opens at once. To move the free one, press
 **Change it**, then **Reset**. What is saved works for everyone in the home, with no account.
 
 <!-- picture: the window of the Rooms card's gear, the kitchen chosen, the home turned to the window side -->

@@ -28,8 +28,8 @@ import {
   storeysOf,
   withStoreyShown,
 } from '../core/storeys.ts';
-import {pressViews} from './press-views.ts';
-import type {PressGroup, PressScope, PressThing} from './press-views.ts';
+import {HOME_SLOT, pressViews} from './press-views.ts';
+import type {PressGroup, PressScope, PressTarget, PressThing} from './press-views.ts';
 import {lendView} from './view-loan.ts';
 import type {ViewLoan} from './view-loan.ts';
 import {switchWithFeedback} from './view-switch.ts';
@@ -467,18 +467,18 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .edit-tile{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:30px;padding:3px 3px 3px 8px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--ink);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .edit-tile[hidden]{display:none}.edit-tile>svg{width:15px;height:15px;color:var(--muted)}.edit-tile>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.edit-tile .edit-x{width:22px;height:22px}
 .layout-tray .edit-tile{background:var(--card)}.edit-card .edit-tile{background:var(--fill)}
-/* The window of a card's gear (press-views.ts). The home in its middle is the 3D itself, moved there (view-loan.ts) but still under
-   the panel: the panel and the dimming are cut out where the window stands (--press-hole, look.ts placePress). */
-:host(.pressing){z-index:45}:host(.pressing) .main,.press-shade{clip-path:var(--press-hole)}
+/* The window of a gear (press-views.ts). The home in its middle is the 3D itself, moved into its slot (view-loan.ts); what is said
+   over the home stands above it. Over a step of the editor (.alone) the panel shows nothing else. */
+:host(.pressing){z-index:45}:host(.alone) .shell>:not(.press-shade,.press-window){display:none}
 .press-shade{position:absolute;inset:0;z-index:20;padding:0;border-radius:0;background:#0009;pointer-events:auto;cursor:default}
-.press-window{position:absolute;inset:0;z-index:21;margin:auto;width:min(1080px,calc(100% - 48px));height:min(720px,calc(100% - 48px));display:grid;grid-template:auto minmax(0,1fr) auto/212px minmax(0,1fr);border-radius:20px;overflow:hidden;color:var(--ink);pointer-events:none;box-shadow:0 0 0 1px var(--line),0 24px 80px #0008}
-.press-shade[hidden],.press-window[hidden]{display:none}.press-window>:not(.press-home){pointer-events:auto;background:var(--card)}
+.press-window{position:absolute;inset:0;z-index:21;margin:auto;width:min(1080px,calc(100% - 48px));height:min(720px,calc(100% - 48px));display:grid;grid-template:auto minmax(0,1fr) auto/212px minmax(0,1fr);border-radius:20px;overflow:hidden;color:var(--ink);background:var(--card);pointer-events:auto;box-shadow:0 0 0 1px var(--line),0 24px 80px #0008}
+.press-shade[hidden],.press-window[hidden]{display:none}
 .press-window header{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border-bottom:1px solid var(--line)}.press-window header strong{flex:0 1 auto;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.press-window header .edit-x{width:34px;height:34px;margin-left:auto}.press-window header .edit-x svg{width:16px;height:16px}
 .press-tabs{display:flex;gap:2px;min-width:0;margin-left:10px;overflow-x:auto;scrollbar-width:none}.press-tabs button{display:flex;align-items:center;gap:7px;flex-shrink:0;min-height:34px;padding:4px 12px;border-radius:10px;background:transparent;color:var(--muted);font-size:12px;font-weight:500}.press-tabs button:hover{color:var(--ink)}.press-tabs button[aria-selected='true']{background:var(--fill-hi);color:var(--ink)}.press-tabs svg{width:15px;height:15px}
 .press-things{grid-row:2/4;display:flex;flex-direction:column;gap:2px;padding:8px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-right:1px solid var(--line)}
 .press-things button{display:flex;align-items:center;gap:9px;flex-shrink:0;min-height:36px;padding:6px 10px;border-radius:10px;background:transparent;color:var(--ink);font-size:12px;line-height:1.25;text-align:left}.press-things button:hover{background:var(--fill)}.press-things button[aria-pressed='true']{background:color-mix(in srgb,var(--green) 22%,transparent)}.press-things button span{flex:1;min-width:0;overflow-wrap:anywhere}.press-things button svg{width:16px;height:16px;flex-shrink:0;color:var(--muted)}
 .press-dot{width:7px;height:7px;flex-shrink:0;border-radius:50%;background:var(--green)}.press-group{margin:10px 10px 4px;font-size:11px;color:var(--muted)}.press-group:first-child{margin-top:4px}
-.press-home{position:relative;display:flex;flex-direction:column;align-items:center;padding:12px}.press-hint{max-width:100%;margin:0;padding:7px 13px;border-radius:12px;background:color-mix(in srgb,var(--card) 90%,transparent);font-size:12px;line-height:1.4;text-align:center}
+.press-home{position:relative;display:flex;flex-direction:column;align-items:center;padding:12px;pointer-events:none}.press-home>slot{pointer-events:auto}.press-home>:not(slot){z-index:1}.press-hint{max-width:100%;margin:0;padding:7px 13px;border-radius:12px;background:color-mix(in srgb,var(--card) 90%,transparent);font-size:12px;line-height:1.4;text-align:center}
 .press-lead{margin:auto;max-width:340px;padding:18px 20px;border-radius:16px;pointer-events:auto;background:var(--card);box-shadow:0 14px 44px #0006;font-size:13px;line-height:1.5;text-align:center;color:var(--muted)}.press-lead b{display:block;margin-bottom:4px;font-size:14px;color:var(--ink)}.press-lead p{margin:0}.press-lead .press-promise{margin-top:6px;color:var(--ink)}.press-lead .press-buttons{justify-content:center;margin-top:14px}
 .press-window footer{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;padding:10px 12px;border-top:1px solid var(--line)}.press-window footer[inert]>*{opacity:.4}
 .press-way{display:flex;gap:8px}.press-way[data-none]{visibility:hidden}.press-menu{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:10px;color:var(--muted)}.press-menu select{min-width:118px;min-height:32px;padding:4px 24px 4px 9px;border:1px solid var(--line);border-radius:9px;appearance:none;-webkit-appearance:none;background:var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") no-repeat right 8px center/11px;color:var(--ink);font:inherit;font-size:12px;text-overflow:ellipsis}
@@ -581,7 +581,7 @@ class Navigation {
   }
 }
 
-/** What the page showed when the window of a card's gear was opened, to be shown again once it is closed. */
+/** What the page showed when the window of a gear was opened, to be shown again once it is closed. */
 interface PressFrom {
   /** null: the whole home, or the home from outside. */
   floor: string | null;
@@ -592,6 +592,10 @@ interface PressFrom {
   putViewBack: () => void;
   /** The 3D in the window, its picture on the page. */
   home: ViewLoan;
+  /** The window was closed: the page is on its way back to what it was. */
+  isLeaving: boolean;
+  /** The page is as it was before the window. */
+  closed: () => void;
 }
 
 export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
@@ -2151,9 +2155,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     $('.sidebar').scrollTop = y;
     tray();
   }
-  // The window of a card's gear in “Customize panel” (D-162, press-views.ts).
-  // The card whose gear opened it.
-  let pressCard = '';
+  // The window of a gear (D-162, press-views.ts): of a card and of a device in “Customize panel”, of what is picked in a step of the
+  // editor. Over a step the panel itself is not shown: only the window is (.alone).
   // What the page showed when the window was opened, and shows again once it is closed; null: nothing is lent to the window.
   let pressFrom: PressFrom | null = null;
   // The floor the window asked for last is shown, or was not to be.
@@ -2168,7 +2171,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       showForPress(
         nameOfFloor(floor),
         () => showFloor(floor),
-        () => lay && pressFrom === from && then(),
+        () => pressFrom === from && !from?.isLeaving && then(),
       );
     },
     thingOf: ({floor, room, device}) =>
@@ -2180,21 +2183,15 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       else flyToRoom(shown);
     },
     fly: flyAsSaved,
-    flyBack: leavePress,
-    focusGear() {
-      // its colour may be another now
-      if (lay) layoutEditor();
-      ed.view.setOutline?.(cur());
-      const gear = $$('[data-action="card-gear"]').find(({dataset}) => dataset.id === pressCard);
-      gear?.focus({preventScroll: true});
-    },
+    leave: leavePress,
     outline: room => ed.view.setOutline?.(room),
     placed: placePress,
   });
   // The window is closed, or no longer to come: under its picture the page gets back the floor and the camera it had, so nothing is
   // seen to move. A floor on its way is waited for.
   function leavePress(): void {
-    if (!pressFrom) return;
+    if (!pressFrom || pressFrom.isLeaving) return;
+    pressFrom.isLeaving = true;
     presses.drop();
     placePress();
     void pressFloorShown.then(backFromPress);
@@ -2207,16 +2204,19 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     showForPress(name, from.show, () => pressFrom === from && showAsBefore(from));
   }
   const homeViewText = (): string => JSON.stringify(ed.plan.view ?? null);
-  function showAsBefore({floor, homeView, putViewBack, home}: PressFrom): void {
+  function showAsBefore({floor, homeView, putViewBack, home, closed}: PressFrom): void {
     // the readings of the room opened come back to the wall they were on; the flight itself is not to be
     const room = planRoom(cur() ?? '');
     if (room) flyToRoom(room);
     else ed.setRoomView?.(null);
+    ed.view.setOutline?.(cur());
+    pressFrom = null;
+    ed.insets3d?.();
     putViewBack();
     home.end();
-    pressFrom = null;
     // the home was given another view in the window: the overview goes to it
-    if (!room && floor !== null && homeViewText() !== homeView) ed.view.home();
+    if (on && !room && floor !== null && homeViewText() !== homeView) ed.view.home();
+    closed();
   }
   // The panel goes elsewhere, and the camera with it: the window is gone, the 3D is the page's again.
   function dropPress(): void {
@@ -2229,22 +2229,23 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   const nameOfFloor = (floor: string): string => storeysOf(ed.plan).find(({id}) => id === floor)?.name ?? '';
   // The 3D shows another floor or the whole home under the window; the panel stays where it is, its layout being changed too.
   function showForPress(name: string, show: () => void, then: () => void): void {
+    const from = pressFrom;
     const change = (): void => {
       ed.setRoomView?.(null);
       ed.view.setOutline?.(null);
       show();
     };
     pressFloorShown = switchWithFeedback(ed, wait, name, () => {
-      if (!on) return;
+      // the panel went elsewhere meanwhile
+      if (!from || pressFrom !== from) return;
       if (ed.batchView) ed.batchView(change);
       else change();
       render();
       requestAnimationFrame(() => requestAnimationFrame(then));
     });
   }
-  function openPress(card: string): void {
-    const shown = lay?.cards.find(({id}) => id === card);
-    const scope = shown && pressScope(shown);
+  // closed: the window is gone again, and the page as it was.
+  function openPress(scope: PressScope | null, closed: () => void): void {
     // the last window's floor is still coming back, or another one is coming
     if (!scope || pressFrom || !wait.hidden) return;
     // a view is set up from above
@@ -2253,7 +2254,6 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       ed.view.inside.leave(false);
     }
     if (round) endRound();
-    pressCard = card;
     const floor = pressFloor();
     const show =
       floor !== null
@@ -2266,36 +2266,37 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       show,
       homeView: homeViewText(),
       putViewBack: ed.view.keepView(),
-      home: lendView(ed.view),
+      home: lendView(ed.view, host, HOME_SLOT),
+      isLeaving: false,
+      closed,
     };
+    // over a step the panel was not drawn: its colours may be of another time
+    theme();
     presses.open(scope);
   }
-  // Dims and cuts out what is round the window, and moves the 3D into its middle; closed, the 3D is back on the page.
+  // From a gear of “Customize panel”: once the window is closed the gear has the focus again. Its colour may be another then.
+  function openPressFrom(gear: HTMLElement, scope: PressScope | null): void {
+    const {action = '', id = ''} = gear.dataset;
+    openPress(scope, () => {
+      if (!lay) return;
+      layoutEditor();
+      const same = $$(`[data-action="${action}"]`).find(({dataset}) => dataset.id === id);
+      same?.focus({preventScroll: true});
+    });
+  }
+  // Dims what is round the window and moves the 3D into it; closed, the 3D is back on the page.
   function placePress(): void {
     const isOpen = presses.isOpen();
-    const frame = $('.press-window');
-    frame.hidden = !isOpen;
+    $('.press-window').hidden = !isOpen;
     $('.press-shade').hidden = !isOpen;
     $('.main').inert = isOpen;
+    host.hidden = !on && !isOpen;
     host.classList.toggle('pressing', isOpen);
-    if (isOpen) {
-      const page = $('.shell').getBoundingClientRect();
-      const hole = frame.getBoundingClientRect();
-      const corner = parseFloat(getComputedStyle(frame).borderRadius);
-      const arc = (x: number, y: number): string => `a${corner} ${corner} 0 0 1 ${x * corner} ${y * corner}`;
-      const across = hole.width - 2 * corner;
-      const down = hole.height - 2 * corner;
-      const around = `M0 0H${page.width}V${page.height}H0Z`;
-      const start = `M${hole.left - page.left + corner} ${hole.top - page.top}`;
-      const inside = `${start}h${across}${arc(1, 1)}v${down}${arc(-1, 1)}h${-across}${arc(-1, -1)}v${-down}${arc(1, -1)}Z`;
-      $('.shell').style.setProperty('--press-hole', `path(evenodd,'${around}${inside}')`);
-      pressFrom?.home.place($('.press-home').getBoundingClientRect());
-    } else pressFrom?.home.cover();
+    host.classList.toggle('alone', isOpen && !on);
+    if (isOpen) pressFrom?.home.give();
+    else pressFrom?.home.cover();
     ed.insets3d?.();
   }
-  const pressSizes = new ResizeObserver(() => presses.isOpen() && placePress());
-  pressSizes.observe($('.press-window'));
-  pressSizes.observe($('.shell'));
 
   // A room as the window knows it, whichever floor is shown: `floor|room`.
   const onFloor = (id: string): string => (id.includes('|') ? id : `${shownStorey(ed.plan).id}|${id}`);
@@ -2369,6 +2370,45 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       moves: false,
     };
   }
+  // The room of a thing with what is pressed in it, the room itself first; others: more of it that the panel's own cards do not
+  // have. A thing of no room is there with the others alone.
+  function roomScope(first: PressThing, known: PressThing[], others: PressThing[] = []): PressScope {
+    const [floor, id] = first.room?.split('|') ?? [];
+    const own =
+      id === undefined ? [] : [roomThing(floor, id), ...known.filter(({room}) => room === first.room)];
+    const things = [...own];
+    for (const thing of [...others, first])
+      if (!things.some(({device}) => device === thing.device)) things.push(thing);
+    const [room] = own;
+    return {
+      title: room?.name ?? t('No room'),
+      icon: room?.icon ?? first.icon,
+      groups: [{name: '', things}],
+      // the room itself is another object here than the one asked for
+      first: things.find(({device}) => device === first.device)!,
+    };
+  }
+  // The same for what is picked in a step of the editor.
+  function targetScope({room, device}: PressTarget): PressScope {
+    const known = knownThings();
+    const {id: floor} = shownStorey(ed.plan);
+    if (device === null) return roomScope(roomThing(floor, room ?? ''), known);
+    const thing = deviceThing(device, known);
+    // a device the panel does not list and Home Assistant gives no room stands in the room it was picked in
+    return roomScope(thing.room || !room ? thing : {...thing, room: `${floor}|${room}`}, known);
+  }
+  // The same for a device of “Add to panel”: with everything the list has in its room.
+  function trayScope(entity: string): PressScope {
+    const known = knownThings();
+    const area = favItems().get(entity)?.area;
+    const room = roomOfArea(ed.plan, area)?.id;
+    const sameRoom = trayItems().filter(item => roomOfArea(ed.plan, item.area)?.id === room);
+    return roomScope(
+      deviceThing(entity, known),
+      known,
+      sameRoom.map(item => deviceThing(item.entity, known)),
+    );
+  }
   // What is pressed on a card, for its gear's window; null: nothing that the 3D could answer.
   function pressScope(card: PanelCard): PressScope | null {
     const groups = pressGroups(card).filter(({things}) => things.length > 0);
@@ -2411,17 +2451,28 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   // shade: removed built-in cards and a new “Favorites”, below — HA entities by plan room (those already on the panel are not shown;
   // in room settings the room's devices come first)
+  // The devices and scenes of the list, those on no card of one's own, by name.
+  function trayItems(): FavItem[] {
+    // it runs only while “Customize panel” is open
+    const used = new Set(lay!.cards.filter(isFav).flatMap(card => card.entities));
+    return [...favItems().values()]
+      .filter(item => !used.has(item.entity))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+  }
+  // The gear of a device in the list: the same window as its card's gear opens, on this device.
+  function trayGear(item: FavItem, isSet: boolean): string {
+    const label = t('What a press on the dashboard does');
+    return `<button class="edit-x${isSet ? ' set' : ''}" data-action="tray-gear" data-id="${escape(item.entity)}" aria-label="${escape(`${item.name}: ${label}`)}" title="${escape(label)}">${icon('gear')}</button>`;
+  }
   function tray(): void {
     // it runs only while “Customize panel” is open
     const draft = lay!;
     const box = $('.layout-tray');
     const y = box.scrollTop;
-    const used = new Set(draft.cards.filter(isFav).flatMap(c => c.entities));
     const roomOf = (x: FavItem): Room | null => roomOfArea(ed.plan, x.area);
+    const withView = new Set(savedPresses(ed.plan).map(({device}) => device));
     const groups = new Map<string, {name: string; list: FavItem[]}>();
-    for (const x of [...favItems().values()]
-      .filter(x => !used.has(x.entity))
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}))) {
+    for (const x of trayItems()) {
       const r = roomOf(x);
       const k = r?.id || '';
       if (!groups.has(k))
@@ -2454,7 +2505,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
             return `<div class="tray-group" data-q="${escape(g.name.toLowerCase())}"><div class="tray-group-name">${escape(g.name)}</div><div class="tray-tiles">${g.list
               .map(
                 x =>
-                  `<span class="edit-tile" data-drag="entity" data-id="${escape(x.entity)}" data-q="${escape((x.name + ' ' + x.entity + ' ' + g.name).toLowerCase())}">${icon(favView(x, {state: 'off', attributes: {}}).icon)}<span>${escape(x.name)}</span>${plusBtn('tray-add-entity', x.entity, t('Add: {0}', x.name))}</span>`,
+                  `<span class="edit-tile" data-drag="entity" data-id="${escape(x.entity)}" data-q="${escape((x.name + ' ' + x.entity + ' ' + g.name).toLowerCase())}">${icon(favView(x, {state: 'off', attributes: {}}).icon)}<span>${escape(x.name)}</span>${trayGear(x, withView.has(x.entity))}${plusBtn('tray-add-entity', x.entity, t('Add: {0}', x.name))}</span>`,
               )
               .join('')}</div></div>`;
           })
@@ -4707,7 +4758,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const {action: a, id, room} = b.dataset as DOMStringMap & {id: string; room: string};
     if (a === 'room') selectRoom(room);
     else if (a?.startsWith('press-')) presses.act(a, b);
-    else if (a === 'card-gear') openPress(id);
+    else if (a === 'card-gear') {
+      // the gear stands on a card of “Customize panel”
+      openPressFrom(b, pressScope(lay!.cards.find(card => card.id === id)!));
+    } else if (a === 'tray-gear') openPressFrom(b, trayScope(id));
     else if (a === 'back') {
       if (lay) closeLayout();
       else if (editing) closeEditor();
@@ -5282,6 +5336,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         presses.close();
         return true;
       }
+      // over a step the window may still be on its way, its floor first
+      if (pressFrom && !on) {
+        leavePress();
+        return true;
+      }
       if (lay) {
         closeLayout();
         return true;
@@ -5310,7 +5369,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     },
     // what covers the 3D: the glass panel on the right (landscape screen) or the panel below the model (narrow, portrait)
     insets() {
-      // in the window of a card's gear nothing covers it
+      // in the window of a gear nothing covers it
       if (!on || presses.isOpen()) return {right: 0, bottom: 0};
       const map = $('.map-card');
       const hr = host.getBoundingClientRect();
@@ -5334,5 +5393,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       if (on) selectRoom(id);
     },
     roomAt: (x, y) => (on ? roomUnder(x, y) : null),
+    openPress: (target, closed) => openPress(targetScope(target), closed),
+    isPressSet: ({room, device}) =>
+      device === null ? !!planRoom(room ?? '')?.press : !!devicePress(ed.plan, device),
+    isPressing: () => pressFrom !== null && !on,
+    dropPress,
   };
 }

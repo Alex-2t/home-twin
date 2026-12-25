@@ -59,6 +59,7 @@ import {byId, zOf} from '../../core/catalog.ts';
 import {fitNewItem} from '../../core/ceiling.ts';
 import {corners, snapToWall} from '../../core/layout.ts';
 import {$, closePop, el, esc, panelPop, section} from '../ui.ts';
+import {pressGear} from '../press-gear.ts';
 import {tryButton} from '../try-opening.ts';
 import {pressHold} from '../../look/press-hold.ts';
 import {icon, iconD} from '../icons.ts';
@@ -892,7 +893,7 @@ export function devicesMode(ed: Editor): DevicesMode {
     if (appliance(d) || split(d)) line.append(modelChip(d));
     line.append(el('<span class="sep"></span>'));
     if (rec.opening && kind(d) === 'contact') line.append(tryButton(ed, rec.opening));
-    line.append(del);
+    line.append(gearOf(d, spotOf(rec)), del);
     ed.showCtx([line]);
   }
   // A switch on its item: its name and state, what it powers (a chip: the choice), and taking it off the item.
@@ -909,8 +910,13 @@ export function devicesMode(ed: Editor): DevicesMode {
       sel().device = null;
       ed.commit();
     };
-    line.append(chip, el('<span class="sep"></span>'), off);
+    line.append(chip, el('<span class="sep"></span>'), gearOf(d, switchSpotOf(d.entity)), off);
     ed.showCtx([line]);
+  }
+  /** What a press on the device does; spot: where it stands, for one whose room Home Assistant does not know. */
+  function gearOf({entity}: HaDevice, spot: Point | null): HTMLElement {
+    const room = spot && floorAt(spot);
+    return pressGear(ed, {room: room?.id ?? null, device: entity});
   }
 
   function modelChip(device: HaDevice): HTMLButtonElement {

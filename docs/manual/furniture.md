@@ -366,6 +366,8 @@ its size, colour, type and pattern. On the plan, pieces are bright in **Furnitur
 - A piece whose top is higher than 150 cm hides while its back is to the camera, as the wall behind it does, so a
   wardrobe does not block the room. A built-in wardrobe or wall cabinets hide wall by wall. A staircase and a car do
   not.
+- A piece linked to a device has a gear in its panel: it sets [what the 3D shows when the device is
+  pressed](dashboard.md#choose-what-the-3d-shows-on-a-press).
 
 ## With Home Assistant
 

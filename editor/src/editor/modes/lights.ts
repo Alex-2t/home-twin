@@ -54,6 +54,7 @@ import {makeLampOfSwitch, noteOf, offeredAsLight, tellSwitch} from '../../core/s
 import {haBacklights} from '../ha.ts';
 import {giveSeenBack, isSeenLamp} from '../../core/seen-lamps.ts';
 import {moved, slideAlongWall} from '../nudge.ts';
+import {pressGear} from '../press-gear.ts';
 import {lightsWithNoRoom, pickedCell as cellOfPicked, roomUnder} from '../lamp-room.ts';
 import type {PickedRoom} from '../lamp-room.ts';
 import {$, el, esc, fmtArea, parseLen, scrollRow, section, tip, tipHide} from '../ui.ts';
@@ -1540,7 +1541,7 @@ export function lightsMode(ed: Editor): LightsMode {
       `<button class="ib bad" title="${esc(gone ? t('Delete') : t('Remove from plan'))}">${icon('trash', 15)}</button>`,
     );
     d.onclick = () => (gone ? deleteLamp(L) : unplace(L));
-    line.append(c, d);
+    line.append(c, pressGear(ed, {room: L.room ?? null, device: L.entity ?? L.id}), d);
     if (merging && cell && wizOn()) return [line, ...mergeLines(L, cell)];
     const lines = [line, formTiles(L)];
     const f = formFor(L);

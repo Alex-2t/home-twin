@@ -18,6 +18,7 @@ import {
   shareStackedCovers,
   replaceAfterRelink,
   coverSpotsIn,
+  entityOfItem,
 } from './devices.ts';
 import {emptyPlan, migrate, removeRoom} from './plan.ts';
 import type {HaDevice, HassEntityState, Plan} from './types.ts';
@@ -833,4 +834,18 @@ test('a fan can change models without losing a user model or taking a switch’s
   assert.deepEqual(home.furniture, [other]);
   unplace(home, recOf(home, fan.entity)!);
   assert.deepEqual(home.furniture, [other]);
+});
+
+test('what a piece of furniture is linked to: its device, else the switch that powers it, else the entity it shows', () => {
+  const devices = [{id: 'd1', entity: 'climate.bedroom', furn: 'aircon'}];
+  const switches = [
+    {entity: 'switch.kettle', furn: 'kettle'},
+    {entity: 'switch.hood', furn: 'aircon'},
+  ];
+  const linked = {devices, switches};
+  assert.equal(entityOfItem(linked, {id: 'aircon', displayEntity: 'sensor.bedroom'}), 'climate.bedroom');
+  assert.equal(entityOfItem(linked, {id: 'kettle'}), 'switch.kettle');
+  assert.equal(entityOfItem(linked, {id: 'display', displayEntity: 'sensor.bedroom'}), 'sensor.bedroom');
+  assert.equal(entityOfItem(linked, {id: 'sofa'}), undefined);
+  assert.equal(entityOfItem({devices: []}, {id: 'kettle'}), undefined);
 });
