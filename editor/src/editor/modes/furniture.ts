@@ -937,6 +937,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   const cardDrag = listDrag<Placing>({
     start(entry) {
       placing = {...entry};
+      makeRoom();
     },
     move: (_entry, pointer) => carry(pointer),
     drop: putCarried,
@@ -1001,6 +1002,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   m.cancelCarried = () => cardDrag.cancel() || pieceDrag.cancel();
   m.leave = () => {
     putAway();
+    makeRoom();
     furnishedRoom = null;
     ed.furnHover = null;
     ed.furnAlso = null;
@@ -1035,13 +1037,29 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   let tilesScroll = 0;
   // "Popular" shows its first rows until "N more" is pressed.
   let popularWhole = false;
+  // On a phone the catalog lies over the plan: out of the way while a card is carried or waits for its place, back after.
+  const makeRoom = (): void => {
+    $('side').classList.toggle('aside', !!placing && ed.mode === m);
+  };
   m.refresh = () => {
     if (ed.mode !== m) return;
     // Undo can replace the source even when the floor and item id are unchanged.
     const source = placing?.home?.source;
     if (source && find(source.id) !== source) putAway();
-    $('tools').innerHTML = '';
-    $('tools').appendChild(ed.selectButton());
+    makeRoom();
+    const tools = $('tools');
+    tools.innerHTML = '';
+    tools.appendChild(ed.selectButton());
+    if (placing?.click) {
+      tools.appendChild(el(`<span class="hint">${esc(t('Click the plan to place the item.'))}</span>`));
+      const cancel = el<HTMLButtonElement>(`<button class="soft">${esc(t('Cancel'))}</button>`);
+      cancel.onclick = () => {
+        putAway();
+        m.refresh();
+        ed.draw();
+      };
+      tools.appendChild(cancel);
+    }
     const side = $('side-body');
     side.innerHTML = '';
     ed.sideHead(t('Catalog'), plan().furniture.length ? t('{0} placed', plan().furniture.length) : '');

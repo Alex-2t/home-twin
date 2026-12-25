@@ -36,6 +36,8 @@ const P: Record<string, string> = {
   columns: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>',
   window:
     '<rect width="18" height="18" x="3" y="3" rx="2"/><rect width="8" height="6" x="11" y="13" rx="1"/>',
+  // a window of the home, in paths: the plan draws it too (iconD)
+  pane: '<path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M12 3v18"/><path d="M3 12h18"/>',
   hide: '<path d="M5 12h14"/>',
   box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
   trees:

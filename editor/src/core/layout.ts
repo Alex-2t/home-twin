@@ -1,7 +1,17 @@
 // Placement rules for furniture and lights: snapping to walls, overlap checks. No three.js.
 import {t} from '../i18n/i18n.ts';
 import pc from 'polygon-clipping';
-import {WALL, area, labelPoint, openingCoords, openingOut, pointIn, centroid, poly} from './geometry.ts';
+import {
+  WALL,
+  area,
+  buildPlan2d,
+  labelPoint,
+  openingCoords,
+  openingOut,
+  pointIn,
+  centroid,
+  poly,
+} from './geometry.ts';
 import {isWallAcross, joinedAcrossBorders, spaceRings} from './open-plan.ts';
 import {roomWalls, roomAt, uniqueName, swingOf, zoneParts} from './plan.ts';
 import {isGarageDoor} from './garage-door.ts';
@@ -10,6 +20,7 @@ import {isRun, runGeo} from './runs.ts';
 import {giveSeenBack} from './seen-lamps.ts';
 import {partBoxes} from './part-bounds.ts';
 import {hasClosedSteps, stairSlices, stairSteps} from './stairs.ts';
+import {dwellingOf, shownStorey} from './storeys.ts';
 import type {StairStep} from './stairs.ts';
 import type {
   CatalogEntry,
@@ -390,6 +401,9 @@ export const tuck = (f: FurnitureItem, g: FurnitureItem): boolean | number | und
     (U(f) && T(g) && u(f) <= t(g) - 0.03 && deep(f, g)) || (U(g) && T(f) && u(g) <= t(f) - 0.03 && deep(g, f))
   );
 }; // table as a number: the tabletop height (a dressing table has a mirror above it)
+/** Whether one of the two belongs inside the other (the catalog's `within`): a shower set in its shower or over a bath. */
+const belongsInside = (f: FurnitureItem, g: FurnitureItem): boolean =>
+  !!entryOf(f)?.within?.includes(g.model || '') || !!entryOf(g)?.within?.includes(f.model || '');
 /** How far two things may reach into each other and still only touch, metres. */
 const TOUCHING = 0.005;
 /** An item's outlines on the plan, 1 cm in: its rectangles, or a built-in run's along each wall. */
@@ -578,6 +592,14 @@ export function allFurnitureProblems(plan: Plan): Map<string, Set<string>> {
   );
 }
 
+/** The catalog's things that may stand out of doors (catalog.ts cat). */
+const OUTDOOR_CATEGORY = 'Garage & outdoor';
+
+/** Whether a thing stands beside the home: a lamp post, a bench or a car outside every room. */
+export function isBesideHome(plan: Plan, f: FurnitureItem): boolean {
+  return entryOf(f)?.cat === OUTDOOR_CATEGORY && !roomAt(plan, [f.x, f.y]);
+}
+
 interface FurnitureProblem {
   /** What it is about: 'wall', or the door's or the other thing's id. */
   about: string;
@@ -607,12 +629,21 @@ function furnitureProblems(plan: Plan): [FurnitureItem, Generator<FurnitureProbl
     const outlines = rings;
     return point => outlines.filter(ring => pointIn(point, ring)).length % 2 === 1;
   };
+  // Around a house there is ground: a lamp post or a bench stands there clear of the walls. Upstairs, and round a flat,
+  // there is none. The house with its walls is worked out only when such a thing is met.
+  const hasGround = (!!plan.yard || dwellingOf(plan) === 'house') && shownStorey(plan).level === 0;
+  let house: MultiPolygon | null = null;
+  const onGround = (f: FurnitureItem): boolean => {
+    if (!hasGround || !isBesideHome(plan, f)) return false;
+    house ??= buildPlan2d(plan.rooms, []).footprint;
+    return footRects(f, 0.02).every(part => !pc.intersection(house!, poly(part)).length);
+  };
   // a built-in wardrobe's shape follows the wall faces, so it never goes into a wall; no shape means there is no room for it
   const inWall = (f: FurnitureItem, i: number): boolean => {
     if (isRun(f)) return !C[i].length;
     if (isStairs(f)) return !inRooms(f);
     const room = roomAt(plan, [f.x, f.y]);
-    if (!room) return true;
+    if (!room) return !onGround(f);
     // with no wall to the next room a thing may stand across the border (open-plan.ts), but not across a wall the two still have
     const parts = footRects(f, 0.02);
     if (parts.flat().every(point => pointIn(point, room.polygon))) return false;
@@ -631,7 +662,7 @@ function furnitureProblems(plan: Plan): [FurnitureItem, Generator<FurnitureProbl
     if (soft(f)) return; // curtains hang in front of furniture and in front of a balcony door
     for (const door of blockedDoors(plan, f)) yield {about: door.id, text: t('blocks a door')};
     for (const [k, g] of F.entries()) {
-      if (k === i || soft(g) || tuck(f, g) || !meet(i, k)) continue;
+      if (k === i || soft(g) || tuck(f, g) || belongsInside(f, g) || !meet(i, k)) continue;
       yield {about: g.id, text: t('overlaps “{0}”', nameOf(g))};
     }
   }

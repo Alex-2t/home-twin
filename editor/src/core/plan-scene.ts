@@ -3,7 +3,7 @@ import {STOREY_SLAB, buildPlan2d, ceilingOf, openingCoords, pointIn, validate} f
 import {mowerPass} from './mower.ts';
 import {wallDefaults} from './plan.ts';
 import {shownStorey, storeyAsPlan, storeysOf} from './storeys.ts';
-import type {LowerStorey, StoreyWindows} from './scene.ts';
+import type {LowerStorey, StoreyOpenings} from './scene.ts';
 import {isRun, runGeo} from './runs.ts';
 import {layoutSensors} from './sensors.ts';
 import {sideWall, wallBase} from './surfaces.ts';
@@ -240,6 +240,7 @@ export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): 
               id: facts.id,
               rooms,
               items: planFurniture(storey, {open: new Map()}).filter(item => !isStairs(item)),
+              doorLooks: walls.looks,
               ...(apart
                 ? {
                     apart: {
@@ -295,14 +296,17 @@ export function litRoomsBelow(plan: Plan, lampOn: (lamp: PlanLight) => boolean):
 }
 
 /**
- * The windows with a window sensor (D-152) of the floors under the one shown, open or shut (scene.ts setBelowWindows): the
- * whole home seen at once draws them as the floor shown's.
+ * What moves in the openings of the floors under the one shown, as Home Assistant says (scene.ts setBelowOpenings): the windows
+ * and the doors with a sensor (D-152, D-149) and the garage doors. The whole home seen at once draws them as the floor shown's.
  */
-export function windowsBelow(plan: Plan, ha: Parameters<typeof liveScene>[1]): StoreyWindows[] {
+export function openingsBelow(plan: Plan, ha: Parameters<typeof liveScene>[1]): StoreyOpenings[] {
   const shown = shownStorey(plan);
   return storeysOf(plan)
     .filter(storey => storey.level < shown.level)
-    .map(({id}) => ({floor: id, windows: liveScene(storeyAsPlan(plan, id), ha).windows}));
+    .map(({id}) => {
+      const {windows, doors, garages} = liveScene(storeyAsPlan(plan, id), ha);
+      return {floor: id, windows, doors, garages};
+    });
 }
 
 /** What lowerStoreys reads: the 3D view builds the floors under the one shown again only when it changes. */

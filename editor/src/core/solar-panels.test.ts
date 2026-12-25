@@ -173,6 +173,16 @@ test('a new block has its kind and as many units as is usual for it; the usual p
   for (const unknown of ['panel', 'toString', '', null, 3]) assert.equal(isSolarBlockKind(unknown), false);
 });
 
+test('a new block with little room beside another is a whole rectangle, with no panel on its own', () => {
+  const shapes = [onePlane(0.5)];
+  const first: SolarBlock = {at: [5, 3], rows: 2, perRow: 3, turn: 1};
+  const block = newSolarBlock(shapes, {blocks: [first]});
+  assert.ok(block);
+  const added = laidSolar(shapes, {blocks: [first, block]})[1];
+  assert.equal(added.panels.length, block.rows * block.perRow);
+  assert.ok(added.panels.length >= 4, `${added.panels.length} panels`);
+});
+
 test('tubes, and collectors with a tank, stay the right way up however the block is turned', () => {
   for (const kind of ['tubes', 'plateTank', 'tubesTank'] as const) {
     const {width, length} = SOLAR_UNITS[kind];

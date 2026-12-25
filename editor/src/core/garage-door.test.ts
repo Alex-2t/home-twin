@@ -1,6 +1,7 @@
 // Garage doors (D-148): the door's shape across its wall, its sections shut and open, and how the drawn door follows HA.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import {
   GARAGE_DOOR,
   CATCH_UP_MS,
@@ -17,7 +18,8 @@ import {
   turnGarageDoor,
 } from './garage-door.ts';
 import type {GarageDoorMotion, GarageDoorShape} from './garage-door.ts';
-import type {Opening} from './types.ts';
+import {drivenGarageDoors} from './garage-driver.ts';
+import type {Opening, Outline, PlacedOpening, Room} from './types.ts';
 
 const CLOSE = 1e-9;
 const near = (actual: number, expected: number, tolerance = 1e-6): void =>
@@ -195,4 +197,51 @@ test('a slow tablet’s frame is cut into steps as long as the time gone, so its
   const slow = stoppedAt(4);
   assert.ok(smooth != null && slow != null);
   assert.ok(Math.abs(slow - smooth) <= 250, `${slow} vs ${smooth}`);
+});
+
+test('a floor’s garage doors: shut in their facade when built, up under the ceiling when Home Assistant says so', () => {
+  const opening = {
+    id: 'car',
+    kind: 'door',
+    garage: true,
+    a: [0.5, 0],
+    b: [3, 0],
+    bottom: 0,
+    top: 2.1,
+    at: {room: 'garage', edge: 0, s0: 0.5, s1: 3, d: 0},
+  } as unknown as PlacedOpening;
+  const outline: Outline = [
+    [0, 0],
+    [4, 0],
+    [4, 6],
+    [0, 6],
+  ];
+  const home = new THREE.Group();
+  const facade = new THREE.Group();
+  const named = new Set<string>();
+  const garages = drivenGarageDoors((_part, id) => named.add(id));
+  const highest = (group: THREE.Object3D): number => new THREE.Box3().setFromObject(group).max.y;
+  garages.rebuild(
+    {
+      rooms: [{id: 'garage', name: 'Garage', polygon: outline} as Room],
+      openings: [opening],
+      home,
+      facadeOf: () => facade,
+      lookOf: () => null,
+      faceOf: () => 0.05,
+      isClear: () => true,
+      stillPane: () => undefined,
+      glass: new THREE.MeshStandardMaterial(),
+    },
+    2.7,
+  );
+  assert.deepEqual([...named], ['car']);
+  assert.ok(highest(facade) > 2, 'shut: the sections fill the opening');
+  // first told: where it is, at once; then it glides there
+  assert.equal(garages.setStates([{opening: 'car', open: 0}], false), false);
+  assert.equal(garages.setStates([{opening: 'car', open: 1}], false), true);
+  // a second one while it is on its way is not a new beginning
+  assert.equal(garages.setStates([{opening: 'car', open: 1}], false), false);
+  garages.setStates([{opening: 'car', open: 1}], true);
+  assert.equal(garages.step(), false, 'with reduced motion it is there already');
 });

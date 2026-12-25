@@ -47,6 +47,7 @@ interface Carried<Item> {
   id: number;
   x: number;
   y: number;
+  finger: boolean;
   moving: boolean;
   hold?: ReturnType<typeof setTimeout>;
 }
@@ -93,7 +94,12 @@ export function listDrag<Item>(
   const moved = (event: PointerEvent): void => {
     if (!carried || event.pointerId !== carried.id) return;
     if (!carried.moving) {
-      if (Math.hypot(event.clientX - carried.x, event.clientY - carried.y) < LIST_DRAG_SLOP) return;
+      const across = Math.abs(event.clientX - carried.x);
+      const along = Math.abs(event.clientY - carried.y);
+      if (Math.hypot(across, along) < LIST_DRAG_SLOP) return;
+      clearTimeout(carried.hold); // it is on its way, not resting
+      // This move comes before the browser decides to scroll: a row picked up here kept the list still under the finger
+      if (carried.finger && along > across) return;
       pickUp(carried);
     }
     const shown = hooks.move(carried.item, event);
@@ -133,9 +139,10 @@ export function listDrag<Item>(
         id: pointer.pointerId,
         x: pointer.clientX,
         y: pointer.clientY,
+        finger: pointer.pointerType === 'touch',
         moving: false,
       };
-      if (pointer.pointerType === 'touch')
+      if (row.finger)
         row.hold = setTimeout(() => {
           if (carried === row && !row.moving) pickUp(row);
         }, HOLD_MS);

@@ -7,11 +7,11 @@ import {DOOR_LEAF} from './door-leaf.ts';
 import type {Doorway} from './door-leaf.ts';
 import {openingOut} from './geometry.ts';
 import type {LeafSurroundings} from './leaf-driver.ts';
-import {planWalls, windowsBelow} from './plan-scene.ts';
+import {lowerStoreys, openingsBelow, planWalls} from './plan-scene.ts';
 import {migrate} from './plan.ts';
 import {WINDOW_SASH, hangSashes, opensOutOfRoom, windowParts} from './window-sash.ts';
 import {windowSashes} from './window-sash3d.ts';
-import type {HaDevice, HassEntityState, Outline, PlacedOpening, Plan, Point} from './types.ts';
+import type {HaDevice, HassEntityState, Opening, Outline, PlacedOpening, Plan, Point} from './types.ts';
 
 // a window along x in a wall whose faces are 5 and 20 cm from its line; its room is north of it (y up)
 const windowOf = (width: number): Doorway => ({
@@ -164,8 +164,20 @@ test('a tilted window leans into the room by its top', () => {
   assert.ok(boxOf(facade).max.y <= 2.4 + 1e-6);
 });
 
-test('the whole home: the windows of the floors under the top one follow their own sensors', () => {
+test('the whole home: the windows and doors of the floors under the top one follow their own sensors', () => {
   const plan = home();
+  plan.openings.push(
+    {id: 'front', kind: 'door', a: [0, 1], b: [0, 1.9], bottom: 0, top: 2.1} as unknown as Opening,
+    {
+      id: 'car',
+      kind: 'door',
+      garage: true,
+      a: [0.5, 3],
+      b: [3, 3],
+      bottom: 0,
+      top: 2.1,
+    } as unknown as Opening,
+  );
   const sensorOn = (entity: string) => [{id: 'd1', entity, opening: 'street'}];
   const ground = {...plan, id: 'ground', name: 'Ground floor', level: 0};
   // each floor numbers its openings by itself: the same id is another window upstairs
@@ -173,9 +185,23 @@ test('the whole home: the windows of the floors under the top one follow their o
     ...structuredClone(plan),
     storey: {id: 'top', name: 'Upper floor', level: 1},
     devices: sensorOn('binary_sensor.top'),
-    storeys: [{...structuredClone(ground), devices: sensorOn('binary_sensor.ground')}],
+    storeys: [
+      {
+        ...structuredClone(ground),
+        devices: [
+          ...sensorOn('binary_sensor.ground'),
+          {id: 'd2', entity: 'binary_sensor.front', opening: 'front'},
+          {id: 'd3', entity: 'binary_sensor.car', opening: 'car'},
+        ],
+      },
+    ],
   } as unknown as Parameters<typeof migrate>[0]);
-  const states: Record<string, string> = {'binary_sensor.top': 'off', 'binary_sensor.ground': 'on'};
+  const states: Record<string, string> = {
+    'binary_sensor.top': 'off',
+    'binary_sensor.ground': 'on',
+    'binary_sensor.front': 'on',
+    'binary_sensor.car': 'on',
+  };
   const ha = {
     devices: () =>
       Object.keys(states).map(
@@ -183,7 +209,16 @@ test('the whole home: the windows of the floors under the top one follow their o
       ),
     entity: (entity: string) => ({state: states[entity], attributes: {}}) as HassEntityState,
   };
-  assert.deepEqual(windowsBelow(upstairs, ha), [
-    {floor: 'ground', windows: [{opening: 'street', open: true}]},
+  assert.deepEqual(openingsBelow(upstairs, ha), [
+    {
+      floor: 'ground',
+      windows: [{opening: 'street', open: true}],
+      doors: [{opening: 'front', open: true}],
+      garages: [{opening: 'car', open: 1}],
+    },
   ]);
+  // and each looks as its floor's own plan has it
+  const [ground3d] = lowerStoreys(upstairs, 'stacked');
+  assert.equal(ground3d.whole?.doorLooks.length, ground3d.openings.length);
+  assert.ok(ground3d.whole?.doorLooks.some(look => look !== null));
 });

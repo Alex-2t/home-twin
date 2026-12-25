@@ -17,7 +17,7 @@ import {
 } from '../core/geometry.ts';
 import {closeOuterOpen} from '../core/open-plan.ts';
 import {migrate, emptyPlan, roomById, wallDefaults} from '../core/plan.ts';
-import {furnitureConflicts} from '../core/layout.ts';
+import {footRects, furnitureConflicts, isBesideHome} from '../core/layout.ts';
 import {syncRuns} from '../core/runs.ts';
 import {syncFurnStrips} from '../core/fixtures.ts';
 import {byId, nameOf} from '../core/catalog.ts';
@@ -98,7 +98,7 @@ import {
   lowerStoreys,
   lowerStoreysKey,
   litRoomsBelow,
-  windowsBelow,
+  openingsBelow,
   planWalls,
   wallsKey,
   planFurniture,
@@ -821,7 +821,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     view?: string;
     below?: string;
     belowLit?: string;
-    belowWindows?: string;
+    belowOpenings?: string;
     presence?: string;
   } = {
     walls: '',
@@ -1124,7 +1124,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         if (bk !== keys.below) {
           keys.below = bk;
           keys.belowLit = '';
-          keys.belowWindows = '';
+          keys.belowOpenings = '';
           ed.view.setBelow(lowerStoreys(plan, whole));
           if (keys.walls !== 'empty') keys.walls = '';
         }
@@ -1140,11 +1140,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
             keys.belowLit = lk;
             ed.view.setBelowLit?.(lit);
           }
-          const windows = windowsBelow(plan, ha);
-          const windowsKey = JSON.stringify(windows);
-          if (windowsKey !== keys.belowWindows) {
-            keys.belowWindows = windowsKey;
-            ed.view.setBelowWindows(windows);
+          const openings = openingsBelow(plan, ha);
+          const openingsKey = JSON.stringify(openings);
+          if (openingsKey !== keys.belowOpenings) {
+            keys.belowOpenings = openingsKey;
+            ed.view.setBelowOpenings(openings);
           }
         }
       }
@@ -2685,6 +2685,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const below = storeyNext(ed.plan, shownStorey(ed.plan).id);
     const own = below ? [...ed.plan.rooms, ...storeyRooms(ed.plan, below.id)] : ed.plan.rooms;
     const pts = [...(only ? points : own.flatMap(r => r.polygon))];
+    // what stands in the garden is a part of the whole plan too
+    if (!only)
+      pts.push(...ed.plan.furniture.filter(f => isBesideHome(ed.plan, f)).flatMap(f => footRects(f).flat()));
     // a margin for the outer walls (they are outside the room outlines)
     if (pts.length) {
       const xs = pts.map(p => p[0]);

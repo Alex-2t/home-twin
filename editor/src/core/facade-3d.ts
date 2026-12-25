@@ -16,8 +16,9 @@ const glass = new T.MeshStandardMaterial({
   opacity: 0.22,
   depthWrite: false,
 });
+// The sensor's whole dome tells of motion: a lamp of its own, a centimetre across under the head, was seen from nowhere.
 const motionOn = new T.MeshBasicMaterial({color: 0xff5838});
-const motionOff = new T.MeshStandardMaterial({color: 0x552c1c});
+const motionOff = new T.MeshStandardMaterial({color: 0x9a9fa1, roughness: 0.4, metalness: 0.3});
 
 function head(item: MountedLight, second: boolean): T.Group {
   const group = new T.Group();
@@ -244,8 +245,7 @@ export function buildFacade(inner: T.Group, item: MountedLight, bake: (group: T.
     }
     if (kind === 'pir') {
       box(inner, body, 0, -0.095, 0.09, 0.113, 0.113, 0.146, 0.021);
-      part(inner, new T.SphereGeometry(0.045, 24, 16), steel, 0, -0.103, 0.152).scale.z = 0.66;
-      round(inner, motionOff, 0, -0.061, 0.166, 0.005, 0.006, true);
+      part(inner, new T.SphereGeometry(0.045, 24, 16), motionOff, 0, -0.103, 0.152).scale.z = 0.66;
     }
   }
   const model = bake(inner);

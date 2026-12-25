@@ -256,9 +256,10 @@ In the plan file, doors and windows are in `openings` (`kind`, `bottom`, `top`, 
 - If your device is set to reduce motion, doors, windows and garage doors in 3D jump to their new position instead of
   moving.
 - A robot vacuum on the 3D does not mind doors: it may be drawn driving through a shut one.
-- In a home of several floors seen all at once (**Outside** or **Side by side**), the windows with a sensor open and shut
-  on every floor. Doors with a sensor do so only on the top one: on the others they are doorways. With one floor
-  selected, the floors under it are plain blocks; in **Environment** they show whole.
+- In a home of several floors seen all at once (**Outside** or **Side by side**), the windows and doors with a sensor and
+  the garage doors open and shut on every floor. With one floor selected, the floors under it are plain blocks; in
+  **Environment** they show whole.
+- From **Outside** a front door with no sensor is shown shut.
 - The **Bungalow** and **Detached house** examples have a garage door with an opener to try.
 - An [AI build](ai-build.md) adds doors and windows for you, with the way each door opens. You change them the same way
   as your own.
@@ -269,7 +270,8 @@ In the plan file, doors and windows are in `openings` (`kind`, `bottom`, `top`, 
 of four positions.
 
 **Why is my door an empty doorway in 3D?** It has no door sensor on it, so Home Twin does not know whether it is open or
-shut. Place the sensor on the door in **Devices** and the door appears.
+shut. Place the sensor on the door in **Devices** and the door appears. A front door with no sensor is shown shut from
+**Outside** and [inside the home](dashboard.md#see-a-room-from-inside).
 
 **Why does my window not open in 3D?** Put its sensor on it in **Devices**: a window with no sensor stays a pane of
 glass. If the sensor is on it, turn the home: a window hides with its wall when you look from outside it. To only see how

@@ -212,10 +212,12 @@ each such piece on the floor you see, with its picture and its room. Search find
 1. Open **Furniture**.
 2. Find the piece in the catalog.
 3. Drag its card onto the plan, or into the 3D view, and let go. The piece shows in both as it goes. Or click the card,
-   then click the place. With a finger, drag the card sideways, or hold it a moment and then drag it any way.
+   then click the place. With a finger, drag the card sideways, or hold it a moment and then drag it any way; up or down
+   scrolls the catalog. On a phone the catalog leaves the plan while a card is in your hand.
 
-The new piece is selected and its panel opens over it. Escape puts back a card you clicked or are dragging. With the keyboard, focus a
-card and press Enter or Space: the piece goes to the middle of the plan in view.
+The new piece is selected and its panel opens over it. Escape puts back a card you clicked or are dragging; for a clicked
+card there is also **Cancel** in the bottom bar. With the keyboard, focus a card and press Enter or Space: the piece goes
+to the middle of the plan in view.
 
 The 3D shows the room you are furnishing: it comes close to the room of the piece you place or select, and moves to
 another room when you work on a piece there. Turned by hand, it stays as you left it until then. The house button shows
@@ -337,7 +339,8 @@ with a warning is red there. Click a row to select its piece. To bring a piece b
 
 In **Furniture**, a piece drawn red has one of these:
 
-- **goes into a wall:** part of it is outside its room.
+- **goes into a wall:** part of it is outside its room. A garden piece that stands wholly beside the house, on the
+  ground, is not one of these.
 - **blocks a door:** it stands where a door's leaf swings (as deep as the door is wide, up to 1 m, plus 5 cm), or within
   30 cm of the doorway on the other side. An opening with no door and a garage door keep 30 cm clear on each side. A
   piece hung above the top of the door does not block it.
@@ -345,7 +348,8 @@ In **Furniture**, a piece drawn red has one of these:
   higher than it.
 
 Rugs, curtains, blinds and a parasol overlap nothing. Pieces one above the other do not overlap. A chair, a stool or an
-office chair may stand partly under a table or desk, as a real one does.
+office chair may stand partly under a table or desk, as a real one does, and a **Shower set** may stand in a shower or
+over a bath.
 
 The bar at the bottom of the plan names the first, for example “Sofa” blocks a door · 2 more: click it to select the
 piece or list them all. The selected piece's panel says what is wrong, and a door it blocks has its swing area drawn

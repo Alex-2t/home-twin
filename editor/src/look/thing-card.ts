@@ -45,6 +45,11 @@ export interface Box {
 const FROM_THING_PX = 18;
 const FROM_EDGE_PX = 12;
 
+/** How tall a card can be to stand whole in the part of the view that is free. */
+export function tallestCard(view: Box): number {
+  return Math.max(0, view.height - 2 * FROM_EDGE_PX);
+}
+
 /**
  * Where a card's top left corner goes for a thing at this spot: over it, in the middle; under it where there is no room above;
  * always whole in the part of the view that is free. null: the thing is out of the view, and so is its card.

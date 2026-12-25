@@ -47,7 +47,7 @@ import {
   lowerStoreys,
   lowerStoreysKey,
   litRoomsBelow,
-  windowsBelow,
+  openingsBelow,
 } from './core/plan-scene.ts';
 import type {WallsInput, WholeHomeLayout} from './core/plan-scene.ts';
 import {loadKenney} from './core/furniture3d.ts';
@@ -124,7 +124,7 @@ type DrawnKeys = Partial<
     | 'mask'
     | 'below'
     | 'belowLit'
-    | 'belowWindows'
+    | 'belowOpenings'
     | 'roof'
     | 'solar'
     | 'presence'
@@ -533,7 +533,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     if (bk !== keys.below) {
       keys.below = bk;
       keys.belowLit = '';
-      keys.belowWindows = '';
+      keys.belowOpenings = '';
       view.setBelow(lowerStoreys(plan, whole));
       keys.walls = '';
     }
@@ -610,13 +610,13 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     else keys.walls = '';
   }
   // the whole home: what Home Assistant's states change on the floors under the top one, as in the editor's Preview: which rooms
-  // have a lamp on, which windows are open
+  // have a lamp on, which windows and doors are open
   function liveBelow(): void {
-    const windows = windowsBelow(ed.plan, ha);
-    const windowsKey = JSON.stringify(windows);
-    if (windowsKey !== keys.belowWindows) {
-      keys.belowWindows = windowsKey;
-      view.setBelowWindows(windows);
+    const openings = openingsBelow(ed.plan, ha);
+    const openingsKey = JSON.stringify(openings);
+    if (openingsKey !== keys.belowOpenings) {
+      keys.belowOpenings = openingsKey;
+      view.setBelowOpenings(openings);
     }
     const lit = litRoomsBelow(ed.plan, lamp => {
       const state = lamp.entity ? ha.entity?.(lamp.entity) : null;
@@ -806,6 +806,17 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     view.resume();
   };
   const solarTimer = window.setInterval(sun, 60000);
+  // Inside the home Esc goes a step back, as in Preview, wherever on the page the focus is: the walking keys work so too. It
+  // closes the 3D picture's menu anywhere. A field and a dialog of Home Assistant keep it for themselves.
+  const onEscape = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape' || e.defaultPrevented || compact || !visible()) return;
+    const isTakenBy = (node: EventTarget): boolean =>
+      node instanceof Element &&
+      (node.matches('input:not([type=range]), textarea, select') || node.localName.includes('dialog'));
+    if (e.composedPath().some(isTakenBy)) return;
+    look.escOnCard();
+  };
+  window.addEventListener('keydown', onEscape);
   document.addEventListener('visibilitychange', run);
   run();
   const io = new IntersectionObserver(es => {
@@ -866,6 +877,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       stopMode();
       disposeIsland();
       window.removeEventListener('location-changed', deepLink);
+      window.removeEventListener('keydown', onEscape);
       io.disconnect();
       ro.disconnect();
       look.close();

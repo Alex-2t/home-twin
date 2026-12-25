@@ -938,6 +938,8 @@ export interface LookPanel {
   close(): void;
   /** Esc: closes what is open in the panel; true: there was something. */
   esc(): boolean;
+  /** Esc on a dashboard: a step back inside the home, or the 3D picture's menu closed; true: there was one. */
+  escOnCard(): boolean;
   /** What the panel covers of the 3D, px. */
   insets(): {right: number; bottom: number};
   width(): number;
