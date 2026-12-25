@@ -93,7 +93,7 @@ function packageWindow({api, inHa}: PackagePlace, free: string, first: Known | s
     const foot = find(dialog, 'footer');
     const points: [string, string][] = [
       ['eye', t('Your own view for every room and device')],
-      ['check', t('Yours for good, also after the package ends')],
+      ['check', t('All pro features free for good, also after the package ends')],
       ['house', t('The same package builds your whole home from a video, furniture and all.')],
       ['wallet', t('One payment, no subscription')],
     ];

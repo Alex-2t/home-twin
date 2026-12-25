@@ -443,8 +443,13 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
         : refusal === 'dashboard'
           ? `<button class="all-off primary" data-action="press-editor">${esc(t('Open the editor'))}</button>`
           : '';
+    // the promise stands where the package can be had, not where there is no connection
+    const promise =
+      refusal === 'offline'
+        ? ''
+        : `<p class="press-promise">${esc(t('Buy it once, and all pro features are free for you for good.'))}</p>`;
     const change = `<button class="all-off" data-action="press-free">${esc(t('Change it'))}</button>`;
-    return `<div class="press-lead"><b>${esc(t('Your free view is on “{0}”', nameOfFree()))}</b><p>${esc(more)}</p><div class="press-buttons">${change}${button}</div></div>`;
+    return `<div class="press-lead"><b>${esc(t('Your free view is on “{0}”', nameOfFree()))}</b><p>${esc(more)}</p>${promise}<div class="press-buttons">${change}${button}</div></div>`;
   }
 
   /** Over the home: what to do with it, until it is done. */

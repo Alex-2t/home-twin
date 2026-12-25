@@ -98,8 +98,9 @@ it sees. It takes about 15 minutes; you can close the page meanwhile.
 - The same package pays for single models: **Add custom model from photos** in the furniture catalog and in the plot's
   garden. A model takes a few percent of it. The first for the rooms and the first for the garden are free. See
   [Add a model of your own from photos](furniture.md#add-a-model-of-your-own-from-photos).
-- Once you have had a package, [your own view for a press](dashboard.md#choose-what-the-3d-shows-on-a-press) is open for every
-  room and device, for good, also after the package ends. The first one is free without it.
+- Buy a package once, and all pro features are free for you for good, also after the package ends. For now that is
+  [your own view for a press](dashboard.md#choose-what-the-3d-shows-on-a-press) for every room and device; the first one is
+  free without a package. AI builds and models from photos are not among them: they use up a package, as said above.
 - The payment opens the payment provider's page. In Home Assistant it opens in a new tab: **Pay in the new tab. The
   package shows here once it is paid.**
 - A package that runs out during a build: the build waits (**The package is used up**). Top up and it goes on from where

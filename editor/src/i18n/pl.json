@@ -2990,8 +2990,9 @@
  "View on a press": "Widok po naciśnięciu",
  "Your free view is on “{0}”": "Bezpłatny widok ma już „{0}”",
  "Your own view for every room and device": "Własny widok dla każdego pokoju i urządzenia",
- "Yours for good, also after the package ends": "Na zawsze, także po zakończeniu pakietu",
  "View in 3D": "Widok w 3D",
  "Settings: {0}": "Ustawienia: {0}",
- "Change it": "Zmień go"
+ "Change it": "Zmień go",
+ "Buy it once, and all pro features are free for you for good.": "Kup go raz, a wszystkie funkcje pro będą dla ciebie darmowe na zawsze.",
+ "All pro features free for good, also after the package ends": "Wszystkie funkcje pro za darmo na zawsze, także gdy pakiet się skończy"
 }

@@ -373,8 +373,8 @@ The view comes with a tap on a device's tile, on its name or its power button, o
 sliders and a curtain's stop leave the 3D alone. If the device is on another floor, a tap in the overview shows that floor.
 The view belongs to its room: it moves and turns with it on the plan, and goes when the room is deleted.
 
-**The first one is free.** More come with a [package](ai-build.md#packages) of the AI build, for every room and device and for
-good, also after the package ends. For a second one press **Get a package** and sign in, in the editor's **Preview**; if your
+**The first one is free.** More come with a [package](ai-build.md#packages) of the AI build, for every room and device. Buy it
+once, and all pro features are free for you for good, also after the package ends. For a second one press **Get a package** and sign in, in the editor's **Preview**; if your
 account ever had a package, it opens at once. To move the free one, press **Change it**, then **Reset**. What is
 saved works for everyone in the home, with no account.
 

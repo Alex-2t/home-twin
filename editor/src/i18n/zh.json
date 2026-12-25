@@ -2990,8 +2990,9 @@
  "View on a press": "点按时的视角",
  "Your free view is on “{0}”": "免费视角已用于“{0}”",
  "Your own view for every room and device": "为每个房间和设备设置自己的视角",
- "Yours for good, also after the package ends": "永久有效，套餐结束后也可用",
  "View in 3D": "3D 视角",
  "Settings: {0}": "设置：{0}",
- "Change it": "更改"
+ "Change it": "更改",
+ "Buy it once, and all pro features are free for you for good.": "只需购买一次，所有专业功能对您永久免费。",
+ "All pro features free for good, also after the package ends": "所有专业功能永久免费，套餐结束后也一样"
 }
