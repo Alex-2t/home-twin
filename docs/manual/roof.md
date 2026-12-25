@@ -29,11 +29,11 @@ The moon button toggles **Night preview** without changing the dashboard setting
    In 3D, rest on the house for a moment first: a press that moves at once turns the view. The fence, the gates, the
    ground patches and the garden objects stay where they are. Pieces placed from
    [Furniture](furniture.md#furnish-the-garden) go with the house.
-   Set **Width** across the plan and **Length** from bottom to top in metres. Use the
-   same value for a square. You can also drag a side or a corner of a rectangle. The opposite one stays in
-   place and all four angles stay square. Typed dimensions keep the centre in place. The house stays
-   put. The ground patches, garden objects and gate positions adjust to fit. Gate widths and garden
-   object sizes stay the same. Pick the **Main surface** from the samples, or drag a sample onto the plot.
+   Set **Width** across the plan and **Length** from bottom to top in metres. Use the same value for a square. The whole
+   fence line can be up to 1200 m long. You can also drag a side or a corner of a rectangle. The opposite one stays in
+   place and all four angles stay square. Typed dimensions keep the centre in place. The house stays put. The ground
+   patches, garden objects and gate positions adjust to fit. Gate widths and garden object sizes stay the same. Pick the
+   **Main surface** from the samples, or drag a sample onto the plot.
 2. For an irregular plot, choose **Edit outline**. Drag individual corners and sides, select a side and use
    **Add corner** to split it in the middle, or select a corner and choose **Remove corner**.
    Before adding gates, you can also use **Redraw**. Tap out the corners and press **Done**.
@@ -409,8 +409,9 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet are in the wa
 
 ## Questions
 
-**My house has no Outside tab in Preview.** In **Standard view**, the house needs a roof for **Outside** to appear.
-Open **Environment** and pick a roof form. **Sky island** also offers **Outside** for homes without a roof.
+**My house has no Outside tab in Preview.** In **Standard view**, **Outside** appears once the home has a roof, a plot
+or a light on an outside wall. Open **Environment** and add one of them. **Sky island** also offers **Outside** for
+homes without a roof.
 
 **I moved a wall. Do I have to redo the roof?** No. The roof is built from the walls each time and follows them.
 

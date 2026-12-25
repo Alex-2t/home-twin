@@ -374,9 +374,10 @@ can set your own view for either: the kitchen from the window side, or the TV wa
 4. Press **Save**. The window stays open: choose the next one, or close it with ×. A press beside the window closes it too,
    unless a view you turned is not saved yet. In a step the same thing is still picked then.
 
-**Turns to it** is which way the home turns there (**Shortest**, **Left** or **Right**), **Speed** is how fast: **Slow**,
-**Usual**, **Fast** or **At once**. **Try it** plays the press. **Reset** takes your view away at once: a room is shown at the
-picked angle again, a lamp leaves the 3D as it is. In the editor ⌘Z (Ctrl+Z) takes a saved view or a reset back.
+**Turns to it** is which way the home turns there (**Shortest**, **Left** or **Right**), **Speed** is how fast:
+**Slow**, **Usual**, **Fast** or **At once**. Changing either and pressing **Save** keeps the view shown too. **Try it**
+plays the press. **Reset** takes your view away at once: a room is shown at the picked angle again, a lamp leaves the 3D
+as it is. In the editor's steps, with the window closed, ⌘Z (Ctrl+Z) takes a saved view or a reset back.
 
 **Whole home**, first in the list of **Rooms**, is how the overview shows your home: the same
 [home view](3d-view.md#set-the-home-view) that **Save view** in **Sensors** sets. In a home of several floors each floor has its
@@ -386,9 +387,10 @@ What has a view of its own carries a green dot in the list, and its gear is gree
 have the same gears for its lamps, climate, curtains and switches, and so does a custom card for the devices on it. A card with
 nothing to turn to (**Now**, **Scenes**, **Security**, **Statistics**) has no gear.
 
-The view comes with a tap on a device's tile, on its name or its power button, or on the lamp itself in the 3D; − and +,
-sliders and a curtain's stop leave the 3D alone. If the device is on another floor, a tap in the overview shows that floor.
-The view belongs to its room: it moves and turns with it on the plan, and goes when the room is deleted.
+The view comes with a tap on a device's tile, on its name or its power button, or on the lamp or the linked thing itself
+in the 3D; − and +, sliders and a curtain's stop leave the 3D alone. If the device is on another floor, a tap in the
+overview shows that floor. The view belongs to its room: it moves and turns with it on the plan, and goes when the room
+is deleted.
 
 **The first one is free.** More come with a [package](ai-build.md#packages) of the AI build, for every room and device. Buy it
 once, and all pro features are free for you for good, also after the package ends. For a second one press **Get a package** and

@@ -788,7 +788,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       },
       {
         list: () => root.querySelector<HTMLElement>('.room-list'),
-        item: '.room-line[data-room]',
+        item: '.room-row[data-room]',
         axis: 'y',
         // the panel's side on a wide screen, the page (Home Assistant's view) on a phone
         scroller: () => {

@@ -175,8 +175,9 @@ taken at once; for rooms you changed, pick **Yours** or **Fixed**, then **Apply*
   walls.
 - **Furniture made from parts:** a piece the catalog has no model for, built of blocks, cylinders and turned shapes in
   up to 4 materials of its own; a chair made so tucks under a table made so. In **Furniture** you move, turn, resize (it
-  stretches, up to 6 m a side) and rename it (**Name it**). You cannot make one yourself: to replace it, delete it and
-  place a catalog piece. One whose parts cannot be drawn shows as a plain box.
+  stretches, up to 6 m a side) and rename it (**Name it**). To replace it, delete it and place a catalog piece, or a
+  [model made from your photos](furniture.md#add-a-model-of-your-own-from-photos). One whose parts cannot be drawn shows
+  as a plain box.
 - **Lamps it saw:** lamps from the video with no Home Assistant light. In **Lights**, select one and answer **Which of
   your lights is it?**: your light takes its place, form, height and shade. A light placed in that room takes the place
   of a seen lamp of the same kind by itself. If your light leaves that place, the lamp it saw comes back.

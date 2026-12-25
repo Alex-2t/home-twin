@@ -50,16 +50,17 @@ split line instead.
 - The arrow keys never move the 3D. They move the selected thing; with the 3D as the main view they move it the way the
   screen points: → to the right as you see it, ↑ away from you. See [Keyboard shortcuts](keyboard.md).
 
-In the editor, you select and change things on the plan, and dragging in the 3D moves the view. One thing is chosen in the 3D
-too: in **Environment**, once the house has a roof, a click on a terrace or a balcony, or on the button with a plus on an
-open one, opens the choice of its roof (see
-[Roofs over terraces and balconies](roof.md#roofs-over-terraces-and-balconies)). Selecting a door in
-**Plan** brings the 3D close to it; when you let it go, the 3D goes back: see
+In the editor, you select and change things on the plan, and dragging in the 3D moves the view. Some things are chosen
+and moved in the 3D too: a piece in **Furniture** with the 3D large or beside the plan
+([Move in 3D](furniture.md#move-turn-and-mirror)) and the solar panels on the roof, once tapped. In **Environment**,
+once the house has a roof, a click on a terrace or a balcony, or on the button with a plus on an open one, opens the
+choice of its roof (see [Roofs over terraces and balconies](roof.md#roofs-over-terraces-and-balconies)). Selecting a
+door in **Plan** brings the 3D close to it; when you let it go, the 3D goes back: see
 [Choose how a door looks](doors-and-windows.md#choose-how-a-door-looks). The 3D comes close to a reading selected in
 **Sensors** the same way ([Find a reading in 3D](sensors.md#find-a-reading-in-3d)), and in **Furniture** to the room you
-are furnishing ([Place a piece](furniture.md#place-a-piece)). In **Preview** and on
-the dashboard a tap on a room opens it, in an open room a tap on a lamp switches it, and the little man (**Step inside**)
-takes you into the home at eye level: see [The dashboard and the card](dashboard.md#see-a-room-from-inside).
+are furnishing ([Place a piece](furniture.md#place-a-piece)). In **Preview** and on the dashboard a tap on a room opens
+it, in an open room a tap on a lamp switches it, and the little man (**Step inside**) takes you into the home at eye
+level: see [The dashboard and the card](dashboard.md#see-a-room-from-inside).
 
 ## Set the home view
 
@@ -78,8 +79,8 @@ and stays greyed until you turn the model again (**Rotate the model to save a ne
 save, the button pulses.
 
 In the guided setup (**Run setup**) the **Sensors** step begins with the view: turn the model and click **Save view**,
-or **For later** to go straight to the readings. Outside the setup, **Sensors** asks once per plan, when it has readings
-and no home view: **Save view** or **Later**.
+or **For later** to go straight to the readings. Outside the setup, **Sensors** asks once per plan, while some reading
+stands automatically and no home view is saved: **Save view** or **Later**.
 
 A home of several floors shown whole, and a house seen from outside, are fitted whole by the house button instead of
 taken to the home view. On **Sky island** a floor you enter opens at its home view.

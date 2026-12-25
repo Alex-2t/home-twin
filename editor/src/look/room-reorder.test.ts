@@ -1,6 +1,7 @@
 // The rooms' drag (room-reorder.ts): where a room lands, how the others make way, where it settles, and the order it leaves.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {clampOffset, dropIndex, makeWay, moved, settleOffset} from './room-reorder.ts';
 import type {Extent} from './room-reorder.ts';
 
@@ -56,4 +57,13 @@ test('the new order takes the room out and puts it back at its new place', () =>
   assert.deepEqual(moved(['a', 'b', 'c', 'd'], 0, 2), ['b', 'c', 'a', 'd']);
   assert.deepEqual(moved(['a', 'b', 'c', 'd'], 3, 0), ['d', 'a', 'b', 'c']);
   assert.deepEqual(moved(['a', 'b'], 1, 1), ['a', 'b']);
+});
+
+test('what the drag takes for a room is what the strip and the "Rooms" card are drawn with', () => {
+  // the rows were renamed once and could no longer be reordered: nothing else fails then, the drag just finds no room
+  const look = readFileSync(new URL('../editor/look.ts', import.meta.url), 'utf8');
+  const items = [...look.matchAll(/item: '\.([\w-]+)\[data-room\]'/g)].map(([, name]) => name);
+  assert.equal(items.length, 2, 'the strip and the card');
+  for (const name of items)
+    assert.match(look, new RegExp(`<button class="${name}[^>]* data-room=`), `.${name} is in the markup`);
 });
