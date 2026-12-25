@@ -222,14 +222,15 @@ export function aimAt(item: MountedLight, hit: Target, second: boolean): Partial
 }
 
 // Restrict the light to the outside half of the wall, including its finish. The longest adjustable throw is 20 m.
-export function exteriorMask(item: MountedLight): Point[] {
+// Behind the wall's face, metres: the fitting's plate and the face itself are lit too.
+const BEHIND_FACE = 0.025;
+
+/** The outer side of the wall a light is on, for the mask that keeps its light out of the rooms (OutsideLights.side). */
+export function outerSide(item: Pick<MountedLight, 'x' | 'y' | 'rot'>): [number, number, number] {
   const radians = (item.rot * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  function point(right: number, out: number): Point {
-    return [item.x + right * cos + out * sin, item.y + right * sin - out * cos];
-  }
-  return [point(-30, -0.025), point(30, -0.025), point(30, 30), point(-30, 30)];
+  const outX = Math.sin(radians);
+  const outZ = Math.cos(radians);
+  return [outX, outZ, item.x * outX - item.y * outZ - BEHIND_FACE];
 }
 
 export function facadeGeometry(items: MountedLight[]): unknown[] {

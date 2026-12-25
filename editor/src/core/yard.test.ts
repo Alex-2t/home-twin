@@ -7,6 +7,8 @@ import {emptyPlan, migrate, hasOwnerWork} from './plan.ts';
 import {landscaping} from './accessories.ts';
 import {yardModel} from './yard-3d.ts';
 import {
+  thingFits,
+  nearestPlace,
   validYard,
   newGate,
   draggedGate,
@@ -337,6 +339,50 @@ test('a blocked or short side cannot absorb a gate and angled fences use the pro
   assert.deepEqual(draggedGate(yard, 0, [14.5, 8]), {edge: 2, at: 2.5});
   yard.gates[0].width = 5;
   assert.equal(draggedGate(yard, 0, [14.5, 8]), null);
+});
+
+test('a garden thing stands inside the fence whole, a plant by its middle', () => {
+  const yard = plot();
+  const ring: [number, number][] = [
+    [0, 0],
+    [20, 0],
+    [20, 12],
+    [0, 12],
+  ];
+  const thing = (model: string, point: [number, number], more: Partial<YardPlant> = {}): YardPlant => ({
+    id: model,
+    model,
+    point,
+    rotation: 0,
+    scale: 1,
+    ...more,
+  });
+  const {w, d} = plantModel({model: 'pool'})!;
+  assert.ok(yard.boundary.length === 4 && w > d);
+  assert.ok(thingFits(thing('pool', [w / 2, 6]), ring), 'it may touch the fence');
+  assert.ok(!thingFits(thing('pool', [w / 2 - 0.1, 6]), ring));
+  assert.ok(thingFits(thing('pool', [d / 2, 6], {rotation: 90}), ring), 'its turned sides count');
+  assert.ok(!thingFits(thing('pool', [w / 2, 6], {scale: 1.2}), ring), 'and its size');
+  assert.ok(thingFits(thing('spruce', [0.05, 6]), ring), 'a tree leans over the fence');
+  assert.ok(!thingFits(thing('spruce', [-0.05, 6]), ring));
+  const round = plantModel({model: 'roundPool'})!;
+  const corner = round.w / 2 - 0.05;
+  assert.ok(!thingFits(thing('roundPool', [corner, corner]), ring));
+
+  const [x, y] = nearestPlace(thing('pool', [0.4, 6]), ring);
+  assert.ok(Math.abs(x - w / 2) < 0.06 && Math.abs(y - 6) < 0.01, 'straight away from the fence');
+  const inCorner = thing('pool', [0.1, 0.1]);
+  assert.ok(thingFits({...inCorner, point: nearestPlace(inCorner, ring)}, ring));
+  const tooLarge = thing('pool', [10, 6], {scale: 3});
+  assert.deepEqual(
+    nearestPlace(
+      tooLarge,
+      ring.map(([a, b]) => [a / 2, b / 2]),
+    ),
+    [10, 6],
+    'no place at all',
+  );
+  assert.deepEqual(nearestPlace(thing('pool', [10, 6]), ring), [10, 6]);
 });
 
 test('garden groups contain distinct models that survive saving, scaling and turning on the plot', () => {

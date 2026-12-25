@@ -2883,5 +2883,7 @@
  "3D model": "3D-model",
  "Your catalog": "Dit katalog",
  "Your first model for the garden is free": "Din første model til haven er gratis",
- "Your first model for the rooms is free": "Din første model til rummene er gratis"
+ "Your first model for the rooms is free": "Din første model til rummene er gratis",
+ "{0}: from {1} to {2}.": "{0}: fra {1} til {2}.",
+ "Apply keeps your changes, Cancel drops them.": "Anvend beholder dine ændringer, Annullér kasserer dem."
 }

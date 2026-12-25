@@ -2961,5 +2961,7 @@
  "3D model": "3D-model",
  "Your catalog": "Je catalogus",
  "Your first model for the garden is free": "Je eerste model voor de tuin is gratis",
- "Your first model for the rooms is free": "Je eerste model voor de kamers is gratis"
+ "Your first model for the rooms is free": "Je eerste model voor de kamers is gratis",
+ "{0}: from {1} to {2}.": "{0}: van {1} tot {2}.",
+ "Apply keeps your changes, Cancel drops them.": "Toepassen bewaart je wijzigingen, Annuleren gooit ze weg."
 }

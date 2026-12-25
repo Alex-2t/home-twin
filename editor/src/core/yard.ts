@@ -155,6 +155,15 @@ export function alongSide(yard: Yard, edge: number, at: number): Point {
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 }
 
+/** From the least to the most a plot can have. */
+export type Limits = [least: number, most: number];
+export const FENCE_HEIGHT_METRES: Limits = [0.4, 3];
+export const GATE_WIDTH_METRES: Limits = [0.6, 10];
+export const GATE_OPEN_PERCENT: Limits = [0, 100];
+export const THING_SCALE: Limits = [0.3, 3];
+export const THING_TURN_DEGREES: Limits = [-360, 360];
+export const MOST_FENCE_METRES = 1200;
+
 const numberIn = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && v >= min && v <= max;
 const point = (p: unknown): p is Point =>
@@ -197,10 +206,70 @@ export function insideOutline(polygon: Point[], ring: Point[]): boolean {
   });
 }
 
+/** The corners a round thing's outline is taken with. */
+const ROUND_CORNERS = 24;
+
+/** The ground a thing covers, turned and sized as it stands; null: a plant, which may lean over the fence, or an unknown model. */
+function covered(plant: YardPlant): Point[] | null {
+  const model = gardenGroups.planting.includes(plant.model) ? undefined : plantModel(plant);
+  if (!model) return null;
+  const right = (model.w * plant.scale) / 2;
+  const deep = (model.d * plant.scale) / 2;
+  const outline: Point[] =
+    model.round === true
+      ? Array.from({length: ROUND_CORNERS}, (_, i) => {
+          const angle = (i * 2 * Math.PI) / ROUND_CORNERS;
+          return [right * Math.cos(angle), deep * Math.sin(angle)];
+        })
+      : [
+          [-right, -deep],
+          [right, -deep],
+          [right, deep],
+          [-right, deep],
+        ];
+  const angle = (plant.rotation * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const [x, y] = plant.point;
+  // without what a turn by 90° leaves over in the decimals: a thing may touch the fence
+  const tidy = (metres: number): number => Math.round(metres * 1e6) / 1e6;
+  return outline.map(([u, v]) => [tidy(x + u * cos - v * sin), tidy(y + u * sin + v * cos)]);
+}
+
+/** Whether a thing stands inside the fence: a plant by its middle, anything else whole. */
+export function thingFits(plant: YardPlant, ring: Point[]): boolean {
+  if (!insideLot(plant.point, ring)) return false;
+  const outline = covered(plant);
+  return !outline || insideOutline(outline, ring);
+}
+
+/** How finely and in how many directions a place for a thing that meets the fence is looked for. */
+const NEAR_STEP_METRES = 0.05;
+const NEAR_DIRECTIONS = 32;
+
+/** The place nearest to where a thing was put that it fits in whole; its own place when there is none (a plot too small for it). */
+export function nearestPlace(plant: YardPlant, ring: Point[]): Point {
+  const [x, y] = plant.point;
+  const outline = covered(plant);
+  if (!outline || thingFits(plant, ring)) return plant.point;
+  // past the thing's own size from the fence it is clear of it, but for a sharp corner
+  const reach = 2 * Math.max(...outline.map(corner => Math.sqrt(dist2(corner, plant.point))));
+  for (let away = NEAR_STEP_METRES; away < reach; away += NEAR_STEP_METRES) {
+    for (let i = 0; i < NEAR_DIRECTIONS; i++) {
+      const angle = (i * 2 * Math.PI) / NEAR_DIRECTIONS;
+      const point: Point = [
+        Math.round((x + away * Math.cos(angle)) * 100) / 100,
+        Math.round((y + away * Math.sin(angle)) * 100) / 100,
+      ];
+      if (thingFits({...plant, point}, ring)) return point;
+    }
+  }
+  return plant.point;
+}
+
 const GATE_CLEARANCE_METRES = 0.36;
 // A gap of exactly 36 cm can be a few floating-point steps smaller after subtraction.
 const ROUNDING_METRES = 1e-9;
-const MIN_GATE_WIDTH_METRES = 0.6;
 const MAX_GATES = 64;
 
 // A moving gate frees its old opening, even when the pointer stays on the same side.
@@ -296,7 +365,7 @@ export function newGate(yard: Yard, kind: string): YardGate | null {
   for (const edge of sides) {
     for (const [start, end] of gateGaps(yard, edge)) {
       const gap = end - start;
-      if (gap > widest && gap + ROUNDING_METRES >= MIN_GATE_WIDTH_METRES) {
+      if (gap > widest && gap + ROUNDING_METRES >= GATE_WIDTH_METRES[0]) {
         widest = gap;
         const fit = Math.min(width, Math.floor((gap + ROUNDING_METRES) * 100) / 100);
         const centre = (start + end) / 2;
@@ -319,7 +388,7 @@ export function validYard(value: unknown): value is Yard {
     !Array.isArray(fences) ||
     fences.length !== boundary.length ||
     !fences.every(name) ||
-    !numberIn(height, 0.4, 3) ||
+    !numberIn(height, ...FENCE_HEIGHT_METRES) ||
     typeof stonePosts !== 'boolean' ||
     !Array.isArray(gates) ||
     gates.length > MAX_GATES ||
@@ -333,7 +402,7 @@ export function validYard(value: unknown): value is Yard {
     (sum, a, i) => sum + Math.sqrt(dist2(a, boundary[(i + 1) % boundary.length])),
     0,
   );
-  if (perimeter > 1200) return false;
+  if (perimeter > MOST_FENCE_METRES) return false;
   if (
     !beds.every(
       (bed: unknown) =>
@@ -350,8 +419,8 @@ export function validYard(value: unknown): value is Yard {
       !name(plant.model) ||
       !point(plant.point) ||
       !insideLot(plant.point, boundary) ||
-      !numberIn(plant.scale, 0.3, 3) ||
-      !numberIn(plant.rotation, -360, 360) ||
+      !numberIn(plant.scale, ...THING_SCALE) ||
+      !numberIn(plant.rotation, ...THING_TURN_DEGREES) ||
       (plant.model === OWN_MODEL && checkItem(plant.parts).length > 0) ||
       (plant.name !== undefined && typeof plant.name !== 'string') ||
       (plant.entity !== undefined &&
@@ -367,11 +436,11 @@ export function validYard(value: unknown): value is Yard {
       !name(gate.kind) ||
       !numberIn(gate.edge, 0, boundary.length - 1) ||
       !Number.isInteger(gate.edge) ||
-      !numberIn(gate.width, MIN_GATE_WIDTH_METRES, 10) ||
-      !numberIn(gate.at, 0, 1200) ||
+      !numberIn(gate.width, ...GATE_WIDTH_METRES) ||
+      !numberIn(gate.at, 0, MOST_FENCE_METRES) ||
       (gate.entity !== undefined && !gateSignal(gate.entity)) ||
       (gate.reverse !== undefined && typeof gate.reverse !== 'boolean') ||
-      (gate.open !== undefined && !numberIn(gate.open, 0, 100))
+      (gate.open !== undefined && !numberIn(gate.open, ...GATE_OPEN_PERCENT))
     )
       return false;
     const {at, width, edge, kind} = gate;

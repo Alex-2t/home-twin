@@ -4,13 +4,13 @@ import {Box3, SpotLight, Vector3} from 'three';
 import {addRoom, emptyPlan, insertVertex, removeVertex} from './plan.ts';
 import {readPlan} from './plan-file.ts';
 import {addStorey, withStoreyShown} from './storeys.ts';
-import {pointIn, STOREY_SLAB} from './geometry.ts';
+import {STOREY_SLAB} from './geometry.ts';
 import {FACADES, validFacadeLights} from './facade-spec.ts';
-import {aimAt, exteriorMask, facadeItems, placement, fitsFacade} from './facade.ts';
+import {aimAt, outerSide, facadeItems, placement, fitsFacade} from './facade.ts';
 import {facadeSources} from './facade-3d.ts';
 import {dashboardLights, gardenEntity, gardenSetting} from './garden-lights.ts';
 import {makeObject} from './furniture3d.ts';
-import type {Plan, FacadeLight} from './types.ts';
+import type {Plan, FacadeLight, Point} from './types.ts';
 
 function home(): Plan {
   const plan = emptyPlan();
@@ -53,7 +53,9 @@ test('each exterior fitting builds on a roofless house with finite local bounds 
         ),
       kind,
     );
-    assert.ok(pointIn([5, -2], exteriorMask(item)) && !pointIn([5, 2], exteriorMask(item)));
+    const [x, z, from] = outerSide(item);
+    const isOutside = ([atX, atY]: Point): boolean => atX * x - atY * z >= from;
+    assert.ok(isOutside([5, -2]) && isOutside([item.x, item.y]) && !isOutside([5, 2]), kind);
   }
 });
 

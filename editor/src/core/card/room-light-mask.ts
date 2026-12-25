@@ -33,6 +33,14 @@ export interface RoomLights {
   room: {polygon: Outline; space?: Outline[]};
   lights: Light[];
 }
+/**
+ * A lamp's lights on a wall outside: they light only what is on the outer side of it. `side` is [x, z, from]: the points of the scene
+ * with x·point.x + z·point.z ≥ from. Read from uniforms, so another such lamp, or one moved, needs no other shaders.
+ */
+export interface OutsideLights {
+  side: [number, number, number];
+  lights: Light[];
+}
 const ringsOf = ({room}: RoomLights): Outline[] => room.space ?? [room.polygon];
 
 /** The light of the home seen at eye level (bounce-light.ts), in the same materials. */
@@ -72,7 +80,8 @@ const LOOPED_LIGHTS = [
 ];
 
 // A loop body's preprocessor blocks that only an unrolled copy can compile: they name the copy's index (a light's shadow map,
-// a spot light's picture). They are left out; looped shaders are only used where no point or spot light has either.
+// a spot light's picture). They are left out: looped shaders are only used where no point light has a shadow and no spot light a
+// picture, and the spot lights' shadows are read before the loops (SPOT_SHADES).
 const UNROLLED_ONLY = /UNROLLED_LOOP_INDEX|SPOT_LIGHT_MAP_INDEX/;
 
 function withoutUnrolledOnlyBlocks(body: string): string | null {
@@ -99,9 +108,36 @@ function withoutUnrolledOnlyBlocks(body: string): string | null {
   return looped;
 }
 
+// A shadow map cannot be read by a loop's index, so the shadows of the few spot lights that have one (floodlights outside) are read
+// first, a copy for each, and the loop takes what they gave. Before, one such lamp put every shader of the home back to a copy of
+// the shading per light: 18 seconds to compile them all on a fast computer.
+const DIRECT_LIGHT = 'IncidentLight directLight;';
+const SPOT_SHADES = `
+    #if defined( USE_SHADOWMAP ) && defined( RE_Direct ) && NUM_SPOT_LIGHT_SHADOWS > 0
+      float confinedSpotShades[NUM_SPOT_LIGHT_SHADOWS];
+      SpotLightShadow confinedShadow;
+      #pragma unroll_loop_start
+      for ( int i = 0; i < NUM_SPOT_LIGHT_SHADOWS; i ++ ) {
+        getSpotLightInfo( spotLights[ i ], geometryPosition, directLight );
+        confinedShadow = spotLightShadows[ i ];
+        confinedSpotShades[ i ] = ( directLight.visible && receiveShadow ) ? getShadow( spotShadowMap[ i ], confinedShadow.shadowMapSize, confinedShadow.shadowIntensity, confinedShadow.shadowBias, confinedShadow.shadowRadius, vSpotLightCoord[ i ] ) : 1.0;
+      }
+      #pragma unroll_loop_end
+    #endif
+`;
+const SPOT_LIGHT_READ = 'getSpotLightInfo( spotLight, geometryPosition, directLight );';
+const SPOT_SHADED = `${SPOT_LIGHT_READ}
+      #if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
+        if ( i < NUM_SPOT_LIGHT_SHADOWS ) directLight.color *= confinedSpotShades[ i ];
+      #endif
+`;
+
 /** The light chunk with the point, spot and area light loops kept as loops; null when three.js's chunk is not as expected. */
 function withLoopedLights(chunk: string): string | null {
-  let looped = chunk;
+  if (!chunk.includes(DIRECT_LIGHT) || !chunk.includes(SPOT_LIGHT_READ)) return null;
+  let looped = chunk
+    .replace(SPOT_LIGHT_READ, SPOT_SHADED)
+    .replace(DIRECT_LIGHT, `${DIRECT_LIGHT}${SPOT_SHADES}`);
   for (const marker of LOOPED_LIGHTS) {
     const markerAt = looped.indexOf(marker);
     if (markerAt < 0) return null;
@@ -126,13 +162,9 @@ const AREA_LIGHT_PARS = ShaderChunk.lights_physical_pars_fragment.replace(
 const INSIDE_REFLECTIONS = insideReflections(ShaderChunk.envmap_physical_pars_fragment);
 const INSIDE_MAPS = insideMaps(ShaderChunk.lights_fragment_maps);
 
-/** Whether a program can have looped lights: no point or spot light with a shadow or a picture (the house's never have). */
+/** Whether a program can have looped lights: no point light with a shadow, no spot light with a picture (the house's never have). */
 function canLoopLights(parameters: WebGLProgramParametersWithUniforms): boolean {
-  return (
-    parameters.numPointLightShadows === 0 &&
-    parameters.numSpotLightShadows === 0 &&
-    parameters.numSpotLightMaps === 0
-  );
+  return parameters.numPointLightShadows === 0 && parameters.numSpotLightMaps === 0;
 }
 
 const isMesh = (object: Object3D): object is Mesh => (object as Mesh).isMesh === true;
@@ -151,6 +183,7 @@ const ownHooks = new WeakMap<Material, OwnHooks>();
 
 // Each mask's shader text has a number, the same for the same text: it stands for the text in the materials' keys. three.js puts
 // a key together and looks it up each time it draws a curtain or another see-through thing with two sides, and the text is long.
+const NO_MASK = -1;
 const maskNumbers = new Map<string, number>();
 function numberOfMask(shaderText: string): number {
   const number = maskNumbers.get(shaderText) ?? maskNumbers.size;
@@ -247,13 +280,24 @@ const FLOOR_MASK = `
     }
 `;
 
+// The side of a light that is on no wall outside: every point is on it.
+const EVERY_SIDE = [0, 0, -1];
+// The part of a light a point gets: all on the outer side of its wall, none behind the wall's face, with the rooms' own feather.
+const OUTSIDE_SHARE = `
+    float confinedOutside(vec3 side, vec2 p) {
+      return 1.0-smoothstep(0.0,${number(MASK_FEATHER)},side.z-dot(side.xy,p));
+    }
+`;
+
 type MaskUniforms = Record<
   | 'confinedAreaRooms'
   | 'confinedPointRooms'
   | 'confinedSpotRooms'
   | 'confinedAreaReach'
   | 'confinedPointReach'
-  | 'confinedSpotReach',
+  | 'confinedSpotReach'
+  | 'confinedPointSides'
+  | 'confinedSpotSides',
   {value: number[]}
 > & {
   confinedCount: {value: number};
@@ -279,6 +323,8 @@ function sceneUniforms(scene: Scene): MaskUniforms {
       confinedAreaReach: {value: []},
       confinedPointReach: {value: []},
       confinedSpotReach: {value: []},
+      confinedPointSides: {value: []},
+      confinedSpotSides: {value: []},
     };
     uniformsByScene.set(scene, uniforms);
   }
@@ -290,17 +336,24 @@ function sceneUniforms(scene: Scene): MaskUniforms {
 // each fragment evaluates each room boundary once, not once per light.
 // A mesh added to the model later (an item rebuilt when a curtain moves or its colour changes, a new item) is covered on the first
 // frame it is drawn: before, it had no mask until the lights or rooms changed, and every lamp in reach lit it through the walls.
+// outside: the lamps on the walls outside; null: a home without any, whose shaders do without that part.
+// → the number of the mask's shader text: another number means new shaders for the whole home.
 export function installRoomLightMask(
   model: Object3D,
   groups: RoomLights[],
   scene: Scene,
   sharedFloorProgram = false,
   inside: InsideLight | null = null,
-): void {
+  outside: OutsideLights[] | null = null,
+): number {
   removeMask(model);
   const active = groups.filter(g => g.lights.length);
   const lights = active.flatMap(g => g.lights);
-  if (!lights.length && !inside) return;
+  if (!lights.length && !outside && !inside) return NO_MASK;
+  const hasOutside = outside !== null;
+  const sideByLight = new Map(
+    (outside ?? []).flatMap(g => g.lights.map((l): [Light, number[]] => [l, g.side])),
+  );
   const floor = sharedFloorProgram && floorMask(active);
   const roomFunctions = floor
     ? FLOOR_MASK
@@ -371,6 +424,8 @@ export function installRoomLightMask(
       const ofType = visible.filter(l => l.type === type);
       uniforms[`confined${name}Rooms`].value = ofType.map(l => roomByLight.get(l) || 0);
       if (inside) uniforms[`confined${name}Reach`].value = ofType.map(inside.layerOf);
+      if (hasOutside && name !== 'Area')
+        uniforms[`confined${name}Sides`].value = ofType.flatMap(l => sideByLight.get(l) ?? EVERY_SIDE);
     }
   };
   const declarations = `
@@ -381,12 +436,15 @@ export function installRoomLightMask(
     #if NUM_POINT_LIGHTS > 0
       uniform int confinedPointRooms[NUM_POINT_LIGHTS];
       ${inside ? 'uniform int confinedPointReach[NUM_POINT_LIGHTS];' : ''}
+      ${hasOutside ? 'uniform vec3 confinedPointSides[NUM_POINT_LIGHTS];' : ''}
     #endif
     #if NUM_SPOT_LIGHTS > 0
       uniform int confinedSpotRooms[NUM_SPOT_LIGHTS];
       ${inside ? 'uniform int confinedSpotReach[NUM_SPOT_LIGHTS];' : ''}
+      ${hasOutside ? 'uniform vec3 confinedSpotSides[NUM_SPOT_LIGHTS];' : ''}
     #endif
     ${roomFunctions}
+    ${hasOutside ? OUTSIDE_SHARE : ''}
     ${inside ? INSIDE_PARS_GLSL : ''}
   `;
   const worldPosition = '((vec4(geometryPosition,1.0)-viewMatrix[3])*viewMatrix).xz';
@@ -408,7 +466,12 @@ export function installRoomLightMask(
   ]) {
     const marker = `${light} = ${array}[ i ];`;
     if (!chunk.includes(marker)) throw new Error('Unsupported Three.js direct-light shader');
-    const mask = `confinedMasks[confined${name}Rooms[i]]`;
+    const roomShare = `confinedMasks[confined${name}Rooms[i]]`;
+    // the lamps of the walls outside are points and spots
+    const mask =
+      hasOutside && name !== 'Area'
+        ? `${roomShare}*confinedOutside(confined${name}Sides[i],confinedPosition)`
+        : roomShare;
     // at eye level a lamp's own shadows say where its light gets to, through an open door too, not its room's outline
     const reached = `if(any(greaterThan(${light}.color,vec3(0.0)))) ${light}.color *= htLampShare(${mask},confined${name}Reach[i]);
       ${name === 'Area' ? '' : `${light}.distance = htLampRange(${light}.distance,confined${name}Reach[i]);`}`;
@@ -496,4 +559,5 @@ export function installRoomLightMask(
   model.traverse(o => {
     if (isMesh(o)) coverMesh(o);
   });
+  return maskNumber;
 }

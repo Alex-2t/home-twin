@@ -1623,6 +1623,10 @@ button.cat-more {
   border-color: var(--acc);
   transform: translateY(-1px);
 }
+/* a picture not drawn yet: its place stays empty, not a "broken image" sign */
+.item img[src=''] {
+  visibility: hidden;
+}
 .item img {
   width: 56px;
   height: 56px;
@@ -11000,6 +11004,11 @@ button.pic-reload-btn {
   overflow: hidden;
   padding: 0;
   font-size: 14px;
+}
+/* the dialog takes the focus when a panel is drawn again: a ring round the whole plot says nothing */
+#yard-editor:focus,
+#yard-editor:focus-visible {
+  outline: none;
 }
 #yard-editor::backdrop {
   background: #080e1db0;

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {copySurfaceHooks, installRoomLightMask} from './card/room-light-mask.ts';
+import type {OutsideLights} from './card/room-light-mask.ts';
 import type {Outline} from './types.ts';
 
 const ROOM: Outline = [
@@ -157,8 +158,8 @@ test('room light mask: a new mask wraps the material once; with no lamps the mat
   assert.ok(!material.customProgramCacheKey().includes(':room-mask:'), 'its own program key');
 });
 
-/** The shader of a program whose point and spot lights have no shadow and no picture (the house's lamps), as three.js compiles it. */
-function shadowlessFragment(): string {
+/** The shader of a program whose lamps have no picture, and no shadow but the given spots' (the house's), as three.js compiles it. */
+function shadowlessFragment(spotShadows = 0): string {
   const scene = new THREE.Scene();
   const material = new THREE.MeshStandardMaterial();
   scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
@@ -171,7 +172,7 @@ function shadowlessFragment(): string {
     fragmentShader:
       '#include <lights_physical_pars_fragment>\nvoid main() {\n#include <lights_fragment_begin>\n}',
     numPointLightShadows: 0,
-    numSpotLightShadows: 0,
+    numSpotLightShadows: spotShadows,
     numSpotLightMaps: 0,
   } as unknown as THREE.WebGLProgramParametersWithUniforms;
   material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
@@ -229,7 +230,57 @@ test('room light mask: lamps and windows are shaded in loops, not in a copy per 
   assert.ok(!fragment.includes('texture2D( ltc_1, uv )'), 'no plain read left');
 });
 
-test('room light mask: a program with a lamp shadow or picture keeps three.js unrolled loops', () => {
+test('room light mask: floodlights with a shadow keep the lamps in loops, their shadows are read before', () => {
+  const fragment = shadowlessFragment(2);
+  const spotLoop = loopOf(fragment, 'spotLight = spotLights[ i ];');
+  assert.ok(!spotLoop.includes('#pragma unroll_loop'));
+  assert.ok(!spotLoop.includes('spotShadowMap['), 'a loop cannot read a shadow map by its index');
+  const shaded = 'directLight.color *= confinedSpotShades[ i ];';
+  assert.ok(spotLoop.includes(shaded), 'the shadow still takes the light away');
+  assert.ok(
+    spotLoop.indexOf(shaded) < spotLoop.indexOf('RE_Direct('),
+    'before the light is added to the surface',
+  );
+  const shades = fragment.indexOf('confinedSpotShades[ i ] =');
+  assert.ok(shades > 0 && shades < fragment.indexOf('pointLight = pointLights[ i ];'));
+});
+
+test('room light mask: another lamp on a wall outside changes numbers, not shaders', () => {
+  const scene = new THREE.Scene();
+  const material = new THREE.MeshStandardMaterial();
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const lamp = new THREE.PointLight();
+  const first = new THREE.SpotLight();
+  const second = new THREE.SpotLight();
+  scene.add(lamp, first, second);
+  const ownHook = scene.onBeforeRender;
+  const install = (outside: OutsideLights[] | null): string => {
+    scene.onBeforeRender = ownHook;
+    installRoomLightMask(scene, [{room: {polygon: ROOM}, lights: [lamp]}], scene, false, null, outside);
+    return material.customProgramCacheKey();
+  };
+  const indoors = install(null);
+  const one = install([{side: [0, 1, 3], lights: [first]}]);
+  assert.notEqual(one, indoors, 'a home with no such lamps keeps its shorter shaders');
+  const uniforms: Record<string, {value: number[]}> = {};
+  const shader = {uniforms, vertexShader: '', fragmentShader: '#include <lights_fragment_begin>'};
+  material.onBeforeCompile(
+    shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+    {} as THREE.WebGLRenderer,
+  );
+  assert.match(shader.fragmentShader, /confinedOutside\(confinedSpotSides\[i\],confinedPosition\)/);
+  assert.equal(install([]), one, 'where lamps are added the part is there before the first one');
+  const two = install([
+    {side: [0, 1, 3], lights: [first]},
+    {side: [1, 0, 8], lights: [second]},
+  ]);
+  assert.equal(two, one, 'the same program');
+  drawFrame(scene);
+  assert.deepEqual(uniforms.confinedSpotSides.value, [0, 1, 3, 1, 0, 8]);
+  assert.deepEqual(uniforms.confinedPointSides.value, [0, 0, -1], 'a lamp in a room has no wall to keep to');
+});
+
+test('room light mask: a program with a lamp picture keeps three.js unrolled loops', () => {
   const fragment = maskedFragmentShader(ROOM);
   const pointLoopStart = fragment.lastIndexOf(
     '#pragma unroll_loop_start',

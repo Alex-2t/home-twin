@@ -2961,5 +2961,7 @@
  "3D model": "Modello 3D",
  "Your catalog": "Il tuo catalogo",
  "Your first model for the garden is free": "Il tuo primo modello per il giardino è gratis",
- "Your first model for the rooms is free": "Il tuo primo modello per le stanze è gratis"
+ "Your first model for the rooms is free": "Il tuo primo modello per le stanze è gratis",
+ "{0}: from {1} to {2}.": "{0}: da {1} a {2}.",
+ "Apply keeps your changes, Cancel drops them.": "Applica conserva le modifiche, Annulla le scarta."
 }

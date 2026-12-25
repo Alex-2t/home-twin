@@ -2961,5 +2961,7 @@
  "3D model": "3D-модель",
  "Your catalog": "Ваш каталог",
  "Your first model for the garden is free": "Первая модель для сада бесплатно",
- "Your first model for the rooms is free": "Первая модель для комнат бесплатно"
+ "Your first model for the rooms is free": "Первая модель для комнат бесплатно",
+ "{0}: from {1} to {2}.": "{0}: от {1} до {2}.",
+ "Apply keeps your changes, Cancel drops them.": "«Применить» сохранит изменения, «Отмена» отбросит их."
 }

@@ -55,7 +55,7 @@ import {yardModel} from './yard-3d.ts';
 import type {YardModel} from './yard-3d.ts';
 import {plotWay} from './yard-move.ts';
 import type {Yard} from './types.ts';
-import {exteriorMask, isMountedLight} from './facade.ts';
+import {isMountedLight, outerSide} from './facade.ts';
 import {facadeSources} from './facade-3d.ts';
 import {gardenSources} from './garden-light-3d.ts';
 import {gardenRoom, GARDEN_WARM} from './garden-lights.ts';
@@ -535,6 +535,8 @@ interface FacadeGroup {
 /** A lamp in the view: the plan lamp, the one it shines as (its host for a part of another fixture), its parts and its state. */
 interface Dev {
   garden?: {item: string; level: number};
+  /** A light on a wall outside: the wall's outer side, all it lights. */
+  outerSide?: [number, number, number];
   L: PlanLight;
   src: PlacedLamp;
   form: LightForm;
@@ -983,6 +985,8 @@ const averageMaterial = (): THREE.ShaderMaterial =>
 /** How the view is made (quality.ts): smoothed edges are part of the GPU context, set once when the view is made. */
 export interface ViewOptions {
   smoothing?: boolean;
+  /** Lamps are added in this view (the editor): more light sources are kept in reserve for them. */
+  addsLamps?: boolean;
 }
 
 export function createView(host: HTMLElement, options: ViewOptions = {}): SceneView {
@@ -3311,7 +3315,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // The lamps light the rooms (quality.ts); off, their sources are left out of the shaders and the lamps only glow. Switching
   // recompiles the materials once, as a new source would.
   let lampLight = true;
-  const SPARE: Record<string, number> = {PointLight: 2, RectAreaLight: 3, SpotLight: 2};
+  const SPARE: Record<string, number> = options.addsLamps
+    ? {PointLight: 6, RectAreaLight: 3, SpotLight: 8}
+    : {PointLight: 2, RectAreaLight: 3, SpotLight: 2};
+  // The first two floodlights outside cast shadows: a bound on the shadow maps of a wall tablet. The number of shadows is part of
+  // the shader key too, so from the first floodlight on, and from the start where lamps are added, there are always two, a dark
+  // spare's one of them when need be.
+  const SHADOW_SLOTS = 2;
+  let keepsShadows = !!options.addsLamps;
   function adopt(list: Array<{fresh: PoolLight; key: string}>): PoolLight[] {
     const all = Object.values(pool).flat();
     const out: PoolLight[] = new Array(list.length);
@@ -3331,6 +3342,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     list.forEach(({fresh}, i) => {
       if (!out[i] && !take(i, pool[fresh.type], () => true)) need[fresh.type] = (need[fresh.type] || 0) + 1;
     });
+    const casting = list.filter(({fresh}) => fresh.castShadow).length;
+    keepsShadows ||= casting > 0;
+    const spareShadows = keepsShadows ? Math.max(0, SHADOW_SLOTS - casting) : 0;
+    const spotsWanted = list.filter(({fresh}) => isSpotLight(fresh)).length + spareShadows;
+    need.SpotLight = Math.max(need.SpotLight ?? 0, spotsWanted - pool.SpotLight.length);
     // The shader key includes the light counts. Allow up to twice the usual
     // spare capacity on an island so the first floor change can reuse it.
     for (const type of Object.keys(pool)) {
@@ -3354,8 +3370,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     list.forEach(({fresh}, i) => {
       if (!out[i]) take(i, pool[fresh.type], () => true);
     });
-    // Bound the shadow maps on a wall tablet. The first two directional heads can cast shadows.
-    let shadowSlots = 2;
+    let shadowSlots = SHADOW_SLOTS;
     list.forEach(({fresh, key}, i) => {
       const l = out[i];
       l.color.copy(fresh.color);
@@ -3376,6 +3391,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         spot.castShadow = fresh.castShadow && shadowSlots > 0;
         if (spot.castShadow) {
           shadowSlots--;
+          spot.shadow.autoUpdate = true;
           spot.shadow.mapSize.set(512, 512);
           spot.shadow.camera.near = 0.035;
           spot.shadow.bias = -0.0002;
@@ -3397,6 +3413,15 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         l.intensity = 0;
         l.userData.fullIntensity = 0;
       }
+    const darkSpots = pool.SpotLight.filter(isSpotLight).filter(spot => !spot.userData.used);
+    for (const spot of darkSpots.slice(0, spareShadows)) {
+      spot.castShadow = true;
+      // It lights nothing, so its shadow map is drawn once and never again. It has to be there: with none three.js 0.186 gives the
+      // shader an empty texture of a wrong kind, and nothing with that shader is drawn at all.
+      spot.shadow.autoUpdate = false;
+      spot.shadow.needsUpdate = !spot.shadow.map;
+      if (spot.shadow.needsUpdate) shadows.markChanged();
+    }
     return out;
   }
   // The sources of a lamp with a point form (D-067): pendants and spots — cones straight down, the rest — a point with a near reach
@@ -3499,9 +3524,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const item of itemsNow) {
       const mounted = isMountedLight(item) ? item : null;
       if (!mounted && !gardenLightIds.has(item.model)) continue;
-      const owner = mounted
-        ? {id: 'exterior:' + item.id, polygon: exteriorMask(mounted)}
-        : gardenRoom(item, rooms);
+      const owner = mounted ? undefined : gardenRoom(item, rooms);
       const center: Point = [item.x, item.y];
       const room = {id: owner?.id ?? '', polygon: owner?.polygon ?? [], center};
       const id = 'garden:' + item.id;
@@ -3521,6 +3544,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         garden: {item: item.id, level: 1},
         device: {id, kind: 'ceiling', color: GARDEN_WARM, positions: []},
         lights: mounted ? facadeSources(mounted) : gardenSources(item),
+        outerSide: mounted ? outerSide(mounted) : undefined,
         meshes: [],
         glow: [],
         halos: [],
@@ -3672,19 +3696,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   function applyMask(rooms: Room[]): number {
     scene.onBeforeRender = baseOBR;
     const t = performance.now();
-    installRoomLightMask(
+    const outside = devs.flatMap(({outerSide: side, lights}) => (side ? [{side, lights}] : []));
+    maskText = installRoomLightMask(
       scene,
-      [
-        ...lightSpaces({rooms}).map(({rooms: lamps, outline}) => ({
-          rooms: lamps,
-          room: {polygon: lamps[0].polygon, space: outline},
-        })),
-        // the walls outside and the plot have rooms of their own for their lamps
-        ...devs
-          .filter(dev => dev.room.id.startsWith('exterior:'))
-          .map(({room}) => ({rooms: [room], room: {id: room.id, polygon: room.polygon}})),
-      ].map(({rooms: lamps, room}) => ({
-        room,
+      lightSpaces({rooms}).map(({rooms: lamps, outline}) => ({
+        room: {polygon: lamps[0].polygon, space: outline},
         lights: lamps.flatMap(r => [
           ...devs.filter(d => d.room.id === r.id).flatMap(d => d.lights),
           ...(windowLights.get(r.id) ?? []),
@@ -3693,8 +3709,43 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       scene,
       !!reserve && renderer.capabilities.maxFragmentUniforms >= 512,
       realMaterials() ? insideLight : null,
+      outside.length || options.addsLamps ? outside : null,
     );
     return performance.now() - t;
+  }
+  // Whether the home's shaders are ready to draw with. Another number of light sources, or another text of the mask, means new
+  // shaders for every material. A frame drawn at once would compile them one by one, each waited for, with the page frozen for
+  // seconds. So they are all asked for first, the browser compiles them side by side, and until they are done the picture stays
+  // as it was and the page answers.
+  let maskText = 0;
+  let shadersFor = '';
+  let shadersAskedAt: number | null = null;
+  const SHADERS_WAIT_MS = 30_000; // then a frame is drawn all the same
+  function shadersReady(now: number): boolean {
+    const spots = pool.SpotLight as THREE.SpotLight[];
+    const wanted = [
+      maskText,
+      lampLight,
+      pool.PointLight.length,
+      spots.length,
+      spots.filter(spot => spot.castShadow).length,
+      pool.RectAreaLight.length,
+      windowLightGroup.children.filter(light => light.visible).length,
+    ].join();
+    if (wanted !== shadersFor) {
+      shadersFor = wanted;
+      shadersAskedAt = now;
+      // what a frame starts and ends with: the mask covers new things, the drawing order puts the things back
+      const none = null as never;
+      scene.onBeforeRender(renderer, scene, camera, none, none, none);
+      renderer.compile(scene, camera);
+      scene.onAfterRender(renderer, scene, camera, none, none, none);
+    }
+    if (shadersAskedAt === null) return true;
+    const programs = (renderer.info.programs ?? []) as (THREE.WebGLProgram & {isReady(): boolean})[];
+    if (now - shadersAskedAt < SHADERS_WAIT_MS && !programs.every(program => program.isReady())) return false;
+    shadersAskedAt = null;
+    return true;
   }
   // Lamp brightness = on × “own room” (solo: light only in the room in question, the rest fade out smoothly) ×
   // blink (blink 0…1 while a new or changed lamp blinks). When a lamp is selected (ids: it and the parts of its fixture) only it
@@ -6247,6 +6298,10 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     lastLoopAt = now;
     drewLastLoop = dirty > 0;
     if (dirty <= 0) {
+      raf = requestAnimationFrame(loop);
+      return;
+    }
+    if (!shadersReady(now)) {
       raf = requestAnimationFrame(loop);
       return;
     }

@@ -18,7 +18,9 @@ On a phone, switch between these two views. The settings and your selection stay
 
 Draw on the plan and watch the draft change in 3D. Whatever you see on the plan, you can drag: the house, a side or
 a corner of the plot, a gate, a ground patch, a garden object. The house, the gates, the patches and the objects move
-from any tab. What meets the fence stops there and slides along it. Esc puts back what is in your hand.
+from any tab. What meets the fence stops there and slides along it. Garden objects stand inside the fence whole, plants
+may lean over it, and the fence never cuts through the house. Esc puts back what is in your hand, then leaves a drawing
+or a chosen model. It closes the plot only when nothing was changed: **Apply** keeps the changes, **Cancel** drops them.
 Finish a new outline with **Done** to see it in 3D. Drag the model to turn it, scroll or pinch to zoom,
 and use the house button to fit the whole plot again. On a touch screen, two fingers zoom the plan and move it too.
 The moon button toggles **Night preview** without changing the dashboard settings or switching any devices.

@@ -55,7 +55,16 @@ import {
   surfaces,
   validYard,
   yardLevel,
+  thingFits,
+  nearestPlace,
+  FENCE_HEIGHT_METRES,
+  GATE_OPEN_PERCENT,
+  GATE_WIDTH_METRES,
+  MOST_FENCE_METRES,
+  THING_SCALE,
+  THING_TURN_DEGREES,
 } from '../core/yard.ts';
+import type {Limits} from '../core/yard.ts';
 import type {Yard, YardPlant, Point, Plan, Vector} from '../core/types.ts';
 import type {Editor} from './editor-types.ts';
 
@@ -174,6 +183,13 @@ interface Drag {
   /** What a click does on a thing of another tab. */
   click?(): void;
 }
+interface NumberOptions {
+  unit?: string;
+  /** How many of the unit shown are one of the plan's. */
+  factor?: number;
+  limits?: Limits;
+  after?(): void;
+}
 function editYard(ed: Editor): void {
   const plan = ed.plan;
   let yard = structuredClone(plan.yard ?? initial(plan));
@@ -286,14 +302,14 @@ function editYard(ed: Editor): void {
     warning.textContent = '';
     render();
   }
-  function finish(before: Yard, redrawPanel = true): boolean {
+  function finish(
+    before: Yard,
+    redrawPanel = true,
+    refusal = t('Check the boundary, gate clearances and planting positions.'),
+  ): boolean {
     preview.update();
-    if (!validYard(yard)) {
-      yard = before;
-      warning.textContent = t('Check the boundary, gate clearances and planting positions.');
-      render();
-      return false;
-    }
+    if (!validYard(yard)) return refuse(before, refusal);
+    if (!keepsHouse(before, yard)) return refuse(before, tooSmall);
     if (JSON.stringify(before) !== JSON.stringify(yard)) {
       history.push(before);
       if (history.length > 60) history.shift();
@@ -306,6 +322,13 @@ function editYard(ed: Editor): void {
       draw();
     }
     return true;
+  }
+  /** The plot stays as it was, and the words say why. */
+  function refuse(before: Yard, why: string): false {
+    yard = before;
+    warning.textContent = why;
+    render();
+    return false;
   }
   function change(edit: () => void): boolean {
     const before = structuredClone(yard);
@@ -371,12 +394,27 @@ function editYard(ed: Editor): void {
     };
     return row;
   }
-  function number(title: string, value: number, update: (n: number) => void, unit = metre, factor = 1): void {
+  const limitsText = (title: string, [least, most]: Limits): string =>
+    t('{0}: from {1} to {2}.', title, num(least), num(most));
+  /** A number of the panel; after(): what else of the panel depends on it. */
+  function number(
+    title: string,
+    value: number,
+    update: (n: number) => void,
+    {unit = metre, factor = 1, limits, after}: NumberOptions,
+  ): void {
     controls.append(
       measure(title, unit, value * factor, n => {
         const before = structuredClone(yard);
+        if (limits && !(n / factor >= limits[0] && n / factor <= limits[1])) {
+          const [least, most] = limits;
+          refuse(before, limitsText(title, [least * factor, most * factor]));
+          return;
+        }
         update(n / factor);
-        finish(before, false);
+        const isGate = mode === 'gate';
+        const done = finish(before, false, isGate ? t('No room for this gate on this side.') : undefined);
+        if (done) after?.();
       }),
     );
   }
@@ -498,8 +536,12 @@ function editYard(ed: Editor): void {
         return;
       }
       const before = yard;
+      const other = axis === 'width' ? length : width;
+      const title = axis === 'width' ? t('Width') : t('Length');
+      const most = Math.max(0, MOST_FENCE_METRES / 2 - other);
+      const own = house ? (axis === 'width' ? house.right - house.left : house.top - house.bottom) : 1;
       yard = next;
-      finish(before, false);
+      finish(before, false, value > most ? limitsText(title, [Math.ceil(own), most]) : undefined);
     }
     const box = bounds(yard.boundary);
     pair.append(
@@ -556,7 +598,7 @@ function editYard(ed: Editor): void {
     );
     if (yard.fences.some(style => style !== 'none')) {
       section(t('All sides'));
-      number(t('Height'), yard.height, n => (yard.height = n));
+      number(t('Height'), yard.height, n => (yard.height = n), {limits: FENCE_HEIGHT_METRES});
       check(t('Stone posts'), yard.stonePosts, b => (yard.stonePosts = b));
     }
     hint(t('Drag a fence onto a side, or tap a side to change just it.'));
@@ -615,13 +657,19 @@ function editYard(ed: Editor): void {
       return;
     }
     hint(t('Drag the gate to any side or tap the fence to move it.'));
-    number(t('Width'), gate.width, v => (gate.width = v));
-    number(t('Position'), gate.at, v => (gate.at = v));
-    const {direction, canTurn} = gateTravel(yard, gate);
-    const turned = check(t('Reverse direction'), direction < 0, v => (gate.reverse = v));
-    turned.disabled = !canTurn;
-    if (!canTurn) turned.closest('label')!.title = t('The gate has room on one side only.');
-    if (!gate.entity) number(t('Open'), gate.open ?? 0, v => (gate.open = v), '%');
+    // which way it has room to go depends on where it stands and how wide it is
+    const showTravel = (): void => {
+      const {direction, canTurn} = gateTravel(yard, gate);
+      turned.checked = direction < 0;
+      turned.disabled = !canTurn;
+      turned.closest('label')!.title = canTurn ? '' : t('The gate has room on one side only.');
+    };
+    number(t('Width'), gate.width, v => (gate.width = v), {limits: GATE_WIDTH_METRES, after: showTravel});
+    number(t('Position'), gate.at, v => (gate.at = v), {after: showTravel});
+    const turned = check(t('Reverse direction'), false, v => (gate.reverse = v));
+    showTravel();
+    if (!gate.entity)
+      number(t('Open'), gate.open ?? 0, v => (gate.open = v), {unit: '%', limits: GATE_OPEN_PERCENT});
     link(gate, gateSignal);
     action(t('Delete'), 'trash', () =>
       change(() => {
@@ -683,11 +731,24 @@ function editYard(ed: Editor): void {
         render();
       });
       section(model?.name ?? plant.model);
-      number(t('Scale'), plant.scale, v => (plant.scale = v), '%', 100);
-      number(t('Rotation'), plant.rotation, v => (plant.rotation = v), '°');
+      // sized or turned by the fence, it moves away from it as far as it needs
+      const fitted = (edit: () => void): void => {
+        const stoodInside = thingFits(plant, yard.boundary);
+        edit();
+        if (stoodInside) plant.point = nearestPlace(plant, yard.boundary);
+      };
+      number(t('Scale'), plant.scale, v => fitted(() => (plant.scale = v)), {
+        unit: '%',
+        factor: 100,
+        limits: THING_SCALE,
+      });
+      number(t('Rotation'), plant.rotation, v => fitted(() => (plant.rotation = v)), {
+        unit: '°',
+        limits: THING_TURN_DEGREES,
+      });
       if (model && group !== 'planting')
         action(t('Rotate') + ' 90°', 'rotate', () =>
-          change(() => (plant.rotation = (plant.rotation + 90) % 360)),
+          change(() => fitted(() => (plant.rotation = (plant.rotation + 90) % 360))),
         );
       if (plant.model === 'fountain') link(plant, id => id.startsWith('switch.'));
       if (plant.model === OWN_MODEL && isLive(plant.parts)) linkSignal(plant);
@@ -936,6 +997,8 @@ function editYard(ed: Editor): void {
       ...(entity ? {entity} : {}),
     };
   }
+  /** The thing stands whole inside the fence: put too near to it, as near as it can be. */
+  const placed = (plant: YardPlant): YardPlant => ({...plant, point: nearestPlace(plant, yard.boundary)});
   function newPlant(key: string, point: Point): YardPlant {
     const id = crypto.getRandomValues(new Uint32Array(3)).join('-');
     const varied = plantIds.has(key);
@@ -950,7 +1013,8 @@ function editYard(ed: Editor): void {
   /** A tap with a model chosen puts it there. */
   function plantAt(p: Point): void {
     selected = -1;
-    if (change(() => yard.plants.push(newPlant(species, p)))) showNewPlant();
+    const plant = newPlant(species, p);
+    if (change(() => yard.plants.push(insideLot(p, yard.boundary) ? placed(plant) : plant))) showNewPlant();
   }
   /** Plants are put one after another; anything else is selected, to be turned and sized. */
   function showNewPlant(): void {
@@ -1115,19 +1179,19 @@ function editYard(ed: Editor): void {
   const valid = (next: Yard | null): Yard | null => (next && validYard(next) ? next : null);
   /** The plot with its outline taken to a new size; the ground and the garden go along, the house stays. */
   const resized = (before: Yard, box: PlotBox): Yard | null => valid(resizeYard(before, box, house));
+  /** The house stays on its plot; one that is partly off it already keeps nothing back, or it could never be put right. */
+  const keepsHouse = (before: Yard, next: Yard): boolean =>
+    houseFits(houseRooms, next) || !houseFits(houseRooms, before);
+  const aroundHouse = (before: Yard, next: Yard | null): Yard | null =>
+    next && keepsHouse(before, next) ? next : null;
   function movementOf({kind, index}: Handle, before: Yard): Movement {
     const ring = before.boundary;
     const box = bounds(ring);
     const keepsRectangle = !editingOutline && rectangular(ring);
     if (kind === 'house' && house) {
-      // a house that is partly off its plot already goes anywhere, or it could never be put right
-      const isFree = !houseFits(houseRooms, before);
       return {
         start: [house.left - box.left, house.bottom - box.bottom],
-        to([dx, dy]) {
-          const next = movedYard(before, [-dx, -dy]);
-          return isFree || houseFits(houseRooms, next) ? next : null;
-        },
+        to: ([dx, dy]) => aroundHouse(before, movedYard(before, [-dx, -dy])),
       };
     }
     if (kind === 'side') {
@@ -1137,7 +1201,7 @@ function editYard(ed: Editor): void {
         to: way =>
           keepsRectangle
             ? resized(before, draggedSideBox(box, ends, way))
-            : valid(movedSide(before, index, way)),
+            : aroundHouse(before, valid(movedSide(before, index, way))),
       };
     }
     if (kind === 'corner') {
@@ -1147,19 +1211,20 @@ function editYard(ed: Editor): void {
         to(way) {
           const [corner] = movedOutline([start], way);
           if (keepsRectangle) return resized(before, draggedBox(box, start, corner));
-          return valid({...before, boundary: exchanged(ring, index, corner)});
+          return aroundHouse(before, valid({...before, boundary: exchanged(ring, index, corner)}));
         },
       };
     }
     if (kind === 'plant') {
       const plant = before.plants[index];
+      // one that is partly over the fence already goes anywhere on the plot
+      const isFree = !thingFits(plant, ring);
       return {
         start: plant.point,
         to(way) {
-          const [point] = movedOutline([plant.point], way);
-          return insideLot(point, ring)
-            ? {...before, plants: exchanged(before.plants, index, {...plant, point})}
-            : null;
+          const moved = {...plant, point: movedOutline([plant.point], way)[0]};
+          const fits = isFree ? insideLot(moved.point, ring) : thingFits(moved, ring);
+          return fits ? {...before, plants: exchanged(before.plants, index, moved)} : null;
         },
       };
     }
@@ -1292,7 +1357,10 @@ function editYard(ed: Editor): void {
       };
     }
     const plant = newPlant(key, [0, 0]); // its id and its turn stay the same as it goes
-    return point => ({...before, plants: [...before.plants, {...plant, point}]});
+    return point =>
+      insideLot(point, before.boundary)
+        ? {...before, plants: [...before.plants, placed({...plant, point})]}
+        : null;
   }
   /** What a tile has put on the plot is chosen, to be set up. */
   function showLanded(key: string, p: Point): void {
@@ -1424,14 +1492,35 @@ function editYard(ed: Editor): void {
     },
     {signal: closed.signal},
   );
-  // Esc lets go of what is in hand; with nothing in hand the browser closes the plot. Heard before everything: a panel drawn
-  // again takes the focus out of the dialog, and the key with it.
+  /** The way back is a step at a time: what is drawn or chosen to be placed first. True: the plot stays open. */
+  function stepBack(): boolean {
+    if (drawing) {
+      reset(mode);
+      return true;
+    }
+    if (adding) {
+      adding = false;
+      render();
+      return true;
+    }
+    if (!history.length) return false;
+    warning.textContent = t('Apply keeps your changes, Cancel drops them.');
+    return true;
+  }
+  // Esc lets go of what is in hand, then goes a step back; with nothing changed the browser closes the plot. Heard before
+  // everything: a panel drawn again takes the focus out of the dialog, and the key with it. A dialog over the plot has its own Esc.
   const letGo = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || !(tileDrag.cancel() || thingDrag.cancel() || undoDrag())) return;
+    const isOnTop = [...document.querySelectorAll('dialog[open]')].at(-1) === dialog;
+    if (event.key !== 'Escape' || !isOnTop) return;
+    if (!(tileDrag.cancel() || thingDrag.cancel() || undoDrag() || stepBack())) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   };
   addEventListener('keydown', letGo, {capture: true, signal: closed.signal});
+  // the same for a phone's Back
+  dialog.oncancel = event => {
+    if (event.target === dialog && stepBack()) event.preventDefault();
+  };
   dialog.onkeydown = event => {
     event.stopPropagation();
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {

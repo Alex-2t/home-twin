@@ -427,7 +427,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   ed.reducedMotion = () => motion.matches;
   motion.addEventListener('change', () => ed.draw());
-  ed.view = createView($('view3d'), {smoothing: picture.details.smoothing});
+  ed.view = createView($('view3d'), {smoothing: picture.details.smoothing, addsLamps: true});
   ed.v = createView2d($('plan') as HTMLCanvasElement); // the plan's canvas
   // Screen areas for the step hint: plan points (the visible part), an element, a union of several.
   {
