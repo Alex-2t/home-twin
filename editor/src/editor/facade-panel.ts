@@ -408,9 +408,14 @@ export function facadePanel(ed: Editor): Panel {
       grid.append(tile);
     }
     body.append(grid);
+    // A window or a door moved onto a light's place leaves it without one: it is not drawn, and the list says so.
+    const hung = new Set(facadeItems(ed.plan, () => null, true).map(item => item.facade.id));
     all().forEach((fixture, i) => {
       const name = Object.hasOwn(FACADES, fixture.kind) ? t(FACADES[fixture.kind].name) : fixture.kind;
-      body.append(button(i + 1 + ' · ' + name, () => choose(null, fixture.id)));
+      const row = button(i + 1 + ' · ' + name, () => choose(null, fixture.id));
+      if (!hung.has(fixture.id))
+        row.append(el(`<small>${esc(t('Choose a clear patch of exterior wall.'))}</small>`));
+      body.append(row);
     });
   }
   return {section, refresh, reset, tap};

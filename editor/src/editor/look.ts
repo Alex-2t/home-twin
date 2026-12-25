@@ -44,7 +44,7 @@ import {icon} from '../look/icons.ts';
 import {pictureContent} from './picture-panel.ts';
 import {buttonsThatFit, tileButtons} from '../look/tile-buttons.ts';
 import {t, N, getLang, locale, num as fmtNum, clock} from '../i18n/i18n.ts';
-import {inHomeTemperature, overview} from '../core/overview.ts';
+import {deviceViews, inHomeTemperature, overview} from '../core/overview.ts';
 import {thermostatState, climateCommand} from '../core/thermostat.ts';
 import {acView, coverView, vacuumSpots} from '../core/devices.ts';
 import {wattsText} from '../core/switches.ts';
@@ -138,7 +138,7 @@ import {readingTips} from './reading-tip.ts';
 import {floorToStepOnto, littleMan, roomsToStepInto} from '../look/little-man.ts';
 import {leftIn, roundOrder, worthALook} from '../look/home-round.ts';
 import type {RoundRoom} from '../look/home-round.ts';
-import {cardSpot, entityOfThing} from '../look/thing-card.ts';
+import {cardSpot, entityOfThing, tallestCard} from '../look/thing-card.ts';
 import type {Box} from '../look/thing-card.ts';
 import {roomAt} from './ai-pins.ts';
 import {powerReading} from './solar-output.ts';
@@ -4047,9 +4047,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   // A curtain or a blind tapped: open when it is shut, else shut; on its way it stops.
   function moveTappedCover(entity: string): void {
-    const cover = model()
-      .rooms.flatMap(room => room.covers)
-      .find(found => found.entity === entity);
+    const cover =
+      model()
+        .rooms.flatMap(room => room.covers)
+        .find(found => found.entity === entity) ?? deviceOfNoRoom(entity).covers[0];
     if (!cover?.ok) return;
     const service = cover.moving ? 'stop_cover' : cover.pos! > 1 ? 'close_cover' : 'open_cover';
     call('cover', service, {entity_id: entity});
@@ -4108,7 +4109,15 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       const powered = room.dev.switches.find(({entity}) => entity === id);
       if (powered) return switchTile(powered, room);
     }
-    return '';
+    const {acs, covers, air} = deviceOfNoRoom(id);
+    if (acs[0]) return climateDevice(id, acs[0].title, 'row');
+    if (covers[0]) return coverTile(covers[0]);
+    return air?.[0] ? airDevice(air[0]) : '';
+  }
+  // A device that Home Assistant has in no room's area is on no room's page, yet it can stand on the plan, and is seen inside.
+  function deviceOfNoRoom(entity: string): ReturnType<typeof deviceViews> {
+    const devices = ed.ha?.devices?.().filter(device => device.entity === entity) ?? [];
+    return deviceViews(devices, {entity: stateNow});
   }
   // Kept beside its thing as one looks round.
   function placeThing(): void {
@@ -4123,7 +4132,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     card.hidden = false;
     const spot = ed.view.onPage(thing.at, thing.height);
     const box = card.parentElement!.getBoundingClientRect();
-    const place = spot && cardSpot(spot, {width: card.offsetWidth, height: card.offsetHeight}, freeView());
+    const free = freeView();
+    // an air conditioner's controls, all shown, are taller than a low window: they scroll in the card
+    card.style.maxHeight = `${tallestCard(free)}px`;
+    const place = spot && cardSpot(spot, {width: card.offsetWidth, height: card.offsetHeight}, free);
     if (!place || performance.now() > thingUntil) {
       thing = null;
       card.hidden = true;
@@ -4137,7 +4149,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const map = $('.map-card').getBoundingClientRect();
     const beside = getComputedStyle($('.sidebar')).position === 'absolute';
     const right = beside ? $('.sidebar').offsetWidth + floatInset() : 0;
-    const bottom = beside ? $('.room-strip').offsetHeight : 0;
+    const strip = $('.room-strip');
+    // over its buttons only: above them it is a shade over the 3D
+    const shade = parseFloat(getComputedStyle(strip).paddingTop);
+    const bottom = beside && strip.offsetHeight ? strip.offsetHeight - shade : 0;
     return {
       left: map.left,
       top: map.top + VIEW_TOP_PX,
@@ -4919,6 +4934,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         return true;
       }
       return false;
+    },
+    escOnCard() {
+      return (insideShown || pictureOpen) && this.esc();
     },
     // what covers the 3D: the glass panel on the right (landscape screen) or the panel below the model (narrow, portrait)
     insets() {

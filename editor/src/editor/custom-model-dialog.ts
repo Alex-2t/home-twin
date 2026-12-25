@@ -85,6 +85,8 @@ interface Draft {
 }
 const emptyDraft = (): Draft => ({photos: [], name: '', size: {w: '', d: '', h: ''}, note: '', entity: ''});
 let draft: Draft = emptyDraft();
+/** What was said of each model sent from this page, by its id: other photos of it are chosen with the rest still there. */
+const told = new Map<string, Pick<Draft, 'size' | 'note' | 'entity'>>();
 
 /** What stands before the drawing: the account is not known yet, a sign-in, a package; null: nothing. */
 type Gate = 'wait' | 'sign-in' | 'package' | null;
@@ -452,6 +454,8 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
       find(tile, 'button').onclick = () => {
         URL.revokeObjectURL(photo.url);
         draft.photos.splice(index, 1);
+        errorText = '';
+        drawFoot();
         drawPhotos();
       };
       return tile;
@@ -527,6 +531,7 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
     });
     if (!sent || !made) return;
     for (const photo of draft.photos) URL.revokeObjectURL(photo.url);
+    told.set((made as CustomModel).id, {size: draft.size, note: draft.note, entity: draft.entity});
     draft = emptyDraft();
     const old = replaces;
     replaces = null;
@@ -865,7 +870,7 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
   /** A model that was not drawn: other photos of it, its name kept. */
   function tryOthers(model: CustomModel): void {
     replaces = model.id;
-    draft = {...emptyDraft(), name: model.name};
+    draft = {...emptyDraft(), entity: entityOfModel(model.id) ?? '', ...told.get(model.id), name: model.name};
     show(null);
   }
 

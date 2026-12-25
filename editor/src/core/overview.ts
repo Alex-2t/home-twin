@@ -7,6 +7,7 @@ import {BATH} from './surfaces.ts';
 import {deviceKind, acView, coverView, contactView, coverModel, isGarageCover} from './devices.ts';
 import {roomSwitches} from './switches.ts';
 import type {
+  HaDevice,
   HaLayer,
   HaSensor,
   OverviewLamp,
@@ -246,22 +247,13 @@ export function roomClimate(plan: Pick<Plan, 'sensors'>, r: Room, ctx: SensorCon
   return out;
 }
 
-// Overview rooms, in plan order: named ones or ones with an area, except solid ones (shaft, column).
-// Lights: placed on the plan and confirmed; a part of another fixture (with) is not shown separately.
-// The devices of the room's area (D-048) come from HA, whether or not they are in the model: air conditioners and thermostats, covers, contact sensors.
-// → {acs:[{entity, title: the appliance name, kind: ac | heat, ...acView (name: the mode)}], covers:[{entity, name, blind, ...coverView}], contacts:[{entity, name, cls, ...contactView}]}
-// The switches of the area that are not its lights (D-147, core/switches.ts): what each powers, on or off, its watts.
-export function roomDevices(
-  r: Room,
-  ha: (Pick<HaLayer, 'devices' | 'entity'> & Partial<Pick<HaLayer, 'switches'>>) | null | undefined,
-  plan: Pick<Plan, 'lights'> & Partial<Pick<Plan, 'switches' | 'devices' | 'openings'>> = {lights: []},
-): RoomDevices {
-  const out: RoomDevices = {acs: [], covers: [], contacts: [], switches: []};
-  if (!ha?.devices) return out;
-  const areas = [r.area, r.zone?.area].filter(Boolean);
-  out.switches = roomSwitches(plan, areas, ha.switches?.() ?? [], entity => ha.entity(entity));
-  for (const d of ha.devices()) {
-    if (!areas.includes(d.area)) continue;
+/** What each of these devices shows now, by its kind: what its card is drawn from. */
+export function deviceViews(
+  devices: HaDevice[],
+  ha: Pick<HaLayer, 'entity'>,
+): Pick<RoomDevices, 'acs' | 'covers' | 'contacts' | 'air'> {
+  const out: Pick<RoomDevices, 'acs' | 'covers' | 'contacts' | 'air'> = {acs: [], covers: [], contacts: []};
+  for (const d of devices) {
     const x = ha.entity(d.entity);
     const k = deviceKind(d, x);
     const base = {entity: d.entity, name: d.name || d.entity};
@@ -276,6 +268,30 @@ export function roomDevices(
       out.contacts.push(contact);
     }
   }
+  return out;
+}
+
+// Overview rooms, in plan order: named ones or ones with an area, except solid ones (shaft, column).
+// Lights: placed on the plan and confirmed; a part of another fixture (with) is not shown separately.
+// The devices of the room's area (D-048) come from HA, whether or not they are in the model: air conditioners and thermostats, covers, contact sensors.
+// → {acs:[{entity, title: the appliance name, kind: ac | heat, ...acView (name: the mode)}], covers:[{entity, name, blind, ...coverView}], contacts:[{entity, name, cls, ...contactView}]}
+// The switches of the area that are not its lights (D-147, core/switches.ts): what each powers, on or off, its watts.
+export function roomDevices(
+  r: Room,
+  ha: (Pick<HaLayer, 'devices' | 'entity'> & Partial<Pick<HaLayer, 'switches'>>) | null | undefined,
+  plan: Pick<Plan, 'lights'> & Partial<Pick<Plan, 'switches' | 'devices' | 'openings'>> = {lights: []},
+): RoomDevices {
+  const out: RoomDevices = {acs: [], covers: [], contacts: [], switches: []};
+  if (!ha?.devices) return out;
+  const areas = [r.area, r.zone?.area].filter(Boolean);
+  out.switches = roomSwitches(plan, areas, ha.switches?.() ?? [], entity => ha.entity(entity));
+  Object.assign(
+    out,
+    deviceViews(
+      ha.devices().filter(d => areas.includes(d.area)),
+      ha,
+    ),
+  );
   // A garage door's opener HA has in no area (D-148), put on a door of this room in the Devices step: its tile is on this
   // room's page all the same.
   for (const record of plan.devices ?? []) {

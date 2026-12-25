@@ -159,7 +159,7 @@ export const deviceIcon = (d: HaDevice): string =>
       ? 'blinds'
       : 'curtain'
     : deviceKind(d) === 'contact' && d.cls === 'window'
-      ? 'window'
+      ? 'pane'
       : ICON[deviceKind(d) as string] || 'zap'; // null (not for the model) finds no icon
 
 export function devicesMode(ed: Editor): DevicesMode {

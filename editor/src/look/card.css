@@ -214,7 +214,9 @@ p {
     inset 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent),
     0 18px 48px rgb(0 0 0 / 40%);
   pointer-events: auto;
-  overflow: hidden;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 .thing-card[hidden] {
   display: none;
@@ -461,16 +463,17 @@ p {
 /* A round of the home (look.ts roundBar): the room one is in, what is left on or open in it, and the way on. */
 .round-bar {
   position: absolute;
-  left: calc((100% - var(--panel-w, 0px)) / 2);
+  /* in the middle between the view's own buttons and the plan of the floor */
+  left: 78px;
+  right: calc(var(--panel-w, 0px) + var(--map-size) + 28px);
   bottom: 108px;
   z-index: 6;
-  transform: translateX(-50%);
+  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 12px;
   width: max-content;
-  /* the plan of the floor is to the right of it, and it is in the middle */
-  max-width: min(560px, calc(100% - var(--panel-w, 0px) - 2 * var(--map-size) - 56px));
+  max-width: min(560px, calc(100% - var(--panel-w, 0px) - var(--map-size) - 106px));
   padding: 14px 8px 12px 14px;
   border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
   border-radius: 24px;
@@ -3597,10 +3600,11 @@ div.tile:not(.wide) {
     padding: 0 16px 17px 18px;
   }
   /* One backdrop anchored to the same box as the sidebar. A separate fade inside
-     the map stopped a pixel short at its transparent border. */
+     the map stopped a pixel short at its transparent border. It starts at the card's top, over the padding above the
+     sidebar: the 3D goes on there, and near a wall or inside a room a bare strip of it showed over the panel. */
   .panel-glass {
     position: absolute;
-    inset: 0 0 0 auto;
+    inset: -22px 0 0 auto;
     width: calc(var(--panel-w) + 64px);
     z-index: 1;
     pointer-events: none;
@@ -3682,7 +3686,7 @@ div.tile:not(.wide) {
     --map-size: clamp(96px, 29cqw, 140px);
   }
   .home-map {
-    right: 12px;
+    right: calc(var(--panel-w, 0px) + 12px);
     bottom: 12px;
     border-radius: 16px;
   }
@@ -3713,9 +3717,8 @@ div.tile:not(.wide) {
   /* over the view's own buttons, as wide as the strip; the buttons in a row of their own */
   .round-bar {
     left: 10px;
-    right: 10px;
+    right: calc(var(--panel-w, 0px) + 10px);
     bottom: 64px;
-    transform: none;
     width: auto;
     max-width: none;
     flex-wrap: wrap;
@@ -3785,6 +3788,9 @@ div.tile:not(.wide) {
   }
   .sidebar {
     padding-top: 4px;
+  }
+  .panel-glass {
+    top: -10px;
   }
 }
 
@@ -6810,15 +6816,9 @@ button.mini-tile:hover:not(:disabled) {
   --fill-sunk: color-mix(in srgb, var(--ink) 5%, var(--paper));
 }
 .island-view .panel-glass {
-  top: -22px;
   background: var(--sky-wash);
   -webkit-backdrop-filter: var(--sky-filter);
   backdrop-filter: var(--sky-filter);
-}
-@container twin (height<600px) {
-  .island-view .panel-glass {
-    top: -10px;
-  }
 }
 /* Inside the home there is a room behind the panel, its white ceiling too, not the sky. */
 .island-view.inside-home .panel-glass {

@@ -496,6 +496,43 @@ function sunShare(plane: RoofPlane, isCanopy: boolean, sunward: Point): number {
   return Math.max(0, share) * (isCanopy ? CANOPY_SHARE : 1);
 }
 
+/** A new block is a whole rectangle when that keeps at least this share of the panels that have room. */
+const WHOLE_SHARE = 0.6;
+
+/** The sizes of a whole rectangle inside `rows` by `perRow`, the largest first; of two as large, the one with fewer rows. */
+function sizesWithin(rows: number, perRow: number): Array<{rows: number; perRow: number}> {
+  const sizes: Array<{rows: number; perRow: number}> = [];
+  for (let row = 1; row <= rows; row++) {
+    for (let column = 1; column <= perRow; column++) sizes.push({rows: row, perRow: column});
+  }
+  return sizes.sort((a, b) => b.rows * b.perRow - a.rows * a.perRow || a.rows - b.rows);
+}
+
+/**
+ * The new block on this plane, without a stray panel beside a full row: where all of it has no room, the largest whole
+ * rectangle that does. On a slope too small for that (a hip's triangle) it is whatever lies there.
+ */
+function newOn(
+  plane: RoofPlane,
+  wished: SolarBlock,
+  north: number,
+  taken: Point[][],
+): {block: SolarBlock; laid: LaidBlock} | null {
+  const found = laidOn(plane, wished, 0, north, taken);
+  if (!found) return null;
+  const roomFor = found.laid.panels.length;
+  if (roomFor === wished.rows * wished.perRow) return {block: wished, laid: found.laid};
+  for (const size of sizesWithin(wished.rows, wished.perRow)) {
+    const count = size.rows * size.perRow;
+    if (count > roomFor) continue;
+    if (count < roomFor * WHOLE_SHARE) break;
+    const block = {...wished, ...size};
+    const whole = laidOn(plane, block, 0, north, taken);
+    if (whole?.laid.panels.length === count) return {block, laid: whole.laid};
+  }
+  return {block: wished, laid: found.laid};
+}
+
 /**
  * A new block where it makes the most: as many as its kind starts with (panels: two rows of six) on the slope with room for it
  * nearest to the midday sun, clear of the blocks already there. South of the equator (`latitude` below 0) the sun is in the north. Null: no slope has room for it.
@@ -523,12 +560,12 @@ export function newSolarBlock(
       const block: SolarBlock = {at, rows: newRows, perRow: newPerRow};
       if (kind !== 'panel') block.kind = kind;
       if (isSouthern && plane.slope < 0.01) block.turn = 2;
-      const found = laidOn(plane, block, 0, north, taken);
+      const found = newOn(plane, block, north, taken);
       if (!found) continue;
       const score = found.laid.panels.length * sunShare(plane, !!shape.canopy, sunward);
       if (score <= bestScore) continue;
       bestScore = score;
-      best = {...block, at: roundedPlace(found.laid.place)};
+      best = {...found.block, at: roundedPlace(found.laid.place)};
     }
   }
   return best;

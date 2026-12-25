@@ -372,7 +372,8 @@ A flat roof's deck: **Bitumen** (the default), **Membrane**, **Gravel** or **Gre
   **Outside** tab in the floor switch: beside **Inside** for a one-floor house, beside the floor names for a house of
   several floors. Outside shows the house from outside, its floors stacked as built, under its roof.
 - **Zoom in** (mouse wheel, or pinch) to 1.5 times the view that fits the whole house, and the roof lifts off like a
-  dollhouse lid to show the top floor's rooms. Zoom back out below 1.3 times and it comes back.
+  dollhouse lid to show the top floor's rooms. Zoom back out below 1.3 times and it comes back. With a plot around the
+  house it is still the house that counts: come close to it, not to the plot.
 - Opening a room from the panel leaves the outside view and flies to the room.
 - **The dashboard card** does the same as Preview: the same **Outside** tab and the same lifting roof (see
   [Dashboard](dashboard.md)).

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cardSpot, entityOfThing} from './thing-card.ts';
+import {cardSpot, entityOfThing, tallestCard} from './thing-card.ts';
 import type {ThingsOfHome} from './thing-card.ts';
 
 const home = {
@@ -50,4 +50,12 @@ test('at the edge of the view the card is still whole; with the thing out of the
   assert.deepEqual(cardSpot([990, 400], card, view), [688, 262]);
   assert.equal(cardSpot([1010, 400], card, view), null);
   assert.equal(cardSpot([500, -5], card, view), null);
+});
+
+test('the tallest card stands whole in the view, wherever its thing is', () => {
+  const tall = {width: 300, height: tallestCard(view)};
+  for (const y of [5, 350, 695]) {
+    const [, top] = cardSpot([500, y], tall, view)!;
+    assert.ok(top >= view.top && top + tall.height <= view.top + view.height, `the thing at ${y}`);
+  }
 });

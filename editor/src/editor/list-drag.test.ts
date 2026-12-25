@@ -119,6 +119,23 @@ test('a finger held on a row picks it up, the list does not scroll with it', () 
   mock.timers.reset();
 });
 
+test('a finger that goes up or down scrolls the list, one that goes sideways carries the row', () => {
+  mock.timers.enable({apis: ['setTimeout']});
+  const {drag, log, send, press} = bench();
+  press('t', 'touch');
+  send('pointermove', 14, 40);
+  assert.equal(send('touchmove').prevented, false, 'the browser hears of the move after us, and may scroll');
+  mock.timers.tick(400);
+  assert.equal(drag.carried(), null, 'a finger on its way does not rest on the row');
+  send('pointercancel');
+  press('t', 'touch');
+  send('pointermove', 40, 14);
+  assert.equal(drag.carried(), 't');
+  assert.equal(send('touchmove').prevented, true);
+  assert.deepEqual(log, ['start t', 'move t 40']);
+  mock.timers.reset();
+});
+
 test('the browser scrolls the list: nothing is picked up, then or later', () => {
   mock.timers.enable({apis: ['setTimeout']});
   const {drag, log, send, press} = bench();

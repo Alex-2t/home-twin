@@ -10938,6 +10938,19 @@ button.pic-reload-btn {
   height: 42px;
   flex-shrink: 0;
 }
+/* a light whose place a window took: what to do about it, under its name */
+.facade-panel > .chip small {
+  flex-basis: 100%;
+  color: var(--mut);
+  font-size: 11px;
+}
+.facade-panel > .chip:has(small) {
+  flex-wrap: wrap;
+  justify-content: center;
+  height: auto;
+  padding-block: 7px;
+  text-align: center;
+}
 .facade-panel .chip:hover,
 .facade-panel [aria-pressed='true'] {
   background: var(--acc2);
@@ -11172,6 +11185,8 @@ button.pic-reload-btn {
   display: block;
   width: 100%;
   height: calc(100% - 60px);
+  /* the whole plot stands above the buttons, but a zoomed in one goes on under them: it was cut short of the edge */
+  overflow: visible;
   touch-action: none;
   cursor: crosshair;
   user-select: none;
@@ -11179,6 +11194,11 @@ button.pic-reload-btn {
 /* the page's own spacing is in pixels, the drawing in metres: the figures ran into each other; their dark edge needs room too */
 #yard-editor .yard-plan > svg text {
   letter-spacing: 0.06em;
+}
+/* a side's length stands past the plot, on the page itself: white there was hard to read by day */
+#yard-editor .yard-plan > svg text[data-edge] {
+  fill: var(--tx);
+  stroke: var(--cv);
 }
 #yard-editor
   .yard-plan
