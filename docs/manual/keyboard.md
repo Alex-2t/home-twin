@@ -61,19 +61,21 @@ thing the way the screen points: → to the right as you see it, ↑ away from y
 
 R does not turn built-in wardrobes and kitchen cabinets: they follow their walls. See [Furniture](furniture.md).
 
-## Lights, Devices, Sensors
+## Lights, Devices, Sensors, Environment
 
-| Step        | Keys                | What it does                                                                              |
-| ----------- | ------------------- | ----------------------------------------------------------------------------------------- |
-| **Lights**  | Delete or Backspace | Remove the spot or line of the lamp you clicked; a lamp of one spot goes back to the list |
-| **Lights**  | ← ↑ → ↓             | Move the selected lamp, or the spot or line you clicked, within its room                  |
-| **Devices** | Delete or Backspace | Take the selected device off its place; it stays in the list                              |
-| **Sensors** | Delete or Backspace | Remove the selected reading from the wall                                                 |
-| **Sensors** | ← ↑ → ↓             | Slide the selected reading along its room's walls                                         |
-| all three   | Esc                 | Deselect, or stop placing                                                                 |
+| Step            | Keys                | What it does                                                                              |
+| --------------- | ------------------- | ----------------------------------------------------------------------------------------- |
+| **Lights**      | Delete or Backspace | Remove the spot or line of the lamp you clicked; a lamp of one spot goes back to the list |
+| **Lights**      | ← ↑ → ↓             | Move the selected lamp, or the spot or line you clicked, within its room                  |
+| **Devices**     | Delete or Backspace | Take the selected device off its place; it stays in the list                              |
+| **Sensors**     | Delete or Backspace | Remove the selected reading from the wall                                                 |
+| **Sensors**     | ← ↑ → ↓             | Slide the selected reading along its room's walls                                         |
+| **Environment** | Delete or Backspace | Remove the group of solar panels or collectors you tapped                                 |
+| **Environment** | ← ↑ → ↓             | Move that group over the roof                                                             |
+| all four        | Esc                 | Deselect, or stop placing                                                                 |
 
-A wall light moves only along its wall. **Environment** has no keys of its own. See [Lights](lights.md),
-[Devices](devices.md) and [Sensors](sensors.md).
+A wall light moves only along its wall. See [Lights](lights.md), [Devices](devices.md), [Sensors](sensors.md) and
+[A house and its roof](roof.md#put-solar-panels-on-the-roof).
 
 ## Preview and the dashboard
 

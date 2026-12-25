@@ -157,8 +157,9 @@ Assistant its room check offers room names, such as Bedroom or Kitchen, in place
   keeps its area. See [Walls and rooms](walls-and-rooms.md#remove-a-wall-between-two-rooms).
 - **This room later** is undone by linking the room: click it in the step, or use its house button.
 - A room left for later is not linked by its name when the step begins again.
-- A light or a sensor that has no area in Home Assistant, put in a linked room in **Lights** or **Sensors**, gets that
-  room's area in Home Assistant too; its panel says so. See [Lights](lights.md) and [Sensors](sensors.md).
+- A light that has no area in Home Assistant, put in a linked room in **Lights**, gets that room's area in Home Assistant
+  too; its panel says so. A sensor put on a wall of such a room does not: its panel offers a button for it, such as **Set to
+  “Bedroom”**. See [Lights](lights.md) and [Sensors](sensors.md).
 
 ## Questions
 

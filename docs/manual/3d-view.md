@@ -39,6 +39,8 @@ split line instead.
 | Back to the home view | the house button, or Home key | the house button, or Home key  | the house button      |
 
 - A trackpad swipe left or right turns the home round; up or down tilts it.
+- As the home turns, the outer walls between you and the rooms slide into the floor, and so does tall furniture with its
+  back to you. They come back when you look from another side.
 - Zooming goes towards the pointer. From a room you can zoom out until the whole home is seen.
 - The view can tilt from straight above down to nearly level, never below the floor.
 - After you let go, the view glides a little before it stops.
@@ -188,7 +190,8 @@ A house with a roof has an **Outside** tab in Preview, and **Environment** shows
 ## Good to know
 
 - If your device is set to reduce motion, the view stops at once when you let go, flights to the home view or a room
-  jump there, curtains, doors and garage doors jump to their new place, and robot vacuums are not shown driving.
+  jump there, curtains, doors and garage doors jump to their new place, walls hide and come back at once, and robot
+  vacuums are not shown driving.
 - When you open **Sensors**, a small 3D window narrower than 440 pixels grows towards that width, so you can choose the
   view. If you had hidden it, the setup's view step shows it again.
 - Which view is main, side by side or not, and the small window's size are kept in this browser, not in the plan.

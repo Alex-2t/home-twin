@@ -56,7 +56,7 @@ The selected reading's panel may offer two more things:
 
 ## Find a reading in 3D
 
-Select a reading (tick it in the list, or click its badge on the plan) and the 3D turns to its wall and comes close,
+Select a reading (click its row in the list, or its badge on the plan) and the 3D turns to its wall and comes close,
 with a frame around the number. When you let the reading go (Escape, or a click on an empty spot), the 3D goes back to
 the view it had. If you turned the 3D by hand meanwhile, it stays where you left it. **Save view** saves your own view,
 not this close look.

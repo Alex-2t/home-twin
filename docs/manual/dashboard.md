@@ -136,7 +136,8 @@ something:
   **Tap again to shut off** or **Tap again to open**; a second tap within 4 seconds sends it.
 - **Cleaning**: robot vacuums, with a start button and **Return to dock** (see [Devices](devices.md)).
 - **Statistics**: what Home Assistant records, by **Climate**, **Energy** and **Connectivity**, over a **Week**,
-  **Month** or **Year**.
+  **Month** or **Year**. **Energy** counts the grid and the devices set up in Home Assistant's own Energy dashboard; with
+  none there, it is not shown.
 
 **Notifications.** When the dashboard is at least 600 px wide and 500 px high, the home's events stack at the top right
 of the 3D; point at them or tap to open the list. Their gear turns **By hand**, **Automations**, **Hints** and
@@ -192,12 +193,15 @@ dark and its controls are disabled. See [Furniture](furniture.md#furnish-the-gar
 
 ## See a room from inside
 
-The little man among the 3D's buttons (**Step inside**) takes you into the home, to the height of your eyes, with the ceiling
-over you and, in the windows, a garden round a house or a city under a flat:
+The little man among the 3D's buttons (**Step inside**) takes you into the home, to the height of your eyes, with the
+ceiling over you. In the windows is a garden round a house (a home with a roof or more than one floor) or a city under a
+flat. The **Light** and **Economy** pictures have a plain sky there, and **Sky island** its own land.
 
-- **Tap him**: you come down into the room you opened; with none open, into the living room.
+- **Tap him**: you come down into the room you opened; with none open, into the living room, or the largest room of a floor
+  without one.
 - **Drag him onto the 3D**: a ring on the floor marks where you would stand and that room glows. Let go, and you stand
-  there. Brought back to his button, or Esc: he stays where he was.
+  there. Brought back to his button, or Esc: he stays where he was. Over the house seen from outside, or its floors side
+  by side, letting go does what a tap does.
 
 His button then reads **View from above** and takes you back up; so do the panel's arrow (**Back**) and Esc. Until you
 have walked once in this browser, a room you opened has the button in words too, and a line under your feet tells how to
@@ -255,15 +259,16 @@ A lamp's card goes by itself after a few seconds, the others when you tap elsewh
 
 ### Walk round the home before the night
 
-**Walk round**, beside **Now** in the overview, is there while a light is on or a window or a door is open. It leads you
-at eye level from room to room, only through those with something to see to, the bedrooms last; in a home of several
-floors, floor by floor.
+**Walk round**, beside **Now** in the overview, is there while a light is on or a window or a door is open on the floor
+shown (on any floor, with the whole home shown). It leads you at eye level from room to room, only through those with
+something to see to, the bedrooms last; in a home of several floors, floor by floor.
 
 - A bar tells what is on or open in the room. **Turn off** turns off its lights, and after a moment you go on; with a
   window open too, you stay until **Next**. **Next** leaves everything as it is.
-- You can walk about, and tap things, on the way. **Next** leads on from wherever you are.
-- At the end it says how many lights you turned off and what is still open. **View from above** shows the home as you leave
-  it.
+- You can walk about, and tap things, on the way. **Next** leads on from wherever you are; in the last room it reads
+  **Done**.
+- At the end it says how many lights you turned off with **Turn off** and what is still open. **View from above** shows
+  the home as you leave it.
 - The cross (**Stop the round**) or Esc ends it where you are.
 
 ## A room's page
@@ -362,6 +367,7 @@ can set your own view for either: the kitchen from the window side, or the TV wa
      **Furniture**.
 
    One window opens from all of them, with your home in it, live; the home on the page behind it stands still meanwhile.
+
 2. Choose what is pressed in the list on the left (on a phone, in the row above the home). The gear of a single thing opens on
    it, with its room and the room's other devices in the list.
 3. Turn, move and zoom the home until it looks right. From a room you can zoom out until the whole home is seen.

@@ -253,11 +253,12 @@ The home needs a roof first.
 1. In **Environment**, expand **Roof** in the side panel. **Solar panels** is at its end: tap **Add solar panels**. Up to
    12 panels appear on the slope that would get the most sun with north at the top of the plan, and their settings open
    beside them.
-2. Set how many there are with **Rows** and **In a row**.
+2. Set how many there are with **Rows** (up to 8) and **In a row** (up to 16), as many as fit on the slope.
 3. To move them, tap them, then drag: along the slope, to another slope or to another part of the roof. On the plan they
    can be dragged at once; in 3D a drag turns the house until the panels are tapped.
 
 Tap **Add solar panels** again for panels on another slope. Each group is listed in the panel by its number of panels.
+When no slope has a place left, the panel says **No room for more on this roof**.
 
 - **Blue** and **All black** choose how the panels look.
 - **Rotate 90°** lays the panels on their long side. On a flat roof it turns the rows to another side of the house.
@@ -286,8 +287,8 @@ If your solar panels are in Home Assistant's own Energy dashboard, there is noth
 today** say **From the Energy dashboard**, and all its solar sources are added up. Otherwise, or to show other sensors, pick
 them there. The energy sensor may count from zero each day or for its whole life; both are shown as today's.
 
-- With no power sensor the panels show the energy alone, and with no energy sensor the power alone. With neither they show
-  nothing.
+- With no power sensor the panels show the energy alone, its sun and numbers dim, and with no energy sensor the power
+  alone. With neither they show nothing.
 - The Energy dashboard may not name a power sensor. Then the one on the same device as the energy meter is taken, if that
   device has just one. For several inverters, the power is shown only when it is known for each of them.
 - The energy is read every five minutes, as Home Assistant records it.
@@ -310,8 +311,10 @@ what is on your roof:
 | **Tubes with a tank** | Vacuum tubes plugged into a water tank on the roof                                   |
 | **Pool mats**         | Black mats of thin pipes that warm the water of a pool; on a flat roof they lie flat |
 
-Tubes and the kinds with a tank work one way up only, so on a slope they have no **Rotate 90°**. On a flat roof the collectors
-stand on frames, steeper than panels do.
+Another kind starts with its own usual number of collectors, so pick the kind first, then the number.
+
+Tubes and the kinds with a tank work one way up only, so on a slope they have no **Rotate 90°**; pool mats have none on
+a flat roof. On a flat roof the collectors stand on frames, steeper than panels do.
 
 A drop marks the temperature on the collectors in 3D. Pick either sensor or both in the side panel.
 

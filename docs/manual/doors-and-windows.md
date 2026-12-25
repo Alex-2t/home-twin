@@ -175,8 +175,8 @@ In 3D:
   no opener or sensor on it, it stays shut.
 - A window with a window sensor on it has a white frame with sashes, each with its glass and handle. While the sensor
   says closed, the window is shut; when it says open, its sashes swing into the room in about a second, as doors do.
-  - A window up to 1 m wide has one sash. A wider one has two that open, one at each end; from 2 m wide it has fixed
-    parts between them.
+  - A window up to 1 m wide has one sash. A wider one has two that open, one at each end; wider than 2 m, it has
+    fixed parts between them.
   - Where something stands too close to swing a sash, such as a monitor on a desk or a tall plant, that sash tilts
     instead: its top leans into the room.
   - A window between a room and its balcony opens into the room.
