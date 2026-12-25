@@ -4333,11 +4333,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   const glowAt = (e: PointerEvent, anywhere: boolean): void => {
     if (flashT) return;
     const h = (e.target as Element).closest?.<HTMLElement>('[data-highlight]');
-    ed.view.setGlow?.(
-      h && (anywhere || ['overview', 'stats'].includes(nav.current.level))
-        ? (h.dataset.highlight as string).split(' ').filter(Boolean) // the selector asks for it
-        : [],
-    );
+    const shown = h && (anywhere || ['overview', 'stats'].includes(nav.current.level));
+    const rooms = shown ? (h.dataset.highlight as string).split(' ').filter(Boolean) : []; // the selector asks for it
+    // the room opened is in view and outlined: the pointer left on its button after the press would keep it alight
+    const opened = nav.current.level === 'room' ? cur() : null;
+    ed.view.setGlow?.(rooms.filter(id => id !== opened));
   };
   onRoot('pointerover', e => {
     if (e.pointerType === 'touch') return;

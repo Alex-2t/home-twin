@@ -1765,7 +1765,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const light of previous) light.dispose();
     setWindowDaylight();
   }
-  const windowDaylight = (): number => WINDOW_DAYLIGHT * amb * (skyLight?.brightness ?? (night ? 0 : 1));
+  /** How light it is outside: 0 at night, 1 by full day. */
+  const dayBrightness = (): number => skyLight?.brightness ?? (night ? 0 : 1);
+  const windowDaylight = (): number => WINDOW_DAYLIGHT * amb * dayBrightness();
   /** The windows' daylight as the light is now: by day in the realistic quality, darkened with the scene for a lamp. */
   function setWindowDaylight(share = 1): void {
     const strength = windowDaylight() * share;
@@ -4611,6 +4613,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const [id, g] of glows) g.target = want.has(id) ? 1 : 0;
     glowPulse = pulse && want.size ? performance.now() : null;
   }
+  // The glow only adds light: at its full strength, as made for the evening, it burnt a room's floor to white by day.
+  const GLOW_BY_DAY = 0.4;
+  const glowForTheHour = (): number => 1 + (GLOW_BY_DAY - 1) * dayBrightness();
   let glowT = performance.now();
   function stepGlow(): boolean {
     const now = performance.now();
@@ -4628,10 +4633,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         g.amount = g.target;
         moving = true;
       } else if (pulse === null) continue;
-      g.glow.set(
-        g.amount,
-        pulse === null ? 1 : 1 + 1.1 * Math.abs(Math.sin(pulse * Math.PI * 3)) * (1 - pulse),
-      );
+      const flash = pulse === null ? 1 : 1 + 1.1 * Math.abs(Math.sin(pulse * Math.PI * 3)) * (1 - pulse);
+      g.glow.set(g.amount, flash * glowForTheHour());
     }
     return moving;
   }
