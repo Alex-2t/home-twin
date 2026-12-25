@@ -306,7 +306,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       return;
     }
     const i = look.insets();
-    view.setInsets(i.left, i.right, i.bottom, i.top);
+    view.setInsets(0, i.right, i.bottom);
   };
   // the floating floor switch came or went: the model fits beside it again
   ed.insets3d = fit;

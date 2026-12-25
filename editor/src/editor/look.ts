@@ -30,6 +30,8 @@ import {
 } from '../core/storeys.ts';
 import {pressViews} from './press-views.ts';
 import type {PressGroup, PressScope, PressThing} from './press-views.ts';
+import {lendView} from './view-loan.ts';
+import type {ViewLoan} from './view-loan.ts';
 import {switchWithFeedback} from './view-switch.ts';
 import CARD_CSS from '../look/card.css';
 import {
@@ -465,8 +467,8 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .edit-tile{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:30px;padding:3px 3px 3px 8px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--ink);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .edit-tile[hidden]{display:none}.edit-tile>svg{width:15px;height:15px;color:var(--muted)}.edit-tile>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.edit-tile .edit-x{width:22px;height:22px}
 .layout-tray .edit-tile{background:var(--card)}.edit-card .edit-tile{background:var(--fill)}
-/* The window of a card's gear (press-views.ts). The home in its middle is the 3D itself, seen through: the panel and the dimming
-   round the window are cut out where it stands (--press-hole, look.ts placePress). */
+/* The window of a card's gear (press-views.ts). The home in its middle is the 3D itself, moved there (view-loan.ts) but still under
+   the panel: the panel and the dimming are cut out where the window stands (--press-hole, look.ts placePress). */
 :host(.pressing){z-index:45}:host(.pressing) .main,.press-shade{clip-path:var(--press-hole)}
 .press-shade{position:absolute;inset:0;z-index:20;padding:0;border-radius:0;background:#0009;pointer-events:auto;cursor:default}
 .press-window{position:absolute;inset:0;z-index:21;margin:auto;width:min(1080px,calc(100% - 48px));height:min(720px,calc(100% - 48px));display:grid;grid-template:auto minmax(0,1fr) auto/212px minmax(0,1fr);border-radius:20px;overflow:hidden;color:var(--ink);pointer-events:none;box-shadow:0 0 0 1px var(--line),0 24px 80px #0008}
@@ -577,6 +579,17 @@ class Navigation {
     this.current = {level: 'overview'};
     this.history = [];
   }
+}
+
+/** What the page showed when the window of a card's gear was opened, to be shown again once it is closed. */
+interface PressFrom {
+  /** null: the whole home, or the home from outside. */
+  floor: string | null;
+  show: () => void;
+  /** The camera where it was, at once. */
+  putViewBack: () => void;
+  /** The 3D in the window, its picture on the page. */
+  home: ViewLoan;
 }
 
 export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
@@ -2022,7 +2035,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   });
   function closeLayout(): void {
     dragStop();
-    presses.drop();
+    leavePress();
     lay = null;
     render();
     $('.sidebar').scrollTop = 0;
@@ -2139,19 +2152,23 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // The window of a card's gear in “Customize panel” (D-162, press-views.ts).
   // The card whose gear opened it.
   let pressCard = '';
-  // Back to what the 3D showed when the window was opened: the whole home, the home from outside, another floor.
-  let pressCameFrom: {floor: string | null; show: () => void} | null = null;
+  // What the page showed when the window was opened, and shows again once it is closed; null: nothing is lent to the window.
+  let pressFrom: PressFrom | null = null;
+  // The floor the window asked for last is shown, or was not to be.
+  let pressFloorShown: Promise<void> = Promise.resolve();
   const pressFloor = (): string | null =>
     ed.wholeHome?.() || ed.outsideLook?.() ? null : shownStorey(ed.plan).id;
   const presses = pressViews(ed, {
     box: () => $('.press-window'),
     floorShown: pressFloor,
-    toFloor: (floor, then) =>
+    toFloor(floor, then) {
+      const from = pressFrom;
       showForPress(
         nameOfFloor(floor),
         () => showFloor(floor),
-        () => lay && then(),
-      ),
+        () => lay && pressFrom === from && then(),
+      );
+    },
     thingOf: ({floor, room, device}) =>
       device === null ? roomThing(floor, room) : deviceThing(device, knownThings()),
     flyUsual({room, device}) {
@@ -2161,12 +2178,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       else flyToRoom(shown);
     },
     fly: flyAsSaved,
-    flyBack() {
-      const from = pressCameFrom;
-      pressCameFrom = null;
-      if (!from || from.floor === pressFloor()) return flyToScreen();
-      showForPress(from.floor === null ? t('Whole home') : nameOfFloor(from.floor), from.show, flyToScreen);
-    },
+    flyBack: leavePress,
     focusGear() {
       // its colour may be another now
       if (lay) layoutEditor();
@@ -2177,12 +2189,37 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     outline: room => ed.view.setOutline?.(room),
     placed: placePress,
   });
-  // The camera where the panel's screen has it: at the room opened, else on the whole home.
-  function flyToScreen(): void {
+  // The window is closed, or no longer to come: under its picture the page gets back the floor and the camera it had, so nothing is
+  // seen to move. A floor on its way is waited for.
+  function leavePress(): void {
+    if (!pressFrom) return;
+    presses.drop();
+    placePress();
+    void pressFloorShown.then(backFromPress);
+  }
+  function backFromPress(): void {
+    const from = pressFrom;
+    if (!from) return;
+    if (from.floor === pressFloor()) return showAsBefore(from);
+    const name = from.floor === null ? t('Whole home') : nameOfFloor(from.floor);
+    showForPress(name, from.show, () => pressFrom === from && showAsBefore(from));
+  }
+  function showAsBefore({putViewBack, home}: PressFrom): void {
+    // the readings of the room opened come back to the wall they were on; the flight itself is not to be
     const room = planRoom(cur() ?? '');
-    if (room) return flyToRoom(room);
-    ed.setRoomView?.(null);
-    ed.view.home();
+    if (room) flyToRoom(room);
+    else ed.setRoomView?.(null);
+    putViewBack();
+    home.end();
+    pressFrom = null;
+  }
+  // The panel goes elsewhere, and the camera with it: the window is gone, the 3D is the page's again.
+  function dropPress(): void {
+    if (!pressFrom) return;
+    presses.drop();
+    pressFrom.home.end();
+    pressFrom = null;
+    placePress();
   }
   const nameOfFloor = (floor: string): string => storeysOf(ed.plan).find(({id}) => id === floor)?.name ?? '';
   // The 3D shows another floor or the whole home under the window; the panel stays where it is, its layout being changed too.
@@ -2192,7 +2229,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       ed.view.setOutline?.(null);
       show();
     };
-    void switchWithFeedback(ed, wait, name, () => {
+    pressFloorShown = switchWithFeedback(ed, wait, name, () => {
       if (!on) return;
       if (ed.batchView) ed.batchView(change);
       else change();
@@ -2203,9 +2240,13 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function openPress(card: string): void {
     const shown = lay?.cards.find(({id}) => id === card);
     const scope = shown && pressScope(shown);
-    if (!scope) return;
+    // the last window's floor is still coming back, or another one is coming
+    if (!scope || pressFrom || !wait.hidden) return;
     // a view is set up from above
-    if (insideShown) stepOut();
+    if (insideShown) {
+      stepOut();
+      ed.view.inside.leave(false);
+    }
     if (round) endRound();
     pressCard = card;
     const floor = pressFloor();
@@ -2215,10 +2256,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         : ed.outsideLook?.()
           ? showOutside
           : () => ed.setWholeHome?.(true);
-    pressCameFrom = {floor, show};
+    pressFrom = {floor, show, putViewBack: ed.view.keepView(), home: lendView(ed.view)};
     presses.open(scope);
   }
-  // Dims and cuts out what is round the window, and fits the 3D into its middle.
+  // Dims and cuts out what is round the window, and moves the 3D into its middle; closed, the 3D is back on the page.
   function placePress(): void {
     const isOpen = presses.isOpen();
     const frame = $('.press-window');
@@ -2237,10 +2278,13 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       const start = `M${hole.left - page.left + corner} ${hole.top - page.top}`;
       const inside = `${start}h${across}${arc(1, 1)}v${down}${arc(-1, 1)}h${-across}${arc(-1, -1)}v${-down}${arc(1, -1)}Z`;
       $('.shell').style.setProperty('--press-hole', `path(evenodd,'${around}${inside}')`);
-    }
+      pressFrom?.home.place($('.press-home').getBoundingClientRect());
+    } else pressFrom?.home.cover();
     ed.insets3d?.();
   }
-  new ResizeObserver(() => presses.isOpen() && placePress()).observe($('.press-window'));
+  const pressSizes = new ResizeObserver(() => presses.isOpen() && placePress());
+  pressSizes.observe($('.press-window'));
+  pressSizes.observe($('.shell'));
 
   // A room as the window knows it, whichever floor is shown: `floor|room`.
   const onFloor = (id: string): string => (id.includes('|') ? id : `${shownStorey(ed.plan).id}|${id}`);
@@ -3712,7 +3756,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     dragStop();
     editing = null;
     drafts = {};
-    presses.drop();
+    dropPress();
     lay = null;
     nav.room(id, ed.view.getView?.(), fromIsland);
     ed.view.setGlow?.([]);
@@ -4590,7 +4634,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function resetNavigation(): void {
     editing = null;
     drafts = {};
-    presses.drop();
+    dropPress();
     lay = null;
     nav.home();
     ed.setRoomView?.(null);
@@ -5199,7 +5243,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       press.stop();
       waits.stop();
       targets.stop();
-      presses.drop();
+      dropPress();
       lay = null;
     },
     esc() {
@@ -5243,26 +5287,16 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     },
     // what covers the 3D: the glass panel on the right (landscape screen) or the panel below the model (narrow, portrait)
     insets() {
-      if (!on) return {left: 0, top: 0, right: 0, bottom: 0};
+      // in the window of a card's gear nothing covers it
+      if (!on || presses.isOpen()) return {right: 0, bottom: 0};
       const map = $('.map-card');
       const hr = host.getBoundingClientRect();
-      if (presses.isOpen()) {
-        const home = $('.press-home').getBoundingClientRect();
-        return {
-          left: home.left - hr.left,
-          top: home.top - hr.top,
-          right: hr.right - home.right,
-          bottom: hr.bottom - home.bottom,
-        };
-      }
       const right = coveredRight();
-      if (right) return {left: 0, top: 0, right, bottom: 0};
+      if (right) return {right, bottom: 0};
       const mr = map.getBoundingClientRect();
-      return {left: 0, top: 0, right: 0, bottom: Math.max(0, hr.bottom - mr.bottom)};
+      return {right: 0, bottom: Math.max(0, hr.bottom - mr.bottom)};
     },
-    width() {
-      return this.insets().right;
-    },
+    width: () => (on ? coveredRight() : 0),
     // where the buttons at the top right of the 3D begin (the notifications' dots and gear), from the screen's left edge; hidden — null
     topRight() {
       if (!on) return null;

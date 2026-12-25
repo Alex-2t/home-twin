@@ -354,7 +354,8 @@ Home Assistant, so a stray tap never unlocks a door.
 A press on a room turns the 3D to it at an angle Home Twin picks; a press on a lamp or a curtain leaves the 3D as it is. You
 can set your own view for either: the kitchen from the window side, or the TV wall when you press its light.
 
-1. Open **Customize panel** and press the gear on a card, beside its ×. A window opens with your home in it, live.
+1. Open **Customize panel** and press the gear on a card, beside its ×. A window opens with your home in it, live; the
+   home on the page behind it stands still meanwhile.
 2. Choose what is pressed in the list on the left (on a phone, in the row above the home): a room in **Rooms**, a lamp, a
    curtain or an air conditioner in **Lights & climate**, a robot in **Cleaning**.
 3. Turn, move and zoom the home until it looks right.
@@ -374,9 +375,9 @@ sliders and a curtain's stop leave the 3D alone. If the device is on another flo
 The view belongs to its room: it moves and turns with it on the plan, and goes when the room is deleted.
 
 **The first one is free.** More come with a [package](ai-build.md#packages) of the AI build, for every room and device. Buy it
-once, and all pro features are free for you for good, also after the package ends. For a second one press **Get a package** and sign in, in the editor's **Preview**; if your
-account ever had a package, it opens at once. To move the free one, press **Change it**, then **Reset**. What is
-saved works for everyone in the home, with no account.
+once, and all pro features are free for you for good, also after the package ends. For a second one press **Get a package** and
+sign in, in the editor's **Preview**; if your account ever had a package, it opens at once. To move the free one, press
+**Change it**, then **Reset**. What is saved works for everyone in the home, with no account.
 
 <!-- picture: the window of the Rooms card's gear, the kitchen chosen, the home turned to the window side -->
 

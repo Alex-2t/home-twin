@@ -923,14 +923,6 @@ export interface PressPackage {
   open(free: string): Promise<boolean>;
 }
 
-/** What the panel, or a window over it, covers of the 3D on each side, px. */
-export interface PanelInsets {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
 /** Preview's panel (look.ts createLook). */
 export interface LookPanel {
   open(): void;
@@ -938,7 +930,7 @@ export interface LookPanel {
   /** Esc: closes what is open in the panel; true: there was something. */
   esc(): boolean;
   /** What the panel covers of the 3D, px. */
-  insets(): PanelInsets;
+  insets(): {right: number; bottom: number};
   width(): number;
   /** Where the buttons at the top right of the 3D begin, from the screen's left edge, px; hidden — null. */
   topRight(): number | null;

@@ -2,8 +2,8 @@
 // stands in the window, live: it is turned as it is to be seen, then saved. Also which way it turns there and how fast; “Try it”
 // plays the press. There is no choice between an automatic view and one's own: whatever is changed makes it one's own, “Reset”
 // gives the automatic one back (the owner, 2026-12-25). What a view is and where it is kept: core/press-view.ts.
-//   The home in the window is the one 3D there is, seen through it: a second one would take the graphics memory of a whole home
-// again. The panel (look.ts) dims what is round the window and fits the model into it.
+//   The home in the window is the one 3D there is, moved into it by the panel (look.ts, view-loan.ts); on the page a picture of the
+// home stands still meanwhile.
 //   The first one is free. Another asks for the package (ed.pressPackage, the editor's: press-package.ts). The dashboard never
 // talks to our server, so there it sends one to the editor; a home that has two already goes on anywhere (mayCustomize).
 import {t} from '../i18n/i18n.ts';
@@ -66,11 +66,11 @@ export interface PressStage {
   fly(press: PressView, room: Room): void;
   /** The room set up is outlined on its floor; null: none (a device). */
   outline(room: string | null): void;
-  /** The camera goes back to the screen the panel shows. */
+  /** The page shows the home as it was before the window. */
   flyBack(): void;
   /** The focus goes back to the gear that opened the window. */
   focusGear(): void;
-  /** The window has come or gone: the panel fits the 3D into it, or back beside the panel. */
+  /** The window has come or gone: the panel moves the 3D into it, or back to the page. */
   placed(): void;
 }
 
