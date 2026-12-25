@@ -482,7 +482,7 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .press-lead{margin:auto;max-width:340px;padding:18px 20px;border-radius:16px;pointer-events:auto;background:var(--card);box-shadow:0 14px 44px #0006;font-size:13px;line-height:1.5;text-align:center;color:var(--muted)}.press-lead b{display:block;margin-bottom:4px;font-size:14px;color:var(--ink)}.press-lead p{margin:0}.press-lead .press-promise{margin-top:6px;color:var(--ink)}.press-lead .press-buttons{justify-content:center;margin-top:14px}
 .press-window footer{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;padding:10px 12px;border-top:1px solid var(--line)}.press-window footer[inert]>*{opacity:.5}.press-window footer[inert] .all-off:disabled{opacity:1}
 .press-way{display:flex;gap:8px}.press-way[data-none]{visibility:hidden}.press-menu{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:10px;color:var(--muted)}.press-menu select{min-width:118px;min-height:32px;padding:4px 24px 4px 9px;border:1px solid var(--line);border-radius:9px;appearance:none;-webkit-appearance:none;background:var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") no-repeat right 8px center/11px;color:var(--ink);font:inherit;font-size:12px;text-overflow:ellipsis}
-.press-buttons{display:flex;gap:8px}.press-window footer .press-buttons{margin-left:auto}.press-buttons .all-off{min-height:40px;margin:0;padding:6px 18px;border-radius:12px;color:var(--ink);background:var(--fill-hi);font-size:13px;font-weight:500}.press-buttons .all-off.primary{color:#fff;background:var(--primary)}.press-buttons .all-off.primary:hover{background:color-mix(in srgb,var(--primary) 86%,#000)}.press-buttons .all-off.plain{background:transparent;color:var(--muted)}.press-buttons .all-off.plain:hover{background:var(--fill);color:var(--ink)}.press-buttons .all-off:disabled{opacity:.5}
+.press-buttons{display:flex;gap:8px}.press-window footer .press-buttons{margin-left:auto}.press-buttons .all-off{white-space:nowrap;min-height:40px;margin:0;padding:6px 18px;border-radius:12px;color:var(--ink);background:var(--fill-hi);font-size:13px;font-weight:500}.press-buttons .all-off.primary{color:#fff;background:var(--primary)}.press-buttons .all-off.primary:hover{background:color-mix(in srgb,var(--primary) 86%,#000)}.press-buttons .all-off.plain{background:transparent;color:var(--muted)}.press-buttons .all-off.plain:hover{background:var(--fill);color:var(--ink)}.press-buttons .all-off:disabled{opacity:.5}
 .press-window :is(button,select):focus-visible{outline:2px solid var(--green);outline-offset:-2px}.edit-x.set{color:var(--green)}
 @container twin (height<560px){
 .press-window{width:100%;height:100%;border-radius:0;grid-template-columns:168px minmax(0,1fr)}.press-window header{padding:5px 10px}
@@ -2356,14 +2356,32 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       [lampThings, climateThings, airThings, coverThings, switchThings].flatMap(thingsIn => thingsIn(room)),
     ),
   ];
+  // Every floor of the home, the one shown first.
+  function floorsFromShown(): string[] {
+    const {id: shown} = shownStorey(ed.plan);
+    const all = storeysOf(ed.plan).map(({id}) => id);
+    return [shown, ...all.filter(id => id !== shown)];
+  }
+  // The room of a Home Assistant area, on whichever floor it is.
+  function placeOfArea(area: string | null | undefined): {floor: string; room: Room} | null {
+    for (const floor of floorsFromShown()) {
+      const room = roomOfArea({rooms: storeyRooms(ed.plan, floor)}, area);
+      if (room) return {floor, room};
+    }
+    return null;
+  }
+  // The same as one name, `floor|room`; null: no room of the plan.
+  function roomIdOfArea(area: string | null | undefined): string | null {
+    const place = placeOfArea(area);
+    return place && `${place.floor}|${place.room.id}`;
+  }
   // A device by its entity alone, in its room when it has one.
   function deviceThing(entity: string, known: PressThing[]): PressThing {
     const listed = known.find(({device}) => device === entity);
     if (listed) return listed;
     const item = favItems().get(entity) ?? {entity, name: entity, domain: entity.split('.')[0]};
-    const room = roomOfArea(ed.plan, item.area)?.id;
     return {
-      room: room ? onFloor(room) : null,
+      room: roomIdOfArea(item.area),
       device: entity,
       name: item.name,
       icon: favView(item, {state: 'off', attributes: {}}).icon,
@@ -2400,9 +2418,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // The same for a device of “Add to panel”: with everything the list has in its room.
   function trayScope(entity: string): PressScope {
     const known = knownThings();
-    const area = favItems().get(entity)?.area;
-    const room = roomOfArea(ed.plan, area)?.id;
-    const sameRoom = trayItems().filter(item => roomOfArea(ed.plan, item.area)?.id === room);
+    const room = roomIdOfArea(favItems().get(entity)?.area);
+    const sameRoom = trayItems().filter(item => roomIdOfArea(item.area) === room);
     return roomScope(
       deviceThing(entity, known),
       known,
@@ -2469,21 +2486,25 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const draft = lay!;
     const box = $('.layout-tray');
     const y = box.scrollTop;
-    const roomOf = (x: FavItem): Room | null => roomOfArea(ed.plan, x.area);
+    const {id: shown} = shownStorey(ed.plan);
     const withView = new Set(savedPresses(ed.plan).map(({device}) => device));
     const groups = new Map<string, {name: string; list: FavItem[]}>();
     for (const x of trayItems()) {
-      const r = roomOf(x);
-      const k = r?.id || '';
-      if (!groups.has(k))
-        groups.set(k, {name: r ? r.name || ed.areaName?.(r.area) || '' : t('No room'), list: []});
+      const place = placeOfArea(x.area);
+      const k = roomIdOfArea(x.area) ?? '';
+      if (!groups.has(k)) {
+        const name = place ? place.room.name || ed.areaName?.(place.room.area) || '' : t('No room');
+        // homes have a bathroom on every floor: a room of another floor is named with it
+        const floorName = place && place.floor !== shown ? nameOfFloor(place.floor) : '';
+        groups.set(k, {name: [name, floorName].filter(Boolean).join(' · '), list: []});
+      }
       groups.get(k)!.list.push(x); // set just above
     }
-    const order = [
-      ...(draft.room && groups.has(draft.room) ? [draft.room] : []),
-      ...ed.plan.rooms.map(r => r.id).filter(id => id !== draft.room && groups.has(id)),
-      ...(groups.has('') ? [''] : []),
-    ];
+    const ownFirst = draft.room ? onFloor(draft.room) : null;
+    const byFloor = floorsFromShown().flatMap(floor =>
+      storeyRooms(ed.plan, floor).map(room => `${floor}|${room.id}`),
+    );
+    const order = [...new Set([...(ownFirst ? [ownFirst] : []), ...byFloor, ''])].filter(k => groups.has(k));
     const cards = addable(draft.cards, draft.builtin)
       .map(id => {
         const b = draft.builtin.find(x => x.id === id);
