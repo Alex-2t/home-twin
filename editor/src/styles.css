@@ -12336,3 +12336,10 @@ button.cm-signal-now[aria-expanded='true'] {
     font-size: 16px;
   }
 }
+/* The window of a card's gear in Preview (press-views.ts) takes the whole of a small screen, and the home is seen through its middle:
+   the editor's bars, under the window, would be seen there too. */
+@media (max-width: 759px), (max-height: 559px) {
+  .work:has(> #look.pressing) > .fl {
+    visibility: hidden;
+  }
+}

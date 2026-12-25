@@ -2988,13 +2988,12 @@
  "Turn the home as you want to see it, then save.": "Поверните дом, как хотите его видеть, и сохраните.",
  "Turns to it": "Как поворачивается",
  "Usual|turn": "Обычно",
- "{0}: view on a press": "{0}: вид по нажатию",
- "Room settings": "Настройки комнаты",
- "The whole room": "Комната целиком",
  "You press": "Что нажимают",
- "Cards of the room": "Карточки комнаты",
  "View on a press": "Вид по нажатию",
  "Your free view is on “{0}”": "Бесплатный ракурс занят: «{0}»",
  "Your own view for every room and device": "Свой ракурс для каждой комнаты и устройства",
- "Yours for good, also after the package ends": "Навсегда, даже когда пакет закончится"
+ "Yours for good, also after the package ends": "Навсегда, даже когда пакет закончится",
+ "View in 3D": "Вид в 3D",
+ "Settings: {0}": "Настройки: {0}",
+ "Change it": "Изменить его"
 }

@@ -2988,13 +2988,12 @@
  "Turn the home as you want to see it, then save.": "Dreh das Zuhause, wie du es sehen willst, dann speichern.",
  "Turns to it": "Dreht sich dorthin",
  "Usual|turn": "Normal",
- "{0}: view on a press": "{0}: Ansicht beim Antippen",
- "Room settings": "Raumeinstellungen",
- "The whole room": "Der ganze Raum",
  "You press": "Angetippt wird",
- "Cards of the room": "Karten des Raums",
  "View on a press": "Ansicht beim Antippen",
  "Your free view is on “{0}”": "Deine Gratis-Ansicht gehört zu „{0}“",
  "Your own view for every room and device": "Eine eigene Ansicht für jeden Raum und jedes Gerät",
- "Yours for good, also after the package ends": "Für immer, auch wenn das Paket endet"
+ "Yours for good, also after the package ends": "Für immer, auch wenn das Paket endet",
+ "View in 3D": "Ansicht in 3D",
+ "Settings: {0}": "Einstellungen: {0}",
+ "Change it": "Ändern"
 }

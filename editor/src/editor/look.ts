@@ -29,7 +29,7 @@ import {
   withStoreyShown,
 } from '../core/storeys.ts';
 import {pressViews} from './press-views.ts';
-import type {PressScope, PressThing} from './press-views.ts';
+import type {PressGroup, PressScope, PressThing} from './press-views.ts';
 import {switchWithFeedback} from './view-switch.ts';
 import CARD_CSS from '../look/card.css';
 import {
@@ -465,20 +465,34 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .edit-tile{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:30px;padding:3px 3px 3px 8px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:12px;color:var(--ink);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .edit-tile[hidden]{display:none}.edit-tile>svg{width:15px;height:15px;color:var(--muted)}.edit-tile>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.edit-tile .edit-x{width:22px;height:22px}
 .layout-tray .edit-tile{background:var(--card)}.edit-card .edit-tile{background:var(--fill)}
-.room-line .room-row{user-select:none}.room-line:has(>.press-gear) .room-row{padding-right:42px}
-.press-gear{position:absolute;right:2px;top:0;bottom:0;width:40px;display:grid;place-items:center;background:transparent;color:var(--muted);opacity:.7;transition:opacity .15s,color .15s}.press-gear svg{width:16px;height:16px}
-.press-gear:hover,.press-gear[aria-expanded='true']{opacity:1;color:var(--ink)}.press-gear.set{opacity:1;color:var(--green)}.press-gear:focus-visible{outline:2px solid var(--green);outline-offset:-4px;border-radius:10px}
-.press-pop{position:absolute;left:12px;right:12px;top:var(--press-top,12px);z-index:9;padding:12px;border-radius:18px;pointer-events:auto;color:var(--ink);background:color-mix(in srgb,var(--card) 96%,transparent);border:1px solid var(--line);box-shadow:0 18px 50px #00000052;backdrop-filter:blur(24px) saturate(1.2);-webkit-backdrop-filter:blur(24px) saturate(1.2)}
-.press-pop[hidden]{display:none}.press-pop header{display:flex;align-items:flex-start;gap:8px;margin:0 0 10px 2px}.press-pop header>span{flex:1;min-width:0}.press-pop header strong{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.press-pop header small{display:block;margin-top:1px;font-size:11px;color:var(--muted)}
-.press-menu{display:flex;align-items:center;gap:8px;min-width:0;font-size:11px;color:var(--muted)}.press-menu>span{flex:none}.press-menu select{flex:1;width:100%;min-width:0;min-height:34px;padding:4px 24px 4px 9px;border:1px solid var(--line);border-radius:9px;appearance:none;-webkit-appearance:none;background:var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") no-repeat right 8px center/11px;color:var(--ink);font:inherit;font-size:12px;text-overflow:ellipsis}
-.press-pop>.press-menu{margin-bottom:8px}.press-way{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.press-way .press-menu{flex-direction:column;align-items:stretch;gap:4px}
-.press-choices{display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fill)}.press-choices button{flex:1 1 auto;min-height:34px;padding:4px 6px;border-radius:8px;background:transparent;color:var(--muted);font-size:12px;font-weight:500;line-height:1.2}
-.press-choices button:hover{color:var(--ink)}.press-choices button[aria-pressed='true']{background:var(--green);color:#fff}
-.press-hint{margin:8px 2px 0;font-size:11px;line-height:1.45;color:var(--muted)}.press-lead{margin:0 2px;font-size:12px;line-height:1.5;color:var(--muted)}.press-lead b{display:block;margin-bottom:2px;font-size:13px;color:var(--ink)}
-.press-buttons{display:flex;gap:8px;margin-top:12px}.press-buttons .all-off{flex:1;min-height:36px;margin:0;padding:6px 8px;border-radius:11px;color:var(--ink);background:var(--fill-hi);font-size:12px;font-weight:500}.press-buttons .all-off.primary{color:#fff;background:color-mix(in srgb,var(--green) 82%,#000)}.press-buttons .all-off.primary:hover{background:var(--green)}.press-buttons .all-off:disabled{opacity:.5}
-.press-cards{display:flex;align-items:center;gap:8px;width:calc(100% + 24px);min-height:40px;margin:12px -12px -12px;padding:6px 14px;border-top:1px solid var(--line);border-radius:0 0 18px 18px;background:transparent;color:var(--ink);font-size:12px;text-align:left}.press-cards:hover{background:var(--fill)}.press-cards>span{flex:1}.press-cards svg{width:15px;height:15px;color:var(--muted)}.press-cards svg:last-child{width:12px;height:12px}
-.press-pop :is(button,select):focus-visible{outline:2px solid var(--green);outline-offset:1px}
-@container twin (aspect-ratio>1/1) and (width>=540px){.press-pop{left:auto;right:calc(var(--panel-w) + 14px);width:min(300px,calc(100% - var(--panel-w) - 28px))}}
+/* The window of a card's gear (press-views.ts). The home in its middle is the 3D itself, seen through: the panel and the dimming
+   round the window are cut out where it stands (--press-hole, look.ts placePress). */
+:host(.pressing){z-index:45}:host(.pressing) .main,.press-shade{clip-path:var(--press-hole)}
+.press-shade{position:absolute;inset:0;z-index:20;padding:0;border-radius:0;background:#0009;pointer-events:auto;cursor:default}
+.press-window{position:absolute;inset:0;z-index:21;margin:auto;width:min(1080px,calc(100% - 48px));height:min(720px,calc(100% - 48px));display:grid;grid-template:auto minmax(0,1fr) auto/212px minmax(0,1fr);border-radius:20px;overflow:hidden;color:var(--ink);pointer-events:none;box-shadow:0 0 0 1px var(--line),0 24px 80px #0008}
+.press-shade[hidden],.press-window[hidden]{display:none}.press-window>:not(.press-home){pointer-events:auto;background:var(--card)}
+.press-window header{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;border-bottom:1px solid var(--line)}.press-window header strong{flex:0 1 auto;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.press-window header .edit-x{width:34px;height:34px;margin-left:auto}.press-window header .edit-x svg{width:16px;height:16px}
+.press-tabs{display:flex;gap:2px;min-width:0;margin-left:10px;overflow-x:auto;scrollbar-width:none}.press-tabs button{display:flex;align-items:center;gap:7px;flex-shrink:0;min-height:34px;padding:4px 12px;border-radius:10px;background:transparent;color:var(--muted);font-size:12px;font-weight:500}.press-tabs button:hover{color:var(--ink)}.press-tabs button[aria-selected='true']{background:var(--fill-hi);color:var(--ink)}.press-tabs svg{width:15px;height:15px}
+.press-things{grid-row:2/4;display:flex;flex-direction:column;gap:2px;padding:8px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-right:1px solid var(--line)}
+.press-things button{display:flex;align-items:center;gap:9px;flex-shrink:0;min-height:36px;padding:6px 10px;border-radius:10px;background:transparent;color:var(--ink);font-size:12px;line-height:1.25;text-align:left}.press-things button:hover{background:var(--fill)}.press-things button[aria-pressed='true']{background:color-mix(in srgb,var(--green) 22%,transparent)}.press-things button span{flex:1;min-width:0;overflow-wrap:anywhere}.press-things button svg{width:16px;height:16px;flex-shrink:0;color:var(--muted)}
+.press-dot{width:7px;height:7px;flex-shrink:0;border-radius:50%;background:var(--green)}.press-group{margin:10px 10px 4px;font-size:11px;color:var(--muted)}.press-group:first-child{margin-top:4px}
+.press-home{position:relative;display:flex;flex-direction:column;align-items:center;padding:12px}.press-hint{max-width:100%;margin:0;padding:7px 13px;border-radius:12px;background:color-mix(in srgb,var(--card) 90%,transparent);font-size:12px;line-height:1.4;text-align:center}
+.press-lead{margin:auto;max-width:340px;padding:18px 20px;border-radius:16px;pointer-events:auto;background:var(--card);box-shadow:0 14px 44px #0006;font-size:13px;line-height:1.5;text-align:center;color:var(--muted)}.press-lead b{display:block;margin-bottom:4px;font-size:14px;color:var(--ink)}.press-lead p{margin:0}.press-lead .press-buttons{justify-content:center;margin-top:14px}
+.press-window footer{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;padding:10px 12px;border-top:1px solid var(--line)}.press-window footer[inert]>*,.press-way[inert]{opacity:.4}
+.press-choices{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--fill)}.press-choices button{flex:1 1 auto;min-height:34px;padding:4px 12px;border-radius:9px;background:transparent;color:var(--muted);font-size:12px;font-weight:500;line-height:1.2}.press-choices button:hover{color:var(--ink)}.press-choices button[aria-pressed='true']{background:var(--green);color:#fff}
+.press-way{display:flex;gap:8px}.press-menu{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:10px;color:var(--muted)}.press-menu select{min-width:118px;min-height:32px;padding:4px 24px 4px 9px;border:1px solid var(--line);border-radius:9px;appearance:none;-webkit-appearance:none;background:var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") no-repeat right 8px center/11px;color:var(--ink);font:inherit;font-size:12px;text-overflow:ellipsis}
+.press-buttons{display:flex;gap:8px}.press-window footer .press-buttons{margin-left:auto}.press-buttons .all-off{min-height:40px;margin:0;padding:6px 18px;border-radius:12px;color:var(--ink);background:var(--fill-hi);font-size:13px;font-weight:500}.press-buttons .all-off.primary{color:#fff;background:color-mix(in srgb,var(--green) 82%,#000)}.press-buttons .all-off.primary:hover{background:var(--green)}.press-buttons .all-off:disabled{opacity:.5}
+.press-window :is(button,select):focus-visible{outline:2px solid var(--green);outline-offset:-2px}.edit-x.set{color:var(--green)}
+@container twin (height<560px){
+.press-window{width:100%;height:100%;border-radius:0;grid-template-columns:168px minmax(0,1fr)}.press-window header{padding:5px 10px}
+.press-window footer{flex-wrap:nowrap;align-items:center;gap:8px;padding:6px 8px}.press-window .press-menu>span{position:absolute;clip-path:inset(50%)}.press-window .press-menu select{min-width:0;max-width:112px}.press-window .press-buttons .all-off{padding:6px 12px}
+}
+@container twin (width<760px){
+.press-window{width:100%;height:100%;border-radius:0;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr)}
+.press-window header{flex-wrap:wrap;padding:8px 10px}.press-tabs{order:1;flex:1 0 100%;margin-left:0}
+.press-things{grid-row:2;flex-direction:row;align-items:center;gap:6px;padding:8px 10px;scroll-padding-inline:10px;overflow:auto hidden;border-right:0;border-bottom:1px solid var(--line);scrollbar-width:none}.press-things button{min-height:38px;max-width:200px;background:var(--fill)}.press-group{flex-shrink:0;margin:0 0 0 6px}.press-group:first-child{margin:0}
+.press-window footer{flex-flow:column;align-items:stretch;gap:9px}.press-menu{flex:1}.press-menu select{width:100%;min-width:0;min-height:38px}.press-window footer .press-buttons{margin-left:0}.press-window footer .all-off{flex:1;min-height:44px}
+}
 .layout-tray{position:absolute;inset:var(--tray-top,8px) 8px 8px;z-index:7;pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px 14px 18px;border-radius:18px;
   background:color-mix(in srgb,var(--paper) 80%,transparent);backdrop-filter:blur(26px) saturate(1.25);-webkit-backdrop-filter:blur(26px) saturate(1.25);
   border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);box-shadow:0 14px 40px #00000040;animation:tray-in .28s cubic-bezier(.2,.8,.2,1);transition:outline-color .15s}
@@ -578,7 +592,6 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div><div class="reading-tip" aria-hidden="true" hidden><b></b><small></small></div><div class="man-dragged" aria-hidden="true" hidden>${icon('man')}</div>${NOTES_MARKUP()}</div>
         <div class="view-controls"></div><div class="inside-bar" hidden><p class="inside-hint" hidden></p><button class="inside-btn" data-action="inside"></button></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><div class="round-bar" role="group" aria-label="${escape(t('A round of the home'))}" hidden></div><section class="home-map" hidden><div class="map-plan" role="img" aria-label="${escape(t('Plan of the floor'))}" title="${escape(t('Tap the plan to walk there'))}"><div class="map-floor"></div><i class="map-mark" hidden></i><div class="map-man">${MAP_MAN}</div></div><button class="map-fold" data-action="map-fold"></button></section><div class="thing-card" role="group" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
-      <div class="press-pop" role="group" aria-label="${escape(t('View on a press'))}" hidden></div>
       <div class="panel-glass" aria-hidden="true"></div>
       <aside class="sidebar" aria-label="${escape(t('Home controls'))}">
         <div class="panel-navigation" hidden><button class="nav-round" data-action="back" aria-label="${escape(t('Back'))}">${icon('arrow')}</button><span class="panel-path"></span>
@@ -602,7 +615,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         <section class="stats-panel is-empty" aria-label="${escape(t('Statistics'))}"><div class="section-head"><span>${escape(t('Statistics'))}</span></div><div class="stats-tile-host"></div></section>
         <section class="room-panel" aria-live="polite" hidden></section><section class="stats-view" aria-label="${escape(t('Statistics'))}" hidden></section><section class="scene-editor" hidden></section>
         <section class="layout-editor" aria-label="${escape(t('Panel layout'))}" hidden></section>
-      </aside></div></main>${NOTE_SETTINGS_MARKUP()}</div>`;
+      </aside></div></main><button class="press-shade" data-action="press-outside" tabindex="-1" aria-hidden="true" hidden></button><section class="press-window" aria-label="${escape(t('View on a press'))}" hidden></section>${NOTE_SETTINGS_MARKUP()}</div>`;
   // our own markup inside the panel, typed as present like ui.ts $ (a missing one fails at its first use; a check still works)
   const $ = <ElementType extends Element = HTMLElement>(s: string): ElementType =>
     root.querySelector(s) as ElementType;
@@ -1130,7 +1143,6 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function rows(M: LookModel): void {
     const presence = presenceShown();
     const reorderable = M.rooms.length > 1 && mayReorderRooms();
-    const gears = ed.mayEditPlan?.() ?? true;
     $('.room-list').innerHTML = M.rooms
       .map(r => {
         const lit = r.lamps.filter(l => l.on).length;
@@ -1161,21 +1173,12 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           pad: 3,
           span: METRICS.temperature.span,
         });
-        const row = `<button class="room-row${lit ? ' lit' : ''}" data-action="room" data-room="${escape(r.id)}" data-highlight="${escape(r.id)}"${reorderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''}>
+        return `<button class="room-row${lit ? ' lit' : ''}" data-action="room" data-room="${escape(r.id)}" data-name="${escape(r.name)}" data-highlight="${escape(r.id)}"${reorderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : ''}>
         ${reorderable ? reorderGrip('y') : ''}<span class="room-row-name"><span>${escape(r.short)}</span><small class="room-row-sub">${parts.map(p => `<span${p.tone ? ` class="tone-${p.tone}"` : ''}>${escape(p.text)}</span>`).join(' · ')}</small></span>
         <span class="room-badges">${on.map(b => `<span class="room-badge ${b.kind}" title="${escape(b.label[0].toUpperCase() + b.label.slice(1))}">${icon(b.icon)}</span>`).join('')}</span>
-        <svg class="room-spark" viewBox="0 0 44 18" preserveAspectRatio="none" aria-hidden="true" focusable="false"${path ? '' : ' hidden'}><path d="${path?.line || ''}"/></svg><span class="room-temp">${escape(temp)}</span>${gears ? '' : icon('arrow')}</button>`;
-        const gear = gears ? roomGear(r) : '';
-        return `<div class="room-line" data-room="${escape(r.id)}" data-name="${escape(r.name)}">${row}${gear}</div>`;
+        <svg class="room-spark" viewBox="0 0 44 18" preserveAspectRatio="none" aria-hidden="true" focusable="false"${path ? '' : ' hidden'}><path d="${path?.line || ''}"/></svg><span class="room-temp">${escape(temp)}</span>${icon('arrow')}</button>`;
       })
       .join('');
-  }
-  // The gear at the end of a room's row, for those who may change the plan: it opens the room's popup (press-views.ts), and is
-  // green once the room or a device of it has a view of its own.
-  function roomGear(room: LookRoom): string {
-    const label = t('{0}: view on a press', room.name);
-    const isOpen = presses.isOpen() && pressIds().includes(room.id);
-    return `<button class="press-gear${presses.isSet(room.id) ? ' set' : ''}" data-action="room-gear" data-room="${escape(room.id)}" aria-expanded="${isOpen}" aria-label="${escape(label)}" title="${escape(label)}">${icon('gear')}</button>`;
   }
   // How many round buttons a room tile's row holds (tiles); five until the row is laid out.
   let tileRoom = 5;
@@ -2009,20 +2012,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   }
   // in the editor the mode panel hangs above the model — the shade starts below it (the HA card has none)
   function trayTop(): void {
-    const over = modesOver($('.map-card'));
+    const m = document.getElementById('modes');
+    const c = $('.map-card').getBoundingClientRect();
+    const b = m?.getBoundingClientRect();
+    const over = b && b.bottom > c.top && b.left < c.right && b.right > c.left ? b.bottom - c.top + 10 : 0;
     $('.layout-tray').style.setProperty('--tray-top', over ? Math.round(over) + 'px' : '');
-  }
-  // How far down the mode panel reaches over something of the 3D's side, from the 3D's top; 0: it is not over it.
-  function modesOver(box: HTMLElement): number {
-    const modes = document.getElementById('modes')?.getBoundingClientRect();
-    const model3d = $('.map-card').getBoundingClientRect();
-    const {left, right} = box.getBoundingClientRect();
-    const isOver = modes && modes.bottom > model3d.top && modes.left < right && modes.right > left;
-    return isOver ? modes.bottom - model3d.top + 10 : 0;
   }
   addEventListener('resize', () => {
     if (lay) trayTop();
-    if (presses.isOpen()) placePress();
   });
   function closeLayout(): void {
     dragStop();
@@ -2063,15 +2060,19 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function tileOf(e: string, from: string): string {
     const x: FavItem = favItems().get(e) || {entity: e, name: e, domain: e.split('.')[0]};
     const ic = favView(x, {state: 'off', attributes: {}}).icon;
-    const gearLabel = t('{0}: view on a press', x.name);
-    const gear =
-      from && (ed.mayEditPlan?.() ?? true)
-        ? `<button class="edit-x" data-action="device-gear" data-id="${escape(e)}" aria-label="${escape(gearLabel)}" title="${escape(gearLabel)}">${icon('gear')}</button>`
-        : '';
-    return `<span class="edit-tile" data-drag="entity" data-id="${escape(e)}"${from ? ` data-from="${escape(from)}"` : ''}>${icon(ic)}<span>${escape(x.name)}</span>${gear}${from ? xBtn('tile-remove', e, t('Remove: {0}', x.name), from) : ''}</span>`;
+    return `<span class="edit-tile" data-drag="entity" data-id="${escape(e)}"${from ? ` data-from="${escape(from)}"` : ''}>${icon(ic)}<span>${escape(x.name)}</span>${from ? xBtn('tile-remove', e, t('Remove: {0}', x.name), from) : ''}</span>`;
   }
   function layoutGrip(id: string, name: string): string {
     return `<button class="layout-grip" data-grip="${escape(id)}" aria-label="${escape(t('Reorder: {0} (up and down arrows)', name))}" title="${escape(t('Drag'))}">${icon('grip')}</button>`;
+  }
+
+  // The gear of a card with something to press on it: its window (press-views.ts). Green: one of them has a view of its own.
+  function cardGear(card: PanelCard): string {
+    const scope = pressScope(card);
+    if (!scope) return '';
+    const isSet = scope.groups.some(({things}) => things.some(presses.isSet));
+    const label = t('Settings: {0}', scope.title);
+    return `<button class="edit-x${isSet ? ' set' : ''}" data-action="card-gear" data-id="${escape(card.id)}" aria-label="${escape(label)}" title="${escape(label)}">${icon('gear')}</button>`;
   }
 
   // Each climate device of a card in “Customize panel”: its name and its view, one line or the dial.
@@ -2116,9 +2117,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       const grip = layoutGrip(c.id, name);
       if (!isFav(c))
         return `<div class="edit-card" data-drag="card" data-id="${escape(c.id)}">${grip}<span class="mini-chip">${icon(b.icon)}</span>
-        <span class="layout-text"><strong>${escape(name)}</strong><small>${escape(draft.empty.has(c.id) ? t('Empty now — hidden in the panel') : t(b.about))}</small></span>${xBtn('layout-remove', c.id, t('Remove: {0}', name))}${builtinViews(c.id)}</div>`;
+        <span class="layout-text"><strong>${escape(name)}</strong><small>${escape(draft.empty.has(c.id) ? t('Empty now — hidden in the panel') : t(b.about))}</small></span>${cardGear(c)}${xBtn('layout-remove', c.id, t('Remove: {0}', name))}${builtinViews(c.id)}</div>`;
       return `<div class="edit-card fav" data-drag="card" data-id="${escape(c.id)}"><div class="edit-card-head">${grip}<span class="mini-chip">${icon('layers')}</span>
-          <input class="edit-title" data-fav-title="${escape(c.id)}" value="${escape(c.title)}" placeholder="${escape(t('Card name'))}" maxlength="40" aria-label="${escape(t('Card name'))}">${xBtn('layout-remove', c.id, t('Remove: {0}', name))}</div>
+          <input class="edit-title" data-fav-title="${escape(c.id)}" value="${escape(c.title)}" placeholder="${escape(t('Card name'))}" maxlength="40" aria-label="${escape(t('Card name'))}">${cardGear(c)}${xBtn('layout-remove', c.id, t('Remove: {0}', name))}</div>
         <div class="edit-tiles" data-fav="${escape(c.id)}">${c.entities.map(e => tileOf(e, c.id)).join('') || `<span class="edit-tiles-empty">${escape(t('Drag devices here'))}</span>`}</div>${customViews(c)}</div>`;
     };
     const content =
@@ -2136,29 +2137,24 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     $('.sidebar').scrollTop = y;
     tray();
   }
-  // “View on a press” (D-162, press-views.ts): the popup of a room's gear, at its row in “Rooms” or on its page. A robot's page and
-  // a device's tile on a custom card (“Customize panel”) have one too.
-  const PRESS_GAP_PX = 14;
-  // The gear pressed last: its action, and the room or the device it is of.
-  let pressGear = {action: '', id: ''};
-  // The screen the popup was opened on: on another one it is gone.
-  let pressScreen = '';
-  const screenNow = (): string =>
-    [
-      nav.current.level,
-      nav.current.id,
-      cur(),
-      !!lay,
-      !!editing,
-      insideShown,
-      presses.isOpen() && pressFloor(),
-    ].join();
+  // The window of a card's gear in “Customize panel” (D-162, press-views.ts).
+  // The card whose gear opened it.
+  let pressCard = '';
+  // Back to what the 3D showed when the window was opened: the whole home, the home from outside, another floor.
+  let pressCameFrom: {floor: string | null; show: () => void} | null = null;
   const pressFloor = (): string | null =>
     ed.wholeHome?.() || ed.outsideLook?.() ? null : shownStorey(ed.plan).id;
   const presses = pressViews(ed, {
-    box: () => $('.press-pop'),
+    box: () => $('.press-window'),
     floorShown: pressFloor,
-    toFloor: toPressFloor,
+    toFloor: (floor, then) =>
+      showForPress(
+        nameOfFloor(floor),
+        () => showFloor(floor),
+        () => lay && then(),
+      ),
+    thingOf: ({floor, room, device}) =>
+      device === null ? roomThing(floor, room) : deviceThing(device, knownThings()),
     flyUsual({room, device}) {
       const shown = planRoom(room);
       if (!shown) return;
@@ -2167,146 +2163,185 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     },
     fly: flyAsSaved,
     flyBack() {
-      const room = planRoom(cur() ?? '');
-      if (room) return flyToRoom(room);
-      ed.setRoomView?.(null);
-      ed.view.home();
+      const from = pressCameFrom;
+      pressCameFrom = null;
+      if (!from || from.floor === pressFloor()) return flyToScreen();
+      showForPress(from.floor === null ? t('Whole home') : nameOfFloor(from.floor), from.show, flyToScreen);
     },
-    openCards: openRoomCards,
-    focusGear: () => pressGearShown()?.focus({preventScroll: true}),
-    placed() {
-      pressScreen = screenNow();
-      placePress();
-      render();
+    focusGear() {
+      // its colour may be another now
+      if (lay) layoutEditor();
+      ed.view.setOutline?.(cur());
+      const gear = $$('[data-action="card-gear"]').find(({dataset}) => dataset.id === pressCard);
+      gear?.focus({preventScroll: true});
     },
+    outline: room => ed.view.setOutline?.(room),
+    placed: placePress,
   });
-  function toPressFloor(floor: string, then: () => void): void {
-    const draft = lay;
-    const name = storeysOf(ed.plan).find(storey => storey.id === floor)?.name ?? '';
-    switchView(name, () => {
-      showFloor(floor);
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          if (draft && !draft.room) {
-            // the overview's layout is the whole home's: what was changed in it so far stays
-            openLayout();
-            if (lay) lay = {...draft, empty: lay.empty};
-          }
-          then();
-        }),
-      );
+  // The camera where the panel's screen has it: at the room opened, else on the whole home.
+  function flyToScreen(): void {
+    const room = planRoom(cur() ?? '');
+    if (room) return flyToRoom(room);
+    ed.setRoomView?.(null);
+    ed.view.home();
+  }
+  const nameOfFloor = (floor: string): string => storeysOf(ed.plan).find(({id}) => id === floor)?.name ?? '';
+  // The 3D shows another floor or the whole home under the window; the panel stays where it is, its layout being changed too.
+  function showForPress(name: string, show: () => void, then: () => void): void {
+    const change = (): void => {
+      ed.setRoomView?.(null);
+      ed.view.setOutline?.(null);
+      show();
+    };
+    void switchWithFeedback(ed, wait, name, () => {
+      if (!on) return;
+      if (ed.batchView) ed.batchView(change);
+      else change();
+      render();
+      requestAnimationFrame(() => requestAnimationFrame(then));
     });
   }
-  // From a room's popup to “Customize panel” of that room, on its floor.
-  function openRoomCards(id: string): void {
-    const [floor, own] = id.includes('|') ? id.split('|') : [shownStorey(ed.plan).id, id];
-    presses.drop();
-    if (pressFloor() !== floor) return toPressFloor(floor, () => openRoomCards(own));
-    if (cur() !== own) selectRoom(own);
-    openLayout();
-  }
-  // A gear pressed: its popup, or, when it is open already, no popup.
-  function openPress(action: string, id: string): void {
-    const isSame = pressGear.action === action && pressIds().includes(id);
-    if (isSame && presses.isOpen()) return presses.close();
+  function openPress(card: string): void {
+    const shown = lay?.cards.find(({id}) => id === card);
+    const scope = shown && pressScope(shown);
+    if (!scope) return;
     // a view is set up from above
     if (insideShown) stepOut();
     if (round) endRound();
-    const scope = action === 'room-gear' ? roomScope(id) : {things: [deviceThing(id)], cards: null};
-    if (!scope) return;
-    pressGear = {action, id};
+    pressCard = card;
+    const floor = pressFloor();
+    const show =
+      floor !== null
+        ? () => showFloor(floor)
+        : ed.outsideLook?.()
+          ? showOutside
+          : () => ed.setWholeHome?.(true);
+    pressCameFrom = {floor, show};
     presses.open(scope);
   }
-  // The popup stands at its gear's height beside the panel; where the panel is under the 3D, right under the 3D, over the panel.
+  // Dims and cuts out what is round the window, and fits the 3D into its middle.
   function placePress(): void {
-    const box = $('.press-pop');
     const isOpen = presses.isOpen();
-    box.hidden = !isOpen;
-    $('.layout-tray').hidden = !lay || isOpen;
-    if (!isOpen) return;
-    // the popup is placed in the workspace, which on a wide screen starts a little under the panel's top
-    const space = $('.workspace').getBoundingClientRect();
-    const model3d = $('.map-card').getBoundingClientRect();
-    const panel = $('.sidebar').getBoundingClientRect();
-    const isBeside = panel.left > model3d.left + box.offsetWidth;
-    let top = model3d.bottom - space.top + PRESS_GAP_PX;
-    if (isBeside) {
-      const gear = pressGearShown()?.getBoundingClientRect();
-      if (!gear) return;
-      top = Math.max(gear.top - space.top - PRESS_GAP_PX, modesOver(box));
+    const frame = $('.press-window');
+    frame.hidden = !isOpen;
+    $('.press-shade').hidden = !isOpen;
+    $('.main').inert = isOpen;
+    host.classList.toggle('pressing', isOpen);
+    if (isOpen) {
+      const page = $('.shell').getBoundingClientRect();
+      const hole = frame.getBoundingClientRect();
+      const corner = parseFloat(getComputedStyle(frame).borderRadius);
+      const arc = (x: number, y: number): string => `a${corner} ${corner} 0 0 1 ${x * corner} ${y * corner}`;
+      const across = hole.width - 2 * corner;
+      const down = hole.height - 2 * corner;
+      const around = `M0 0H${page.width}V${page.height}H0Z`;
+      const start = `M${hole.left - page.left + corner} ${hole.top - page.top}`;
+      const inside = `${start}h${across}${arc(1, 1)}v${down}${arc(-1, 1)}h${-across}${arc(-1, -1)}v${-down}${arc(1, -1)}Z`;
+      $('.shell').style.setProperty('--press-hole', `path(evenodd,'${around}${inside}')`);
     }
-    const lowest = space.height - box.offsetHeight - PRESS_GAP_PX;
-    box.style.setProperty('--press-top', Math.round(Math.max(PRESS_GAP_PX, Math.min(top, lowest))) + 'px');
+    ed.insets3d?.();
   }
-  // What the gear pressed is of: in the whole home a room's id has its floor's too, on that floor by itself its own alone.
-  const pressIds = (): string[] => [pressGear.id, pressGear.id.slice(pressGear.id.indexOf('|') + 1)];
-  function pressGearShown(): HTMLElement | undefined {
-    const ids = pressIds();
-    return $$(`[data-action="${pressGear.action}"]`).find(
-      gear => ids.includes(gear.dataset.room || gear.dataset.id || '') && gear.getClientRects().length > 0,
+  new ResizeObserver(() => presses.isOpen() && placePress()).observe($('.press-window'));
+
+  // A room as the window knows it, whichever floor is shown: `floor|room`.
+  const onFloor = (id: string): string => (id.includes('|') ? id : `${shownStorey(ed.plan).id}|${id}`);
+  const pressThing = (room: LookRoom, device: string | null, name: string, itsIcon: string): PressThing => ({
+    room: onFloor(room.id),
+    device,
+    name,
+    icon: itsIcon,
+    moves: device === null,
+  });
+  const wholeRoom = (room: LookRoom): PressThing =>
+    pressThing(room, null, room.name, ROOM_IC[room.kind] || 'home');
+  const lampThings = (room: LookRoom): PressThing[] =>
+    room.lamps.map(lamp =>
+      pressThing(room, lampById(lamp.id)?.entity ?? lamp.id, lamp.name, lampIcon(lamp.form, lamp.opt)),
     );
+  const climateThings = (room: LookRoom): PressThing[] =>
+    room.climate.map(device => pressThing(room, device.id, device.name, device.heater ? 'flame' : 'wind'));
+  const airThings = (room: LookRoom): PressThing[] =>
+    (room.dev.air ?? []).map(device => pressThing(room, device.entity, device.name, 'fan'));
+  const coverThings = (room: LookRoom): PressThing[] =>
+    room.covers.map(cover => pressThing(room, cover.entity, cover.name, cover.blind ? 'blind' : 'curtain'));
+  const switchThings = (room: LookRoom): PressThing[] => [
+    ...room.dev.contacts
+      .filter(contact => contact.opener)
+      .map(contact => pressThing(room, contact.entity, contact.name, 'garage')),
+    ...room.dev.switches.map(device => pressThing(room, device.entity, device.name, device.icon)),
+  ];
+  const robotThings = (): PressThing[] =>
+    vacOf(model()).map(robot => ({
+      room: robot.room && onFloor(robot.room),
+      device: robot.entity,
+      name: robot.name,
+      icon: 'vacuum',
+      moves: true,
+    }));
+  // A room by its floor and its own id; a room the panel does not list: by the plan.
+  function roomThing(floor: string, id: string): PressThing {
+    const listed = model(true).rooms.find(room => onFloor(room.id) === `${floor}|${id}`);
+    if (listed) return wholeRoom(listed);
+    const name = storeyRooms(ed.plan, floor).find(room => room.id === id)?.name || t('Room');
+    return {room: `${floor}|${id}`, device: null, name, icon: 'home', moves: true};
   }
-  onRoot('scroll', () => presses.isOpen() && placePress(), {capture: true, passive: true});
-  // A room's devices that are pressed on the panel, as the popup names them.
-  function deviceThings(room: LookRoom): PressThing[] {
-    const thing = (device: string, name: string): PressThing => ({
-      room: room.id,
-      device,
-      name,
+  // Every device pressed on the cards made from the home: its room and icon are known.
+  const knownThings = (): PressThing[] => [
+    ...robotThings(),
+    ...model(true).rooms.flatMap(room =>
+      [lampThings, climateThings, airThings, coverThings, switchThings].flatMap(thingsIn => thingsIn(room)),
+    ),
+  ];
+  // A device by its entity alone, in its room when it has one.
+  function deviceThing(entity: string, known: PressThing[]): PressThing {
+    const listed = known.find(({device}) => device === entity);
+    if (listed) return listed;
+    const item = favItems().get(entity) ?? {entity, name: entity, domain: entity.split('.')[0]};
+    const room = roomOfArea(ed.plan, item.area)?.id;
+    return {
+      room: room ? onFloor(room) : null,
+      device: entity,
+      name: item.name,
+      icon: favView(item, {state: 'off', attributes: {}}).icon,
       moves: false,
-    });
-    return [
-      ...room.lamps.map(lamp => thing(lampById(lamp.id)?.entity ?? lamp.id, lamp.name)),
-      ...room.climate.map(device => thing(device.id, device.name)),
-      ...(room.dev.air ?? []).map(device => thing(device.entity, device.name)),
-      ...room.covers.map(cover => thing(cover.entity, cover.name)),
-      ...room.dev.contacts
-        .filter(contact => contact.opener)
-        .map(contact => thing(contact.entity, contact.name)),
-      ...room.dev.switches.map(device => thing(device.entity, device.name)),
-    ];
+    };
   }
-  // A device by its entity alone: a robot, or one of a custom card, in its room when it has one.
-  function deviceThing(entity: string): PressThing {
-    const robot = vacOf(model()).find(each => each.entity === entity);
-    if (robot) return {room: robot.room, device: entity, name: robot.name, moves: true};
-    const known = model(true).rooms.flatMap(deviceThings);
-    const item = favItems().get(entity);
-    return (
-      known.find(thing => thing.device === entity) ?? {
-        room: roomOfArea(ed.plan, item?.area)?.id ?? null,
-        device: entity,
-        name: item?.name ?? entity,
-        moves: false,
-      }
-    );
+  // What is pressed on a card, for its gear's window; null: nothing that the 3D could answer.
+  function pressScope(card: PanelCard): PressScope | null {
+    const groups = pressGroups(card).filter(({things}) => things.length > 0);
+    const things = groups.flatMap(group => group.things);
+    if (!things.length) return null;
+    const itsIcon = isFav(card) ? 'layers' : lay!.builtin.find(({id}) => id === card.id)!.icon;
+    return {title: cardName(card), icon: itsIcon, groups, first: things.find(presses.isSet) ?? things[0]};
   }
-  // What a room's popup is for: the room, its devices, its robots, those of the custom cards that are in it or on its own cards,
-  // and any whose view it keeps.
-  function roomScope(id: string): PressScope | null {
-    const M = model();
-    const room = M.rooms.find(each => each.id === id);
-    if (!room) return null;
-    const [floor, own] = id.includes('|') ? id.split('|') : [shownStorey(ed.plan).id, id];
-    const all = favItems();
-    const entitiesOf = (cards: PanelCard[]): string[] => cards.filter(isFav).flatMap(card => card.entities);
-    const isHere = (entity: string): boolean => roomOfArea(ed.plan, all.get(entity)?.area)?.id === id;
-    const others = [
-      ...vacOf(M)
-        .filter(robot => robot.room === id)
-        .map(robot => robot.entity),
-      ...entitiesOf(layout()).filter(isHere),
-      ...entitiesOf(layout(id)),
-      ...savedPresses(ed.plan)
-        .filter(saved => saved.floor === floor && saved.room === own)
-        .flatMap(saved => saved.device ?? []),
+  function pressGroups(card: PanelCard): PressGroup[] {
+    if (isFav(card)) {
+      const known = knownThings();
+      return [{name: '', things: card.entities.map(entity => deviceThing(entity, known))}];
+    }
+    const rooms = roomButtons(model().rooms);
+    const inRoom = (thingsIn: (room: LookRoom) => PressThing[]): PressGroup[] => [
+      {name: '', things: rooms.filter(({id}) => id === lay!.room).flatMap(thingsIn)},
     ];
-    const things = [
-      {room: id, device: null, name: room.name, moves: true},
-      ...deviceThings(room),
-      ...others.map(deviceThing),
-    ];
-    return {things: [...new Map(things.map(thing => [thing.device, thing])).values()], cards: id};
+    if (lay!.room) {
+      if (card.id === 'lights') return inRoom(lampThings);
+      if (card.id === 'ac') return inRoom(room => [...climateThings(room), ...airThings(room)]);
+      if (card.id === 'covers') return inRoom(coverThings);
+      return card.id === 'switches' ? inRoom(switchThings) : [];
+    }
+    if (card.id === 'rooms') {
+      const floors = [...new Set(rooms.map(({id}) => onFloor(id).split('|')[0]))];
+      return floors.map(floor => ({
+        name: floors.length > 1 ? nameOfFloor(floor) : '',
+        things: rooms.filter(({id}) => onFloor(id).startsWith(floor + '|')).map(wholeRoom),
+      }));
+    }
+    if (card.id === 'controls')
+      return rooms.map(room => ({
+        name: room.name,
+        things: [...lampThings(room), ...coverThings(room), ...climateThings(room)],
+      }));
+    return card.id === 'vacuum' ? [{name: '', things: robotThings()}] : [];
   }
   // shade: removed built-in cards and a new “Favorites”, below — HA entities by plan room (those already on the panel are not shown;
   // in room settings the room's devices come first)
@@ -3545,40 +3580,22 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     $('.scene-editor').hidden = !editing;
     $('.stats-view').hidden = !stats;
     $('.layout-editor').hidden = !lay;
+    $('.layout-tray').hidden = !lay;
     for (const s of $$('.fav-panel')) s.hidden = !overview;
-    endButton();
+    const gear = nav.current.level === 'room' && !lay && !editing;
+    const end = $('[data-nav-end]');
+    if (end.dataset.action !== (gear ? 'layout-edit' : 'home')) {
+      const l = gear ? t('Customize panel') : t('Home overview');
+      end.dataset.action = gear ? 'layout-edit' : 'home';
+      end.innerHTML = icon(gear ? 'gear' : 'home');
+      end.title = gear ? l : '';
+      end.setAttribute('aria-label', l);
+    }
     $('.vacuum-panel').hidden = !(overview || dev);
   } // in the overview — robot rows, on the device screen — just that one
 
-  // The round button at the row's end: the gear of the room or the robot shown (its popup: press-views.ts), elsewhere it goes
-  // home. Who may not change the plan has no gears: a room's is hidden by its action (look/roles.ts), a robot's goes home.
-  function endButton(): void {
-    const {level, id} = nav.current;
-    const isOwn = !lay && !editing;
-    const end = $('[data-nav-end]');
-    let action = 'home';
-    if (isOwn && level === 'room') action = 'room-gear';
-    else if (isOwn && level === 'device' && (ed.mayEditPlan?.() ?? true)) action = 'device-gear';
-    end.dataset.room = cur() ?? '';
-    end.dataset.id = id ?? '';
-    if (end.dataset.action === action) return;
-    const labels: Record<string, string> = {
-      'room-gear': t('Room settings'),
-      'device-gear': t('View on a press'),
-      home: t('Home overview'),
-    };
-    end.dataset.action = action;
-    end.innerHTML = icon(action === 'home' ? 'home' : 'gear');
-    end.title = action === 'home' ? '' : labels[action];
-    end.setAttribute('aria-label', labels[action]);
-  }
-
   function render(): void {
     if (!on) return;
-    if (presses.isOpen() && pressScreen !== screenNow()) {
-      presses.drop();
-      placePress();
-    }
     refreshSky();
     listenForDoorbells();
     if (press.held()) {
@@ -3602,7 +3619,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
           .map(k => (active.dataset?.[k] ? `[data-${k}="${CSS.escape(active.dataset[k])}"]` : ''))
           .join('')
       : null;
-    if (active?.matches?.('input[type=range],input[type=color],select:not(.press-pop select)')) return; // a slider is being dragged or a list is open — do not redraw under the user's hand
+    if (active?.matches?.('input[type=range],input[type=color],select:not(.press-window select)')) return; // a slider is being dragged or a list is open — do not redraw under the user's hand
     if (dial) return; // the remote's dial is being dragged — the same
     if (dimming?.moved) {
       // a lamp's brightness is being dragged: its tile stays under the hand, the 3D still follows what HA reports
@@ -3653,7 +3670,6 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     insideBar();
     sb.scrollTop = y;
     if (refocus) root.querySelector<HTMLElement>(refocus)?.focus({preventScroll: true});
-    placePress();
     // the remote's dial has no data-action: it keeps the focus by its own attribute (set from the keyboard, it is redrawn by HA's answer)
     const dialId = active?.dataset?.acDial;
     if (dialId)
@@ -4626,8 +4642,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const {action: a, id, room} = b.dataset as DOMStringMap & {id: string; room: string};
     if (a === 'room') selectRoom(room);
     else if (a?.startsWith('press-')) presses.act(a, b);
-    else if (a === 'room-gear') openPress(a, room);
-    else if (a === 'device-gear') openPress(a, id);
+    else if (a === 'card-gear') openPress(id);
     else if (a === 'back') {
       if (lay) closeLayout();
       else if (editing) closeEditor();
@@ -5230,13 +5245,22 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     },
     // what covers the 3D: the glass panel on the right (landscape screen) or the panel below the model (narrow, portrait)
     insets() {
-      if (!on) return {right: 0, bottom: 0};
+      if (!on) return {left: 0, top: 0, right: 0, bottom: 0};
       const map = $('.map-card');
       const hr = host.getBoundingClientRect();
+      if (presses.isOpen()) {
+        const home = $('.press-home').getBoundingClientRect();
+        return {
+          left: home.left - hr.left,
+          top: home.top - hr.top,
+          right: hr.right - home.right,
+          bottom: hr.bottom - home.bottom,
+        };
+      }
       const right = coveredRight();
-      if (right) return {right, bottom: 0};
+      if (right) return {left: 0, top: 0, right, bottom: 0};
       const mr = map.getBoundingClientRect();
-      return {right: 0, bottom: Math.max(0, hr.bottom - mr.bottom)};
+      return {left: 0, top: 0, right: 0, bottom: Math.max(0, hr.bottom - mr.bottom)};
     },
     width() {
       return this.insets().right;

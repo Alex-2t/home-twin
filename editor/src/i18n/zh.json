@@ -2988,13 +2988,12 @@
  "Turn the home as you want to see it, then save.": "把房屋转到想看的角度，然后保存。",
  "Turns to it": "转动方向",
  "Usual|turn": "正常",
- "{0}: view on a press": "{0}：点按时的视角",
- "Room settings": "房间设置",
- "The whole room": "整个房间",
  "You press": "点按对象",
- "Cards of the room": "房间的卡片",
  "View on a press": "点按时的视角",
  "Your free view is on “{0}”": "免费视角已用于“{0}”",
  "Your own view for every room and device": "为每个房间和设备设置自己的视角",
- "Yours for good, also after the package ends": "永久有效，套餐结束后也可用"
+ "Yours for good, also after the package ends": "永久有效，套餐结束后也可用",
+ "View in 3D": "3D 视角",
+ "Settings: {0}": "设置：{0}",
+ "Change it": "更改"
 }

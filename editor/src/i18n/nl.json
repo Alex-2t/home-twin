@@ -2988,13 +2988,12 @@
  "Turn the home as you want to see it, then save.": "Draai het huis zoals je het wilt zien en sla op.",
  "Turns to it": "Draait ernaartoe",
  "Usual|turn": "Normaal",
- "{0}: view on a press": "{0}: weergave bij een tik",
- "Room settings": "Kamerinstellingen",
- "The whole room": "De hele kamer",
  "You press": "Je tikt op",
- "Cards of the room": "Kaarten van de kamer",
  "View on a press": "Weergave bij een tik",
  "Your free view is on “{0}”": "Je gratis weergave hoort bij ‘{0}’",
  "Your own view for every room and device": "Een eigen weergave voor elke kamer en elk apparaat",
- "Yours for good, also after the package ends": "Voor altijd, ook als het pakket afloopt"
+ "Yours for good, also after the package ends": "Voor altijd, ook als het pakket afloopt",
+ "View in 3D": "Weergave in 3D",
+ "Settings: {0}": "Instellingen: {0}",
+ "Change it": "Wijzigen"
 }

@@ -2988,13 +2988,12 @@
  "Turn the home as you want to see it, then save.": "Gira la casa come vuoi vederla, poi salva.",
  "Turns to it": "Come gira",
  "Usual|turn": "Normale",
- "{0}: view on a press": "{0}: vista al tocco",
- "Room settings": "Impostazioni della stanza",
- "The whole room": "Tutta la stanza",
  "You press": "Si tocca",
- "Cards of the room": "Schede della stanza",
  "View on a press": "Vista al tocco",
  "Your free view is on “{0}”": "La tua vista gratis è su «{0}»",
  "Your own view for every room and device": "La tua vista per ogni stanza e dispositivo",
- "Yours for good, also after the package ends": "Tue per sempre, anche finito il pacchetto"
+ "Yours for good, also after the package ends": "Tue per sempre, anche finito il pacchetto",
+ "View in 3D": "Vista in 3D",
+ "Settings: {0}": "Impostazioni: {0}",
+ "Change it": "Cambiala"
 }

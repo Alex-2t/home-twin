@@ -288,7 +288,7 @@ export interface SceneView {
   /** Draws the next frames. */
   redraw(): void;
   /** Panels cover l pixels on the left, r on the right and b at the bottom: the model fits into the rest. */
-  setInsets(l: number, r?: number, b?: number): void;
+  setInsets(l: number, r?: number, b?: number, t?: number): void;
   setTheme(dark: boolean): void;
   setSensors(list: SensorSpot[]): void;
   /** Frames the reading picked in the editor; null: none. */
@@ -5690,17 +5690,19 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let insetL = 0;
   let insetR = 0;
   let insetB = 0;
+  let insetT = 0;
   /** What the panels leave of a view this large: never less than a part of it, however large they are. */
   function coveredParts(width: number, height: number): ViewFrame {
     // In portrait Preview the toolbar occupies the top of the small map above the panel.
-    const top = landscape && insetB ? Math.min(116, height * 0.15) : 0;
+    const toolbar = landscape && insetB ? Math.min(116, height * 0.15) : 0;
+    const top = insetT ? Math.min(insetT, height * 0.5) : toolbar;
     return {
       width,
       height,
       left: Math.min(insetL, width * 0.5),
       right: Math.min(insetR, width * 0.5),
       top,
-      bottom: Math.min(insetB, height * (top ? 0.66 : 0.6)),
+      bottom: Math.min(insetB, height * (toolbar ? 0.66 : 0.6), height * 0.8 - top),
     };
   }
   function updateProjection(w: number, h: number): void {
@@ -5743,13 +5745,15 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     resolution.setRatios(fullPixelRatio, Math.min(fullPixelRatio, MOVING_PIXEL_RATIO));
     setPixelRatio(fullPixelRatio);
   }
-  // Panels cover L pixels on the left, R on the right and B at the bottom (the bottom one is Preview's on a narrow screen): the model fits into
-  // the middle of the free part.
-  const setInsets = (l: number, r = 0, b = 0): void => {
-    if (Math.abs(l - insetL) < 1 && Math.abs(r - insetR) < 1 && Math.abs(b - insetB) < 1) return;
+  // Panels cover l pixels on the left, r on the right, b at the bottom (Preview's on a narrow screen) and t at the top (a window the
+  // home is seen through): the model fits into the middle of the free part.
+  const setInsets = (l: number, r = 0, b = 0, t = 0): void => {
+    const moved = [l - insetL, r - insetR, b - insetB, t - insetT];
+    if (moved.every(by => Math.abs(by) < 1)) return;
     insetL = l;
     insetR = r;
     insetB = b;
+    insetT = t;
     resize();
   };
   const sizes = new ResizeObserver(resize);
