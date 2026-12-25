@@ -1,4 +1,9 @@
 {
+ "0.10.0": [
+  "Entrar: ande pela casa na altura dos olhos e toque ali em luzes e dispositivos. Ambiente agora tem um Terreno com cerca, portões e jardim, luzes para as paredes externas e painéis solares no telhado que mostram a potência gerada agora.",
+  "Sua própria vista ao tocar: em Personalizar painel, toque na engrenagem de um cômodo ou dispositivo e gire a casa como quer vê-la. Uma é grátis, há mais com um pacote. Adicionar modelo próprio por fotos cria um modelo 3D do seu objeto: um para a casa e um para o jardim são grátis.",
+  "Janelas com sensor abrem e fecham no 3D. As paredes deslizam quando você gira a casa em vez de sumir, o 3D exige menos do seu dispositivo e o tema claro está mais fácil de ler. No tablet, um toque não aciona mais o que acabou de abrir embaixo dele."
+ ],
  "0.9.4": [
   "Cômodos sem parede entre eles, como cozinha e sala, agora podem ser cômodos separados, cada um com sua área e suas luzes. Toque em Sem parede (N) e clique onde um termina e o outro começa: só um limite tracejado é adicionado.",
   "Remover parede agora pergunta: Dois cômodos ou Um cômodo. Em Vincular cômodos, Vários cômodos aqui divide um espaço aberto entre suas áreas. Ao unir cômodos, janelas e portas ficam no lugar, mesmo em paredes inclinadas, e uma parede nova não corta mais uma janela comum."

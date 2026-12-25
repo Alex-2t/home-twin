@@ -1,4 +1,9 @@
 {
+ "0.10.0": [
+  "Naar binnen: loop op ooghoogte door je huis en tik daar op lampen en apparaten. Omgeving heeft nu een Perceel met een hek, poorten en een tuin, lampen voor de buitenmuren en zonnepanelen op het dak die tonen hoeveel ze nu opwekken.",
+  "Je eigen weergave bij een tik: tik in Paneel aanpassen op het tandwiel van een kamer of apparaat en draai het huis zoals je het wilt zien. Eén is gratis, meer krijg je met een pakket. Eigen model toevoegen van foto's maakt een 3D-model: één voor de kamers en één voor de tuin zijn gratis.",
+  "Ramen met een sensor gaan in 3D open en dicht. Muren schuiven weg als je het huis draait in plaats van te verdwijnen, de 3D vraagt minder van je apparaat en het lichte thema is beter leesbaar. Op een tablet raakt een tik niet meer wat er net onder je vinger openging."
+ ],
  "0.9.4": [
   "Kamers zonder muur ertussen, zoals keuken en woonkamer, kunnen nu aparte kamers zijn, elk met een eigen ruimte en lampen. Druk op Geen muur (N) en klik waar de ene eindigt en de volgende begint: er komt alleen een stippellijn.",
   "Muur verwijderen vraagt nu: Twee kamers of Eén kamer. In Kamers koppelen verdeelt Meerdere kamers hier een open ruimte. Bij het samenvoegen blijven ramen en deuren zitten, ook bij schuine muren, en een nieuwe muur snijdt geen gewoon raam meer door."

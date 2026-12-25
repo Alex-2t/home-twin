@@ -1,4 +1,9 @@
 {
+ "0.10.0": [
+  "Gå indenfor: gå gennem hjemmet i øjenhøjde, og tryk på lamper og enheder derinde. Omgivelser har nu en Grund med hegn, porte og have, lys til ydervæggene og solcellepaneler på taget, der viser, hvor meget de laver lige nu.",
+  "Din egen visning ved et tryk: Tryk i Tilpas panel på tandhjulet ved et rum eller en enhed, og drej hjemmet, som du vil se det. Én er gratis, flere følger med en pakke. Tilføj egen model fra billeder laver en 3D-model af din egen ting: én til rummene og én til haven er gratis.",
+  "Vinduer med en sensor åbner og lukker i 3D. Væggene glider væk, når du drejer hjemmet, i stedet for at forsvinde, 3D belaster enheden mindre, og det lyse tema er lettere at læse. På en tablet rammer et tryk ikke længere det, der lige er åbnet under fingeren."
+ ],
  "0.9.4": [
   "Rum uden væg imellem, som køkken og stue, kan nu være hver sit rum med eget område og lys. Tryk på Ingen væg (N), og klik der, hvor det ene slutter, og det næste begynder: Der kommer kun en stiplet grænse.",
   "Fjern væg spørger nu: To rum eller Ét rum. I Tilknyt rum deler Flere rum her et åbent rum mellem dets områder. Når rum lægges sammen, bliver vinduer og døre siddende, også ved skrå vægge, og en ny væg skærer ikke længere et almindeligt vindue over."

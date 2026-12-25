@@ -1,4 +1,9 @@
 {
+ "0.10.0": [
+  "Entrar: recorre tu casa a la altura de los ojos y toca allí luces y dispositivos. Entorno tiene ahora una Parcela con valla, puertas de acceso y jardín, luces para las paredes exteriores y paneles solares en el tejado que muestran la potencia que dan ahora.",
+  "Tu propia vista al pulsar: en Personalizar panel, toca el engranaje de una habitación o un dispositivo y gira la casa como quieras verla. Una es gratis, hay más con un paquete. Añadir modelo propio con fotos crea un modelo 3D de tu objeto: uno para la casa y otro para el jardín son gratis.",
+  "Las ventanas con sensor se abren y cierran en el 3D. Las paredes se deslizan al girar la casa en vez de desaparecer, el 3D exige menos a tu dispositivo y el tema claro se lee mejor. En una tableta, un toque ya no pulsa lo que se acaba de abrir debajo."
+ ],
  "0.9.4": [
   "Las habitaciones sin pared entre ellas, como cocina y salón, ya pueden ser habitaciones propias, cada una con su área y sus luces. Pulsa Sin pared (N) y haz clic donde termina una y empieza la otra: solo se añade un límite discontinuo.",
   "Quitar pared ahora pregunta: Dos habitaciones o Una habitación. En Vincular habitaciones, Varias habitaciones aquí reparte un espacio abierto entre sus áreas. Al unir, las ventanas y puertas se quedan, también en paredes inclinadas, y una pared nueva ya no corta una ventana normal."
