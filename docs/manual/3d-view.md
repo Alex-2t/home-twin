@@ -39,7 +39,7 @@ split line instead.
 | Back to the home view | the house button, or Home key | the house button, or Home key  | the house button      |
 
 - A trackpad swipe left or right turns the home round; up or down tilts it.
-- Zooming goes towards the pointer.
+- Zooming goes towards the pointer. From a room you can zoom out until the whole home is seen.
 - The view can tilt from straight above down to nearly level, never below the floor.
 - After you let go, the view glides a little before it stops.
 - The house button (**Home view — as on the card**) is among the small window's buttons and, with the 3D as the main
@@ -63,7 +63,9 @@ takes you into the home at eye level: see [The dashboard and the card](dashboard
 
 The home view is how the 3D first shows your home: when **Preview** opens, on the dashboard card, and when you press the
 house button. Until you save one, it is the whole home seen at a slant from above. **Save view** is in the **Sensors**
-step only, because the readings go on the walls you see from that view.
+step, because the readings go on the walls you see from that view. The same view can be set from the dashboard's panel:
+[**Whole home** in the window of the **Rooms** card's gear](dashboard.md#choose-what-the-3d-shows-on-a-press), which also takes
+it away with **Reset**.
 
 1. Open **Sensors**.
 2. Turn, move and zoom the 3D until the home looks the way you want it on the dashboard.
@@ -78,7 +80,7 @@ or **For later** to go straight to the readings. Outside the setup, **Sensors** 
 and no home view: **Save view** or **Later**.
 
 A home of several floors shown whole, and a house seen from outside, are fitted whole by the house button instead of
-taken to the home view.
+taken to the home view. On **Sky island** a floor you enter opens at its home view.
 
 ## Choose the picture quality
 

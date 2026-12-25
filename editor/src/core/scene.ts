@@ -647,6 +647,8 @@ const glowShareOf = (material: THREE.Material | THREE.Material[]): number | null
 const AOU = aoUniforms();
 // The 3D frame is this much larger than what it fits: a margin round the model.
 const FRAME_MARGIN = 1.08;
+// How far a view zooms out: the home stands small in its middle. From a room it goes on until the whole home is seen (allowZoomOut).
+const LEAST_ZOOM = 0.4;
 /** The frame to use without the editor's panels to put a pin at the same place in the picture. */
 export function canvasFrame(
   camera: THREE.OrthographicCamera,
@@ -1331,7 +1333,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   motion?.addEventListener('change', onMotion);
   controls.dampingFactor = 0.12;
   controls.maxPolarAngle = Math.PI * 0.46;
-  controls.minZoom = 0.4;
+  controls.minZoom = LEAST_ZOOM;
   controls.maxZoom = 6;
   // the wheel and a pinch zoom where the pointer is, as on the plan, not into the middle (the walks of 12.12)
   controls.zoomToCursor = true;
@@ -2399,6 +2401,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const m of fixtures.children)
       if (m.userData.probe) m.userData.side = fixtureSide(m, ...(m.userData.probe as FixtureProbe)); // the lights may come before the walls
     const box = modelBox(model);
+    homeSpan = box.getSize(new THREE.Vector3()).length();
     const c = box.getCenter(new THREE.Vector3());
     sunAt.copy(c);
     sun.target.position.copy(c);
@@ -2426,14 +2429,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     inside.floorBuilt();
     // another floor walked up to has front doors of its own
     if (inside.drawn) showDoors(true);
-    if (landscape && framed && (userMoved || closeUp)) fitLandscape(box);
+    const own = savedHere();
+    if (landscape && (own || (framed && (userMoved || closeUp)))) fitLandscape(box);
     // Until the camera has been moved by hand, the view fits the whole plan. A close look at a door stays, and goes with the
     // door as it is dragged along its wall.
     if (framed && closeUp) followDoor();
     else if (!framed || !userMoved) {
       framed = true;
-      // the view saved is one floor's from inside: the whole home, or the home from outside, is fitted whole
-      if (saved && !wholeBelow && !outsideView && !landscape) applyView(saved);
+      if (own) applyView(own);
       else frame(box);
     }
   }
@@ -4407,16 +4410,19 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     saved = v?.t && v.fit ? v : null;
     home = saved ? {theta: saved.theta, phi: saved.phi} : HOME0;
   }
+  // The home view saved, where it is the one to show: it is one floor's from inside. The whole home, the home from outside and the
+  // Sky island round it are fitted whole; a floor entered on the island has its own.
+  const savedHere = (): HomeView | null =>
+    wholeBelow || outsideView || (landscape && !landscapeInterior) ? null : saved;
   // “Home”: smoothly to the saved view; with none, to the old angle with the whole model
   function goHome(): void {
     closeUp = null;
-    // the whole home at once, or the home from outside with its roof, is fitted whole, not taken to the home view saved for
-    // one floor
-    if (!saved || wholeBelow || outsideView || landscape) {
+    const own = savedHere();
+    if (!own) {
       focus(null);
       return;
     }
-    startFlight(saved);
+    startFlight(own);
     framed = true;
     setMoved(false);
   }
@@ -4440,7 +4446,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const alreadyOnIsland = !!landscapeView;
     fitLandscape(box);
     if (landscapeView) {
-      if (landscapeInterior) focus(null);
+      if (landscapeInterior) goHome();
       else if (alreadyOnIsland) flyTo(landscapeView);
       else applyView(landscapeView);
       return;
@@ -5702,6 +5708,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let insetL = 0;
   let insetR = 0;
   let insetB = 0;
+  /** From one corner of the home to the farthest one, metres: wherever in it the camera looks, all of it is within that. 0: no home. */
+  let homeSpan = 0;
   /** What the panels leave of a view this large: never less than a part of it, however large they are. */
   function coveredParts(width: number, height: number): ViewFrame {
     // In portrait Preview the toolbar occupies the top of the small map above the panel.
@@ -5728,6 +5736,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const offY = ((B - T) * hh) / h;
     Object.assign(camera, {left: -hw - off, right: hw - off, top: hh - offY, bottom: -hh - offY, zoom: 1});
     camera.updateProjectionMatrix();
+    allowZoomOut(Math.min(hw * free, hh * freeV));
+  }
+  // From a room, a door or a reading one zooms out until the whole home is seen (the owner, 2026-12-25: the limit was counted from
+  // the view itself, so from a room the home never fitted). half: from the middle of the view's free part to its nearer edge, metres.
+  function allowZoomOut(half: number): void {
+    controls.minZoom = homeSpan ? Math.min(LEAST_ZOOM, half / homeSpan) : LEAST_ZOOM;
   }
   function resize(): void {
     const w = host.clientWidth || 1;

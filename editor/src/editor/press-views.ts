@@ -2,6 +2,8 @@
 // stands in the window, live: it is turned as it is to be seen, then saved. Also which way it turns there and how fast; “Try it”
 // plays the press. There is no choice between an automatic view and one's own: whatever is changed makes it one's own, “Reset”
 // gives the automatic one back (the owner, 2026-12-25). What a view is and where it is kept: core/press-view.ts.
+//   Over the rooms stands the home itself (the floor, in a home of several): its home view, the one “Save view” of the editor saves
+// too. It is no press: free as it always was, with no way of the turn and nothing to try.
 //   The home in the window is the one 3D there is, moved into it by the panel (look.ts, view-loan.ts); on the page a picture of the
 // home stands still meanwhile.
 //   The first one is free. Another asks for the package (ed.pressPackage, the editor's: press-package.ts). The dashboard never
@@ -15,7 +17,7 @@ import {
   viewFromRoom,
   viewOnPlan,
 } from '../core/press-view.ts';
-import {shownStorey} from '../core/storeys.ts';
+import {shownStorey, storeyAsPlan} from '../core/storeys.ts';
 import {icon} from '../look/icons.ts';
 import {roomAt} from './ai-pins.ts';
 import {esc} from './ui.ts';
@@ -33,6 +35,8 @@ export interface PressThing {
   icon: string;
   /** A press with nothing set up moves the 3D (a room, a robot vacuum); any other device leaves it as it is. */
   moves: boolean;
+  /** The floor's id where the thing is a floor seen whole: its home view (Plan.view) is set up, not a press. */
+  whole?: string;
 }
 
 /** Things under one heading: a room's devices, a floor's rooms; name '': no heading. */
@@ -165,12 +169,14 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
       saved => saved.device === null && saved.room === own.room && saved.floor === floor,
     );
   }
-  const isSet = (thing: PressThing): boolean => savedFor(thing) !== undefined;
+  const isSet = (thing: PressThing): boolean =>
+    thing.whole === undefined ? savedFor(thing) !== undefined : !!storeyAsPlan(ed.plan, thing.whole).view;
 
   // ---------- opening ----------
 
-  /** Whether a thing may be set up with nothing asked: the first one, the one saved, or a home that has more already. */
+  /** Whether a thing may be set up with nothing asked: the home, the first one, the one saved, or a home that has more already. */
   function isFree(thing: PressThing): boolean {
+    if (thing.whole !== undefined) return true;
     const {floor, room} = roomNamed(thing.room);
     const place: PressPlace = {room: room ?? '', device: thing.device};
     return mayCustomize(ed.plan, place, floor ?? undefined);
@@ -211,7 +217,7 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
     const [free] = savedPresses(ed.plan);
     if (!page || !free) return;
     const {scope} = page;
-    const at = thingsOf(scope).findIndex(isSet);
+    const at = thingsOf(scope).findIndex(thing => thing.whole === undefined && isSet(thing));
     if (at >= 0) return choose(scope, at);
     // it is of another card
     const wider = {...scope, groups: [...scope.groups, {name: '', things: [stage.thingOf(free)]}]};
@@ -231,7 +237,7 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
     const press = saved?.press;
     const named = roomNamed(thing.room);
     // a view is set up on its floor, seen by itself
-    const floor = saved?.floor ?? named.floor ?? shownStorey(ed.plan).id;
+    const floor = thing.whole ?? saved?.floor ?? named.floor ?? shownStorey(ed.plan).id;
     if (stage.floorShown() !== floor) {
       const asked = page;
       return stage.toFloor(floor, () => {
@@ -240,6 +246,8 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
       });
     }
     const room = roomById(saved?.room ?? named.room);
+    const ofPress = press && room ? viewOnPlan(press.view, room) : null;
+    const view = thing.whole === undefined ? ofPress : (ed.plan.view ?? null);
     const before = draftNow();
     if (before) stopTrying(before);
     page = {
@@ -247,8 +255,8 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
       index,
       draft: {
         thing: {...thing, room: room?.id ?? null},
-        isOwn: !!press,
-        view: press && room ? viewOnPlan(press.view, room) : null,
+        isOwn: view !== null,
+        view,
         turn: press?.turn,
         pace: press?.pace,
         trying: false,
@@ -264,8 +272,10 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
   /** The camera goes to what the window shows. */
   function goToView(): void {
     const draft = draftNow();
-    if (draft?.view) ed.view.flyTo(draft.view, {});
-    else if (draft) stage.flyUsual(placeOf(draft));
+    if (!draft) return;
+    if (draft.view) ed.view.flyTo(draft.view, {});
+    else if (draft.thing.whole === undefined) stage.flyUsual(placeOf(draft));
+    else ed.view.home();
   }
   const placeOf = ({thing}: PressDraft): PressPlace => ({room: thing.room ?? '', device: thing.device});
 
@@ -284,8 +294,7 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
   /** What a press does by itself again, at once: the view saved for it is gone. */
   function reset(): void {
     const draft = draftNow();
-    const room = draft && roomFor(draft);
-    if (!draft || !room) return;
+    if (!draft) return;
     stopTrying(draft);
     const isSaved = isSet(draft.thing);
     Object.assign(draft, {
@@ -296,7 +305,7 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
       changed: false,
       saved: false,
     });
-    if (isSaved) keep(draft.thing.device, room, null);
+    if (isSaved) keep(draft);
     draw();
     goToView();
   }
@@ -325,7 +334,8 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
   }
 
   /** Whether a press as it is set up now moves the 3D: there is something to try. */
-  const isMoving = ({isOwn, thing}: PressDraft): boolean => isOwn || thing.moves;
+  const isMoving = ({isOwn, thing}: PressDraft): boolean =>
+    thing.whole === undefined && (isOwn || thing.moves);
 
   /** Plays the press: from where it is usually made, as it is set up now. */
   function tryIt(): void {
@@ -355,24 +365,33 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
   /** Keeps the view. The window stays: the next room or device is one press away. */
   function save(): void {
     const draft = draftNow();
-    const room = draft && roomFor(draft);
-    if (!draft || !room) return;
-    const press = pressNow(draft, room);
+    if (!draft) return;
     draft.view = viewNow(draft);
+    keep(draft);
     draft.changed = false;
     draft.saved = true;
-    keep(draft.thing.device, room, press);
     draw();
   }
 
-  /** Writes a view into the plan; null: takes it out. */
-  function keep(device: string | null, room: Room, press: PressView | null): void {
-    // a device's view is kept once: the room that kept it before gives it up
-    if (device !== null) for (const each of ed.plan.rooms) setPress(each, device, null);
-    setPress(room, device, press);
+  /** Writes the view as it is set up now into the plan; not one's own: takes it out. */
+  function keep(draft: PressDraft): void {
+    const {whole, device} = draft.thing;
+    const room = roomFor(draft);
+    if (whole !== undefined) keepHomeView(draft.isOwn ? viewNow(draft) : null);
+    else if (room) {
+      const press = pressNow(draft, room);
+      // a device's view is kept once: the room that kept it before gives it up
+      if (device !== null) for (const each of ed.plan.rooms) setPress(each, device, null);
+      setPress(room, device, press);
+    }
     // in the editor it is a step ⌘Z takes back, as the home view is
     if (ed.commit) ed.commit();
     else ed.history.save(ed.plan);
+  }
+  function keepHomeView(view: HomeView | null): void {
+    if (view) ed.plan.view = view;
+    else delete ed.plan.view;
+    ed.view.setHome(view);
   }
 
   function close(): void {
@@ -419,7 +438,7 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
     const things = thingsOf(scope);
     const row = (thing: PressThing): string => {
       const at = things.indexOf(thing);
-      const own = savedFor(thing) ? `<i class="press-dot" title="${esc(t('My own view'))}"></i>` : '';
+      const own = isSet(thing) ? `<i class="press-dot" title="${esc(t('My own view'))}"></i>` : '';
       return `<button data-action="press-choose" data-id="${at}" aria-pressed="${at === index}">${icon(thing.icon)}<span>${esc(thing.name)}</span>${own}</button>`;
     };
     const groups = scope.groups.map(
@@ -455,21 +474,25 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
   /** Over the home: what to do with it, until it is done. */
   function hintHtml(draft: PressDraft): string {
     if (draft.changed || draft.saved) return '';
-    const isFirst = !savedPresses(ed.plan).length;
+    const isFirst = draft.thing.whole === undefined && !savedPresses(ed.plan).length;
     const first = isFirst ? ` ${t('The first one is free, more come with a package.')}` : '';
     return `<p class="press-hint" role="status">${esc(hintOf(draft) + first)}</p>`;
   }
 
-  /** The controls under the home: always all of them, so that the home above keeps its place. draft null: none can be used. */
+  /**
+   * The controls under the home: always all of them, so that the home above keeps its place. draft null: none can be used. The
+   * home itself has only a view: no press goes there, so there is no way of the turn and nothing to try.
+   */
   function controlsHtml(draft: PressDraft | null): string {
     const turns = TURNS.map(value => ({id: value ?? '', name: turnName(value)}));
     const paces = PACES.map(value => ({id: value ?? '', name: paceName(value)}));
     const isSaved = !!draft?.saved && !draft.changed;
     const button = (action: string, content: string, isOn: boolean, look = ''): string =>
       `<button class="all-off${look}" data-action="${action}"${isOn ? '' : ' disabled'}>${content}</button>`;
+    const isWhole = draft?.thing.whole !== undefined;
     const buttons = [
       button('press-reset', icon('reset') + esc(t('Reset')), !!draft?.isOwn, ' plain'),
-      button('press-try', esc(t('Try it')), !!draft && isMoving(draft)),
+      isWhole ? '' : button('press-try', esc(t('Try it')), !!draft && isMoving(draft)),
       button(
         'press-save',
         isSaved ? icon('check') + esc(t('Saved')) : esc(t('Save')),
@@ -477,7 +500,7 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
         ' primary',
       ),
     ];
-    return `<footer${draft ? '' : ' inert'}><div class="press-way">${menu('turn', t('Turns to it'), turns, draft?.turn ?? '')}${menu('pace', t('Speed'), paces, draft?.pace ?? '')}</div>
+    return `<footer${draft ? '' : ' inert'}><div class="press-way"${isWhole ? ' data-none inert' : ''}>${menu('turn', t('Turns to it'), turns, draft?.turn ?? '')}${menu('pace', t('Speed'), paces, draft?.pace ?? '')}</div>
       <div class="press-buttons">${buttons.join('')}</div></footer>`;
   }
 

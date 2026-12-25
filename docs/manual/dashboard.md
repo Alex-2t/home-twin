@@ -358,13 +358,17 @@ can set your own view for either: the kitchen from the window side, or the TV wa
    home on the page behind it stands still meanwhile.
 2. Choose what is pressed in the list on the left (on a phone, in the row above the home): a room in **Rooms**, a lamp, a
    curtain or an air conditioner in **Lights & climate**, a robot in **Cleaning**.
-3. Turn, move and zoom the home until it looks right.
+3. Turn, move and zoom the home until it looks right. From a room you can zoom out until the whole home is seen.
 4. Press **Save**. The window stays open: choose the next one, or close it with ×. A press beside the window closes it too,
    unless a view you turned is not saved yet.
 
 **Turns to it** is which way the home turns there (**Shortest**, **Left** or **Right**), **Speed** is how fast: **Slow**,
 **Usual**, **Fast** or **At once**. **Try it** plays the press. **Reset** takes your view away at once: a room is shown at the
 picked angle again, a lamp leaves the 3D as it is. In the editor ⌘Z (Ctrl+Z) takes a saved view or a reset back.
+
+**Whole home**, first in the list of **Rooms**, is how the overview shows your home: the same
+[home view](3d-view.md#set-the-home-view) that **Save view** in **Sensors** sets. In a home of several floors each floor has its
+own, **Whole floor**. It is always free, does not use up the free view below, and has no turn or speed to choose.
 
 What has a view of its own carries a green dot in the list, and its card's gear is green. A room's own cards (its page's gear)
 have the same gears for its lamps, climate, curtains and switches, and so does a custom card for the devices on it. A card with
