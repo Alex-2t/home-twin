@@ -401,6 +401,9 @@ export const tuck = (f: FurnitureItem, g: FurnitureItem): boolean | number | und
     (U(f) && T(g) && u(f) <= t(g) - 0.03 && deep(f, g)) || (U(g) && T(f) && u(g) <= t(f) - 0.03 && deep(g, f))
   );
 }; // table as a number: the tabletop height (a dressing table has a mirror above it)
+/** Whether one of the two belongs inside the other (the catalog's `within`): a shower set in its shower or over a bath. */
+const belongsInside = (f: FurnitureItem, g: FurnitureItem): boolean =>
+  !!entryOf(f)?.within?.includes(g.model || '') || !!entryOf(g)?.within?.includes(f.model || '');
 /** How far two things may reach into each other and still only touch, metres. */
 const TOUCHING = 0.005;
 /** An item's outlines on the plan, 1 cm in: its rectangles, or a built-in run's along each wall. */
@@ -659,7 +662,7 @@ function furnitureProblems(plan: Plan): [FurnitureItem, Generator<FurnitureProbl
     if (soft(f)) return; // curtains hang in front of furniture and in front of a balcony door
     for (const door of blockedDoors(plan, f)) yield {about: door.id, text: t('blocks a door')};
     for (const [k, g] of F.entries()) {
-      if (k === i || soft(g) || tuck(f, g) || !meet(i, k)) continue;
+      if (k === i || soft(g) || tuck(f, g) || belongsInside(f, g) || !meet(i, k)) continue;
       yield {about: g.id, text: t('overlaps “{0}”', nameOf(g))};
     }
   }

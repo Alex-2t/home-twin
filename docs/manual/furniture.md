@@ -348,7 +348,8 @@ In **Furniture**, a piece drawn red has one of these:
   higher than it.
 
 Rugs, curtains, blinds and a parasol overlap nothing. Pieces one above the other do not overlap. A chair, a stool or an
-office chair may stand partly under a table or desk, as a real one does.
+office chair may stand partly under a table or desk, as a real one does, and a **Shower set** may stand in a shower or
+over a bath.
 
 The bar at the bottom of the plan names the first, for example “Sofa” blocks a door · 2 more: click it to select the
 piece or list them all. The selected piece's panel says what is wrong, and a door it blocks has its swing area drawn

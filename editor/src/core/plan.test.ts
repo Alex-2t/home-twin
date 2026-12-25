@@ -212,6 +212,29 @@ test('furniture snaps back-first to a wall and detects overlap', () => {
   p.furniture.push(f, {...f, id: 'w2', x: f.x + 0.5});
   assert.match(furnitureConflicts(p).get('w2')!, /overlaps/);
 });
+test('a shower set in its shower or over a bath is no conflict; in a wardrobe it is', () => {
+  const plan = two();
+  const host: FurnitureItem = {id: 'host', model: 'shower', w: 0.9, d: 0.9, h: 2, rot: 0, x: 1, y: 1};
+  const set: FurnitureItem = {
+    id: 'set',
+    model: 'showerColumn',
+    w: 0.3,
+    d: 0.15,
+    h: 1.2,
+    z: 0.4,
+    rot: 0,
+    x: 1,
+    y: 0.65,
+  };
+  plan.furniture.push(host, set);
+  for (const model of ['shower', 'walkIn', 'bath', 'bathFree']) {
+    host.model = model;
+    assert.equal(furnitureConflicts(plan).size, 0, model);
+  }
+  host.model = 'wardrobe';
+  assert.match(furnitureConflicts(plan).get('set')!, /overlaps/);
+  assert.match(furnitureConflicts(plan).get('host')!, /overlaps/);
+});
 // A chair drawn from parts as the AI build draws one: a seat 0.48 m high and a backrest along its back (its back 15 %).
 const chairParts = (w: number, d: number, h: number): PartsItem => ({
   w,
