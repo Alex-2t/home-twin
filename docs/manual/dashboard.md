@@ -337,8 +337,8 @@ floor, whichever one the panel shows.
    the panel**.
 5. Add: drag a card from **Cards**, or tap its +. **Custom card** can be added as often as you like, each with a name of
    its own (Climate, Kitchen…): its name is selected as it comes, so just type. Then drag into it any devices, scenes
-   and scripts from **Devices and scenes** (by room; **Search: name or room** finds one). A device's + puts it into the
-   last custom card. A card you added before this was called Favorites keeps its name.
+   and scripts from **Devices and scenes** (by room, the rooms of every floor; **Search: name or room** finds one). A
+   device's + puts it into the last custom card. A card you added before this was called Favorites keeps its name.
 6. Choose how an air conditioner or a thermostat looks: under **Heating & air**, or under a custom card that holds it, each
    has two buttons, **One line** and **Dial**. Fans and humidity controls are always one line.
 7. Tap **Done**, or **Cancel**. **Restore default** puts back the usual cards in their usual order, and the usual look of
@@ -387,8 +387,9 @@ What has a view of its own carries a green dot in the list, and its gear is gree
 have the same gears for its lamps, climate, curtains and switches, and so does a custom card for the devices on it. A card with
 nothing to turn to (**Now**, **Scenes**, **Security**, **Statistics**) has no gear.
 
-The view comes with a tap on a device's tile, on its name or its power button, or on the lamp or the linked thing itself
-in the 3D; − and +, sliders and a curtain's stop leave the 3D alone. If the device is on another floor, a tap in the
+The view comes with a tap on a device's tile, on its name or its power button, or in the 3D on the lamp itself, an air
+conditioner, a thermostat, a fan, a humidifier or curtains. Any other thing, such as a TV on a switch, has it from its
+tile only. − and +, sliders and a curtain's stop leave the 3D alone. If the device is on another floor, a tap in the
 overview shows that floor. The view belongs to its room: it moves and turns with it on the plan, and goes when the room
 is deleted.
 

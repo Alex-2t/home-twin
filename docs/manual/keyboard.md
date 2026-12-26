@@ -81,7 +81,8 @@ A wall light moves only along its wall. See [Lights](lights.md), [Devices](devic
 
 In **Preview** the editor's keys do nothing. Esc goes one step back: it closes the picture settings or the window of a
 gear (a view not saved yet is lost), leaves **Customize panel**, goes up from inside a room to the view from above, or
-goes from a room back to the whole home.
+goes from a room back to the whole home. The window of a gear closes the same way in the editor's steps, and until then
+their keys do nothing.
 
 [Inside a room](dashboard.md#see-a-room-from-inside) (**Step inside**), in Preview and on the dashboard:
 
