@@ -1,10 +1,14 @@
 <h1 align="center">Home Twin</h1>
 
-<p align="center"><b>A live 3D floor plan of your home, right inside Home Assistant.</b><br>
-Draw it over a photo of your plan, or let AI read the photo, and every light, door, curtain, heater and sensor shows up where it really is. No Blender, no Sweet Home 3D, no YAML.</p>
+<p align="center"><strong>Turn your floor plan into a live 3D dashboard for Home Assistant.</strong><br>
+Tap the lamp over your dining table to turn it on. Spot an open window upstairs or check the position of the driveway gate.</p>
 
 <p align="center">
-<a href="https://twin.sync.md"><b>▶ Try the live demo</b></a> (no install, no account) · <a href="#install">Install</a> · <a href="docs/manual/README.md">Manual</a> · <a href="https://github.com/Alex-2t/home-twin/releases">What's new</a>
+<a href="https://twin.sync.md/"><strong>Try the live demo</strong></a> ·
+<a href="#install">Install</a> ·
+<a href="docs/manual/README.md">Manual</a> ·
+<a href="https://github.com/Alex-2t/home-twin/releases">What's new</a><br>
+<sub>The demo runs in your browser without an account.</sub>
 </p>
 
 <p align="center">
@@ -15,78 +19,109 @@ Draw it over a photo of your plan, or let AI read the photo, and every light, do
 <a href="https://ko-fi.com/hometwin"><img alt="Support Home Twin on Ko-fi" src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white"></a>
 </p>
 
-<img alt="Home Twin in Home Assistant: a two-storey house on the Sky island by day; a tap on Ground floor lifts the roof and the upper floor off and flies in, three doors open as their sensors do, night falls, a tap on the living room flies into it and its lamps are switched from the panel, then the house from outside under a ringed planet" src="docs/images/hero.webp">
+<img src="docs/images/quick-tour.webp" width="1088" alt="A floor plan becomes a furnished two-storey home. A sliding gate opens, the facade lights up and a tap lights up the dining table.">
+
+<p align="center"><sub>Kaede House and Villa Cala in 15 seconds. Both are demo homes with simulated devices. Footage is sped up.</sub></p>
+
+Home Twin is an open-source editor and dashboard for Home Assistant. Draw your floor plan, furnish it and link the rooms to your Home Assistant areas. You can do all of this for free, without an account, a separate 3D editor or YAML.
+
+Your plan lives in Home Assistant and its backups. The dashboard and card run locally. [See when the editor contacts the Home Twin service](#how-it-works).
+
+## Try it in your own home
+
+- **[Draw your plan](docs/manual/start.md).** Start from scratch or trace a photo. Add doors, windows and stairs, then drag in furniture and see the result in 3D.
+- **[Build the garden](docs/manual/roof.md#draw-the-plot).** Open **Environment → Create plot** to lay out the fence, paths, gates and pool. Add outdoor lights and preview them at night.
+- **[Step inside](#step-inside).** Tap the floor to walk, drag to look around and tap the stairs to go up. Tap a lamp to switch it on.
+- **[Save a view](docs/manual/dashboard.md#choose-what-the-3d-shows-on-a-press).** Open **Customize panel** and set a wide view for the dining room. Give the pendant light its own close-up of the table.
+
+## From the floor plan to the garden
 
 <table>
 <tr>
-<td width="50%"><a href="docs/images/plan.webp"><img alt="The editor: a photo of a printed floor plan under the plan, the bedroom, the living room and the balcony already traced over it, the other rooms still on the photo, the traced rooms in 3D in the corner" src="docs/images/plan.webp"></a><br><b>Draw over a photo of your plan</b><br>Trace the rooms, doors and windows in minutes, or let AI read the photo, free.</td>
-<td width="50%"><a href="docs/images/live.webp"><img alt="The same flat finished and furnished in 3D, with the home panel beside it: weather, what is on now, scenes and every room with its lights, climate and temperature" src="docs/images/live.webp"></a><br><b>Your home in 3D, live</b><br>The same flat, furnished: lights, curtains, climate and readings, room by room.</td>
+<td width="50%"><a href="docs/images/plan.webp"><img alt="The editor: a photo of a printed floor plan under the plan, the bedroom, the living room and the balcony already traced over it, the other rooms still on the photo, the traced rooms in 3D in the corner" src="docs/images/plan.webp"></a><br><b>Trace the rooms</b><br>Use the original plan as a guide. The corner preview shows each new wall in 3D.</td>
+<td width="50%"><a href="docs/images/live.webp"><img alt="The same flat finished and furnished in 3D, with the home panel beside it: weather, what is on now, scenes and every room with its lights, climate and temperature" src="docs/images/live.webp"></a><br><b>Connect the same flat</b><br>See room temperatures, active lights and scenes alongside the furnished plan.</td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/images/furniture.webp"><img alt="The furniture catalog beside the 3D home: beds, sofas, wardrobes, tables and chairs, the plan in the corner" src="docs/images/furniture.webp"></a><br><b>Furnish it</b><br>Furniture in many styles: drag it onto the plan and see it in 3D at once.</td>
-<td width="50%"><a href="docs/images/room.webp"><img alt="The living room up close at night, its panel with five lamps, temperature, humidity, CO2 and the air conditioner" src="docs/images/room.webp"></a><br><b>Tap a room</b><br>It flies in, by day or night, with its lamps, climate and readings to control.</td>
+<td width="50%"><a href="docs/images/furniture.webp"><img alt="The furniture catalog beside the 3D home: beds, sofas, wardrobes, tables and chairs, the plan in the corner" src="docs/images/furniture.webp"></a><br><b>Furnish a room</b><br>Choose a style, move the sofa and try a different finish on the floor.</td>
+<td width="50%"><a href="docs/images/room.webp"><img alt="The living room up close at night, its panel with five lamps, temperature, humidity, CO2 and the air conditioner" src="docs/images/room.webp"></a><br><b>Control a room</b><br>Open the living room to dim the lights, adjust the air conditioner or check CO₂.</td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/images/doors.webp"><img alt="The entrance hall up close by day, its front door standing open in 3D, the hall's lights and underfloor heating in the panel" src="docs/images/doors.webp"></a><br><b>Doors open when yours do</b><br>A door with a sensor opens and shuts in 3D, in its own form and colour.</td>
-<td width="50%"><a href="docs/images/floors.webp"><img alt="Both floors of a two-storey house side by side by day, the whole home's panel beside them" src="docs/images/floors.webp"></a><br><b>Every floor</b><br>One at a time, stacked or side by side, and the house from outside with its roof.</td>
+<td width="50%"><a href="docs/images/doors.webp"><img alt="The entrance hall up close by day, its front door standing open in 3D, the hall's lights and underfloor heating in the panel" src="docs/images/doors.webp"></a><br><b>Check the front door</b><br>Link a contact sensor and the door swings open in the model when you open it at home.</td>
+<td width="50%"><a href="docs/images/floors.webp"><img alt="Both floors of a two-storey house side by side by day, the whole home's panel beside them" src="docs/images/floors.webp"></a><br><b>See every floor</b><br>Compare floors side by side, stack them or focus on a single storey.</td>
+</tr>
+<tr>
+<td width="50%"><a href="docs/images/kaede.jpg"><img alt="Kaede House with a garden pond, a footbridge and solar panels on the tiled roof." src="docs/images/kaede.jpg"></a><br><b>Kaede House by day</b><br>Place solar panels on the roof. Link sensors to see current power and today’s energy.</td>
+<td width="50%"><a href="docs/images/cala-night.jpg"><img alt="Villa Cala at night with its facade lights on, a pool and a sliding driveway gate." src="docs/images/cala-night.jpg"></a><br><b>Villa Cala after dark</b><br>Link the wall lights to Home Assistant and see which parts of the garden are lit.</td>
 </tr>
 </table>
 
-<sub>The pictures are made-up homes, not anyone's; try the live demo's homes yourself.</sub>
+## Step inside
+
+**Kaede House · Living room**<br>
+Walk up to the fireplace and drag to look around. The blue arrow on the [mini-map](docs/manual/dashboard.md#see-where-you-are-on-the-plan) turns with you. Tap another room on the map to walk there.
+
+<a href="docs/images/kaede-living-room.jpg"><img src="docs/images/kaede-living-room.jpg" width="1920" alt="First-person view in Kaede House with a lit fireplace, a sofa and a paper pendant. The small floor plan shows where you are facing."></a>
+
+**Villa Cala · Dining room**<br>
+Tap the pendant over the dining table to switch it on. Drag its [control card](docs/manual/dashboard.md#control-things-from-inside) sideways to dim the light.
+
+<a href="docs/images/cala-dining-room.jpg"><img src="docs/images/cala-dining-room.jpg" width="1920" alt="First-person view of Villa Cala’s dining table under a woven pendant. The light is on and its control is visible on the right."></a>
 
 ## What you get
 
-**See it**
+### A dashboard for each screen
 
-- Lights glow, doors and windows with a sensor open and shut, curtains move; heaters, fans and air conditioners show what they do. Temperature, humidity and CO₂ stand in their rooms, live.
-- Several floors with straight, L- and U-shaped and spiral staircases, terraces and balconies.
-- The house from outside: a gable, hip, shed or flat roof that follows your walls, a balcony or a porch with a roof of its own, solar panels with the power they make now and today's energy, solar water heating with the water's temperature, a garage door that lifts with your opener, and the Sky island, where the weather and the season are yours.
-- The plot around it: a fence with gates that open as yours do, paths, a garden and a pool, lamps on the outer walls and in the garden that light up with yours.
-- **Step inside**: walk through the rooms at the height of your eyes.
+Put Home Twin in the sidebar or add a card to an existing dashboard. A tablet by the front door can show the whole house while the bedroom tablet opens upstairs. Reorder rooms, group devices on your own cards and run scenes. View all your cameras together or open the doorbell feed on its own.
 
-**Control it**
+Lights, blinds, fans and heaters follow their real states. See temperature, humidity and CO₂ in each room. The 3D view can automatically lower its rendering quality on an older tablet.
 
-- Tap a room for its lights, curtains and climate; tap a lamp in the 3D to switch it.
-- Choose the angle you see when you press a room or device, like the TV wall when you press its light. The first three views per home are free. A single AI build package unlocks the rest for good.
-- Scenes for the whole home, all cameras on one screen, the doorbell in a window of its own.
-- In the sidebar or as a card on any dashboard. Drag the rooms into your order, make cards of your own, give the hall tablet another view.
+### Outside the house
 
-**Make it yours**
+If your [driveway gate](docs/manual/roof.md#link-a-gate) reports that it’s 40% open, you’ll see it 40% open in 3D. A binary sensor works for open and closed. Tapping the gate opens its Home Assistant controls without moving it.
 
-- Trace rooms, walls, doors and windows over a photo of your floor plan, or let AI read the photo for free.
-- Furniture in many styles, and a look for the whole home in one tap.
-- A 3D model of your own thing, made by AI from your photos, with its sensor's numbers on it: the first for the rooms and the first for the garden are free.
-- The lights, switches, curtains, climate devices and sensors you already have in Home Assistant, linked to your areas.
+Choose a gable, hip, shed or flat roof. Add a covered porch, a balcony or a garage door linked to its opener. Aim [facade lights](docs/manual/roof.md#light-the-facade) in **Night preview** without switching on the real lights. [Solar panels](docs/manual/roof.md#put-solar-panels-on-the-roof) show production on the roof, and solar water collectors can show the tank temperature.
 
-**Keep it yours**
+### Custom views for rooms and devices
 
-- The plan lives in Home Assistant and in its backups. No account needed, and the plan goes to our server only if you build with AI or report a problem: [what is sent, and when](#how-it-works).
-- Older wall tablets keep up: the 3D picture (Auto, Realistic, Light, Economy) steps down by itself on a slow device.
-- English, German, French, Spanish, Italian, Dutch, Danish, Polish, Portuguese, Russian and Chinese.
+Each home includes **three free custom views**, shared across rooms and devices on all floors. Change them as often as you like. Whole-home and whole-floor views are always free and don’t count towards the three.
 
-How each part works: the [manual](docs/manual/README.md).
+Buying an [AI build package](docs/manual/ai-build.md#packages) once unlocks unlimited custom views permanently, even after the package expires. Everyone in your home can use the views you save.
+
+[Read the manual](docs/manual/README.md) · [Explore the 3D view](docs/manual/3d-view.md) · [Set up the dashboard](docs/manual/dashboard.md)
 
 ## Install
 
+Home Twin requires **Home Assistant 2024.7 or newer**. Use an administrator account for setup.
+
 [![Open Home Twin in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Alex-2t&repository=home-twin&category=integration)
 
-1. **Download** Home Twin, then restart Home Assistant:
-   - **HACS** ([how to install HACS](https://hacs.xyz/docs/use/download/download/)): the button above, or HACS → ⋮ → **Custom repositories** → `https://github.com/Alex-2t/home-twin`, type **Integration**.
-   - **Home Assistant 2026.11 and newer**: Marketplace → **Add from link** → `https://github.com/Alex-2t/home-twin`.
-2. **Settings → Devices & services → Add integration → Home Twin**, then **Draw your home**.
-3. At the end of the setup, **Add to dashboard**: your home gets its own dashboard in the sidebar. An update later comes through HACS or the Marketplace; restart Home Assistant after it.
+1. Download Home Twin using one of these methods, then restart Home Assistant.
+   - **HACS** — Use the button above or go to **HACS → ⋮ → Custom repositories**. Enter `https://github.com/Alex-2t/home-twin` and choose **Integration**. [Install HACS](https://hacs.xyz/docs/use/download/download/)
+   - **Home Assistant 2026.11 or newer** — Open **Marketplace → Add from link** and paste `https://github.com/Alex-2t/home-twin`.
+2. Go to **Settings → Devices & services → Add integration → Home Twin** and choose **Draw your home**.
+3. At the end of setup, select **Add to dashboard**. Open your new dashboard in the sidebar.
 
-<details><summary>Manual install, the card on other dashboards</summary>
+Updates come through HACS or the Marketplace. Restart Home Assistant after each update.
 
-- **Manual**: download `home_twin.zip` from the latest release, unzip it into `config/custom_components/home_twin`, restart Home Assistant.
-- **The card** on any dashboard: `type: custom:home-twin-card`. There it is a compact window into the home, and a tap opens the whole home. For a home of several floors, `floor: Upstairs` (the floor's name) opens it on that floor.
-- Later, the editor is **Home Twin** in the sidebar (or Settings → Devices & services → Home Twin → Configure).
+<details><summary>Manual installation and adding a card to another dashboard</summary>
+
+Download `home_twin.zip` from the [latest release](https://github.com/Alex-2t/home-twin/releases/latest), extract it into `config/custom_components/home_twin` and restart Home Assistant. Continue from step 2 above.
+
+To add a compact view to another dashboard, use `type: custom:home-twin-card`. Tap the card to open the whole home. Add `floor: Upstairs` to start on a floor named Upstairs.
+
+To return to the editor, open **Home Twin** in the sidebar or go to **Settings → Devices & services → Home Twin → Configure**.
 
 </details>
 
 ## Build with AI
 
-Upload a photo of your floor plan, and the walls, rooms, doors and windows are drawn for you, **free** once per account. Add one video walk through the home, and the furniture is put in its place too (with a paid package). In Home Assistant it also links the rooms to your areas and places your curtains and air conditioners. Something is wrong? Put a pin on it and say what: AI corrects the walls, doors, windows and furniture, also later with **Fix with AI**. The photos and video go to our server for processing and are kept with your account: [terms](https://twin.sync.md/terms), [privacy](https://twin.sync.md/privacy).
+You can draw and furnish your whole home by hand. The optional AI tools require a sign-in and send the files you upload to the Home Twin service for processing. [Terms](https://twin.sync.md/terms) · [Privacy](https://twin.sync.md/privacy)
+
+- **[Read a floor plan](docs/manual/ai-build.md#have-your-plan-read-free).** Upload a photo to draw walls, rooms, doors and windows. Each account gets one free plan.
+- **[Make a model from photos](docs/manual/furniture.md#add-a-model-of-your-own-from-photos).** Take one to six photos of an object, such as a heater or a garden lamp. Add the model to your catalog and link a sensor or switch to show its state. The first indoor model and first garden model are free per account.
+- **[Furnish the rooms](docs/manual/ai-build.md#build-your-home-from-a-video).** With a paid package, upload a video walkthrough or room photos. In Home Assistant, the build can also match rooms to areas and place curtains and air conditioners. Use **Fix with AI** to pin a mistake and describe the change.
+
+Free plan readings and models are subject to daily availability. Additional models and redraws use your [package balance](docs/manual/ai-build.md#packages). Packages are one-time purchases.
 
 <details><summary>How it compares with other 3D floor plans for Home Assistant</summary>
 
@@ -107,10 +142,11 @@ All 24 projects, side by side: [3D floor plans for Home Assistant compared](http
 
 ## Good to know
 
-- **Beta.** Please report rough edges in [Issues](https://github.com/Alex-2t/home-twin/issues) with your Home Assistant version, browser and a screenshot.
-- Home Assistant 2024.7 or newer, and a browser with WebGL: Safari 16.2 (iOS and iPadOS 16.2), Chrome 111, Firefox 113 or newer; an older one is told so. Drawing is easiest with a mouse; watching works on any phone or tablet, and two fingers zoom the plan.
-- The editor is for administrators; the dashboard and the card are for everyone in the home (only administrators change scenes and layout).
-- Your lights are placed by you, step by step, also after an AI build: it hangs the lamps it sees, and you say which light each one is. The AI reads a plan of several floors floor by floor and takes one floor's video at a time.
+- **Beta.** Report problems in [Issues](https://github.com/Alex-2t/home-twin/issues). Include your Home Assistant version, browser and a screenshot.
+- **Browsers.** Use a browser with WebGL and at least Safari 16.2 (iOS or iPadOS 16.2), Chrome 111 or Firefox 113. Drawing is easiest with a mouse. On a phone or tablet, pinch to zoom.
+- **Access.** Administrators edit the plan, scenes and layout. Everyone in the home can use the dashboard and card.
+- **Setup.** Even after an AI build you choose which Home Assistant light each lamp controls. For a multi-storey home, add the floor plans and walkthroughs one floor at a time.
+- **Languages.** English, German, French, Spanish, Italian, Dutch, Danish, Polish, Portuguese, Russian and Chinese.
 
 ## Roadmap
 
@@ -170,10 +206,6 @@ Removing the integration keeps the others, so reinstalling brings your home back
 
 </details>
 
-## Support
-
-Home Twin is free and open. Want the roadmap sooner? [Buy me a coffee on Ko-fi](https://ko-fi.com/hometwin). A ⭐ on GitHub helps too: it is how others find Home Twin.
-
 ## Development
 
 The repository holds the code and no personal data: the demo homes are made up.
@@ -186,3 +218,7 @@ The repository holds the code and no personal data: the demo homes are made up.
 Comments and documents cite decisions as `D-056` and the like: a stable handle on the author's decision log, kept outside the repository with the rest of the product notes.
 
 License: [GPL-3.0](LICENSE).
+
+## Support
+
+If Home Twin is useful to you, [give it a star on GitHub](https://github.com/Alex-2t/home-twin) ⭐ so more Home Assistant users can find it. You can also [buy me a coffee on Ko-fi](https://ko-fi.com/hometwin).
