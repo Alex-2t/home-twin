@@ -16,7 +16,7 @@ export interface Eye {
   pitch: number;
 }
 
-/** What the keys held ask for, each −1 to 1: ahead, to the right, turning to the right; fast: to hurry. */
+/** What the keys or the joystick ask for, each −1 to 1: ahead, to the right, turning to the right; fast: to hurry. */
 export interface WalkKeys {
   ahead: number;
   right: number;
@@ -319,9 +319,9 @@ export class EyeWalk {
   }
 }
 
-/** The pace the keys ask for: ahead and to the side at once go at 45° between them, and no faster than one of them. */
+/** Limit diagonal keys to one walking pace, keeping the slower speeds of a partly tilted joystick. */
 function paceOf({ahead, right, turn, fast}: WalkKeys): Pace {
-  const both = Math.hypot(ahead, right) || 1;
+  const both = Math.max(1, Math.hypot(ahead, right));
   const times = (fast ? FAST_TIMES : 1) / both;
   return {ahead: ahead * times, right: right * times, turn};
 }

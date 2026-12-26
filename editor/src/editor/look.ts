@@ -611,6 +611,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     <div class="shell night" data-level="overview" style="${NOTE_EASE_STYLE}"><main class="main"><div class="workspace">
       <section class="map-card" aria-label="${escape(t('Interactive 3D model of the home'))}"><div class="canvas-wrap"><div class="pins"></div><div class="lamp-tip" aria-hidden="true" hidden></div><div class="reading-tip" aria-hidden="true" hidden><b></b><small></small></div><div class="man-dragged" aria-hidden="true" hidden>${icon('man')}</div>${NOTES_MARKUP()}</div>
         <div class="view-controls"></div><div class="inside-bar" hidden><p class="inside-hint" hidden></p><button class="inside-btn" data-action="inside"></button></div><div class="view-wait" role="status" hidden><span><i class="loader"></i><b></b></span></div><div class="floor-row floor-float" hidden></div><div class="round-bar" role="group" aria-label="${escape(t('A round of the home'))}" hidden></div><section class="home-map" hidden><div class="map-plan" role="img" aria-label="${escape(t('Plan of the floor'))}" title="${escape(t('Tap the plan to walk there'))}"><div class="map-floor"></div><i class="map-mark" hidden></i><div class="map-man">${MAP_MAN}</div></div><button class="map-fold" data-action="map-fold"></button></section><div class="thing-card" role="group" hidden></div><section class="pic-settings" aria-label="${escape(t('3D picture'))}" hidden></section><nav class="room-strip" aria-label="${escape(t('Rooms|spaces'))}"></nav><p class="room-order-said" role="status" aria-live="polite"></p>
+        <div class="walk-stick" role="group" aria-label="${escape(t('Walking joystick'))}">
+          <svg viewBox="0 0 100 100" aria-hidden="true"><path d="m45 14 5-5 5 5M86 45l5 5-5 5M55 86l-5 5-5-5M14 55l-5-5 5-5"/></svg>
+          <i></i>
+        </div>
         <aside class="layout-tray" aria-label="${escape(t('Add to panel'))}" hidden></aside></section>
       <div class="panel-glass" aria-hidden="true"></div>
       <aside class="sidebar" aria-label="${escape(t('Home controls'))}">
@@ -672,11 +676,17 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // look/lamp-tap.ts, tapModel). A press on the model is seen before the popovers over it close on it (the 3D picture's just
   // below, the notifications' on the document): one that closes a popover is no tap.
   const taps = modelTaps(tapModel);
+  const stick = $('.walk-stick');
+  ed.view.inside.bindStick(stick, $('.walk-stick i'));
+  stick.addEventListener('lostpointercapture', e => taps.cancel(e));
   const onModel = (e: PointerEvent): boolean => e.composedPath()[0] === ed.view.renderer?.domElement;
   addEventListener(
     'pointerdown',
     e => {
-      if (!on || !onModel(e)) return;
+      if (!on) return;
+      // While one thumb walks, the other looks around. Lifting either must not walk to a spot or switch a light.
+      if (e.composedPath()[0] === stick) return taps.down(e, true);
+      if (!onModel(e)) return;
       const closing = pictureOpen || notes.floating();
       taps.down(e, closing);
     },
@@ -3936,6 +3946,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // The way in and back above is the little man's button (manButton). Until one has walked once in this browser, a room's
   // screen offers it in words too, and tells how to walk.
   const WALKED_KEY = 'home-twin:walked-inside';
+  const touchScreen = matchMedia('(any-pointer: coarse)');
   let insideShown = false;
   let hasWalked = readWalked();
   // the words stay for the visit one first walks in: the way out is not taken away from under one
@@ -3957,10 +3968,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     $('.inside-btn').innerHTML = `${icon(insideShown ? 'cube' : 'man')}<span>${escape(name)}</span>`;
     const hint = $('.inside-hint');
     hint.hidden = !insideShown || hasWalked;
-    const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
-    hint.textContent = mouse
-      ? t('Click the floor to walk, a device to control it. Drag to look around, W A S D to go')
-      : t('Tap the floor to walk, a device to control it. Drag to look around');
+    hint.textContent = touchScreen.matches
+      ? t('Drag the joystick to walk. Swipe the view to look around')
+      : t('Click the floor to walk, a device to control it. Drag to look around, W A S D to go');
   }
   // The little man's tap: into the room opened; with none open, into the living room (roomsToStepInto).
   function stepIntoHome(): void {
@@ -4261,6 +4271,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const first = !several ? null : outside ? floorToStepOnto(ed.plan) : shownStorey(ed.plan).id;
     const rooms = roundOrder(roundRooms(model(true)), first, several ? floors : []);
     if (!rooms.length) return;
+    // Leave the joystick under the thumb throughout the round. On touchscreens the actions go with the room.
+    if (touchScreen.matches) $('.panel-navigation').after($('.round-bar'));
+    else $('.home-map').before($('.round-bar'));
     round = {rooms, at: 0, turnedOff: 0, changingFloor: false};
     goToRoundRoom();
   }

@@ -212,10 +212,13 @@ walk. A room with no free floor to stand on cannot be stepped into.
 | Look around                   | drag, or swipe with two fingers                      | drag with one finger     | Q E turn               |
 | Walk to a place               | click the floor there                                | tap the floor there      | —                      |
 | Walk up to a thing or a wall  | click it                                             | tap it                   | —                      |
-| Walk ahead, back and sideways | mouse wheel or pinch: ahead and back                 | pinch: ahead and back    | W A S D, or the arrows |
+| Walk ahead, back and sideways | mouse wheel or pinch: ahead and back                 | drag the joystick        | W A S D, or the arrows |
 | Go up or down the stairs      | click the staircase, or the opening it comes through | tap the same             | walk on into it        |
 | Go to another room            | click its floor through the doorway                  | tap it, or a room's chip | walk there             |
 
+- On a touchscreen, drag the joystick at the lower left of the 3D view in the direction you want to walk. Up takes you
+  where you are looking. The farther you drag from the centre, the faster you walk. Let go to stop. You can drag the
+  view with another finger to look around as you walk. A pinch on the view still takes you forward or back.
 - Two keys at once walk at 45°, and Shift with them walks faster ([all the keys](keyboard.md#preview-and-the-dashboard)).
 - You walk round furniture and never through walls; you get to other rooms through their doorways. The panel shows the
   room you have come into.
@@ -263,7 +266,8 @@ A lamp's card goes by itself after a few seconds, the others when you tap elsewh
 shown (on any floor, with the whole home shown). It leads you at eye level from room to room, only through those with
 something to see to, the bedrooms last; in a home of several floors, floor by floor.
 
-- A bar tells what is on or open in the room. **Turn off** turns off its lights, and after a moment you go on; with a
+- A bar tells what is on or open in the room. On a touchscreen it sits below the room name in the panel.
+  **Turn off** turns off its lights, and after a moment you go on; with a
   window open too, you stay until **Next**. **Next** leaves everything as it is.
 - You can walk about, and tap things, on the way. **Next** leads on from wherever you are; in the last room it reads
   **Done**.

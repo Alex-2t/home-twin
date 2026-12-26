@@ -76,13 +76,15 @@ export interface InsideListeners {
   onRoom: (room: string) => void;
   /** Half way along a staircase: the floor over the one shown (or under it) is to be shown now; landing: where it leads. */
   onFloor: (up: boolean, landing: Point) => void;
-  /** Walked, by a tap or by the keys. */
+  /** Walked, by a tap, the joystick or the keys. */
   onWalk: () => void;
 }
 
 /** The view from inside, for the panel. */
 export interface InsideControl {
   listen(listeners: InsideListeners): void;
+  /** Connect the panel's touch joystick to the same walk as the keys. */
+  bindStick(base: HTMLElement, knob: HTMLElement): void;
   /** At eye level, or on the way there; not on the way back up. */
   isOn(): boolean;
   /** Whether there is floor to stand on in a room. */
@@ -187,7 +189,8 @@ export class InsideView implements InsideControl {
     this.walk = new EyeWalk(() => this.map, home.reducedMotion);
     this.group.add(this.level.group, this.ring);
     this.input = new EyeInput(home.canvas, {
-      active: () => this.isOn() && !this.level.flying,
+      // A thumb already on the stick as the camera comes down starts walking as soon as it lands.
+      active: source => this.isOn() && (source === 'stick' || !this.level.flying),
       drag: (right, down) => {
         const angle = Math.atan(this.level.tangentPerPixel());
         // the home follows the hand: dragged to the right, the eye turns to the left
@@ -241,6 +244,10 @@ export class InsideView implements InsideControl {
 
   listen(listeners: InsideListeners): void {
     this.listeners = listeners;
+  }
+
+  bindStick(base: HTMLElement, knob: HTMLElement): void {
+    this.input.bindStick(base, knob);
   }
 
   isOn(): boolean {

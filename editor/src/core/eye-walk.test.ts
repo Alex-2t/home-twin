@@ -2,6 +2,7 @@
 // half way along it, and reduced motion.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {stickTilt} from './eye-input.ts';
 import {EyeWalk, LEVEL_PITCH, NO_KEYS, halfTurn} from './eye-walk.ts';
 import {CELL_M} from './floor-grid.ts';
 import {FREE} from './walk-map.ts';
@@ -135,6 +136,31 @@ test('two keys at once walk at 45° between them, as fast as one', () => {
   }
   near(wentBy({ahead: 1, right: 1, fast: true}).metres / alone, 1.9, 0.01, 'hurrying');
   assert.equal(wentBy({fast: true}).metres, 0, 'to hurry is not to go');
+});
+
+test('the joystick walks at the tilt asked for, even diagonally or beyond the rim', () => {
+  const travel = 30;
+  const full = wentBy({ahead: 1}).metres;
+  assert.equal(wentBy(stickTilt(3, -2, travel)).metres, 0, 'a thumb resting near the centre');
+  const slow = wentBy(stickTilt(0, -18, travel));
+  near(slow.degrees, 0, 0.01, 'up on the screen is straight ahead');
+  near(slow.metres, full / 2, 0.01, 'half way from the dead zone to the rim');
+  const diagonal = wentBy(stickTilt(80, 80, travel));
+  near(diagonal.degrees, -135, 0.01, 'back and to the right');
+  near(diagonal.metres, full, 0.01, 'no faster than walking straight ahead');
+});
+
+test('holding the joystick forward follows a turn and letting go stops the walk', () => {
+  const walk = eyeAt();
+  walk.hold({...NO_KEYS, ...stickTilt(0, -30, 30)});
+  for (let i = 0; i < 30; i++) walk.step(FRAME_S);
+  const [x, y] = walk.eye.p;
+  assert.ok(x > 2);
+  walk.look(-Math.PI / 2, 0);
+  for (let i = 0; i < 30; i++) walk.step(FRAME_S);
+  assert.ok(walk.eye.p[1] > y + 0.5);
+  walk.hold(NO_KEYS);
+  assert.ok(untilStill(walk) < 1);
 });
 
 const STAIRS: ClimbPoint[] = [

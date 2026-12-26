@@ -7,12 +7,12 @@ import type {WalkKeys} from './eye-walk.ts';
 /** What the hands ask of the view. */
 export interface EyeHands {
   /** Whether the view takes them now. */
-  active: () => boolean;
+  active: (source: 'canvas' | 'keyboard' | 'stick') => boolean;
   /** The home dragged by this many pixels, to the right and down. */
   drag: (right: number, down: number) => void;
   /** A step ahead (back: negative), metres. */
   push: (metres: number) => void;
-  /** The walking keys held now. */
+  /** The walking keys held now and the tilt of the joystick. */
   hold: (keys: WalkKeys) => void;
   /** Where a mouse with no button down is over the view, on the page; null: it is not over it. */
   hover: (at: [number, number] | null) => void;
@@ -45,12 +45,35 @@ interface Press {
   y: number;
 }
 
+type Tilt = Pick<WalkKeys, 'ahead' | 'right'>;
+
+interface HeldStick {
+  pointerId: number;
+  centre: Press;
+  travel: number;
+  knob: HTMLElement;
+  tilt: Tilt;
+}
+
+// Leave the middle still under a resting thumb. Beyond the rim, only the direction changes.
+const STICK_DEAD_ZONE = 0.2;
+
+/** Offset from the middle in screen pixels, as a share of walking pace in the direction of the drag. */
+export function stickTilt(x: number, y: number, travel: number): Tilt {
+  const distance = Math.hypot(x, y);
+  const still = travel * STICK_DEAD_ZONE;
+  if (travel <= 0 || distance <= still) return {ahead: 0, right: 0};
+  const pace = Math.min(1, (distance - still) / (travel - still));
+  return {ahead: (-y / distance) * pace, right: (x / distance) * pace};
+}
+
 export class EyeInput {
   private readonly canvas: HTMLElement;
   private readonly hands: EyeHands;
   private readonly presses = new Map<number, Press>();
   private readonly held = new Set<string>();
   private readonly stop = new AbortController();
+  private stick: HeldStick | null = null;
   // the press has moved past the slack: it turns the view
   private turning = false;
 
@@ -69,6 +92,55 @@ export class EyeInput {
     addEventListener('keyup', e => this.keyUp(e), {signal, capture: true});
     // a key let go elsewhere is never told of here
     addEventListener('blur', () => this.release(), {signal});
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.hidden) this.release();
+      },
+      {signal},
+    );
+  }
+
+  /** The joystick captures its own finger, so another finger can turn the view without starting a pinch. */
+  bindStick(base: HTMLElement, knob: HTMLElement): void {
+    const {signal} = this.stop;
+    const move = (event: PointerEvent): void => {
+      const stick = this.stick;
+      if (!stick || stick.pointerId !== event.pointerId) return;
+      const {centre, travel} = stick;
+      stick.tilt = stickTilt(event.clientX - centre.x, event.clientY - centre.y, travel);
+      const {ahead, right} = stick.tilt;
+      knob.style.transform = `translate(${right * travel}px, ${-ahead * travel}px)`;
+      this.tellHeld();
+    };
+    base.addEventListener(
+      'pointerdown',
+      event => {
+        if (this.stick || event.button !== 0 || !this.hands.active('stick')) return;
+        const box = base.getBoundingClientRect();
+        const centre = {x: box.left + box.width / 2, y: box.top + box.height / 2};
+        const travel = (box.width - knob.getBoundingClientRect().width) / 2;
+        base.setPointerCapture(event.pointerId);
+        this.stick = {pointerId: event.pointerId, centre, travel, knob, tilt: NO_KEYS};
+        move(event);
+      },
+      {signal},
+    );
+    base.addEventListener('pointermove', move, {signal});
+    const up = (event: PointerEvent): void => {
+      if (this.stick?.pointerId !== event.pointerId) return;
+      this.releaseStick();
+      this.tellHeld();
+    };
+    base.addEventListener('pointerup', up, {signal});
+    base.addEventListener('pointercancel', up, {signal});
+    base.addEventListener('lostpointercapture', up, {signal});
+  }
+
+  private releaseStick(): void {
+    if (!this.stick) return;
+    this.stick.knob.style.transform = '';
+    this.stick = null;
   }
 
   /** Whether a drag is on. */
@@ -80,23 +152,25 @@ export class EyeInput {
   release(): void {
     this.presses.clear();
     this.turning = false;
+    this.releaseStick();
     if (this.held.size) this.held.clear();
     this.hands.hold(NO_KEYS);
   }
 
   dispose(): void {
     this.stop.abort();
+    this.releaseStick();
   }
 
   private down(event: PointerEvent): void {
-    if (!this.hands.active()) return;
+    if (!this.hands.active('canvas')) return;
     this.presses.set(event.pointerId, {x: event.clientX, y: event.clientY});
     this.canvas.setPointerCapture(event.pointerId);
     this.hands.hover(null);
   }
 
   private move(event: PointerEvent): void {
-    if (!this.hands.active()) return;
+    if (!this.hands.active('canvas')) return;
     const press = this.presses.get(event.pointerId);
     if (!press) {
       if (event.pointerType === 'mouse' && !event.buttons) this.hands.hover([event.clientX, event.clientY]);
@@ -136,7 +210,7 @@ export class EyeInput {
   }
 
   private wheel(event: WheelEvent): void {
-    if (!this.hands.active()) return;
+    if (!this.hands.active('canvas')) return;
     event.preventDefault();
     if (event.ctrlKey) {
       this.hands.push(-event.deltaY * TRACKPAD_PINCH_METRES_PER_PX);
@@ -150,7 +224,7 @@ export class EyeInput {
   }
 
   private keyDown(event: KeyboardEvent): void {
-    if (!this.hands.active() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!this.hands.active('keyboard') || event.ctrlKey || event.metaKey || event.altKey) return;
     if (FAST.has(event.code) && !this.held.has(event.code)) {
       // Shift alone does nothing: it is left to the page too
       this.held.add(event.code);
@@ -173,8 +247,8 @@ export class EyeInput {
   private tellHeld(): void {
     const any = (keys: Set<string>): number => ([...keys].some(key => this.held.has(key)) ? 1 : 0);
     this.hands.hold({
-      ahead: any(AHEAD) - any(BACK),
-      right: any(RIGHT) - any(LEFT),
+      ahead: this.stick?.tilt.ahead ?? any(AHEAD) - any(BACK),
+      right: this.stick?.tilt.right ?? any(RIGHT) - any(LEFT),
       turn: any(TURN_RIGHT) - any(TURN_LEFT),
       fast: any(FAST) > 0,
     });

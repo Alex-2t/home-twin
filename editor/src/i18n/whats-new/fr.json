@@ -1,4 +1,8 @@
 {
+ "0.10.1": [
+  "Sur téléphone ou tablette, touchez « Entrer ». Déplacez le joystick en bas à gauche pour marcher et glissez un autre doigt sur la vue pour regarder autour de vous. Plus vous l’écartez du centre, plus vous allez vite. Relâchez pour vous arrêter.",
+  "Sur écran tactile, les commandes de « Faire le tour » se trouvent désormais sous le nom de la pièce pour laisser la vue libre aux deux pouces."
+ ],
  "0.10.0": [
   "Entrer : parcourez votre logement à hauteur des yeux et touchez-y lampes et appareils. Environnement a maintenant un Terrain avec clôture, portails et jardin, des lumières pour les murs extérieurs et des panneaux solaires sur le toit qui affichent leur puissance actuelle.",
   "Votre propre vue à l’appui : dans Personnaliser le panneau, touchez l’engrenage d’une pièce ou d’un appareil et tournez le logement. Trois sont gratuites. Un forfait vous en donne plus. Ajouter mon modèle d’après photos crée un modèle 3D : un pour les pièces et un pour le jardin gratuits.",

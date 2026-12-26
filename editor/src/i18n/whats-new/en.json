@@ -1,4 +1,8 @@
 {
+ "0.10.1": [
+  "On a phone or tablet, tap Step inside. Drag the joystick at the lower left to walk and swipe with another finger to look around. Drag farther to walk faster, and let go to stop.",
+  "On touchscreens, the controls for Walk round now sit below the room name, leaving the view free for both thumbs."
+ ],
  "0.10.0": [
   "Step inside: walk through your home at eye level and tap lamps and devices there. Environment has a Plot now, with a fence, gates and a garden, lights for the outside walls, and solar panels on the roof that show the power they make now.",
   "Your own view on a press: in Customize panel, tap the gear of a room or a device and turn the home as you want to see it. Three are free. More come with a package. Add custom model from photos makes a 3D model of your own thing: one for the rooms and one for the garden are free.",

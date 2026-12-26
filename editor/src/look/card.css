@@ -7169,3 +7169,129 @@ button.mini-tile:hover:not(:disabled) {
   padding: 0;
   height: 32px;
 }
+
+/* Walking inside the home. Only the disc takes a finger, leaving the rest of the picture free to turn. */
+.walk-stick {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  .inside-home .map-card {
+    --stick-size: clamp(96px, min(28cqw, 30cqh), 116px);
+  }
+  .inside-home .walk-stick {
+    position: absolute;
+    z-index: 5;
+    left: 21px;
+    bottom: 108px;
+    display: grid;
+    place-items: center;
+    width: var(--stick-size);
+    height: var(--stick-size);
+    border: 1px solid rgb(255 255 255 / 40%);
+    border-radius: 50%;
+    background: rgb(12 16 22 / 36%);
+    box-shadow: inset 0 1px 4px rgb(0 0 0 / 14%), 0 4px 14px rgb(0 0 0 / 16%);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    pointer-events: auto;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .walk-stick svg {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: rgb(255 255 255 / 80%);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    pointer-events: none;
+  }
+  .walk-stick i {
+    width: 42%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 1px solid rgb(255 255 255 / 80%);
+    background: linear-gradient(#ffffffe6, #ffffffa6);
+    box-shadow: 0 3px 10px rgb(0 0 0 / 28%);
+    pointer-events: none;
+  }
+  .walk-stick:active i {
+    background: #fff;
+  }
+  /* On a tablet the column of buttons goes above the stick, opposite the floor switch and plan. */
+  @container twin (height>=600px) and (aspect-ratio>1/1) and (width>=540px) {
+    .inside-home .view-controls {
+      bottom: calc(120px + var(--stick-size));
+    }
+  }
+  /* Leave room between the disc and the plan for the way back up, with the hint above both. */
+  @container twin (height>=600px) and (aspect-ratio>1/1) and (width<960px) {
+    .inside-home .map-card {
+      --map-size: clamp(100px, (100cqw - var(--panel-w)) * 0.26, 170px);
+      --stick-size: min(116px, var(--map-size));
+    }
+    .inside-home .inside-bar {
+      padding: 0 72px;
+    }
+    .inside-home .inside-hint {
+      max-width: 320px;
+      margin-bottom: calc(var(--map-size) - 38px);
+    }
+    .inside-home .inside-btn {
+      max-width: calc(100cqw - var(--panel-w) - 2 * var(--map-size) - 56px);
+      padding: 4px 6px;
+      gap: 5px;
+      white-space: normal;
+    }
+  }
+  /* On a phone the buttons are a row under the stick. */
+  @container twin (height<600px) or (aspect-ratio<=1/1) or (width<540px) {
+    .inside-home .map-card {
+      --map-size: clamp(96px, min(29cqw, 30cqh), 140px);
+    }
+    .inside-home .walk-stick {
+      left: 12px;
+      bottom: 64px;
+    }
+    .inside-home .inside-bar {
+      padding-left: 12px;
+    }
+    .inside-home .inside-hint {
+      margin: 0 auto calc(max(var(--stick-size), var(--map-size)) + 6px);
+      max-width: 300px;
+      padding: 5px 8px;
+      font-size: 12px;
+      line-height: 1.3;
+    }
+  }
+}
+/* During a round on a touchscreen, both thumbs still need the view (look.ts startRound). */
+.sidebar .round-bar {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  max-width: none;
+  flex: none;
+  flex-wrap: wrap;
+  background: var(--card);
+  box-shadow: none;
+}
+.sidebar .round-text {
+  flex: 1;
+}
+.sidebar .round-acts {
+  order: 1;
+  flex: 1 0 100%;
+  padding-right: 6px;
+}
+.sidebar .round-acts button {
+  flex: 1;
+  justify-content: center;
+  padding: 0 8px;
+  white-space: normal;
+}
