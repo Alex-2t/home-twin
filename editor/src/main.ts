@@ -68,7 +68,7 @@ const ed = await boot({
 }).catch(bootFailed);
 // A page that shows this home twice (a desktop window and a phone, ?link=<id>) gets one home in both (D-118).
 linkWindows(ha, ed);
-// More views for a press than the free one come with a package (press-package.ts).
+// A package opens more views for a press beyond the free limit (press-package.ts).
 ed.pressPackage = pressPackage({api: '', inHa: false});
 // The AI build (D-072, D-073, D-074): offered on the start screen where its service answers (locally: the harness's build server
 // serves this page), with the build on its way if there is one; ?build=<id> opens that build's progress, ?ai=new the upload.

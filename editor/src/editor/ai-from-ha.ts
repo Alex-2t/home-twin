@@ -51,7 +51,7 @@ async function proxyOf(hass: Hass): Promise<Proxy | null> {
  */
 export async function aiBuildInPanel(ed: Editor, hass: Hass, at: AiPage | null = null): Promise<void> {
   const proxy = await proxyOf(hass);
-  // more views for a press than the free one come with a package (press-package.ts)
+  // a package opens more views for a press beyond the free limit (press-package.ts)
   if (proxy) ed.pressPackage = pressPackage({api: proxy.api, inHa: true});
   const service = proxy && (await aiService(proxy.api));
   if (!proxy || !service) {

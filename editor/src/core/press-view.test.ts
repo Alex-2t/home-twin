@@ -1,4 +1,4 @@
-// One's own view for a press (press-view.ts, D-162): kept with its room, turned to the way asked, the first one free.
+// One's own view for a press (press-view.ts, D-162): kept with its room, turned to the way asked, the first three free.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {emptyPlan, rotatePlan, scalePlan} from './plan.ts';
@@ -104,18 +104,39 @@ test('the home turns the way asked, and not all the way round when it already st
   near([flightTurn(-0.1, 'left')], [-0.1], 'already there');
 });
 
-test('the first view is free: another asks for the package, the same one and a home that has two do not', () => {
+test('rooms and devices share three free views, separate from the home view', () => {
   const plan = home();
+  plan.view = VIEW;
   const [kitchen, hall] = plan.rooms;
-  const place = {room: 'hall', device: null};
-  assert.ok(mayCustomize(plan, place), 'none yet');
+  const fan = 'fan.hall';
+  const fourth = {room: 'kitchen', device: null};
+  assert.ok(mayCustomize(plan, {room: 'kitchen', device: LAMP}));
   setPress(kitchen, LAMP, press(VIEW));
-  assert.ok(!mayCustomize(plan, place), 'the free one is taken');
-  assert.ok(!mayCustomize(plan, {room: 'kitchen', device: null}), "the lamp's room is another press");
-  assert.ok(mayCustomize(plan, {room: 'hall', device: LAMP}), 'the free one is changed');
+  assert.ok(mayCustomize(plan, {room: 'hall', device: null}));
   setPress(hall, null, press(VIEW));
-  assert.ok(mayCustomize(plan, {room: 'kitchen', device: null}), 'two: a package was there');
+  assert.ok(mayCustomize(plan, {room: 'hall', device: fan}));
+  setPress(hall, fan, press(VIEW));
+  assert.equal(savedPresses(plan).length, 3);
+  assert.ok(!mayCustomize(plan, fourth), "the lamp's room is another press");
+  assert.ok(
+    !mayCustomize(plan, {room: 'hall', device: 'switch.tv'}),
+    'a fourth device or room needs a package',
+  );
+  assert.ok(mayCustomize(plan, {room: 'hall', device: LAMP}), 'the same lamp, even in another room');
+  assert.ok(mayCustomize(plan, {room: 'hall', device: null}), 'edit the second view');
+  assert.ok(mayCustomize(plan, {room: 'hall', device: fan}), 'edit the third view');
+  setPress(hall, null, null);
+  assert.ok(mayCustomize(plan, fourth), 'reset frees a place');
+  setPress(kitchen, null, press(VIEW));
+  assert.ok(!mayCustomize(plan, {room: 'hall', device: null}), 'three again');
+  setPress(hall, null, press(VIEW));
+  assert.ok(
+    mayCustomize(plan, {room: 'hall', device: 'switch.tv'}),
+    'four saved views mean a package was there',
+  );
   setPress(kitchen, LAMP, null);
+  setPress(kitchen, null, null);
+  setPress(hall, fan, null);
   setPress(hall, null, null);
   assert.deepEqual(savedPresses(plan), []);
   assert.ok(!('devicePress' in kitchen) && !('press' in hall), 'nothing is left in the plan');
@@ -124,6 +145,7 @@ test('the first view is free: another asks for the package, the same one and a h
 test('views are found on every floor, and rooms of the same id on two floors are two presses', () => {
   const below = home();
   setPress(below.rooms[0], null, press(VIEW));
+  setPress(below.rooms[1], null, press(VIEW));
   const {plan: added, id: upper} = addStorey(
     below,
     {name: 'Upper', level: 1},
@@ -131,17 +153,21 @@ test('views are found on every floor, and rooms of the same id on two floors are
   );
   const ground = storeysOf(added).find(({id}) => id !== upper)!.id;
   const plan = {...withStoreyShown(added, upper), rooms: [room('kitchen', SQUARE)]};
+  assert.ok(mayCustomize(plan, {room: 'kitchen', device: LAMP}, upper));
+  setPress(plan.rooms[0], LAMP, press(VIEW));
   assert.ok(
     !mayCustomize(plan, {room: 'kitchen', device: null}, upper),
     "the upper floor's kitchen is another room",
   );
   assert.ok(mayCustomize(plan, {room: 'kitchen', device: null}, ground));
-  setPress(plan.rooms[0], LAMP, press(VIEW));
   for (const shown of [upper, ground]) {
     const seen = withStoreyShown(plan, shown);
     assert.equal(devicePress(seen, LAMP)?.floor, upper);
     const places = savedPresses(seen).map(({floor, room: of, device}) => [floor, of, device].join(' '));
-    assert.deepEqual(places.sort(), [`${ground} kitchen `, `${upper} kitchen ${LAMP}`].sort());
+    assert.deepEqual(
+      places.sort(),
+      [`${ground} kitchen `, `${ground} hall `, `${upper} kitchen ${LAMP}`].sort(),
+    );
   }
 });
 

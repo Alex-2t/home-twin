@@ -3,10 +3,13 @@
 // (scene.ts focus), and a device leaves it where it is.
 //   A view is kept on a room (types.ts Room.press, Room.devicePress) and counted from the room's middle: it goes along when the
 // room is moved, when the plan is turned or scaled, and it goes with the room when the room is deleted.
-//   The first one is free, more of them come with a package of the AI build, bought once (D-162). Only setting one up is asked
+//   The first three are free, more of them come with a package of the AI build, bought once (D-162). Only setting one up is asked
 // about (mayCustomize): what is saved works for everyone in the home, with no account and with our service down. No DOM.
 import {shownStorey, storeyRooms, storeysOf} from './storeys.ts';
 import type {HomeView, Plan, Point, PressView, Room} from './types.ts';
+
+/** Rooms and devices share this many views across all floors. The home view is separate. */
+export const FREE_PRESS_VIEWS = 3;
 
 /** What is pressed: a room (`device` null), or a device whose view that room keeps. */
 export interface PressPlace {
@@ -172,16 +175,17 @@ export function setPress(room: Room, device: string | null, press: PressView | n
   else delete room.devicePress;
 }
 
+/** A device is known across the home. Two floors may each have a room of the same id. */
+export function samePress(saved: SavedPress, place: PressPlace, floor: string): boolean {
+  if (place.device !== null) return saved.device === place.device;
+  return saved.device === null && saved.room === place.room && saved.floor === floor;
+}
+
 /**
- * Whether a press may be set up with no question about a package: the home's first one, one it has already, and any in a home that
- * has two or more, which only a package makes. So a home that had one goes on with no account, on the dashboard too, which
- * never talks to our server.
+ * Only a new view at the free limit needs a package check. More saved views mean the home already had a package,
+ * so it can go on even on the dashboard, which never talks to our server.
  */
 export function mayCustomize(plan: Plan, place: PressPlace, floor = shownStorey(plan).id): boolean {
   const saved = savedPresses(plan);
-  if (saved.length !== 1) return true;
-  const [only] = saved;
-  if (place.device !== null) return only.device === place.device;
-  // two floors may each have a room of the same id
-  return only.device === null && only.room === place.room && only.floor === floor;
+  return saved.length !== FREE_PRESS_VIEWS || saved.some(view => samePress(view, place, floor));
 }

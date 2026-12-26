@@ -381,7 +381,7 @@ as it is. In the editor's steps, with the window closed, ⌘Z (Ctrl+Z) takes a s
 
 **Whole home**, first in the list of **Rooms**, is how the overview shows your home: the same
 [home view](3d-view.md#set-the-home-view) that **Save view** in **Sensors** sets. In a home of several floors each floor has its
-own, **Whole floor**. It is always free, does not use up the free view below, and has no turn or speed to choose.
+own, **Whole floor**. It is always free, does not count towards the three views below, and has no turn or speed to choose.
 
 What has a view of its own carries a green dot in the list, and its gear is green (in the editor's steps, violet). A room's own cards (its page's gear)
 have the same gears for its lamps, climate, curtains and switches, and so does a custom card for the devices on it. A card with
@@ -393,10 +393,14 @@ tile only. − and +, sliders and a curtain's stop leave the 3D alone. If the de
 overview shows that floor. The view belongs to its room: it moves and turns with it on the plan, and goes when the room
 is deleted.
 
-**The first one is free.** More come with a [package](ai-build.md#packages) of the AI build, for every room and device. Buy it
-once, and all pro features are free for you for good, also after the package ends. For a second one press **Get a package** and
-sign in, in the editor; if your account ever had a package, it opens at once. To move the free one, press
-**Change it**, then **Reset**. What is saved works for everyone in the home, with no account.
+The first three views are free for the whole home. Rooms and devices on all floors share those three views.
+You can change any saved view as often as you like. When you try to add a fourth, the window lists the three rooms
+or devices with saved views. To make room for a new view, press one of those names, then **Reset**.
+
+To keep all three and add more, press **Get a package** in the editor and sign in. Buying an [AI build package](ai-build.md#packages)
+once unlocks views for every room and device and all other pro features for good, even after the package ends.
+If your account has already had a package, the editor opens the fourth view right away. Saved views work for everyone
+in the home without an account.
 
 <!-- picture: the window of the Rooms card's gear, the kitchen chosen, the home turned to the window side -->
 

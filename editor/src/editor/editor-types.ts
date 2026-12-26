@@ -924,12 +924,12 @@ export type LookEditor = Pick<
   openEditor?(): void;
 };
 
-/** Sells the package that opens more views for a press than the free one (D-162, press-package.ts). */
+/** Sells the package that opens more views beyond the free limit (D-162, press-package.ts). */
 export interface PressPackage {
   /** Whether the account has had a package; no answer from our server: no. Nothing is shown. */
   has(): Promise<boolean>;
-  /** Whether more may be set up: at once where the account has had a package, else after its window. free: what the free one is of. */
-  open(free: string): Promise<boolean>;
+  /** Whether more may be set up: at once where the account has had a package, else after its window. */
+  open(): Promise<boolean>;
 }
 
 /** Preview's panel (look.ts createLook). */

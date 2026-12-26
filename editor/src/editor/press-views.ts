@@ -7,12 +7,13 @@
 // too. It is no press: free as it always was, with no way of the turn and nothing to try.
 //   The home in the window is the one 3D there is, moved into it by the panel (look.ts, view-loan.ts); on the page a picture of the
 // home stands still meanwhile.
-//   The first one is free. Another asks for the package (ed.pressPackage, the editor's: press-package.ts). The dashboard never
-// talks to our server, so there it sends one to the editor; a home that has two already goes on anywhere (mayCustomize).
+//   The first three are free. The editor checks for a package at the limit (press-package.ts). The dashboard never
+// talks to our server, so it sends one to the editor for that check (mayCustomize).
 import {t} from '../i18n/i18n.ts';
 import {
-  devicePress,
+  FREE_PRESS_VIEWS,
   mayCustomize,
+  samePress,
   savedPresses,
   setPress,
   viewFromRoom,
@@ -169,21 +170,19 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
   const draftNow = (): PressDraft | null => (page && 'draft' in page ? page.draft : null);
   const roomById = (id: string | null): Room | undefined => ed.plan.rooms.find(room => room.id === id);
 
-  /** What is saved for a thing, whichever floor its room is on. */
-  function savedFor({room, device}: PressThing): SavedPress | undefined {
-    if (device !== null) return devicePress(ed.plan, device);
-    const own = roomNamed(room);
-    const floor = own.floor ?? shownStorey(ed.plan).id;
-    return savedPresses(ed.plan).find(
-      saved => saved.device === null && saved.room === own.room && saved.floor === floor,
-    );
+  function matches(thing: PressThing, saved: SavedPress): boolean {
+    const {floor, room} = roomNamed(thing.room);
+    return samePress(saved, {room: room ?? '', device: thing.device}, floor ?? shownStorey(ed.plan).id);
   }
+  /** What is saved for a thing, whichever floor its room is on. */
+  const savedFor = (thing: PressThing): SavedPress | undefined =>
+    savedPresses(ed.plan).find(saved => matches(thing, saved));
   const isSet = (thing: PressThing): boolean =>
     thing.whole === undefined ? savedFor(thing) !== undefined : !!storeyAsPlan(ed.plan, thing.whole).view;
 
   // ---------- opening ----------
 
-  /** Whether a thing may be set up with nothing asked: the home, the first one, the one saved, or a home that has more already. */
+  /** The home view never counts towards the limit for rooms and devices. */
   function isFree(thing: PressThing): boolean {
     if (thing.whole !== undefined) return true;
     const {floor, room} = roomNamed(thing.room);
@@ -217,25 +216,20 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
   async function askForPackage(): Promise<void> {
     if (!page || 'draft' in page || !ed.pressPackage) return;
     const asked = page;
-    const opened = await ed.pressPackage.open(nameOfFree());
+    const opened = await ed.pressPackage.open();
     if (opened && page === asked) openPage(asked.scope, asked.index);
   }
 
-  /** The window goes to what the free view is of: to change it, or to give it up for another. */
-  function openFree(): void {
-    const [free] = savedPresses(ed.plan);
+  /** Open the chosen view for editing or reset, even if it belongs to another card. */
+  function openFree(index: number): void {
+    const free = savedPresses(ed.plan)[index];
     if (!page || !free) return;
     const {scope} = page;
-    const at = thingsOf(scope).findIndex(thing => thing.whole === undefined && isSet(thing));
+    const at = thingsOf(scope).findIndex(thing => matches(thing, free));
     if (at >= 0) return choose(scope, at);
     // it is of another card
     const wider = {...scope, groups: [...scope.groups, {name: '', things: [stage.thingOf(free)]}]};
     choose(wider, thingsOf(wider).length - 1);
-  }
-
-  /** What the home's free view is of, as the panel names it. */
-  function nameOfFree(): string {
-    return stage.thingOf(savedPresses(ed.plan)[0]).name;
   }
 
   // ---------- a view being set up ----------
@@ -474,16 +468,24 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
       refusal === 'offline'
         ? ''
         : `<p class="press-promise">${esc(t('Buy it once, and all pro features are free for you for good.'))}</p>`;
-    const change = `<button class="all-off" data-action="press-free">${esc(t('Change it'))}</button>`;
-    return `<div class="press-lead"><b>${esc(t('Your free view is on “{0}”', nameOfFree()))}</b><p>${esc(more)}</p>${promise}<div class="press-buttons">${change}${button}</div></div>`;
+    const title = t('All {0} free views are in use', FREE_PRESS_VIEWS);
+    const views = savedPresses(ed.plan).map((saved, index) => {
+      const thing = stage.thingOf(saved);
+      return `<button class="all-off" data-action="press-free" data-id="${index}">${icon(thing.icon)}<span>${esc(thing.name)}</span></button>`;
+    });
+    const offer = button ? `<div class="press-buttons">${button}</div>` : '';
+    return `<div class="press-lead"><b>${esc(title)}</b><div class="press-buttons press-free">${views.join('')}</div><p>${esc(more)}</p>${promise}${offer}</div>`;
   }
 
   /** Over the home: what to do with it, until it is done. */
   function hintHtml(draft: PressDraft): string {
     if (draft.changed || draft.saved) return '';
-    const isFirst = draft.thing.whole === undefined && !savedPresses(ed.plan).length;
-    const first = isFirst ? ` ${t('The first one is free, more come with a package.')}` : '';
-    return `<p class="press-hint" role="status">${esc(hintOf(draft) + first)}</p>`;
+    const free =
+      !draft.isOwn && draft.thing.whole === undefined && savedPresses(ed.plan).length < FREE_PRESS_VIEWS;
+    const hint = free
+      ? ` ${t('The first {0} views are free. More come with a package.', FREE_PRESS_VIEWS)}`
+      : '';
+    return `<p class="press-hint" role="status">${esc(hintOf(draft) + hint)}</p>`;
   }
 
   /**
@@ -563,7 +565,7 @@ export function pressViews(ed: LookEditor, stage: PressStage): PressViews {
     if (action === 'press-cancel') close();
     // a press outside the window closes it, but never throws away a view just turned
     else if (action === 'press-outside' && !draftNow()?.changed) close();
-    else if (action === 'press-free') openFree();
+    else if (action === 'press-free') openFree(Number(id));
     else if (action === 'press-choose' && page) choose(page.scope, Number(id));
     else if (action === 'press-editor') ed.openEditor?.();
     else if (action === 'press-package') void askForPackage();

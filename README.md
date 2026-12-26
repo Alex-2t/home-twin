@@ -47,7 +47,7 @@ Draw it over a photo of your plan, or let AI read the photo, and every light, do
 **Control it**
 
 - Tap a room for its lights, curtains and climate; tap a lamp in the 3D to switch it.
-- Your own angle for a press: the TV wall when you press its light. The first is free, more come with a package of the AI build.
+- Choose the angle you see when you press a room or device, like the TV wall when you press its light. The first three views per home are free. A single AI build package unlocks the rest for good.
 - Scenes for the whole home, all cameras on one screen, the doorbell in a window of its own.
 - In the sidebar or as a card on any dashboard. Drag the rooms into your order, make cards of your own, give the hall tablet another view.
 
@@ -144,7 +144,7 @@ Everything runs in your Home Assistant, and every computer and browser sees the 
 - **For a home built with AI**: whether it has a fix to take and can be fixed with AI, when you come back to the page and at most once a minute.
 - **When you sign in or buy**: your email and the code sent to it (or that you chose Google or GitHub), and the editor's language; the payment itself is on the payment provider's page.
 - **When you build with AI**: the plan, the video and photos you upload, how long they are and how many (for an estimate), and the names of your areas and lights (with their maker and model), so that the rooms and lamps come linked. While you check the plan and the home: your pins as you write them, the rooms as you linked them, and the furniture you moved.
-- **When you set up a second view of your own for a press** (a card's gear in **Customize panel**, the first is free): the price, and whether your account has had a package. The rooms, the devices and the views are not sent.
+- **When you set up a fourth view for a room or device**, the editor checks the price and whether your account has had a package. It sends no rooms, devices or views in this check.
 - **When you have a model made from photos**: the photos of the thing (made smaller in the browser), its name, its size and your words if you give them, whether it is for a room or the garden, and, if you link it to a sensor or a switch, what kind of reading it gives ("humidity, %") but not which entity it is or what it reads. Later: a new name, what to change, or that you deleted it.
 - **When you report a problem**: your words, the pictures (a screenshot is added, you can remove it), your email if you give it, and your plan if you leave it ticked. With them go the app version, your language, theme, browser and screen size, where you are in the editor, how many rooms and floors there are, and recent errors; if you are signed in, your account's email too.
 - **Usage statistics**, only after your yes.

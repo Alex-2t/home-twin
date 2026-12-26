@@ -1,9 +1,10 @@
-// The package that opens one's own view for every press (D-162): one is free, more come with a package of the AI build, whichever
+// The package that opens one's own view for every press (D-162): three are free, more come with a package of the AI build, whichever
 // one the account ever had, so also once it is spent or its days are over. Whoever had one is let through with no window; else
 // the window says so and has the sign-in or the package. Both open in a tab of their own, as for a custom model
 // (custom-model-dialog.ts): the view being set up stays as it is.
 //   Only setting views up is asked about, and only from the editor: the dashboard shows what is saved and never talks to our
 // server (press-views.ts).
+import {FREE_PRESS_VIEWS} from '../core/press-view.ts';
 import {t} from '../i18n/i18n.ts';
 import {
   ACCOUNT_CHANGED,
@@ -67,18 +68,18 @@ export function pressPackage(place: PackagePlace): PressPackage {
       opened = known !== null && isOpened(known);
       return opened;
     },
-    async open(free) {
+    async open() {
       if (opened) return true;
       const known = await ask(place.api).catch((error: unknown) => refusalText(error));
       opened = typeof known !== 'string' && isOpened(known);
-      if (!opened) opened = await packageWindow(place, free, known);
+      if (!opened) opened = await packageWindow(place, known);
       return opened;
     },
   };
 }
 
 /** The window: resolves true once the account has a package, false when it is closed. first: the account, or why it is not known. */
-function packageWindow({api, inHa}: PackagePlace, free: string, first: Known | string): Promise<boolean> {
+function packageWindow({api, inHa}: PackagePlace, first: Known | string): Promise<boolean> {
   return new Promise(resolve => {
     const dialog = el<HTMLDialogElement>(
       `<dialog class="custom-model" aria-labelledby="press-package-title">
@@ -99,7 +100,7 @@ function packageWindow({api, inHa}: PackagePlace, free: string, first: Known | s
     ];
     find(dialog, '.cm-body').append(
       el(
-        `<div class="cm-pay"><b>${esc(t('Your free view is on “{0}”', free))}</b><p></p>${offerPoints(points)}</div>`,
+        `<div class="cm-pay"><b>${esc(t('All {0} free views are in use', FREE_PRESS_VIEWS))}</b><p></p>${offerPoints(points)}</div>`,
       ),
     );
 
