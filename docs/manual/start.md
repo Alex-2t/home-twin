@@ -21,7 +21,7 @@ left.
   answers. See [The AI build](ai-build.md).
 - **Draw it yourself.** **Over a plan photo** or **From scratch**, free and with no sign-in. On a return these sit under
   **Start over**: your current plan is kept (see [Start over](#start-over-or-open-another-plan)).
-- **Or open an example.** On twin.sync.md, a row of five examples and **All examples**. In Home Assistant they open on
+- **Or open an example.** On twin.sync.md, eight examples and **All examples**. In Home Assistant they open on
   twin.sync.md in a new tab: from **See example homes**, or, where the AI build's service answers, from the row **Try it
   in 3D** and its **All homes**.
 - **Restore previous plan** shows at the bottom when an earlier plan is kept.
@@ -32,9 +32,14 @@ Examples are finished homes to look around and try: flats of different sizes, de
 two floors. Each has its own demo Home Assistant, so its lamps switch, its curtains and air conditioners work and its
 sensors show readings.
 
-1. On the start screen, click an example in the row, or **All examples** to see them all.
+1. On the start screen, click an example or choose **All examples** to see them all.
 2. The example opens in **Preview**, as it would look on a dashboard. **Plan** and the other steps at the top open it in
    the editor.
+
+Three houses open with **Outside** selected. **Pool villa** has a pool deck and solar panels. **Forest cabin** has
+a hot tub and a fire circle among the trees. **Courtyard house** has a fountain and an outdoor kitchen by the pergola.
+Choose **Inside** to see the rooms. To move the outdoor furniture or change the planting, open **Environment** and
+choose [**Edit plot**](roof.md#draw-the-plot).
 
 - The page may reload for the example's demo data. You change your own copy: the example itself never changes, and
   opening it again starts it afresh.

@@ -127,8 +127,17 @@ interface UnderlayOp {
 const OUTLINE_STEPS: Array<PathStep | null> = ['rect', 'split'];
 
 const UPLOAD_WIDTH_M = 12; // until the scale is set, the plan image is assumed to be 12 m wide — a typical apartment
-// The start screen's row of examples (D-111): a designer interior, three apartments of different sizes, a house
-const FEATURED_EXAMPLES: string[] = ['loft', 'studio', 'family', 'altbau', 'house'];
+// Mix interiors and gardens in both rows, including the first pair on a phone.
+const FEATURED_EXAMPLES = [
+  'loft',
+  'pool-villa',
+  'studio',
+  'forest-cabin',
+  'family',
+  'altbau',
+  'courtyard-house',
+  'house',
+];
 // Homes opened from the gallery that are not examples (D-113): their rooms' fingerprints, so playing with one is not taken
 // for your own work (the backup slot below), as with an example. A few dozen at most.
 const PUBLISHED_OPENED = 'home-twin-editor:gallery-opened';
@@ -372,8 +381,8 @@ export function createFlows(
       queueMicrotask(() => writeRoute());
     }
   };
-  const setPage = (p: RoutePage): void => {
-    if (p === 'preview') ed.setLook(true);
+  const setPage = (p: RoutePage, isExample = false): void => {
+    if (p === 'preview') ed.setLook(true, {outside: isExample && !!ed.plan.yard});
     else {
       ed.setLook(false);
       ed.setMode(MODE[p]);
@@ -432,7 +441,7 @@ export function createFlows(
     startHeld?.release();
     startHeld = null;
     // the showcase is Preview only, each home in its light (D-116)
-    setPage(SHOWCASE ? 'preview' : r.page);
+    setPage(SHOWCASE ? 'preview' : r.page, !!x);
     if (SHOWCASE) ed.showcaseLight();
     coverDown();
   }
@@ -869,7 +878,7 @@ export function createFlows(
     ed.step(drawRect(ed.plan), [], ed.aim.photo);
   };
   // ---------- examples (D-062): a click opens the home with its demo HA data ----------
-  // The start screen shows one even row of them (D-111) with their 3D renders (D-113), the main choices above stay first;
+  // The start screen shows a selection with their 3D renders (D-113), the main choices above stay first;
   // “All examples” opens the gallery, a page of its own.
   // Each example has its own lights, sensors and devices: another one than the loaded one — the page reloads with it (main.ts) and opens it
   const exampleInfo = (x: FlowsExample): ExampleInfo => EXAMPLE[x.id] || {name: x.id, kind: 'flat'};
@@ -925,8 +934,7 @@ export function createFlows(
       b.onclick = () => pickExample(x);
       return b;
     };
-    // the row: the chosen ones (a designer interior, apartments of different sizes, a house), filled up with the others in their
-    // order where one is missing, five at most
+    // Fill in from the gallery if a featured home is missing from the build.
     const featured = find(box, '.ex-featured');
     const chosen = FEATURED_EXAMPLES.map(id => examples.find(e => e.id === id)).filter(x => x !== undefined);
     const others = examples.filter(x => !chosen.includes(x));
@@ -1046,6 +1054,8 @@ export function createFlows(
     quiet++;
     try {
       const kept = await keepPrev();
+      // The start screen can still have Preview open behind it, even inside a room of this same example.
+      ed.setLook(false);
       hideStart();
       ed.banner();
       const plan = home.plan;
@@ -1087,7 +1097,7 @@ export function createFlows(
       ed.amend();
       ed.mode.refresh?.();
       ed.fit();
-      setPage(page);
+      setPage(page, home.example);
       // the showcase presents every home in its light (D-116)
       if (SHOWCASE) ed.showcaseLight();
       // a home is most often opened “just to look” — say right away that your own plan is safe

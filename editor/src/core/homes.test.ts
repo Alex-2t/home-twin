@@ -8,6 +8,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HOMES} from '../../demo/homes.ts';
 import {migrate} from './plan.ts';
+import {readPlan} from './plan-file.ts';
+import {facadeItems} from './facade.ts';
+import {insideOutline, thingFits, yardItems} from './yard.ts';
 import {validate, openingCoords, pointIn} from './geometry.ts';
 import {byId, colorsOf} from './catalog.ts';
 import {isHex} from './color.ts';
@@ -74,6 +77,24 @@ const homeAreas = (home: PlanInput): Set<string> =>
 for (const h of HOMES)
   test(h.title, async t => {
     const {HA, DEMO: home}: {HA: DemoHaData; DEMO: PlanInput} = await h.load();
+    if (home.yard)
+      await t.test('the plot, its models and the lights on the house survive opening the file', () => {
+        const plan = readPlan(JSON.stringify(home));
+        const yard = plan.yard;
+        assert.ok(yard && plan.roof);
+        for (const room of plan.rooms) assert.ok(insideOutline(room.polygon, yard.boundary), room.id);
+        const ha = mockHA(HA);
+        const items = yardItems(plan, id => ha.entity(id));
+        assert.equal(items.length, yard.plants.length);
+        for (const item of yard.plants) {
+          assert.ok(thingFits(item, yard.boundary), item.id);
+          assert.ok(!plan.rooms.some(room => pointIn(item.point, room.polygon)), item.id);
+          if (item.entity) assert.ok(ha.entity(item.entity), item.entity);
+        }
+        const lights = facadeItems(plan, id => ha.entity(id));
+        assert.equal(lights.length, home.facadeLights?.length ?? 0);
+        for (const light of lights) assert.ok(light.power?.on, light.id);
+      });
     const floors = floorsOf(home);
     // a home of one floor is checked as it always was; a house of several, floor by floor
     if (floors.length === 1) return checkFloor(t, HA, floors[0].plan, homeAreas(home));

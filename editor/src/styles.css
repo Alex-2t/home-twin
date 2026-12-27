@@ -3846,7 +3846,7 @@ html[data-theme='dark'] .ul-thumb {
   grid-row: span 2;
   margin: 0;
 }
-/* the start screen's examples (D-062): one even row under the main choices (D-111), each a 3D render of the home (D-113) with
+/* the start screen's examples (D-062): a grid under the main choices (D-111), each a 3D render of the home (D-113) with
    its name on one line; “All examples” opens the gallery */
 .examples {
   margin-top: 18px;
@@ -3899,7 +3899,7 @@ html[data-theme='dark'] .ul-thumb {
 }
 .ex-list {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 .ex {
@@ -3996,9 +3996,6 @@ html[data-theme='dark'] .ul-thumb {
   }
   .ex-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .ex-featured .ex:nth-child(n + 5) {
-    display: none;
   }
   /* the top clears the account in the corner (.start-account), which sat over the heading */
   .start {

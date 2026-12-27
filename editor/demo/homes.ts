@@ -1,6 +1,5 @@
-// The ten typical homes (D-030): the reference set the editor is checked on; and three designer
-// interiors (D-062: loft, minimalist, Japandi) that open the start screen's examples.
-// src/core/homes.test.js runs the plan checks on every home; the standalone editor shows them on the start screen as examples (D-062).
+// The typical homes (D-030), designer interiors, two-storey houses and homes with gardens.
+// src/core/homes.test.ts checks every plan the standalone editor offers as an example (D-062).
 // Each module is like typical.ts: export default async () => ({HA, DEMO, DEMO_UNDERLAY}). Made up: nobody's home.
 // The terraced house is its ground floor only; the two-story house has both its floors drawn (D-145).
 import {dress, daylight} from './kit.ts';
@@ -121,5 +120,23 @@ export const HOMES: TypicalHome[] = [
     title: '16. Country house',
     what: 'ground floor: living room with a fireplace, snug, farmhouse kitchen, boot room, pantry, guest toilet; upper floor: primary bedroom with a dressing room and its own bathroom, guest room, teen room, bathroom, landing',
     load: load('homes/country-house', 'classic'),
+  },
+  {
+    id: 'pool-villa',
+    title: '17. Pool villa',
+    what: 'a glazed living room opening onto the pool deck, bedroom, shower room and a solar roof',
+    load: load('homes/pool-villa', 'minimal'),
+  },
+  {
+    id: 'forest-cabin',
+    title: '18. Forest cabin',
+    what: 'a steep gable, fireplace, bedroom, shower room, hot tub and a fire circle among the pines',
+    load: load('homes/forest-cabin', 'scandi'),
+  },
+  {
+    id: 'courtyard-house',
+    title: '19. Courtyard house',
+    what: 'an L-shaped house around a courtyard with a fountain, a pergola and an outdoor kitchen',
+    load: load('homes/courtyard-house', 'warm'),
   },
 ];

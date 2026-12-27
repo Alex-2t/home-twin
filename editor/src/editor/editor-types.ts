@@ -745,7 +745,7 @@ export interface Editor {
   reducedMotion(): boolean;
   /** Preview (D-047): 3D full screen with the home panel. */
   look(): boolean;
-  setLook(on: boolean): void;
+  setLook(on: boolean, options?: {outside?: boolean}): void;
   /** The AI build's review: one view alone, full screen, without the editor's tools; null: the editor as usual. */
   bare(): Pane | null;
   /** right, bottom: px the review's own panel covers. */

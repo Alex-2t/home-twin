@@ -30,6 +30,9 @@ export const EXAMPLE: Record<string, ExampleInfo> = {
   'family-house': {name: N('Modern family house'), kind: 'house', note: N('two floors')},
   'scandi-townhouse': {name: N('Scandinavian townhouse'), kind: 'house', note: N('two floors')},
   'country-house': {name: N('Country house'), kind: 'house', note: N('two floors')},
+  'pool-villa': {name: N('Pool villa'), kind: 'house'},
+  'forest-cabin': {name: N('Forest cabin'), kind: 'house'},
+  'courtyard-house': {name: N('Courtyard house'), kind: 'house'},
 };
 // An example's group as the gallery's filter chips name it (D-113).
 export const GALLERY_KIND: Record<ExampleInfo['kind'], GalleryKind> = {

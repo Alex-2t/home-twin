@@ -3372,14 +3372,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.draw();
   };
   ed.look = () => look;
-  ed.setLook = v => {
+  ed.setLook = (v, {outside = false} = {}) => {
     v = !!v;
     if (v === look) return;
     // the showcase is Preview only
     if (SHOWCASE && !v) return;
     if (lookUI.isPressing()) lookUI.dropPress();
     if (v) {
-      if (ed.modes.lights.guardLeave?.(() => ed.setLook(true))) return;
+      if (ed.modes.lights.guardLeave?.(() => ed.setLook(true, {outside}))) return;
       if (ed.mode.id === 'outside') ed.mode.reset?.();
       ed.cancelDrag?.();
       if (ed.tool !== 'select') ed.setTool('select');
@@ -3418,7 +3418,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       .querySelectorAll<HTMLElement>('.modes [data-mode]')
       .forEach(b => b.classList.toggle('on', !v && b.dataset.mode === ed.mode.id));
     $('look-btn').classList.toggle('on', v);
-    if (v && ed.island?.enabled) {
+    // Garden examples open on the same view of the grounds as their card.
+    if (v && (ed.island?.enabled || outside)) {
       if (hasStoreys(ed.plan)) ed.setWholeHome?.(true);
       ed.setOutsideLook?.(true);
     }

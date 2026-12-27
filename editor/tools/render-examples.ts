@@ -101,9 +101,12 @@ async function renderHome(devTools: DevTools, address: string): Promise<Buffer> 
       `(() => {
         const ed = window.editor?.ed;
         if (!ed?.setBare) return false;
+        // Bare mode leaves Preview. Keep the garden in view for homes that opened outside.
+        const outside = ed.outsideLook?.();
         ed.setBare('3d');
         // a home of several floors is shown whole, its floors stacked
         ed.setWholeHome?.(true);
+        if (outside) ed.setOutsideLook(true);
         ed.showcaseLight();
         ed.view.home();
         return true;

@@ -190,7 +190,10 @@
   "house",
   "family-house",
   "scandi-townhouse",
-  "country-house"
+  "country-house",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Bay curtains": [
   "altbau"
@@ -206,7 +209,10 @@
   "japandi",
   "house",
   "family-house",
-  "scandi-townhouse"
+  "scandi-townhouse",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Bedroom AC": [
   "euro-two",
@@ -292,7 +298,10 @@
   "japandi",
   "house",
   "family-house",
-  "country-house"
+  "country-house",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Bedroom cove light": [
   "minimal"
@@ -306,7 +315,10 @@
   "minimal",
   "japandi",
   "family-house",
-  "scandi-townhouse"
+  "scandi-townhouse",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Bedroom heating": [
   "house"
@@ -341,12 +353,18 @@
  "Bedroom sensor Humidity": [
   "euro-two",
   "old-two",
-  "family"
+  "family",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Bedroom sensor Temperature": [
   "euro-two",
   "old-two",
-  "family"
+  "family",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Bedroom shutter": [
   "house"
@@ -517,7 +535,10 @@
   "studio",
   "one-bed",
   "minimal",
-  "japandi"
+  "japandi",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Dining pendants": [
   "family",
@@ -840,7 +861,10 @@
  "Garden camera": [
   "townhouse",
   "family-house",
-  "country-house"
+  "country-house",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Garden door": [
   "townhouse",
@@ -853,10 +877,14 @@
   "scandi-townhouse"
  ],
  "Garden lights": [
-  "family-house"
+  "family-house",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Garden socket": [
-  "townhouse"
+  "townhouse",
+  "courtyard-house"
  ],
  "Garden string lights": [
   "townhouse"
@@ -1361,14 +1389,17 @@
   "family-house"
  ],
  "Kitchen-dining room": [
-  "scandi-townhouse"
+  "scandi-townhouse",
+  "courtyard-house"
  ],
  "Kitchen-living room": [
   "euro-two",
   "large",
   "loft",
   "minimal",
-  "townhouse"
+  "townhouse",
+  "pool-villa",
+  "forest-cabin"
  ],
  "Landing": [
   "house",
@@ -1511,7 +1542,8 @@
   "house",
   "family-house",
   "scandi-townhouse",
-  "country-house"
+  "country-house",
+  "courtyard-house"
  ],
  "Living room AC": [
   "euro-two",
@@ -1598,7 +1630,10 @@
  "Living room pendant": [
   "studio",
   "family",
-  "scandi-townhouse"
+  "scandi-townhouse",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Living room radiator": [
   "old-two",
@@ -1618,14 +1653,20 @@
   "old-two",
   "family",
   "altbau",
-  "country-house"
+  "country-house",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Living room sensor Temperature": [
   "euro-two",
   "old-two",
   "family",
   "altbau",
-  "country-house"
+  "country-house",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Living room shade 1": [
   "bungalow"
@@ -1702,7 +1743,10 @@
   "altbau",
   "loft",
   "minimal",
-  "japandi"
+  "japandi",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Media wall cove": [
   "japandi"
@@ -2149,18 +2193,30 @@
  ],
  "Shower room": [
   "studio",
-  "house"
+  "house",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Shower room light": [
-  "house"
+  "house",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Shower room sensor Humidity": [
   "studio",
-  "house"
+  "house",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Shower room sensor Temperature": [
   "studio",
-  "house"
+  "house",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Shower room spots": [
   "studio"
@@ -2229,11 +2285,13 @@
  ],
  "Solar inverter Energy": [
   "townhouse",
-  "country-house"
+  "country-house",
+  "pool-villa"
  ],
  "Solar inverter Power": [
   "townhouse",
-  "country-house"
+  "country-house",
+  "pool-villa"
  ],
  "Stair LED strip": [
   "house",
@@ -2435,7 +2493,10 @@
   "one-bed",
   "euro-two",
   "family",
-  "japandi"
+  "japandi",
+  "pool-villa",
+  "forest-cabin",
+  "courtyard-house"
  ],
  "Upper floor": [
   "house",
