@@ -1,4 +1,8 @@
 {
+ "0.10.2": [
+  "La pantalla de inicio de twin.sync.md ahora muestra ocho ejemplos, entre ellos tres casas nuevas con jardín. Prueba «Villa con piscina», «Cabaña en el bosque» y «Casa con patio».",
+  "Las tres se abren en la vista «Exterior» para que puedas explorar primero el jardín. Elige «Interior» para ver las habitaciones amuebladas."
+ ],
  "0.10.1": [
   "En el móvil o la tableta, toca «Entrar». Mueve el joystick de abajo a la izquierda para caminar y desliza otro dedo para mirar alrededor. Cuanto más lo alejes del centro, más rápido caminarás. Suéltalo para parar.",
   "En pantallas táctiles, los botones de «Dar una vuelta» ahora están bajo el nombre de la habitación para dejar espacio a ambos pulgares."

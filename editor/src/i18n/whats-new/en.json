@@ -1,4 +1,8 @@
 {
+ "0.10.2": [
+  "The start screen at twin.sync.md now shows eight examples, including three new homes with gardens. Try Pool villa, Forest cabin and Courtyard house.",
+  "All three open in the Outside view so you can explore the garden first. Choose Inside to see the furnished rooms."
+ ],
  "0.10.1": [
   "On a phone or tablet, tap Step inside. Drag the joystick at the lower left to walk and swipe with another finger to look around. Drag farther to walk faster, and let go to stop.",
   "On touchscreens, the controls for Walk round now sit below the room name, leaving the view free for both thumbs."

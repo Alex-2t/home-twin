@@ -1,4 +1,8 @@
 {
+ "0.10.2": [
+  "Na ekranie startowym twin.sync.md jest teraz osiem przykładów, w tym trzy nowe domy z ogrodem. Zobacz „Willa z basenem”, „Domek w lesie” i „Dom z patio”.",
+  "Wszystkie trzy otwierają się w widoku „Na zewnątrz”, więc możesz najpierw rozejrzeć się po ogrodzie. Wybierz „Wewnątrz”, aby zobaczyć umeblowane pokoje."
+ ],
  "0.10.1": [
   "Na telefonie lub tablecie dotknij „Wejdź do środka”. Przesuwaj joystick w lewym dolnym rogu, aby iść, a drugim palcem przesuwaj widok, aby się rozglądać. Im dalej od środka, tym szybciej idziesz. Puść joystick, aby się zatrzymać.",
   "Na ekranach dotykowych przyciski „Obejdź dom” są teraz pod nazwą pokoju, dzięki czemu w widoku jest miejsce na oba kciuki."
