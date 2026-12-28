@@ -167,10 +167,11 @@ export function bindSeenLamp(plan: LightPlan, light: PlanLight, seen: PlanLight)
 
 // “Auto-place”: lights without a position go by guess, each into the cell of its own area, or where a lamp of the same kind
 // the AI build saw stands there. Returns how many were placed.
-export function autoPlace(plan: LightPlan): number {
+export function autoPlace(plan: LightPlan, include?: (light: PlanLight) => boolean): number {
   let placed = 0;
   // a copy: a light taking a seen lamp's place takes that lamp out of the list
   for (const light of [...plan.lights]) {
+    if (include && !include(light)) continue;
     if (light.placed || light.skip || mountedInGarden(plan, light)) continue;
     const cell = lampCell(plan, light);
     if (!cell) continue;

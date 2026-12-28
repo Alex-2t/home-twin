@@ -1,9 +1,10 @@
+import {roomCeiling} from '../../core/buildings.ts';
 // The “Lights” mode: lamps from Home Assistant land on the plan. Which lamp it is — chandelier, pendant, spots, line, strip, wall light,
 // floor lamp — the user says with one click (the one guessed by name is highlighted); the default place comes from fixtures.ts,
 // then — drag on the plan. The “Lights” wizard step: room by room is highlighted and asked about its lamp without a place.
 import {mountedInGarden} from '../../core/garden-lights.ts';
 import {t, num} from '../../i18n/i18n.ts';
-import {area, dist2, segDist, pointIn, WALL, ceilingOf} from '../../core/geometry.ts';
+import {area, dist2, segDist, pointIn, WALL} from '../../core/geometry.ts';
 import {GRID, setRoomArea, snapLightPoint, stripOnWall} from '../../core/layout.ts';
 import {roomAt, roomById, zoneParts} from '../../core/plan.ts';
 import {
@@ -226,7 +227,7 @@ export function lightsMode(ed: Editor): LightsMode {
       return [-Math.round(Math.max(...ys) * 2), Math.min(...xs), FORM_ORDER[guessForm(L).form]];
     };
     return plan()
-      .lights.filter(light => !mountedInGarden(plan(), light))
+      .lights.filter(light => ed.buildings.light(light) && !mountedInGarden(plan(), light))
       .map((L, i) => ({L, k: key(L), i}))
       .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || a.i - b.i)
       .map(x => x.L);
@@ -260,7 +261,7 @@ export function lightsMode(ed: Editor): LightsMode {
       }
       return;
     }
-    const all = plan().lights.filter(L => !ed.lampWaits(L));
+    const all = plan().lights.filter(L => ed.buildings.light(L) && !ed.lampWaits(L));
     const n = all.filter(L => L.placed && !L.draft).length;
     const k = all.filter(L => !L.placed && L.skip).length;
     const left = all.length - n - k;
@@ -499,7 +500,7 @@ export function lightsMode(ed: Editor): LightsMode {
     const t2 = v().tol() ** 2 * 1.5;
     const sl = find(sel().light);
     const order = (sl ? [sl, ...plan().lights.filter(l => l !== sl)] : plan().lights).filter(
-      L => L.placed && !L.with,
+      L => L.placed && !L.with && ed.buildings.light(L),
     );
     for (const L of order)
       if (!lineForm(formFor(L))) {
@@ -1660,7 +1661,7 @@ export function lightsMode(ed: Editor): LightsMode {
           inp.value = heightInCm();
           return;
         }
-        L.h = +Math.max(0.1, Math.min(ceilingOf(plan()) - 0.1, h)).toFixed(2);
+        L.h = +Math.max(0.1, Math.min(roomCeiling(plan(), L.room) - 0.1, h)).toFixed(2);
         delete L.auto;
         ed.commit();
         blink(L.id);
@@ -1842,7 +1843,7 @@ export function lightsMode(ed: Editor): LightsMode {
       );
     const free = lightsWithNoRoom(
       plan(),
-      plan().lights.filter(light => !mountedInGarden(plan(), light)),
+      plan().lights.filter(light => ed.buildings.light(light) && !mountedInGarden(plan(), light)),
     );
     lines.push(
       el(
@@ -1940,7 +1941,7 @@ export function lightsMode(ed: Editor): LightsMode {
     if (ed.mode !== m) return;
     healStrips();
     wizPlace();
-    const L0 = plan().lights.filter(light => !mountedInGarden(plan(), light));
+    const L0 = plan().lights.filter(light => ed.buildings.light(light) && !mountedInGarden(plan(), light));
     const Lc = L0.filter(L => !ed.lampWaits(L));
     const left = Lc.filter(todo).length;
     const tools = $('tools');
@@ -1957,7 +1958,7 @@ export function lightsMode(ed: Editor): LightsMode {
             .lights.filter(l => l.placed)
             .map(l => l.id),
         );
-        const n = autoPlace(plan());
+        const n = autoPlace(plan(), light => ed.buildings.light(light));
         ed.commit();
         blink(
           ...plan()
@@ -1981,14 +1982,17 @@ export function lightsMode(ed: Editor): LightsMode {
     // another floor's switches and backlights are that floor's (ed.areaHere)
     // (D-147) only the switches that look like lights or are not known: one of another kind is set up in "Devices"
     const relays = (ed.ha.switches?.() || []).filter(
-      w => !L0.some(l => l.entity === w.entity) && ed.areaHere(w.area) && offeredAsLight(plan(), w),
+      w =>
+        !plan().lights.some(l => l.entity === w.entity) && ed.areaHere(w.area) && offeredAsLight(plan(), w),
     );
     // a wall switch's own backlight (switch-light.ts) is no lamp of the plan: it is folded with the other switches, named
     // what it is, and "It's a light" makes a lamp of it (the owner's kids' room: its "Main light" was the panel's glow)
     const backlightEntities = haBacklights(ed.ha);
     const backlights = ed.ha
       .lights()
-      .filter(l => l.backlight && !L0.some(lamp => lamp.entity === l.entity) && ed.areaHere(l.area));
+      .filter(
+        l => l.backlight && !plan().lights.some(lamp => lamp.entity === l.entity) && ed.areaHere(l.area),
+      );
     // In the step a light confirmed has a green check at the end of its row (the owner: the confirmed ones were not told
     // from the rest); one standing by guess (a draft) is the orange row still to check.
     const confirmedMark = (L: PlanLight): string =>
@@ -2172,6 +2176,8 @@ export function lightsMode(ed: Editor): LightsMode {
           body.appendChild(more);
         }
       }
+      if (!found && !q && ed.buildings.active)
+        list.append(el(`<p class="empty">${esc(t('No lights in this building.'))}</p>`));
       if (q && !found) list.append(el(`<p class="empty">${esc(t('Nothing found'))}</p>`));
     }
     // below the list: a fixture comes only from HA — the one you need is missing, add it there (the owner)

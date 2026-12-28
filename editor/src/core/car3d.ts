@@ -5,6 +5,8 @@
 // out of it. The glass house is a second loft set in from the shoulders, narrowing upwards. Lights, the grille, seams and handles
 // are thin patches lying on the body's surface. Sizes come from the item: everything is laid out in shares of its length and height.
 import * as THREE from 'three';
+import type {SwitchPower} from './switches.ts';
+import type {Vec3} from './types.ts';
 import {CAR_COLORS, hexOf} from './catalog.ts';
 
 /** Points [x, y] of a profile or of a section. */
@@ -914,4 +916,73 @@ function wheel(
     bolt.translate(face - s * 0.016, y + Math.cos(a) * hub * 0.76, z + Math.sin(a) * hub * 0.76);
     add(bolt, dark);
   }
+}
+
+// The lead illustrates charging even when the plan has no wallbox. A ground
+// socket, a loop of slack and a plug on the rear quarter move with the car.
+const rubber = new THREE.MeshStandardMaterial({color: 0x19222c, roughness: 0.75});
+const connector = new THREE.MeshStandardMaterial({color: 0xcad5df, metalness: 0.28});
+const current = new THREE.MeshBasicMaterial({color: 0x48ffc9, toneMapped: false});
+const FLOW_PER_SECOND = 0.5;
+
+export function chargingLead(group: THREE.Group, {w, d, h}: CarItem): void {
+  const lead = new THREE.Group();
+  lead.userData.moves = true;
+  lead.visible = false;
+  group.add(lead);
+  const side = w / 2;
+  const rear = -0.31 * d;
+  const port = 0.55 * h;
+  const floorSocket = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(side + 0.25, 0.07, rear - 0.5),
+    new THREE.Vector3(side + 0.24, 0.18, rear - 0.41),
+    new THREE.Vector3(side + 0.2, 0.08, rear - 0.15),
+    new THREE.Vector3(side + 0.23, 0.12, rear),
+    new THREE.Vector3(side + 0.26, port * 0.7, rear + 0.05),
+    new THREE.Vector3(side + 0.17, port, rear),
+  ]);
+  let path = floorSocket;
+  const cable = new THREE.Mesh(new THREE.TubeGeometry(path, 32, 0.025, 8, false), rubber);
+  lead.add(cable);
+  const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.08, 12), rubber);
+  socket.position.set(side + 0.25, 0.04, rear - 0.5);
+  lead.add(socket);
+  const plug = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.066, 0.29, 12), connector);
+  plug.rotation.z = -Math.PI / 2;
+  plug.position.set(side + 0.044, port, rear);
+  lead.add(plug);
+  const lights = Array.from({length: 2}, () => new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), current));
+  lead.add(...lights);
+  let phase = 0;
+  const step = (seconds: number): void => {
+    phase = (phase + seconds * FLOW_PER_SECOND) % 1;
+    lights.forEach((light, i) => path.getPointAt((phase + i / lights.length) % 1, light.position));
+  };
+  step(0);
+  let outlet: Vec3 | undefined;
+  group.userData.setPower = (on: boolean, power?: SwitchPower): void => {
+    lead.visible = on;
+    if (!on) return;
+    const next = power?.charger;
+    if (outlet?.[0] === next?.[0] && outlet?.[1] === next?.[1] && outlet?.[2] === next?.[2]) return;
+    outlet = next;
+    socket.visible = !next;
+    lead.scale.x = next && next[0] < 0 ? -1 : 1;
+    path = floorSocket;
+    if (next) {
+      const [x, y, z] = next;
+      const start = Math.abs(x);
+      path = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(start, y, z),
+        new THREE.Vector3(start, y * 0.45, z),
+        new THREE.Vector3((start + side + 0.21) / 2, 0.16, (rear + z) / 2),
+        new THREE.Vector3(side + 0.23, port * 0.58, rear),
+        new THREE.Vector3(side + 0.17, port, rear),
+      ]);
+    }
+    cable.geometry.dispose();
+    cable.geometry = new THREE.TubeGeometry(path, 32, 0.025, 8, false);
+    step(0);
+  };
+  group.userData.tickPower = step;
 }

@@ -1,0 +1,137 @@
+// One selection for the plan, the 3D and the controls in Environment.
+import {buildingHeight, type Building} from '../core/buildings.ts';
+import {floorAboveBuilding, setBuilding, setBuildingHeight, setBuildingRoof} from '../core/building-edits.ts';
+import {MOST_STOREYS, storeyAsPlan, storeysOf} from '../core/storeys.ts';
+import {num, t} from '../i18n/i18n.ts';
+import {ask, el, esc, find} from './ui.ts';
+import {icon} from './icons.ts';
+import type {Editor} from './editor-types.ts';
+import {buildingName} from './building-picker.ts';
+import {levelName} from './storeys-ui.ts';
+
+const FACADE_COLOURS = ['#ece8e0', '#ddc6ab', '#bc8267', '#9fa58b', '#8599aa', '#515c66', '#363b40'];
+
+export function fillCeilingList(select: HTMLSelectElement, now: number): void {
+  const choices = [2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3, 3.2, 3.5, 4];
+  const heights = [...new Set([...choices, now])].sort((a, b) => a - b);
+  select.replaceChildren(...heights.map(height => new Option(t('{0} m', num(height)), String(height))));
+  select.value = String(now);
+}
+
+export function buildingWalls(
+  ed: Editor,
+  building: Building,
+  section: HTMLDetailsElement,
+  multiple: boolean,
+): HTMLElement {
+  const floor = storeyAsPlan(ed.plan, building.floors[0].id);
+  const height = buildingHeight(building, floor);
+  const colour = building.facade ?? FACADE_COLOURS[0];
+  const box = el(`<div class="roof-panel building-walls"></div>`);
+  section.replaceChildren(
+    el(
+      `<summary>${icon('down', 15)}<b>${esc(t('Walls and floors'))}</b><span><i style="background:${colour}"></i>${esc(t('{0} m', num(height)))}</span></summary>`,
+    ),
+    box,
+  );
+  if (multiple) {
+    const rename = el(
+      `<button type="button" class="building-name soft" title="${esc(t('Rename'))}"><span>${esc(buildingName(building))}</span>${icon('pencil', 15)}</button>`,
+    );
+    rename.onclick = () => {
+      const rect = rename.getBoundingClientRect();
+      ask(rect.left + rect.width / 2, rect.top, t('Name'), buildingName(building), {
+        ok: value => {
+          setBuilding(ed.plan, building, {name: value.trim() || undefined});
+          ed.commit();
+        },
+      });
+    };
+    box.append(rename);
+  }
+  const colorRow = el(
+    `<div class="roof-row"><span class="roof-label">${esc(t('Facade color'))}</span></div>`,
+  );
+  const resetLabel = building.main ? t('Reset') : t('Same as main house');
+  if (building.settings.facade) {
+    const reset = el(`<button type="button" class="building-reset">${esc(resetLabel)}</button>`);
+    reset.onclick = () => {
+      setBuilding(ed.plan, building, {facade: undefined});
+      ed.commit();
+    };
+    colorRow.append(reset);
+  }
+  const palette = el(`<div class="roof-colours"></div>`);
+  const choose = (facade: string): void => {
+    setBuilding(ed.plan, building, {facade});
+    ed.commit();
+  };
+  for (const hex of FACADE_COLOURS) {
+    const on = hex === colour;
+    const button = el(
+      `<button class="sw ${on ? 'on' : ''}" aria-pressed="${on}" aria-label="${hex}" style="background:${hex}"></button>`,
+    );
+    button.onclick = () => choose(hex);
+    palette.append(button);
+  }
+  const own = el(
+    `<label class="sw own ${FACADE_COLOURS.includes(colour) ? '' : 'on'}" title="${esc(t('Custom color'))}"><input type="color" value="${colour}" aria-label="${esc(t('Custom color'))}"></label>`,
+  );
+  const input = find<HTMLInputElement>(own, 'input');
+  input.onchange = () => choose(input.value);
+  palette.append(own);
+  const heightRow = el(
+    `<label class="roof-row"><span>${esc(t('Top floor wall height'))}</span><select></select></label>`,
+  );
+  const select = find<HTMLSelectElement>(heightRow, 'select');
+  fillCeilingList(select, height);
+  select.prepend(new Option(resetLabel, ''));
+  if (building.settings.height === undefined) select.options[0].disabled = true;
+  select.onchange = () => {
+    setBuildingHeight(ed.plan, building, select.value ? Number(select.value) : undefined);
+    ed.commit();
+  };
+  box.append(colorRow, palette, heightRow);
+  const levels = storeysOf(ed.plan);
+  if (levels.length < MOST_STOREYS || levels[0].id !== building.floors[0].id) {
+    const add = el(
+      `<button type="button" class="soft building-add">${icon('plus', 15)}${esc(t('Add a floor'))}</button>`,
+    );
+    add.onclick = () => {
+      const level = building.floors[0].level + 1;
+      const floors = ed.ha.floors?.() ?? [];
+      const next = floorAboveBuilding(
+        ed.plan,
+        building,
+        levelName(level, floors).name,
+        levelName(0, floors).name,
+      );
+      if (!next) {
+        add.replaceWith(
+          el(
+            `<p class="roof-hint" role="alert">${esc(t('Could not fit a new floor above this building.'))}</p>`,
+          ),
+        );
+        return;
+      }
+      ed.changeStoreys(next);
+      ed.floors?.render();
+      ed.fit();
+    };
+    box.append(add);
+  }
+  return section;
+}
+
+export function roofInheritance(ed: Editor, building: Building): HTMLElement {
+  const follows = building.settings.roof === undefined;
+  const label = el(
+    `<label class="building-follow"><input type="checkbox" ${follows ? 'checked' : ''}>${esc(t('Same as main house'))}</label>`,
+  );
+  const check = find<HTMLInputElement>(label, 'input');
+  check.onchange = () => {
+    setBuildingRoof(ed.plan, building, check.checked ? undefined : building.roof);
+    ed.commit();
+  };
+  return label;
+}

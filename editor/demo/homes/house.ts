@@ -296,8 +296,22 @@ const FURNITURE: FurnitureItem[] = [
   FV('ficus', 's14', 'pottedPlant', 0.33, 8.55, 0, 0.45, 0.45, 1.7, 'terracotta'),
   // garage: the emerald electric car, the wallbox, two bikes on the west wall, an oak workbench with a shelf above it by the garden door,
   // graphite shelving, the grill
-  F('g1', 'car', 12.45, 6.75, 0, 1.8, 4.3, 1.45, 'sage'),
-  custom('g2', 'Wallbox', 13.675, 8, 270, 0.25, 0.15, 0.4, 'white', {z: 1}),
+  {
+    ...F('g1', 'car', 12.45, 6.75, 0, 1.8, 4.3, 1.45, 'sage'),
+    vehicle: {
+      home: 'device_tracker.car',
+      battery: 'sensor.car_battery',
+      power: 'sensor.wallbox_power',
+      range: 'sensor.car_distance',
+      remaining: 'sensor.car_duration',
+      control: 'switch.wallbox',
+    },
+  },
+  {
+    ...F('g2', 'wallbox', 13.69, 7.42, 270, 0.44, 0.18, 0.84, 'white'),
+    name: 'Wallbox',
+    displayEntity: 'switch.wallbox',
+  },
   F('g3', 'bicycle', 10.95, 4.55, 0, 0.6, 1.75, 1.05, 'black'),
   F('g4', 'bicycle', 10.95, 7.5, 0, 0.6, 1.75, 1.05, 'terracotta'),
   F('g5', 'workbench', 11.9, 3.35, 180, 1.6, 0.6, 0.9, 'oak'),
@@ -774,6 +788,9 @@ export default async function (): Promise<DemoHomeSource> {
   const HA: DemoHaData = {
     areas: Object.fromEntries([...ROOMS, ...UP_ROOMS].map(r => [r.id, r.short])),
     lights: [...LIGHTS, ...UP_LIGHTS].map(haLight),
+    switches: [
+      {entity: 'switch.wallbox', name: 'Wallbox charging', area: 'garage', power: 'sensor.wallbox_power'},
+    ],
   };
   // Sensors: wall thermostats of the underfloor heating (temperature, humidity) in the living, dining room and kitchen; a CO2 monitor
   // in the study; boiler flow and outdoor temperature are “not room air”; the smart meter, PV inverter and wallbox; a NAS in the network cabinet
@@ -795,7 +812,10 @@ export default async function (): Promise<DemoHomeSource> {
   add('utility', 'smart_meter', 'Smart meter Power', 'power', 'W', 540);
   add('utility', 'pv', 'PV inverter Power', 'power', 'W', 0);
   add('utility', 'pv', 'PV inverter Energy', 'energy', 'kWh', 21410.2, {daily: 8.4, shape: 'day'});
-  add('garage', 'wallbox', 'Wallbox Power', 'power', 'W', 0);
+  add('garage', 'car', 'Battery level', 'battery', '%', 78);
+  add('garage', 'car', 'Driving range', 'distance', 'km', 324);
+  add('garage', 'car', 'Time to full', 'duration', 'min', 80);
+  add('garage', 'wallbox', 'Wallbox Power', 'power', 'W', 7400);
   add('garage', 'wallbox', 'Wallbox Energy', 'energy', 'kWh', 4120.6, {daily: 4.2, shape: 'evening'});
   add('utility', 'washer', 'Washing machine Energy', 'energy', 'kWh', 702.5, {daily: 0.8, shape: 'day'});
   add('kitchen', 'dishwasher', 'Dishwasher Energy', 'energy', 'kWh', 590.3, {daily: 0.9, shape: 'evening'});
@@ -873,7 +893,8 @@ export default async function (): Promise<DemoHomeSource> {
     ['scene.evening', 'Evening', 'living', '2026-11-07T19:00:00Z'],
     ['scene.dinner', 'Dinner', 'dining', '2026-11-07T18:30:00Z'],
     ['script.all_shutters_down', 'All shutters down', null, 'off'],
-    ['switch.wallbox', 'Wallbox charging', 'garage', 'off'],
+    ['device_tracker.car', 'Car at home', 'garage', 'home'],
+    ['switch.wallbox', 'Wallbox charging', 'garage', 'on'],
     ['input_boolean.holiday', 'Holiday mode', null, 'off'],
     ['lock.front_door', 'Front door lock', 'hall', 'locked'],
   ]);

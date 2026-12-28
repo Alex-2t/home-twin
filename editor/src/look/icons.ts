@@ -119,7 +119,11 @@ const shapes: Record<string, string> = {
   fridge: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M6 9.5h12M9 5.5v2M9 12.5v3"/>',
   fish: '<path d="M3 12c2.5-3.5 6-5.5 9.5-5.5 3.7 0 6.5 2.4 8 5.5-1.5 3.1-4.3 5.5-8 5.5C9 17.5 5.5 15.5 3 12Z"/><path d="M3 8.5c1.2 1.2 1.2 5.8 0 7M16.5 11.5v.01"/>',
   plug: '<path d="M12 21.5v-4M9 8V2.5M15 8V2.5"/><path d="M6.5 8h11v4.5a4.5 4.5 0 0 1-4.5 4.5h-2a4.5 4.5 0 0 1-4.5-4.5Z"/>',
+  battery: '<rect x="2" y="6" width="17" height="12" rx="2"/><path d="M22 10v4M6 10v4m4-4v4m4-4v4"/>',
+  monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+  zap: '<path d="M13 2 4 14h7l-1 8 10-13h-8z"/>',
   // A garage door's opener (D-148): a garage with its sectional door. Our own, in this set's style.
+  car: '<path d="m4.4 10 1.9-5a1.5 1.5 0 0 1 1.4-1h8.6a1.5 1.5 0 0 1 1.4 1l1.9 5M2 9l2.4 1h15.2L22 9M5 10l-1.7 2v5.2c0 .6.5 1 1 1h15.4a1 1 0 0 0 1-1V12L19 10M5 18v2m14-2v2M6.4 14H8m8 0h1.6"/>',
   garage: '<path d="M3 20.5V9l9-5.5L21 9v11.5"/><path d="M6.5 20.5v-9h11v9M6.5 14.5h11M6.5 17.5h11"/>',
   // Someone in a room (core/presence.ts): a person. Our own, in this set's style.
   person: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20.5a7 7 0 0 1 14 0"/>',

@@ -7190,7 +7190,9 @@ button.mini-tile:hover:not(:disabled) {
     border: 1px solid rgb(255 255 255 / 40%);
     border-radius: 50%;
     background: rgb(12 16 22 / 36%);
-    box-shadow: inset 0 1px 4px rgb(0 0 0 / 14%), 0 4px 14px rgb(0 0 0 / 16%);
+    box-shadow:
+      inset 0 1px 4px rgb(0 0 0 / 14%),
+      0 4px 14px rgb(0 0 0 / 16%);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     pointer-events: auto;
@@ -7294,4 +7296,261 @@ button.mini-tile:hover:not(:disabled) {
   justify-content: center;
   padding: 0 8px;
   white-space: normal;
+}
+
+.device-dialog [hidden] {
+  display: none;
+}
+.device-dialog {
+  width: min(360px, calc(100vw - 28px));
+  border-color: var(--line);
+  padding: 0 22px 22px;
+}
+.device-dialog header {
+  padding: 16px 0;
+}
+.device-dialog h2 {
+  overflow-wrap: anywhere;
+}
+.device-dialog dl {
+  margin: 10px 0 0;
+}
+.device-dialog dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 10px 0;
+  gap: 14px;
+}
+.device-dialog dl div + div {
+  border-top: 1px solid var(--line);
+}
+.device-dialog dt {
+  color: var(--muted);
+}
+.device-dialog dd {
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.vehicle-battery {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--fill-hi);
+}
+.vehicle-battery i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  border-radius: inherit;
+}
+.device-control {
+  background: var(--primary);
+  color: #fff;
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  padding: 13px;
+  margin-top: 14px;
+  font-weight: 600;
+}
+.device-control:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.device-dialog p:empty {
+  display: none;
+}
+
+@container twin (aspect-ratio<=1/1) or (width<540px) {
+  :host(.edit-preview) .main:not(.model-expanded) .map-card:has(.scene-marker) {
+    height: clamp(270px, min(114cqw, 54cqh), 620px);
+  }
+}
+
+/* A scene marker has a 44 px target. */
+.scene-markers {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+  --marker-active: #6ef1c5;
+  --marker-bg: #15212ff7;
+}
+.scene-marker,
+.marker-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.scene-marker {
+  background: transparent;
+  padding: 0;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  width: max-content;
+  max-width: var(--marker-width);
+  z-index: 1;
+  border-radius: 12px;
+}
+.marker-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 10px;
+  height: 32px;
+  border-radius: 12px;
+  background: var(--marker-bg);
+  color: #fbfdff;
+  border: 1px solid #ffffff38;
+  box-shadow:
+    0 3px 10px #050c1852,
+    0 1px 3px #0003;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.scene-marker[data-kind='area'] .marker-body {
+  height: 36px;
+}
+.scene-marker[data-kind='area'] .marker-body:has(> svg:last-child) {
+  padding-right: 6px;
+}
+.marker-body svg,
+.marker-chooser svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.scene-marker[data-kind='area'] .marker-body > svg:last-child {
+  width: 14px;
+  color: #b9c4d1;
+}
+.marker-name {
+  overflow: hidden;
+  max-width: 10em;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  padding-right: 7px;
+  border-right: 1px solid #ffffff38;
+}
+.marker-reading {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.marker-body .marker-reading {
+  display: block;
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.marker-body .marker-reading svg {
+  vertical-align: -2px;
+  margin-right: 2px;
+}
+.marker-chooser .marker-reading {
+  max-width: 48%;
+  text-align: end;
+}
+.marker-reading svg {
+  fill: currentColor;
+  width: 14px;
+  height: 14px;
+  color: var(--marker-active, var(--green));
+}
+.scene-marker:is(:hover, :focus-visible) .marker-body {
+  border-color: var(--marker-active);
+  box-shadow:
+    0 0 0 2px #69ebc640,
+    0 2px 10px #0006;
+}
+.marker-line {
+  transform-origin: 0 50%;
+  height: 1.5px;
+  color: #fff;
+  background: currentColor;
+  box-shadow: 0 0 2px 1px #0a1727aa;
+}
+.marker-line::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid #0c1a27;
+  border-radius: 50%;
+  background: currentColor;
+}
+.scene-marker:is(:hover, :focus-visible) + .marker-line {
+  color: var(--marker-active);
+}
+.marker-chooser {
+  position: fixed;
+  margin: 0;
+  width: min(270px, calc(100vw - 24px));
+  padding: 0 10px 10px;
+  border-radius: 16px;
+  max-height: calc(100dvh - 20px);
+}
+.marker-chooser::backdrop {
+  backdrop-filter: none;
+  background: #0d172538;
+}
+.marker-chooser header {
+  padding: 3px 0 3px 10px;
+}
+.marker-chooser h2 {
+  font-size: 15px;
+}
+.marker-chooser header button {
+  background: transparent;
+  font-size: 21px;
+}
+.marker-chooser > div button {
+  background: transparent;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  width: 100%;
+  color: var(--ink);
+}
+.marker-chooser > div button:is(:hover, :focus-visible) {
+  background: var(--fill-hi);
+}
+.marker-chooser > div button > span:first-of-type {
+  text-align: left;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.scene-markers [hidden] {
+  display: none;
+}
+@container twin (width < 640px) {
+  .marker-body {
+    font-size: 12px;
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .marker-name {
+    max-width: 6em;
+    padding-right: 5px;
+  }
 }

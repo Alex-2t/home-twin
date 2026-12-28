@@ -2,6 +2,7 @@
 // an invalid structure must not turn into an empty saved plan, and a file of a newer format is refused (NewerPlanError, D-121).
 import {validYard} from './yard.ts';
 import {validFacadeLights} from './facade-spec.ts';
+import {validVehicle} from './vehicle.ts';
 import {validSignal} from './smart-state.ts';
 import {
   isIslandHolidays,
@@ -59,6 +60,17 @@ export function readPlan(text: string): Plan {
   if (typeof p.version === 'number' && p.version > PLAN_VERSION) throw new NewerPlanError(p.version);
   optional(p, 'facadeLights', validFacadeLights);
   optional(p, 'yard', validYard);
+  if (p.buildings !== undefined) {
+    check(isList(p.buildings));
+    for (const building of p.buildings) {
+      check(obj(building) && str(building.floor) && str(building.room));
+      optional(building, 'main', x => typeof x === 'boolean');
+      optional(building, 'name', str);
+      optional(building, 'facade', isHex);
+      optional(building, 'roof', x => obj(x) && str(x.form));
+      ceilingInRange(building.height);
+    }
+  }
   optional(p, 'units', x => x === 'm');
   optional(p, 'id', str);
   optional(p, 'name', x => typeof x === 'string');
@@ -132,6 +144,7 @@ export function readPlan(text: string): Plan {
     optional(f, 'fronts', str); // a kitchen's fronts: one this editor does not know draws plain
     optional(f, 'style', str); // a sofa bed's style: one this editor does not know draws its own look
     optional(f, 'displayEntity', validSignal);
+    optional(f, 'vehicle', validVehicle);
     optional(f, 'printRGB', validPrint);
     optional(f, 'patSpec', obj); // its own pattern: what is not well formed in it is left out when drawn (rugSpecOf)
   }

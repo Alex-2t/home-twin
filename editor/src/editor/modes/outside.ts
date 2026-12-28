@@ -12,11 +12,16 @@
 // it falls set beside them. The solar panels on the roof have a section and a module of their own (solar-editor.ts). As the market's planners that do roofs best (Live Home 3D's roof assistant, Homestyler's "Auto Add
 // Roof", Home Designer's per-wall gables and Dutch gables, SketchUp's Instant Roof).
 
+import {buildingName} from '../building-picker.ts';
+import {buildingWalls, roofInheritance} from '../building-panel.ts';
+import {setBuildingRoof} from '../../core/building-edits.ts';
+import {buildingAt, siteRoof, type Building} from '../../core/buildings.ts';
 import {yardButton} from '../yard-editor.ts';
 import {facadePanel} from '../facade-panel.ts';
 import {N, t} from '../../i18n/i18n.ts';
 import {
   bareRoof,
+  roofKey,
   coveredUsually,
   outdoorPartAt,
   outdoorParts,
@@ -227,7 +232,40 @@ export function outsideMode(ed: Editor): OutsideMode {
     `<details class="env-section" id="roof-section" name="home-twin-finishes"></details>`,
   );
 
-  const roof = (): RoofPlan | null => ed.plan.roof ?? null;
+  const wallsSection = el<HTMLDetailsElement>(
+    '<details class="env-section building-section" name="home-twin-finishes"></details>',
+  );
+  function site(): Building[] {
+    return ed.buildings.all;
+  }
+  function selected(): Building | undefined {
+    return ed.buildings.multiple ? ed.buildings.active : site()[0];
+  }
+  function roof(): RoofPlan | null {
+    const current = selected();
+    if (current) return current.roof;
+    return ed.buildings.multiple ? null : (ed.plan.roof ?? null);
+  }
+  m.buildingChanged = () => {
+    closePop();
+    lighting.section.open = false;
+    if (selected() && !wallsSection.open) roofSection.open = true;
+    if (!ed.sideOpen()) ed.toggleSide();
+    tip.hidden = true;
+    turns = NO_TURNS;
+    turnsKey = '';
+    turnsAskedFor = '';
+  };
+  function otherBuilding(point: Point): Building | undefined {
+    const all = site();
+    if (all.length < 2) return;
+    const building = buildingAt(all, point);
+    if (building && (building.key !== selected()?.key || !ed.sideOpen())) return building;
+  }
+  function activeShapes(): RoofShape[] {
+    const key = selected()?.key;
+    return currentShapes().filter(shape => !shape.building || shape.building.key === key);
+  }
 
   const drawAgain = (): void => ed.update();
 
@@ -236,12 +274,12 @@ export function outsideMode(ed: Editor): OutsideMode {
    * out in the background (core/roof-skeleton.ts), the shapes drawn stay as they were, and are worked out again once it comes.
    */
   function currentShapes(): RoofShape[] {
-    const plan = roof();
+    const plan = siteRoof(ed.plan);
     const skeletonOf = skeletonFor(plan);
     if (!plan || !skeletonOf) return [];
-    const key = JSON.stringify([bareRoof(plan), ed.plan.rooms, ed.plan.wall, ed.plan.storey?.id]);
+    const key = roofKey(ed.plan, plan) + (selected()?.key ?? '');
     if (key === shapesKey) return shapes;
-    const worked = roofShapes(ed.plan, plan, skeletonOf);
+    const worked = roofShapes(ed.plan, plan, skeletonOf, site());
     if (skeletonsPending()) {
       onSkeletonsCome(drawAgain);
       return shapes;
@@ -255,6 +293,7 @@ export function outsideMode(ed: Editor): OutsideMode {
   const solar = createSolarEditor({
     ed,
     shapes: currentShapes,
+    addTo: activeShapes,
     isIn3d: () => is3dOurs(),
   });
   m.chosenSolar = () => solar.chosen();
@@ -263,7 +302,7 @@ export function outsideMode(ed: Editor): OutsideMode {
   const turnsNow = (): RoofTurns => (turnsKey === shapesKey ? turns : NO_TURNS);
 
   /** Whether the panel has the button that turns the ridge, and whether it is pressed, in short. */
-  const turnState = (): string => `${!!turns.across} ${turns.isAcross}`;
+  const turnState = (): string => `${!!turnsNow().across} ${turnsNow().isAcross}`;
 
   /**
    * Works out what can be turned, after the roof itself is drawn: each choice is a roof built and looked at, so its outlines
@@ -281,7 +320,9 @@ export function outsideMode(ed: Editor): OutsideMode {
       onSkeletonsCome(workOutTurns);
       return;
     }
-    const worked = needsSkeleton(plan) ? roofTurns(ed.plan, bareRoof(plan), skeletonOf) : NO_TURNS;
+    const worked = needsSkeleton(plan)
+      ? roofTurns(ed.plan, bareRoof(plan), skeletonOf, selected())
+      : NO_TURNS;
     if (skeletonsPending()) {
       onSkeletonsCome(workOutTurns);
       return;
@@ -296,7 +337,7 @@ export function outsideMode(ed: Editor): OutsideMode {
   function change(patch: Partial<RoofPlan>): void {
     const plan = roof();
     if (!plan) return;
-    ed.plan.roof = {...plan, ...patch};
+    setBuildingRoof(ed.plan, selected(), {...plan, ...patch});
     ed.commit();
     m.refresh();
   }
@@ -340,7 +381,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     if (plan?.form === form) return;
     if (!plan) {
       ed.versions.mark('before', 'roof');
-      ed.plan.roof = {form};
+      setBuildingRoof(ed.plan, selected(), {form});
       ed.commit();
       m.refresh();
     } else {
@@ -441,7 +482,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     const screen = ed.v.S(point);
     let best: RoofEdge | null = null;
     let nearest = EDGE_REACH;
-    const edges = currentShapes().flatMap(shape =>
+    const edges = activeShapes().flatMap(shape =>
       shape.edges.filter(edge => plan.form === 'shed' || edge.canGable),
     );
     for (const edge of [...edges, ...turnsNow().walls.map(choice => choice.edge)]) {
@@ -458,7 +499,7 @@ export function outsideMode(ed: Editor): OutsideMode {
   function partAt(point: Point): OutdoorPart | null {
     const plan = roof();
     if (!plan) return null;
-    return outdoorParts(ed.plan, plan).find(part => pointIn(point, part.room.polygon)) ?? null;
+    return outdoorParts(ed.plan, plan, selected()).find(part => pointIn(point, part.room.polygon)) ?? null;
   }
 
   /** What an outdoor room has over it now. */
@@ -489,7 +530,7 @@ export function outsideMode(ed: Editor): OutsideMode {
   /** The outdoor room as it is now, after a change of its roof. */
   function partAgain(key: string): OutdoorPart | null {
     const plan = roof();
-    return (plan && outdoorParts(ed.plan, plan).find(part => part.key === key)) ?? null;
+    return (plan && outdoorParts(ed.plan, plan, selected()).find(part => part.key === key)) ?? null;
   }
 
   /**
@@ -589,6 +630,11 @@ export function outsideMode(ed: Editor): OutsideMode {
   }
 
   m.down = (event, point) => {
+    const building = otherBuilding(point);
+    if (building) {
+      ed.setBuilding(building.key);
+      return true;
+    }
     if (solar.down(event, point)) return true;
     const edge = edgeAt(point);
     if (edge) {
@@ -608,7 +654,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     const edge = isOnPanels ? null : edgeAt(point);
     const part = isOnPanels || edge ? null : partAt(point);
     const partKey = part?.key ?? null;
-    ed.v.cv.style.cursor = isOnPanels ? 'grab' : edge || part ? 'pointer' : '';
+    ed.v.cv.style.cursor = isOnPanels ? 'grab' : edge || part || otherBuilding(point) ? 'pointer' : '';
     if (edge === hovered && partKey === hoveredPart) return;
     hovered = edge;
     hoveredPart = partKey;
@@ -624,7 +670,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     if (lighting.section.open) return nothing;
     const plan = roof();
     if (!plan || !is3dOurs()) return nothing;
-    const parts = outdoorParts(ed.plan, plan);
+    const parts = outdoorParts(ed.plan, plan, selected());
     if (!parts.length && !plan.solar?.blocks.length) return nothing;
     const hit = ed.view.pick(x, y);
     if (!hit) return nothing;
@@ -657,7 +703,7 @@ export function outsideMode(ed: Editor): OutsideMode {
   const invites = createRoofInvites({
     view: () => ed.view,
     isShown: () => !lighting.section.open && !!roof() && is3dOurs() && ed.role('3d') !== 'win',
-    parts: () => outdoorParts(ed.plan, roof() ?? {form: 'flat'}),
+    parts: () => outdoorParts(ed.plan, roof() ?? {form: 'flat'}, selected()),
     isOffered,
     choose: part => chooseRoomRoof(part, ...besideIn3d(part)),
   });
@@ -665,6 +711,14 @@ export function outsideMode(ed: Editor): OutsideMode {
   m.lightingOpen = () => lighting.section.open;
   const taps = modelTaps((x, y) => {
     if (lighting.tap(x, y)) return;
+    if (!lighting.section.open && site().length > 1) {
+      const hit = ed.view.pick(x, y);
+      const building = hit && (otherBuilding(hit.p) ?? otherBuilding(hit.inside));
+      if (building) {
+        ed.setBuilding(building.key);
+        return;
+      }
+    }
     const {block, part} = underIn3d(x, y);
     solar.tap3d(block);
     if (part) chooseRoomRoof(part, ...besideIn3d(part));
@@ -696,15 +750,23 @@ export function outsideMode(ed: Editor): OutsideMode {
   function hoverIn3d(): void {
     mouseFrame = 0;
     const {block, part} = mouse ? underIn3d(mouse.clientX, mouse.clientY) : {block: null, part: null};
+    const hit =
+      mouse &&
+      !part &&
+      !block &&
+      !lighting.section.open &&
+      site().length > 1 &&
+      ed.view.pick(mouse.clientX, mouse.clientY);
+    const building = hit && (otherBuilding(hit.p) ?? otherBuilding(hit.inside));
     const canvas = ed.view.renderer?.domElement;
     if (canvas && block) canvas.style.cursor = block.index === solar.chosen() ? 'move' : 'pointer';
-    else if (canvas && part) canvas.style.cursor = 'pointer';
+    else if (canvas && (part || building)) canvas.style.cursor = 'pointer';
     else if (canvas && hasCursor) canvas.style.cursor = 'grab'; // the view's own (scene.ts)
-    hasCursor = !!block || !!part;
-    tip.hidden = !part;
-    if (mouse && part) {
+    hasCursor = !!block || !!part || !!building;
+    tip.hidden = !part && !building;
+    if (mouse && (part || building)) {
       if (!tip.isConnected) document.body.append(tip);
-      tip.textContent = t('Choose its roof');
+      tip.textContent = building ? buildingName(building) : t('Choose its roof');
       tip.style.left = `${mouse.clientX}px`;
       tip.style.top = `${mouse.clientY}px`;
     }
@@ -753,6 +815,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     // the roof stands on the top floor: the plan shows that one, and the 3D the whole home from outside
     const top = topFloor(ed);
     if (top && top !== shownStorey(ed.plan).id) ed.showStorey(top);
+    if (ed.buildings.active) m.buildingChanged();
     ed.syncEnvironment();
     fetchSkeleton();
     invites.start();
@@ -768,7 +831,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     }
     const g = ed.v.ctx;
     const plan = roof();
-    if (!plan) return;
+    if (!siteRoof(ed.plan)) return;
     const v = ed.v;
     const line = (a: Point, b: Point): void => {
       const [ax, ay] = v.S(a);
@@ -800,11 +863,17 @@ export function outsideMode(ed: Editor): OutsideMode {
     }
     // the ends' names, over the solar panels
     const ends: Array<[label: string, x: number, y: number]> = [];
+    const active = selected();
+    const first = shapesDrawn.find(shape => !shape.building || shape.building.key === active?.key);
     for (const shape of shapesDrawn) {
+      const focused = !active || !shape.building || shape.building.key === active.key;
+      g.globalAlpha = focused ? 1 : 0.48;
       // the roof seen from above, as a roof plan: each slope in the covering's colour, lit from the top left (the slopes
       // facing it lighter), so its shape reads at a glance; the walls under it show faintly through
       // (a dark covering lifted towards grey, or a slate or metal roof would vanish on the dark plan)
-      const colour = planColour(shape.canopy?.look ?? plan);
+      const look = shape.canopy?.look ?? shape.building?.look ?? plan;
+      if (!look) continue;
+      const colour = planColour(look);
       const [red, green, blue] = rgbOf(colour).map(value => value * 0.7 + 150 * 0.3);
       for (const plane of shape.planes) {
         const down = [-plane.up[0], -plane.up[1]];
@@ -831,7 +900,9 @@ export function outsideMode(ed: Editor): OutsideMode {
       if (shape.canopy) downArrow(shape);
       // the walls a press changes: an end that is not a plain hip (or a shed's low wall) bold, the others a thin dash; the one
       // under the pointer lit
-      const turnable = shape === shapesDrawn[0] ? turnsNow().walls.map(choice => choice.edge) : [];
+      g.globalAlpha = 1;
+      if (!focused || !plan) continue;
+      const turnable = shape === first ? turnsNow().walls.map(choice => choice.edge) : [];
       for (const edge of [...shape.edges, ...turnable]) {
         const marked =
           edge.role === 'gable' || edge.role === 'halfHip' || edge.role === 'dutch' || edge.role === 'low';
@@ -862,7 +933,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     solar.draw();
     for (const [label, x, y] of ends) chip(label, x, y, pal.acc);
     // the outdoor rooms: one left open outlined and named so, the one under the pointer lit with what a press does
-    for (const part of outdoorParts(ed.plan, plan)) {
+    for (const part of plan ? outdoorParts(ed.plan, plan, selected()) : []) {
       const lit = hoveredPart === part.key;
       const isRoofed = part.covered || !!part.own;
       if (isRoofed && !lit) continue;
@@ -925,7 +996,7 @@ export function outsideMode(ed: Editor): OutsideMode {
 
   /** Every part of the roof stands on a square: a hip roof there comes to a point. */
   function pyramid(): boolean {
-    const all = currentShapes().filter(shape => !shape.canopy);
+    const all = activeShapes().filter(shape => !shape.canopy);
     if (!all.length) return false;
     return all.every(shape => {
       const ring = shape.outline[0];
@@ -950,7 +1021,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     if (ed.mode !== m) return;
     const side = $('side-body');
     // made again under the same press (a colour picked, a group of panels chosen): the panel stays where it was scrolled to
-    const scroll = side.contains(roofSection) ? side.scrollTop : 0;
+    const scroll = side.contains(roofSection) || side.contains(lighting.section) ? side.scrollTop : 0;
     fillSide(side);
     side.scrollTop = scroll;
   };
@@ -961,11 +1032,19 @@ export function outsideMode(ed: Editor): OutsideMode {
     $('tools').innerHTML = '';
     side.innerHTML = '';
     ed.sideHead(t('Environment'));
-    if (ed.environment) {
-      side.append(ed.environment.panel);
-      ed.environment.sync();
+    const building = selected();
+    const multiple = ed.buildings.multiple;
+    if (!ed.buildings.active) {
+      if (ed.environment) {
+        side.append(ed.environment.panel);
+        ed.environment.sync();
+      }
+      side.append(yardButton(ed), lighting.section);
+      lighting.refresh();
     }
     ed.syncEnvironment();
+    // The whole plot has no single roof to edit. Selecting one on either canvas opens its settings.
+    if (multiple && !building) return;
     const box = el(`<div class="roof-panel"></div>`);
     const formLabel = plan ? roofName(plan) : undefined;
     roofSection.replaceChildren(
@@ -978,8 +1057,11 @@ export function outsideMode(ed: Editor): OutsideMode {
       find(roofSection, 'summary'),
       t('The roof is shared by all dashboards. Select a floor to see inside.'),
     );
-    side.append(yardButton(ed), lighting.section, roofSection);
-    lighting.refresh();
+    if (building) {
+      side.append(buildingWalls(ed, building, wallsSection, multiple));
+      if (!building.main) box.append(roofInheritance(ed, building));
+    }
+    side.append(roofSection);
     box.append(el(`<small class="roof-shared">${esc(t('The roof is shared by all dashboards.'))}</small>`));
     // the form, each with its picture; with no roof yet, picking one puts it on
     const forms = el(`<div class="roof-forms"></div>`);
@@ -1013,7 +1095,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     }
     // the ridge turned across the house, where it can be
     turnShown = turnState();
-    if (plan?.form === 'gable' && turns.across) {
+    if (plan?.form === 'gable' && turnsNow().across) {
       const turn = el(
         `<button class="roof-turn ${turns.isAcross ? 'on' : ''}" aria-pressed="${turns.isAcross}">${icon('rotate', 18)}<span>${esc(t('Rotate 90°'))}</span></button>`,
       );
@@ -1027,7 +1109,7 @@ export function outsideMode(ed: Editor): OutsideMode {
       box.append(el(`<p class="roof-hint">${esc(t('Pick a form: the roof follows the walls.'))}</p>`));
       return;
     }
-    const outdoor = outdoorParts(ed.plan, plan);
+    const outdoor = outdoorParts(ed.plan, plan, selected());
     if (outdoor.length) {
       const rooms = el(`<div class="roof-rooms"></div>`);
       rooms.append(...roomRows(outdoor));
@@ -1145,7 +1227,7 @@ export function outsideMode(ed: Editor): OutsideMode {
     const remove = el(`<button class="roof-remove">${esc(t('Remove the roof'))}</button>`);
     remove.onclick = () => {
       ed.versions.mark('before', 'roof');
-      delete ed.plan.roof;
+      setBuildingRoof(ed.plan, selected(), null);
       ed.commit();
       m.refresh();
     };

@@ -351,7 +351,7 @@ export interface SceneView {
    */
   focus(
     poly: Outline | null | undefined,
-    options?: {pad?: number; readings?: RoomReadingsAt},
+    options?: {pad?: number; readings?: RoomReadingsAt; bounds?: [number, number]},
   ): ViewAngle | undefined;
   /**
    * The floors under the one shown, of a home of several (D-145): each a closed block of its outer walls, windows and slab,
@@ -379,7 +379,13 @@ export interface SceneView {
   ): void;
   setFurniture(items: Item3d[], selected?: string | null): void;
   /** The plan's lights; ceiling: how high its ceiling is (pendants hang from it), none: the usual walls. */
-  setLights(list: PlanLight[], rooms: Room[], ceiling?: number, otherFloors?: Storey[]): void;
+  setLights(
+    list: PlanLight[],
+    rooms: Room[],
+    ceiling?: number,
+    otherFloors?: Storey[],
+    heights?: Map<string, number>,
+  ): void;
   /** Keeps each lamp's light inside its room; the time it took, ms. */
   applyMask(rooms: Room[]): number;
   setLightOn(id: string, on: boolean | undefined): void;
@@ -484,6 +490,8 @@ export interface LowerStorey {
    */
   whole?: {
     id: string;
+    /** Only the detached one-storey buildings, open beside the selected floor. */
+    detached?: boolean;
     rooms: Room[];
     items: Item3d[];
     /** How each of `openings` looks as a door, as `set` takes it for the floor shown. */
@@ -1509,6 +1517,30 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     AOU,
     true,
   );
+  const facadePaint = new Map<string, THREE.MeshStandardMaterial>();
+  function exterior(band: WallBand, fallback = facadeMat): THREE.MeshStandardMaterial {
+    if (!band.facade) return fallback;
+    let paint = facadePaint.get(band.facade);
+    if (!paint) {
+      paint = withAO(new THREE.MeshStandardMaterial({color: band.facade, roughness: 0.95}), AOU, true);
+      paint.userData.facade = true;
+      facadePaint.set(band.facade, paint);
+    }
+    return paint;
+  }
+  function wallMaterials(band: WallBand): THREE.Material[] {
+    const paint = exterior(band);
+    return [band.last ? capMat : paint, paint];
+  }
+  function ceilingAt(walls: WallPlan, point: Point): number {
+    return (
+      walls.ceilings?.find(piece =>
+        piece.footprint.some(
+          ([outer, ...holes]) => pointIn(point, outer) && !holes.some(hole => pointIn(point, hole)),
+        ),
+      )?.height ?? walls.height
+    );
+  }
   const capMat = new THREE.MeshStandardMaterial({color: buildingColors.cap, roughness: 0.8});
   const slabMat = new THREE.MeshStandardMaterial({color: buildingColors.slab, roughness: 0.9});
   // The floors under the one shown (D-145): plain outer walls a shade quieter than the floor shown, windows as dark panes.
@@ -1821,7 +1853,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (below.children.length) {
       box.union(new THREE.Box3().setFromObject(below));
       // the whole home seen at once fits every floor, and so does the home seen from outside: its ground floor was cut off
-      if (!wholeBelow && !outsideView) box.min.y = Math.max(box.min.y, -STOREY_SLAB - BELOW_IN_FIT);
+      if (!wholeFloors.size && !outsideView) box.min.y = Math.max(box.min.y, -STOREY_SLAB - BELOW_IN_FIT);
     }
     // the home seen from outside fits its roof too, lifted or not: its ridge went past the view's edge
     if (homeRoof && outsideView) box.union(new THREE.Box3().setFromObject(homeRoof));
@@ -1969,7 +2001,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     wingCeilings = [];
     belowItems = [];
     belowFloors.clear();
-    wholeBelow = list.some(storey => storey.whole);
+    // A detached building is visible on an ordinary floor view, which keeps its saved camera.
+    wholeBelow = list.some(storey => storey.whole && !storey.whole.detached);
     floorsApart = list.some(storey => storey.whole?.apart);
     let lowest = 0;
     for (const storey of list) {
@@ -1985,7 +2018,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         }
         dressedStorey(group, storey, storey.whole);
         // stacked, a floor lies under the ones over it: its rooms are hidden from above
-        wholeFloors.set(storey.whole.id, {group, rooms: storey.whole.rooms, covered: !apart});
+        wholeFloors.set(storey.whole.id, {
+          group,
+          rooms: storey.whole.rooms,
+          covered: !apart && !storey.whole.detached,
+        });
         if (storey.under) wellsUp = storey.stairs.map(item => itemOutline(item).pts);
         if (storey.under && !apart) stairsBelow = {stairs: storey.stairs, y: storey.y};
         below.add(group);
@@ -2005,7 +2042,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       const wells = storey.stairs.map(item => itemOutline(item).pts);
       add(prism(walls.footprint, -STOREY_SLAB, 0), slabMat);
       for (const side of walls.sides)
-        for (const band of side.bands) add(prism(band.mp, band.bottom, band.top), belowWallMat);
+        for (const band of side.bands)
+          add(prism(band.mp, band.bottom, band.top), exterior(band, belowWallMat));
       // its ceiling, up to the slab of the floor over it (the same material: where they meet nothing flickers), open over its
       // staircases and over its rooms open to the sky with their railings
       const outdoor = storey.outdoor;
@@ -2015,10 +2053,18 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
             ...(walls.rails || []).flatMap(band => band.mp),
           ])
         : cutWells(walls.footprint, wells);
-      const underFloors = openedTo(ceiling, storey.wing ?? []);
+      let remaining = ceiling;
+      for (const part of walls.ceilings ?? []) {
+        const rest = openedTo(remaining, part.footprint);
+        const own = openedTo(remaining, rest);
+        const mesh = add(prism(own, part.height, part.height + STOREY_SLAB), slabMat);
+        if (mesh) wingCeilings.push({mesh, bottom: part.height});
+        remaining = rest;
+      }
+      const underFloors = openedTo(remaining, storey.wing ?? []);
       add(prism(underFloors, walls.height, walls.height + STOREY_SLAB), slabMat);
       if (storey.wing) {
-        const overWing = openedTo(ceiling, underFloors);
+        const overWing = openedTo(remaining, underFloors);
         const mesh = add(prism(overWing, walls.height, walls.height + STOREY_SLAB), slabMat);
         if (mesh) wingCeilings.push({mesh, bottom: walls.height});
       }
@@ -2184,8 +2230,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       group.add(grp);
       facades.set(s.id, grp);
       belowSides.push({grp, out: OUT[s.id]});
-      for (const b of s.bands)
-        markWallBand(add(prism(b.mp, b.bottom, b.top), [b.last ? capMat : facadeMat, facadeMat], grp));
+      for (const b of s.bands) markWallBand(add(prism(b.mp, b.bottom, b.top), wallMaterials(b), grp));
     }
     const facadeOf = (index: number): THREE.Group | undefined => {
       const side = walls.openingSide[index];
@@ -2226,7 +2271,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     };
     moving.sashes.rebuild(surroundings);
     moving.leaves.rebuild(surroundings);
-    moving.garages.rebuild(surroundings, walls.height);
+    moving.garages.rebuild(surroundings, point => ceilingAt(walls, point));
     for (const item of standing) {
       const object = placedBelow(item);
       object.userData.storeyWalls = walls;
@@ -2360,8 +2405,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       model.add(grp);
       sides.push({id: s.id, grp, out: OUT[s.id]});
       sideGroup[s.id] = grp;
-      for (const b of s.bands)
-        markWallBand(add(prism(b.mp, b.bottom, b.top), [b.last ? capMat : facadeMat, facadeMat], grp));
+      for (const b of s.bands) markWallBand(add(prism(b.mp, b.bottom, b.top), wallMaterials(b), grp));
     }
     // The sun's shell (WINDOW_SUN): a ceiling over each room under a roof (not one open to the sky, with a railing), and the
     // exterior walls again, never hidden as the view turns.
@@ -2379,7 +2423,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       if (r.solid || (r.rail ?? []).some(height => (height ?? 0) > 0)) continue;
       const ceiling = new THREE.ShapeGeometry(toShapes(floorShape(roomList, r)));
       ceiling.rotateX(-Math.PI / 2);
-      ceiling.translate(0, plan2d.height, 0);
+      ceiling.translate(0, ceilingAt(plan2d, r.polygon[0]), 0);
       shadowOnly(ceiling);
     }
     for (const s of plan2d.sides) for (const b of s.bands) shadowOnly(prism(b.mp, b.bottom, b.top));
@@ -2453,7 +2497,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     };
     leaves.rebuild(surroundings);
     sashes.rebuild(surroundings);
-    garages.rebuild(surroundings, plan2d.height);
+    garages.rebuild(surroundings, point => ceilingAt(plan2d, point));
     scene.add(model);
     bakeShade(plan2d);
     bakeWalls(roomList);
@@ -2849,6 +2893,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     form: LightForm,
     mat: THREE.MeshStandardMaterial,
     poly: Outline | undefined,
+    lightsCeiling: number,
   ): LampMesh[] {
     const out: LampMesh[] = [];
     // The fitting's own colour (L.body) on everything of it that does not glow; none: the shared materials as drawn.
@@ -3567,9 +3612,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     fixtures.add(m);
     return m;
   }
-  function setLights(list: PlanLight[], rooms: Room[], ceiling = WALL.height, otherFloors?: Storey[]): void {
+  function setLights(
+    list: PlanLight[],
+    rooms: Room[],
+    ceiling = WALL.height,
+    otherFloors?: Storey[],
+    heights?: Map<string, number>,
+  ): void {
     reserve = otherFloors?.length ? floorLightReserve(otherFloors) : undefined;
-    lightsCeiling = ceiling;
     lightsNow = list;
     floorChanged('lights', JSON.stringify(list.map(light => [light.form, light.opt, light.points])));
     const was = new Map(devs.map(d => [d.L.id, d.solo]));
@@ -3589,7 +3639,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const L0 of list) {
       const drawnBefore = fixtures.children.length;
       try {
-        addLamp(L0, list, rooms, was);
+        addLamp(L0, list, rooms, was, heights?.get(L0.room ?? '') ?? ceiling);
       } catch (error) {
         for (const o of fixtures.children.slice(drawnBefore)) {
           fixtures.remove(o);
@@ -3641,7 +3691,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (dev.garden) dev.garden.level = power?.level ?? 1;
   }
   // One lamp in the 3D: its fitting, its glow and its light sources (taken from the fixed set by lightsAdopted).
-  function addLamp(L0: PlanLight, list: PlanLight[], rooms: Room[], was: Map<string, number>): void {
+  function addLamp(
+    L0: PlanLight,
+    list: PlanLight[],
+    rooms: Room[],
+    was: Map<string, number>,
+    lightsCeiling: number,
+  ): void {
     const host = L0.with && list.find(x => x.id === L0.with);
     const own = host ? {...host, id: L0.id, on: L0.on, color: L0.color} : L0;
     const r = rooms.find(r => r.id === own.room);
@@ -3662,7 +3718,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     });
     // cloth or glass round a lamp, large enough to be looked at; a strip and a spot are the light itself
     mat.userData.shade = !lineForm(form) && form !== 'spots';
-    const meshes = fixtureMeshes(L, form, mat, r.polygon);
+    const meshes = fixtureMeshes(L, form, mat, r.polygon, lightsCeiling);
     meshes.forEach(m => {
       // whose fitting it is (lampShown)
       m.userData.lamp = L0.id;
@@ -4195,7 +4251,6 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   const labels = new Map<string, SensorLabel>();
   let plan2dNow: WallPlan | null = null;
   // The ceiling the lights were set under (setLights): a pendant's cord and canopy reach it.
-  let lightsCeiling = WALL.height;
   const LPX = 360;
   const LFONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
   const INK = {
@@ -4493,11 +4548,11 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     userMoved = m;
     onMoved?.(m);
   };
-  let onHandled: (() => void) | null = null;
+  const handledListeners: (() => void)[] = [];
   const movedByHand = (): void => {
     if (closeUp) closeUp.touched = true;
     setMoved(true);
-    onHandled?.();
+    for (const listener of handledListeners) listener();
   };
   // Fit the model by its on-screen silhouette: frame corners are converted to camera space, center and scale come from them.
   let lastBox: THREE.Box3 | null = null;
@@ -4786,7 +4841,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // pad is the margin around the room: 2.2 in the editor (neighbors visible), 1.25 in Preview, tight, as in the 3d_floor card
   function focus(
     poly: Outline | null | undefined,
-    {pad = 2.2, readings}: {pad?: number; readings?: RoomReadingsAt} = {},
+    {pad = 2.2, readings, bounds}: {pad?: number; readings?: RoomReadingsAt; bounds?: [number, number]} = {},
   ): ViewAngle | undefined {
     if (!model) return;
     closeUp = null;
@@ -4800,12 +4855,17 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       }
     }
     const box = poly?.length ? roomBox(poly) : whole;
-    const view: ViewAngle = poly?.length
-      ? bestView(poly, readings)
-      : landscapeInterior && landscapeView
-        ? {theta: floorsApart ? 0.1 : landscapeView.theta, phi: 0.68, score: 1}
-        : {theta: home.theta, phi: home.phi, score: 1};
-    startFlight(aimedAt(box, view, poly ? {pad, height: 0.6} : {height: 0.8}));
+    // A detached building can end several storeys below the exterior view's origin.
+    if (bounds) [box.min.y, box.max.y] = bounds;
+    const view: ViewAngle = bounds
+      ? {theta: viewAimedAt().theta, phi: 0.98, score: 1}
+      : poly?.length
+        ? bestView(poly, readings)
+        : landscapeInterior && landscapeView
+          ? {theta: floorsApart ? 0.1 : landscapeView.theta, phi: 0.68, score: 1}
+          : {theta: home.theta, phi: home.phi, score: 1};
+    const height = bounds ? (bounds[0] + bounds[1]) / 2 : 0.6;
+    startFlight(aimedAt(box, view, poly ? {pad, height} : {height: 0.8}));
     if (poly)
       setMoved(true); // own view: rebuilding the walls will not reset it
     else {
@@ -5859,6 +5919,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     lot?.dispose();
     inside.dispose();
     insideLight.dispose();
+    for (const paint of facadePaint.values()) paint.dispose();
     slides.dispose();
     lensGlow.dispose();
     mirrors.forget();
@@ -6173,7 +6234,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     things: () => ({
       roots: [...(model ? [model] : []), furn, inside.level.group],
       skip: object => object === sunShell || object.userData.lampTwin === true,
-      isWall: material => material === wallMat || material === facadeMat,
+      isWall: material => material === wallMat || material === facadeMat || material.userData.facade === true,
     }),
     lights: () => [
       ...Object.values(pool)
@@ -6703,7 +6764,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       onMoved = f;
     },
     onHandled: (listener: () => void) => {
-      onHandled = listener;
+      handledListeners.push(listener);
     },
     moved: () => userMoved,
     spin,
@@ -6782,6 +6843,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     'isClose',
     'ownView',
     'onMoved',
+    'onHandled',
     'moved',
     'lightCount',
     'aoMs',

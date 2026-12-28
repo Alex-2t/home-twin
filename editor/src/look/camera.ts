@@ -132,7 +132,7 @@ export function openCameraPreview(
   host: ShadowRoot,
   name: string | null | undefined,
 ): (() => void) | undefined {
-  if (host.querySelector('.camera-dialog')) return;
+  if (host.querySelector('.camera-dialog[open]')) return;
   const esc = (s: unknown): string => {
     const entities: Record<string, string> = {
       '&': '&amp;',

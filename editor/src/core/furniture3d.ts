@@ -37,7 +37,7 @@ import {runShape} from './runs.ts';
 import {rugPatternTexture, rugSpecOf} from './rug-pattern.ts';
 import type {RugOutline} from './rug-pattern.ts';
 import type {RugSpec} from './rug-pattern-spec.ts';
-import {car as car3d} from './car3d.ts';
+import {car as car3d, chargingLead} from './car3d.ts';
 import {checkItem, buildItem} from './parts.ts';
 import {
   SURFACES,
@@ -16256,6 +16256,7 @@ const GEN: Record<string, Generator> = {
   // Car: a fastback electric sedan or a large luxury SUV, a smooth lofted body (car3d.ts).
   car(g, o) {
     car3d(g, o);
+    if (o.vehicle && o.power?.icon === 'car') chargingLead(g, o);
   },
   // Bicycle: spoked wheels, a “triangle” frame, handlebar, saddle.
   bicycle(g, {w, d, h, color}) {

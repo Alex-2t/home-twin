@@ -456,7 +456,7 @@ export function sensorsMode(ed: Editor): SensorsMode {
   const floating = (): CanvasPoint | false | null | undefined => drag?.moved && !drag.on && drag.cur;
   m.draw = () => {
     const g = v().ctx;
-    const spots = ed.trialSpots || ed.spots || [];
+    const spots = (ed.trialSpots || ed.spots || []).filter(spot => ed.buildings.room(spot.room));
     const fl = floating() ? columnOf(plan().sensors, drag!.S.id) : null; // floating() holds only while a sensor is carried
     hits = [];
     for (const sp of spots) {
@@ -1015,10 +1015,16 @@ export function sensorsMode(ed: Editor): SensorsMode {
     tools.appendChild(ed.selectButton());
     const C = ctx();
     // a home of several floors: this floor's sensors (another floor's area is that floor's, ed.areaHere)
-    const list = C.sensors.filter(s => !s.cat && !s.hidden && (all || isClimate(s)) && ed.areaHere(s.area));
+    const offered = C.sensors.filter(s => {
+      if (s.cat || s.hidden) return false;
+      const placed = ed.buildings.active && shown(s.entity);
+      return placed ? ed.buildings.room(placed.room) : ed.areaHere(s.area);
+    });
+    const showAll = all || (!!ed.buildings.active && !offered.some(isClimate));
+    const list = offered.filter(s => showAll || isClimate(s));
     // As in Devices: while there is something to place (the owner: with two readings on the walls the button was gone, though
     // the other rooms had none). It adds only what a room does not show yet, and says how many.
-    const rec = missingRecommended(plan(), C);
+    const rec = missingRecommended(plan(), C).filter(reading => ed.buildings.room(reading.room));
     if (placing) {
       tools.appendChild(el(`<span class="hint">${esc(t('Click a wall for “{0}”', placing.name))}</span>`));
       const cancel = el(`<button class="soft">${t('Cancel')}</button>`);
@@ -1041,9 +1047,13 @@ export function sensorsMode(ed: Editor): SensorsMode {
     }
     const side = $('side-body');
     side.innerHTML = '';
-    ed.sideHead(t('Sensors'), plan().sensors.length ? t('{0} on walls', plan().sensors.length) : '');
-    if (!C.sensors.length) {
-      side.appendChild(el(`<p class="empty">${t('No numeric sensors in Home Assistant.')}</p>`));
+    const count = plan().sensors.filter(s => ed.buildings.room(s.room)).length;
+    ed.sideHead(t('Sensors'), count ? t('{0} on walls', count) : '');
+    if (!C.sensors.length || (ed.buildings.active && !offered.length)) {
+      const message = ed.buildings.active
+        ? t('No sensors in this building.')
+        : t('No numeric sensors in Home Assistant.');
+      side.appendChild(el(`<p class="empty">${esc(message)}</p>`));
       stepBanner();
       ctxPanel();
       return;
@@ -1077,8 +1087,8 @@ export function sensorsMode(ed: Editor): SensorsMode {
         if (placing?.entity === s.entity) body.appendChild(placingNote());
       }
     }
-    const rest = C.sensors.filter(s => !s.cat && !s.hidden && !isClimate(s)).length;
-    if (rest || all) {
+    const rest = offered.filter(s => !isClimate(s)).length;
+    if ((rest && !showAll) || all) {
       const b = el(
         `<button class="soft more-sens">${all ? t('Climate only') : t('All sensors · {0} more', rest)}</button>`,
       );

@@ -9,6 +9,9 @@
 // Switches (D-147, core/switches.ts) are listed with them, by area: what each powers (a chip opens the choice, "Ask before
 // turning off" under it), and the item it powers on the plan — a row dragged onto the thing (a towel rail, a hood), or a
 // click and then the thing. A switch needs no place: one that powers nothing on the plan is still on its room's page.
+import {modelSwitches} from '../../core/model-links.ts';
+import {deviceLinks, modelDevices, modelIcon, splitModelDevices, type ModelDevice} from '../model-devices.ts';
+import {modelSettings} from '../model-settings.ts';
 import {num, t} from '../../i18n/i18n.ts';
 import {climateModels, suggestedModel, humidityView, humidityStatus} from '../../core/climate-models.ts';
 import {segDist, labelPoint, pointIn, openingCoords} from '../../core/geometry.ts';
@@ -58,7 +61,7 @@ import {
 import {byId, zOf} from '../../core/catalog.ts';
 import {fitNewItem} from '../../core/ceiling.ts';
 import {corners, snapToWall} from '../../core/layout.ts';
-import {$, closePop, el, esc, panelPop, section} from '../ui.ts';
+import {$, closePop, el, esc, find, panelPop, section} from '../ui.ts';
 import {pressGear} from '../press-gear.ts';
 import {tryButton} from '../try-opening.ts';
 import {pressHold} from '../../look/press-hold.ts';
@@ -126,6 +129,7 @@ type DeviceHoverTarget = DeviceHover & {t: DeviceTarget};
 /** A device's icon on the plan: its entity and where the icon is, canvas pixels. */
 interface DeviceBadge {
   e: string;
+  model?: boolean;
   X: number;
   Y: number;
 }
@@ -168,6 +172,9 @@ export function devicesMode(ed: Editor): DevicesMode {
   let placing: HaDevice | null = null;
   let hover: DeviceHover | null = null;
   let hits: DeviceBadge[] = [];
+  let updatingReadings = false;
+  let separate: ModelDevice[] = [];
+  let attached = new Map<string, ModelDevice>();
   let stepKey: string | null = null;
   let drag: DeviceDrag | null = null;
   let listDrag: ListDrag | null = null;
@@ -203,11 +210,12 @@ export function devicesMode(ed: Editor): DevicesMode {
   const placedElsewhere = (entity: string): boolean =>
     (plan().storeys || []).some(storey => (storey.devices || []).some(device => device.entity === entity));
   const devs = (): HaDevice[] =>
-    (ha().devices?.() || []).filter(
-      d =>
-        PLACEABLE.has(kind(d)!) &&
-        (!!recOf(plan(), d.entity) || (!placedElsewhere(d.entity) && ed.areaHere(d.area))),
-    );
+    (ha().devices?.() || []).filter(d => {
+      if (!PLACEABLE.has(kind(d)!)) return false;
+      const record = recOf(plan(), d.entity);
+      if (!record) return !placedElsewhere(d.entity) && ed.areaHere(d.area);
+      return !ed.buildings.active || ed.buildings.point(spotOf(record), d.area);
+    });
   // Home Assistant's switches set up here (D-147): not lamps, lights or a richer device's options; of this floor's areas,
   // or powering an item on it. Each is listed as a device of the domain 'switch'.
   const haSwitches = (): HaSwitch[] => ha().switches?.() || [];
@@ -215,11 +223,13 @@ export function devicesMode(ed: Editor): DevicesMode {
   // is not offered here to be put a second time.
   const placedOnOtherFloor = (sw: HaSwitch): boolean =>
     (plan().storeys ?? []).some(storey => switchPlaced(storey, sw.entity));
-  const switchesHere = (): HaSwitch[] =>
-    deviceSwitches(plan(), haSwitches()).filter(sw => {
-      if (switchPlaced(plan(), sw.entity)) return true;
-      return ed.areaHere(sw.area) && !placedOnOtherFloor(sw);
+  const switchesHere = (): HaSwitch[] => {
+    const used = modelSwitches(plan());
+    return deviceSwitches(plan(), haSwitches()).filter(sw => {
+      if (switchPlaced(plan(), sw.entity)) return ed.buildings.point(switchSpotOf(sw.entity), sw.area);
+      return !used.has(sw.entity) && ed.areaHere(sw.area) && !placedOnOtherFloor(sw);
     });
+  };
   const asDevice = (sw: HaSwitch): HaDevice => ({
     entity: sw.entity,
     name: sw.name,
@@ -521,6 +531,7 @@ export function devicesMode(ed: Editor): DevicesMode {
   }
 
   // ---------- plan ----------
+  const BADGE_RADIUS_PX = 12;
   function badge(
     g: CanvasRenderingContext2D,
     X: number,
@@ -531,7 +542,9 @@ export function devicesMode(ed: Editor): DevicesMode {
   ): void {
     g.save();
     g.beginPath();
-    g.arc(X, Y, 12, 0, 7);
+    // Fitting the plan above the phone's settings sheet brings the badges close together.
+    if (innerWidth <= 640 && sel().furn && !on) g.globalAlpha *= 0.36;
+    g.arc(X, Y, BADGE_RADIUS_PX, 0, 7);
     g.fillStyle = on ? pal.acc : warm ? pal.warn : pal.cv;
     g.fill();
     g.lineWidth = on ? 2 : 1.2;
@@ -590,8 +603,10 @@ export function devicesMode(ed: Editor): DevicesMode {
     }
     // a curtain or a sensor is dragged — the icon follows the pointer (the air conditioner moves by itself, together with the object)
     const ghost = drag?.moved && !split(drag.d) ? drag : listDrag?.dragging && listDrag.at ? listDrag : null;
+    const represented = new Set<string>();
     for (const rec of plan().devices || []) {
       const d = byE(rec.entity);
+      if (d && rec.furn) represented.add(rec.furn);
       if (!d || !recOf(plan(), d.entity) || ghost?.d.entity === d.entity) continue;
       const q = spotOf(rec);
       if (!q) continue;
@@ -603,12 +618,25 @@ export function devicesMode(ed: Editor): DevicesMode {
     }
     // a switch on the item it powers: its icon on the item's middle; a switch of nothing the catalog has: at its spot (D-147)
     for (const sw of switchesHere()) {
+      const item = itemOfSwitch(sw.entity);
+      if (item) represented.add(item.id);
       const spot = switchSpotOf(sw.entity);
       if (!spot || ghost?.d.entity === sw.entity) continue;
       const [X, Y] = v().S(spot);
       badge(g, X, Y, iconOf(asDevice(sw)), sel().device === sw.entity, false);
       hits.push({e: sw.entity, X, Y});
     }
+    let selected: {X: number; Y: number; icon: string} | undefined;
+    for (const item of plan().furniture) {
+      if (represented.has(item.id)) continue;
+      const model = deviceLinks(item);
+      if (!model || (ed.buildings.active && !separate.some(row => row.item.id === item.id))) continue;
+      const [X, Y] = v().S([item.x, item.y]);
+      if (sel().furn === item.id) selected = {X, Y, icon: modelIcon(model)};
+      else badge(g, X, Y, modelIcon(model), false, false);
+      hits.push({e: item.id, model: true, X, Y});
+    }
+    if (selected) badge(g, selected.X, selected.Y, selected.icon, true, false);
     if (ghost?.at) {
       g.globalAlpha = 0.9;
       badge(g, ghost.at[0], ghost.at[1], iconOf(ghost.d), true, false);
@@ -695,8 +723,18 @@ export function devicesMode(ed: Editor): DevicesMode {
     const h = openingAt(e, d);
     return h ? {o: h.o, t: {opening: h.o.id}} : null;
   };
-  const hitAt = (e: Pick<PlanPointer, 'offsetX' | 'offsetY'>): DeviceBadge | undefined =>
-    hits.find(h => Math.hypot(e.offsetX - h.X, e.offsetY - h.Y) <= 13);
+  function hitAt(e: Pick<PlanPointer, 'offsetX' | 'offsetY'>): DeviceBadge | undefined {
+    let nearest: DeviceBadge | undefined;
+    let distance = BADGE_RADIUS_PX + 1;
+    for (const hit of hits) {
+      const gap = Math.hypot(e.offsetX - hit.X, e.offsetY - hit.Y);
+      if (gap <= distance) {
+        nearest = hit;
+        distance = gap;
+      }
+    }
+    return nearest;
+  }
   m.down = (e, p) => {
     if (placing) {
       const d = placing;
@@ -704,7 +742,7 @@ export function devicesMode(ed: Editor): DevicesMode {
         if (!putAtSpot(d, applianceSpotAt(p, d))) return true; // taken by another switch — keep waiting (Esc to cancel)
         placing = null;
         hover = null;
-        sel().device = d.entity;
+        ed.sel = {device: d.entity};
         ed.commit();
         return true;
       }
@@ -719,15 +757,19 @@ export function devicesMode(ed: Editor): DevicesMode {
       if (!r) return true; // missed — keep waiting (Esc to cancel)
       placing = null;
       hover = null;
-      sel().device = d.entity;
+      ed.sel = {device: d.entity};
       ed.commit();
       return true;
     }
     const h = hitAt(e);
+    if (h?.model) {
+      selectModel(h.e);
+      return true;
+    }
     const d = h && byE(h.e);
     if (!d) return false;
     const was = sel().device;
-    sel().device = d.entity;
+    ed.sel = {device: d.entity};
     drag = {d, start: [e.offsetX, e.offsetY], moved: false};
     ed.drag = drag;
     if (was !== d.entity) m.refresh();
@@ -770,7 +812,8 @@ export function devicesMode(ed: Editor): DevicesMode {
       v().cv.style.cursor = nh?.o || nh?.wall || nh?.spot ? 'copy' : 'crosshair';
       return;
     }
-    v().cv.style.cursor = hitAt(e) ? 'move' : 'grab';
+    const hit = hitAt(e);
+    v().cv.style.cursor = hit?.model ? 'pointer' : hit ? 'move' : 'grab';
   };
   m.up = () => {
     if (!drag) return;
@@ -801,10 +844,12 @@ export function devicesMode(ed: Editor): DevicesMode {
       ed.draw();
       return;
     }
-    if (sel().device) {
-      sel().device = null;
+    if (sel().device || sel().furn) {
+      const restoreFit = sel().furn && v().fitted;
+      ed.sel = {};
       m.refresh();
-      ed.draw();
+      if (restoreFit) ed.fit();
+      else ed.draw();
     }
   };
   m.closeHint = () => {
@@ -824,18 +869,27 @@ export function devicesMode(ed: Editor): DevicesMode {
     const rec = (plan().devices || []).find(x => x.entity === sel().device);
     if (rec) {
       unplace(plan(), rec);
-      sel().device = null;
+      ed.sel = {};
       ed.commit();
       return;
     }
     const entity = sel().device;
     if (entity && switchPlaced(plan(), entity)) {
       unplaceSwitch(plan(), entity); // the switch stays on its room's page
-      sel().device = null;
+      ed.sel = {};
       ed.commit();
     }
   };
+  // A car's eight fields would cover its marker if the panel followed the car.
+  m.ctxSteady = () => !!sel().furn && innerWidth > 640;
   m.anchor = () => {
+    const item = sel().furn && plan().furniture.find(f => f.id === sel().furn);
+    if (item) {
+      const points = corners(item);
+      const xs = points.map(p => p[0]);
+      const ys = points.map(p => p[1]);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    }
     const rec: PlanDevice | null = recOf(plan(), sel().device);
     const entity = sel().device;
     const q: Point | null = rec ? spotOf(rec) : entity ? switchSpotOf(entity) : null;
@@ -853,7 +907,7 @@ export function devicesMode(ed: Editor): DevicesMode {
     placing = null;
     hover = null;
     listDrag = null;
-    makeRoom();
+    $('side').classList.remove('aside');
   };
   m.available = () =>
     devs().some(d => roomOfArea(plan(), d.area)) || switchesHere().some(sw => roomOfArea(plan(), sw.area));
@@ -868,7 +922,79 @@ export function devicesMode(ed: Editor): DevicesMode {
     autoPlace(target, devs(), e => ha().entity?.(e)) + autoBindSwitches(target, switchesHere());
 
   // ---------- panel above the selection ----------
+  function selectModel(id: string): void {
+    placing = null;
+    choice = null;
+    hover = null;
+    ed.select('furn', id);
+    if (innerWidth <= 640 && v().fitted) ed.fit();
+  }
+
+  function modelRow(model: ModelDevice): HTMLElement {
+    const linked = !!model.entities.length;
+    const selected = sel().furn === model.item.id;
+    const warning = model.missing.length > 0;
+    const title = [model.name, model.text, ...model.missing].join(' · ');
+    const row =
+      el(`<div class="row device two-lines model-device ${linked ? 'on' : ''} ${selected ? 'sel' : ''}" title="${esc(title)}">
+      <span class="dev-ic">${icon(model.icon, 15)}</span><span class="nm">${esc(model.name)}</span>
+      <small>${esc(model.text)}</small></div>`);
+    row.dataset.item = model.item.id;
+    row.insertAdjacentHTML(
+      'beforeend',
+      warning
+        ? icon('alert', 15, 'missing')
+        : linked
+          ? icon('check', 14)
+          : `<em class="chip">${esc(t('Set up|device'))}</em>`,
+    );
+    row.onclick = () => selectModel(model.item.id);
+    return row;
+  }
+
+  function showLinks(line: HTMLElement, model?: ModelDevice): void {
+    if (!model) {
+      ed.showCtx([line]);
+      return;
+    }
+    const settings = modelSettings(ed, model);
+    settings.classList.add('model-settings');
+    const warning = el('<small class="model-warning warn"></small>');
+    updateWarning(warning, model);
+    ed.showCtx([line, warning, settings]);
+  }
+
+  function updateWarning(warning: HTMLElement, model: ModelDevice): void {
+    warning.hidden = !model.missing.length;
+    warning.textContent = [t('Unavailable'), ...model.missing].join(' · ');
+  }
+
+  function modelPanel(model: ModelDevice): void {
+    const line = el(`<div class="line model-heading"><span class="dev-ic">${icon(model.icon, 16)}</span>
+      <b>${esc(model.name)}</b><small>${esc(model.text)}</small></div>`);
+    const close = el(
+      `<button class="ib" title="${esc(t('Close'))}" aria-label="${esc(t('Close'))}">${icon('x', 15)}</button>`,
+    );
+    close.onclick = () => m.deselect();
+    line.append(close);
+    showLinks(line, model);
+  }
+
   function ctxPanel(): void {
+    const model = separate.find(row => row.item.id === sel().furn);
+    // Receiving a reading must not close an open selector or erase a name being typed.
+    if (updatingReadings && $('ctx').querySelector('.model-settings')) {
+      const source = model ?? attached.get(sel().device ?? '');
+      if (source) {
+        const status = $('ctx').querySelector('.line small');
+        const device = !model && byE(sel().device);
+        if (status) status.textContent = device ? stateText(device) : source.text;
+        const warning = $('ctx').querySelector<HTMLElement>('.model-warning');
+        if (warning) updateWarning(warning, source);
+        return;
+      }
+    }
+    if (model) return modelPanel(model);
     const d = byE(sel().device);
     if (d && isSwitch(d) && switchPlaced(plan(), d.entity)) {
       switchPanel(d);
@@ -887,14 +1013,14 @@ export function devicesMode(ed: Editor): DevicesMode {
     );
     del.onclick = () => {
       unplace(plan(), rec);
-      sel().device = null;
+      ed.sel = {};
       ed.commit();
     };
     if (appliance(d) || split(d)) line.append(modelChip(d));
     line.append(el('<span class="sep"></span>'));
     if (rec.opening && kind(d) === 'contact') line.append(tryButton(ed, rec.opening));
     line.append(gearOf(d, spotOf(rec)), del);
-    ed.showCtx([line]);
+    showLinks(line, attached.get(d.entity));
   }
   // A switch on its item: its name and state, what it powers (a chip: the choice), and taking it off the item.
   function switchPanel(d: HaDevice): void {
@@ -907,11 +1033,11 @@ export function devicesMode(ed: Editor): DevicesMode {
     );
     off.onclick = () => {
       unplaceSwitch(plan(), d.entity);
-      sel().device = null;
+      ed.sel = {};
       ed.commit();
     };
     line.append(chip, el('<span class="sep"></span>'), gearOf(d, switchSpotOf(d.entity)), off);
-    ed.showCtx([line]);
+    showLinks(line, attached.get(d.entity));
   }
   /** What a press on the device does; spot: where it stands, for one whose room Home Assistant does not know. */
   function gearOf({entity}: HaDevice, spot: Point | null): HTMLElement {
@@ -944,7 +1070,7 @@ export function devicesMode(ed: Editor): DevicesMode {
           closePop();
           placing = device;
           choice = {device, model};
-          sel().device = null;
+          ed.sel = {};
           hover = null;
           m.refresh();
           ed.draw();
@@ -1016,7 +1142,7 @@ export function devicesMode(ed: Editor): DevicesMode {
   function chooseKind(sw: HaSwitch, kindId: SwitchKind): void {
     if (kindId === 'light') {
       makeLampOfSwitch(plan(), sw);
-      if (sel().device === sw.entity) sel().device = null;
+      if (sel().device === sw.entity) ed.sel = {};
       ed.commit();
       ed.banner(t('“{0}” is a light now: it’s in Lights.', sw.name), [
         [t('Open Lights'), () => ed.setMode('lights')],
@@ -1031,7 +1157,7 @@ export function devicesMode(ed: Editor): DevicesMode {
   // ---------- top row and list ----------
   // On a phone the list lies over the plan: out of the way while a device waits for its spot, back once it has one.
   const makeRoom = (): void => {
-    $('side').classList.toggle('aside', !!placing && ed.mode === m);
+    $('side').classList.toggle('aside', !!(placing || sel().furn) && ed.mode === m);
   };
   m.refresh = () => {
     if (ed.mode !== m) return;
@@ -1040,10 +1166,23 @@ export function devicesMode(ed: Editor): DevicesMode {
     tools.innerHTML = '';
     tools.appendChild(ed.selectButton());
     const D = devs();
+    const S = switchesHere().map(asDevice);
+    const owners = new Map<string, string>();
+    for (const device of D) {
+      const id = recOf(plan(), device.entity)?.furn;
+      if (id) owners.set(id, device.entity);
+    }
+    for (const sw of S) {
+      const item = itemOfSwitch(sw.entity);
+      if (item) owners.set(item.id, sw.entity);
+    }
+    const models = modelDevices(plan(), ha()).filter(({item, area}) =>
+      ed.buildings.point([item.x, item.y], area),
+    );
+    ({separate, attached} = splitModelDevices(models, owners));
     // The button is there only while it would place something (the owner: it stayed after a press that placed nothing):
     // cameras, valves and leak sensors are not placed by it, nor a curtain whose room has no window, so a device without a
     // place is not enough. It is tried on a copy of the plan.
-    const S = switchesHere().map(asDevice);
     const placeable = placeAll(structuredClone(plan()));
     if (placing) {
       tools.appendChild(el(`<span class="hint">${esc(want(placing))}</span>`));
@@ -1066,12 +1205,13 @@ export function devicesMode(ed: Editor): DevicesMode {
     }
     const side = $('side-body');
     side.innerHTML = '';
-    const on = [...D, ...S].filter(inModel).length;
-    ed.sideHead(t('Devices'), D.length || S.length ? t('{0} in the model', on) : '');
-    if (!D.length && !S.length) {
+    const linked = (model: ModelDevice): boolean => model.entities.length > 0;
+    const on = [...D, ...S].filter(inModel).length + separate.filter(linked).length;
+    ed.sideHead(t('Devices'), D.length || S.length || separate.length ? t('{0} in the model', on) : '');
+    if (!D.length && !S.length && !separate.length) {
       side.appendChild(
         el(
-          `<p class="empty">${t('Home Assistant has no air conditioners, curtains, door/window sensors or switches.')}</p>`,
+          `<p class="empty">${ed.buildings.active ? t('No devices in this building.') : t('Home Assistant has no air conditioners, curtains, door/window sensors or switches.')}</p>`,
         ),
       );
       lightSwitchesLine(side);
@@ -1079,18 +1219,23 @@ export function devicesMode(ed: Editor): DevicesMode {
       ctxPanel();
       return;
     }
-    const byName = (a: HaDevice, b: HaDevice): number =>
+    const byName = (a: {name: string}, b: {name: string}): number =>
       a.name.localeCompare(b.name, undefined, {numeric: true});
-    for (const ar of ed.sortAreas(new Set([...D, ...S].map(d => d.area || '')))) {
+    for (const ar of ed.sortAreas(new Set([...D, ...S, ...separate].map(d => d.area || '')))) {
       const ds = D.filter(d => (d.area || '') === ar).sort(byName);
       const ss = S.filter(d => (d.area || '') === ar).sort(byName);
-      const n = ds.filter(d => recOf(plan(), d.entity)).length;
-      const room = roomOfArea(plan(), ar);
+      const models = separate.filter(model => model.area === ar).sort(byName);
+      const switchedModels = ss.filter(sw => attached.has(sw.entity)).length;
+      const n = ds.filter(inModel).length + models.filter(linked).length + switchedModels;
+      const total = ds.length + models.length + switchedModels;
+      const ownRoom = plan().rooms.find(room => 'room:' + room.id === ar);
+      const room = ownRoom || roomOfArea(plan(), ar);
       // the count is of the devices to place; a switch needs no place, an area of switches alone has none
-      const body = section(side, 'dev:' + ar, ar ? ed.areaName(ar) : t('No area'), {
-        count: ds.length ? `${n}/${ds.length}` : '',
-        open: !!room || !ar,
+      const body = section(side, 'dev:' + ar, ownRoom?.name || (ar ? ed.areaName(ar) : t('No area')), {
+        count: total ? `${n}/${total}` : '',
+        open: !!room || !ar || !!models.length,
       });
+      for (const model of models) body.append(modelRow(model));
       // why it is not in the model: a curtain needs a window (or a glazed door) in its room
       const why = (d: HaDevice): string =>
         room && kind(d) === 'cover' && !coverSpotsIn(plan(), room) ? t('no window') : t('not in the model');
@@ -1120,11 +1265,11 @@ export function devicesMode(ed: Editor): DevicesMode {
             return;
           }
           if (placed) {
-            sel().device = d.entity;
+            ed.sel = {device: d.entity};
             placing = null;
           } else {
             placing = d;
-            sel().device = null;
+            ed.sel = {};
           }
           hover = null;
           m.refresh();
@@ -1152,8 +1297,18 @@ export function devicesMode(ed: Editor): DevicesMode {
     const row =
       el(`<div class="row device switch ${isSwitch(d) ? '' : 'appliance'} ${placed ? 'on' : ''} ${cur ? 'sel' : ''}" title="${esc(tip)}">
       <span class="dev-ic">${icon(iconOf(d), 15)}</span><span class="nm">${esc(d.name)}</span><small>${esc(stateText(d))}</small></div>`);
+    const model = attached.get(d.entity);
+    if (model?.entities.length) {
+      const reading = find(row, 'small');
+      reading.textContent += ' · ' + model.text;
+      reading.title = [reading.textContent, ...model.missing].join(' · ');
+    }
     row.appendChild(isSwitch(d) ? kindChip(d, true) : modelChip(d));
-    if (placed) row.insertAdjacentHTML('beforeend', icon('check', 14));
+    if (placed)
+      row.insertAdjacentHTML(
+        'beforeend',
+        model?.missing.length ? icon('alert', 15, 'missing') : icon('check', 14),
+      );
     row.onpointerdown = e => {
       if (e.button !== 0) return;
       e.preventDefault();
@@ -1166,13 +1321,13 @@ export function devicesMode(ed: Editor): DevicesMode {
       }
       choice = null;
       if (placed) {
-        sel().device = d.entity;
+        ed.sel = {device: d.entity};
         placing = null;
       } else if (placing?.entity === d.entity) {
         placing = null; // a second click on its row: never mind
       } else {
         placing = d;
-        sel().device = null;
+        ed.sel = {};
       }
       hover = null;
       m.refresh();
@@ -1226,7 +1381,13 @@ export function devicesMode(ed: Editor): DevicesMode {
   // Home Assistant's states redraw the list and the tools; a press on them holds that until it is over, or the button or row
   // redrawn under the pointer gets no click (look/press-hold.ts). The pointer may come up over the plan: the window hears it.
   const refreshForStates = (): void => {
-    if (ed.mode === m && !drag && !listDrag?.dragging) m.refresh();
+    if (ed.mode !== m || drag || listDrag?.dragging) return;
+    updatingReadings = true;
+    try {
+      m.refresh();
+    } finally {
+      updatingReadings = false;
+    }
   };
   const press = pressHold(refreshForStates);
   addEventListener(
@@ -1255,7 +1416,7 @@ export function devicesMode(ed: Editor): DevicesMode {
       listDrag.dragging = true;
       // Keep the chosen model through the drop, even if HA refreshed the row in the meantime.
       if (placing?.entity !== listDrag.d.entity) placing = null;
-      sel().device = null;
+      ed.sel = {};
       ed.showCtx(null);
     }
     const r = v().cv.getBoundingClientRect();
@@ -1287,7 +1448,7 @@ export function devicesMode(ed: Editor): DevicesMode {
     const landed = onItem(L.d) ? !!h?.spot && putAtSpot(L.d, h.spot) : !!h?.t && moveTo(plan(), L.d, h.t);
     if (landed) {
       placing = null;
-      sel().device = L.d.entity;
+      ed.sel = {device: L.d.entity};
       ed.commit();
     } else {
       m.refresh();
@@ -1316,7 +1477,7 @@ export function devicesMode(ed: Editor): DevicesMode {
     }
     const placedDevices = (plan().devices || []).filter(x => recOf(plan(), x.entity)).length;
     const boundSwitches = switchesHere().filter(sw => switchPlaced(plan(), sw.entity)).length;
-    const n = placedDevices + boundSwitches;
+    const n = placedDevices + boundSwitches + separate.filter(model => model.entities.length).length;
     const key = 'on:' + n;
     if (stepKey === key && ed.stepNow()?.mode === m) return;
     stepKey = key;

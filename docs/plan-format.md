@@ -88,6 +88,13 @@ Additions within version 1, no step needed (an older plan reads as it did):
   each follow the boundary, one value per side in the same order as `fences`. When absent, `height` and
   `stonePosts` apply all round, as in earlier plans. Each property can vary independently.
 
+- **Electric cars (2026-12-27).** A car in `furniture` or `yard.plants` can have a `vehicle` object. Each of its
+  fields is an optional entity id. `home` takes a tracker or binary sensor, `charging` a binary sensor, sensor or
+  switch, and `control` a switch. The numeric sensors are `battery`, `power`, `remaining` and `range`. No readings
+  or tracker coordinates are stored. The car's existing optional `name` is its display name on the dashboard.
+  A car without links remains parked as before. Older readers show the car
+  as static furniture or skip the unfamiliar plot model.
+
 - **Climate appliances.** A device can name a heated room by `floorRoom` (its room id on this floor) instead of
   an item or opening. Without it the device controls no floor. A missing room leaves the device unplaced.
   Heating, fan and humidifier entities use the existing `furn` and `made` fields for appliances. An older
@@ -113,6 +120,13 @@ Additions within version 1, no step needed (an older plan reads as it did):
   rope), `stand` (on an oak stand), `urn` (a classical footed urn) or `concrete` (a square planter); without it, or with one
   the editor does not know, the plant stands in its own ceramic pot, as before. Its `v` may also be `olive`, `peaceLily` or
   `spider`.
+- **Detached buildings (2026-12-27).** Optional `buildings` holds settings for connected footprints across floors.
+  Each record identifies a room by `floor` and `room` ids. Optional `main` keeps the main house selected as the source
+  of defaults even after an extension. `name` overrides the label, `facade` is a six-digit hex colour with a leading
+  hash and `height` sets the top floor wall height in metres (2.1–4.5). On a secondary building an absent `roof`
+  follows the plan roof, `null` leaves it uncovered, and an object holds its own roof settings as below, excluding
+  `solar`. The main roof stays in `plan.roof`. With no settings the shared roof, original wall finish and ceiling
+  heights remain unchanged. This is additive in version 1.
 - **A roof (2026-12-17).** `roof` is the home's roof, set in the "Outside" step: `form` (`gable`, `hip`,
   `shed` or `flat`), and optionally `pitch` (degrees; the form's usual one without it), `overhang` (the eaves, metres),
   `covering` (`shingles`, `tiles` for clay tiles, `concrete` tiles, `metalTiles` for steel pressed as tiles, `profiled` for

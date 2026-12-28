@@ -1,8 +1,10 @@
 // The plan in the 3D view: the parts the editor (editor/app.ts) and the dashboard card (card-main.ts) both hand to it.
 import {STOREY_SLAB, buildPlan2d, ceilingOf, openingCoords, pointIn, validate} from './geometry.ts';
 import {mowerPass} from './mower.ts';
-import {wallDefaults} from './plan.ts';
-import {shownStorey, storeyAsPlan, storeysOf} from './storeys.ts';
+import {chargingSignal} from './vehicle.ts';
+import {roomAt, wallDefaults} from './plan.ts';
+import {buildingAt, buildingsOf, buildingHeight, type Building} from './buildings.ts';
+import {shownStorey, storeyAsPlan, storeysOf, withStoreyShown} from './storeys.ts';
 import type {LowerStorey, StoreyOpenings} from './scene.ts';
 import {isRun, runGeo} from './runs.ts';
 import {layoutSensors} from './sensors.ts';
@@ -12,8 +14,8 @@ import type {LiveScene} from './devices.ts';
 import type {SwitchPower} from './switches.ts';
 import type {RunGeo} from './runs.ts';
 import type {PlacedSensor, RoomView} from './sensors.ts';
-import {outline as itemOutline, stepsOverThings} from './layout.ts';
-import {isStairs} from './catalog.ts';
+import {axes, localXY, outline as itemOutline, stepsOverThings} from './layout.ts';
+import {isStairs, zOf} from './catalog.ts';
 import {stairSlices} from './stairs.ts';
 import {doorLook} from './door-look.ts';
 import type {ShownDoorLook} from './door-look.ts';
@@ -27,6 +29,7 @@ import type {
   MultiPolygon,
   Room,
   SensorContext,
+  Vec3,
   Vector,
   WallPlan,
 } from './types.ts';
@@ -65,14 +68,66 @@ export function drawableRooms(rooms: Room[]): Room[] {
   return kept;
 }
 /** What the walls are built from: the rooms, openings and wall settings, and the furniture for its staircases. */
-export type WallsInput = Pick<Plan, 'rooms' | 'openings' | 'wall'> & Partial<Pick<Plan, 'furniture'>>;
+export type WallsInput = Pick<Plan, 'rooms' | 'openings' | 'wall'> &
+  Partial<Pick<Plan, 'furniture' | 'buildings' | 'storey' | 'storeys'>>;
+
+// The four facade groups are shared by the whole view. Build detached walls at their own
+// ceiling heights, then put each opening back at its original index for glass and doors.
+function siteWalls(plan: WallsInput, ops: PlacedOpening[], site?: Building[]): WallPlan {
+  const outer = wallDefaults(plan).outer;
+  const height = ceilingOf(plan);
+  const standard = (): WallPlan => buildPlan2d(plan.rooms, ops, {outer, height});
+  if (!plan.buildings?.some(b => b.facade || b.height)) return standard();
+  const floor = shownStorey(plan).id;
+  // A cutaway and the closed part of a level must inherit from the same main house.
+  const included = site && new Set(plan.rooms);
+  const groups = (site ?? buildingsOf(plan)).flatMap(building => {
+    const own = building.rooms.get(floor);
+    const rooms = included ? own?.filter(room => included.has(room)) : own;
+    if (!rooms?.length) return [];
+    const ids = new Set(rooms.map(room => room.id));
+    const openings = ops.filter(op => ids.has(op.at.room));
+    const walls = buildPlan2d(rooms, openings, {outer, height: buildingHeight(building, plan)});
+    if (building.facade)
+      for (const side of walls.sides) for (const band of side.bands) band.facade = building.facade;
+    return [{rooms, openings, walls}];
+  });
+  if (!groups.length || groups.reduce((n, g) => n + g.rooms.length, 0) !== plan.rooms.length)
+    return standard();
+  const pieces = groups.map(group => group.walls);
+  const sides = new Map<PlacedOpening, WallPlan['openingSide'][number]>();
+  for (const group of groups) group.openings.forEach((op, i) => sides.set(op, group.walls.openingSide[i]));
+  return {
+    height,
+    step: Math.min(...pieces.map(w => w.step)),
+    footprint: pieces.flatMap(w => w.footprint),
+    interior: pieces.flatMap(w => w.interior),
+    rails: pieces.flatMap(w => w.rails),
+    glassRails: pieces.flatMap(w => w.glassRails),
+    openingSide: ops.map(op => sides.get(op) ?? null),
+    sides: pieces[0].sides.map(({id}) => {
+      const all = pieces.flatMap(w => w.sides.filter(side => side.id === id));
+      return {id, shape: all.flatMap(s => s.shape), bands: all.flatMap(s => s.bands)};
+    }),
+    ceilings: pieces.filter(w => w.height !== height).map(w => ({height: w.height, footprint: w.footprint})),
+  };
+}
+
+function wallSettings(plan: WallsInput): unknown {
+  if (!plan.buildings?.some(b => b.facade || b.height)) return;
+  return [
+    plan.storey,
+    plan.buildings.map(b => [b.floor, b.room, b.main, b.facade, b.height]),
+    plan.storeys?.map(f => [f.id, f.level, f.rooms, f.wall]),
+  ];
+}
 
 // walls: the 2D wall plan, the openings that fit a wall, how many do not (hidden); the walls go up to the plan's ceiling, and
 // under a staircase up to its underside (the 3D view cuts them there: WallPlan.stairs)
-export function planWalls(plan: WallsInput): PlanWalls {
+export function planWalls(plan: WallsInput, site?: Building[]): PlanWalls {
   const all = plan.openings.map(o => openingCoords(plan.rooms, o));
   const ops = all.filter((o): o is PlacedOpening => Boolean(o));
-  const g = buildPlan2d(plan.rooms, ops, {outer: wallDefaults(plan).outer, height: ceilingOf(plan)});
+  const g = siteWalls(plan, ops, site);
   const stairs = (plan.furniture ?? []).filter(isStairs).flatMap(stairSlices);
   return {
     g: stairs.length ? {...g, stairs} : g,
@@ -84,13 +139,19 @@ export function planWalls(plan: WallsInput): PlanWalls {
 
 /** What the walls are built from, as a key: the 3D builds them again only when it changes. */
 export const wallsKey = (plan: WallsInput): string =>
-  JSON.stringify([plan.rooms, plan.openings, plan.wall, (plan.furniture ?? []).filter(isStairs)]);
+  JSON.stringify([
+    plan.rooms,
+    plan.openings,
+    plan.wall,
+    wallSettings(plan),
+    (plan.furniture ?? []).filter(isStairs),
+  ]);
 
 // The walls, or null when they fail to build (polygon-clipping gives up on some outlines a file can hold, an outline that crosses
 // itself in a way the plan check does not see): the caller keeps what it has and the rest of the home is still drawn.
-export function tryPlanWalls(plan: WallsInput): PlanWalls | null {
+export function tryPlanWalls(plan: WallsInput, site?: Building[]): PlanWalls | null {
   try {
-    return planWalls(plan);
+    return planWalls(plan, site);
   } catch (error) {
     console.warn('Home Twin: the walls failed to build', error);
     return null;
@@ -100,6 +161,32 @@ export function tryPlanWalls(plan: WallsInput): PlanWalls | null {
 function withRoomUnder(plan: Pick<Plan, 'rooms' | 'furniture'>, stairs: FurnitureItem): SceneItem {
   const hollow = stepsOverThings(plan, stairs);
   return hollow.length ? {...stairs, hollow} : stairs;
+}
+// Connect to a nearby charger on the same circuit, on either side of the car.
+// Use the ground socket if the lead would cross a wall or the car itself.
+const MAX_LEAD_REACH_METRES = 2;
+function chargerOutlet(plan: Pick<Plan, 'rooms' | 'furniture'>, car: FurnitureItem): Vec3 | undefined {
+  const links = car.vehicle;
+  if (!links) return;
+  let nearest: Vec3 | undefined;
+  let reach = MAX_LEAD_REACH_METRES;
+  for (const charger of plan.furniture) {
+    if (charger.model !== 'wallbox' || !charger.displayEntity) continue;
+    if (!chargingSignal(links, charger.displayEntity)) continue;
+    if (roomAt(plan, [car.x, car.y]) !== roomAt(plan, [charger.x, charger.y])) continue;
+    const [, front] = axes(charger);
+    const [across, along] = localXY(car, [
+      charger.x + front[0] * charger.d * 0.4,
+      charger.y + front[1] * charger.d * 0.4,
+    ]);
+    const gap = Math.abs(across) - car.w / 2;
+    const height = zOf(charger) + charger.h * 0.41 - zOf(car);
+    const distance = Math.hypot(gap, along + car.d * 0.31);
+    if (gap < 0.1 || height < 0.2 || distance > reach) continue;
+    nearest = [car.mx ? -across : across, height, along];
+    reach = distance;
+  }
+  return nearest;
 }
 // furniture as the view takes it: built-in runs with their shape, curtains and doors as open as HA says (live — devices.ts:
 // liveScene), an item a switch powers with the switch's state (switches.ts switchScene)
@@ -112,6 +199,8 @@ export const planFurniture = (
     if (isStairs(f)) return withRoomUnder(plan, f);
     const power = live.power?.get(f.id);
     const powered: SceneItem = power ? {...f, power} : f;
+    if (f.model === 'car' && f.vehicle && power?.on)
+      powered.power = {...power, charger: chargerOutlet(plan, f)};
     if (f.model === 'mower' && power?.mowing) powered.passLength = mowerPass(plan, f);
     if (!live.open.has(f.id)) return powered;
     const heading = live.heading?.get(f.id);
@@ -171,6 +260,45 @@ export const WHOLE_HOME_GAP_METRES = 2.5;
 /** How far before the home's front the floors' names lie on the ground (side by side), metres. */
 const WHOLE_HOME_LABEL_METRES = 1.2;
 
+// A detached garage stays open at ground level while looking upstairs. Group all such
+// buildings on the same level so they share one set of door and window states.
+function splitDetached(
+  storey: Plan,
+  site: Building[],
+  y: number,
+): {open: LowerStorey; rest: Plan} | undefined {
+  const id = shownStorey(storey).id;
+  const single = site.filter(building => building.floors.length === 1 && building.rooms.has(id));
+  if (!single.length) return;
+  const own = new Set(single.flatMap(building => building.rooms.get(id) ?? []));
+  const inside = storey.rooms.filter(room => own.has(room));
+  if (!inside.length) return;
+  const furniture: FurnitureItem[] = [];
+  const remaining: FurnitureItem[] = [];
+  for (const item of storey.furniture) {
+    if (buildingAt(single, [item.x, item.y])) furniture.push(item);
+    else remaining.push(item);
+  }
+  const part = {...storey, rooms: inside, furniture};
+  const walls = tryPlanWalls(part, single);
+  if (!walls) return;
+  const open: LowerStorey = {
+    walls: walls.g,
+    openings: walls.ops,
+    y,
+    under: false,
+    stairs: [],
+    whole: {
+      id,
+      detached: true,
+      rooms: inside,
+      items: planFurniture(part, {open: new Map()}),
+      doorLooks: walls.looks,
+    },
+  };
+  return {open, rest: {...storey, rooms: storey.rooms.filter(room => !own.has(room)), furniture: remaining}};
+}
+
 // The floors under the one shown, of a home of several (D-145), as the 3D view stacks them (scene.ts setBelow): the nearest
 // first, each its own ceiling and a slab lower than the one over it. A floor with no rooms, or whose walls fail to build, is
 // left out, the ones under it keeping their heights. `whole`: the whole home seen at once (WholeHomeLayout), each floor
@@ -182,6 +310,8 @@ export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): 
   const lower = storeysOf(plan).filter(storey => storey.level < shown.level);
   const list: LowerStorey[] = [];
   const apart = whole === 'apart';
+  const flat = plan.dwelling === 'flat' && !plan.buildings?.length;
+  const site = !whole && lower.length && !flat ? buildingsOf(plan) : [];
   // side by side: each floor under the top one a step aside, by the widest floor and the gap, on the ground
   const xs = apart
     ? storeysOf(plan).flatMap(facts =>
@@ -205,12 +335,16 @@ export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): 
   // what the floors over the next one cover, walls included (stacked only: side by side, each floor stands on the ground)
   let over: MultiPolygon = apart ? [] : footprintOf(storeyAsPlan(plan, shown.id));
   for (const facts of lower) {
-    const storey = storeyAsPlan(plan, facts.id);
-    y -= ceilingOf(storey) + STOREY_SLAB;
+    const level = plan.buildings?.length ? withStoreyShown(plan, facts.id) : storeyAsPlan(plan, facts.id);
+    y -= ceilingOf(level) + STOREY_SLAB;
     dx -= step;
-    const rooms = drawableRooms(storey.rooms);
+    const drawn = {...level, rooms: drawableRooms(level.rooms)};
+    const detached = site.length > 1 ? splitDetached(drawn, site, y) : undefined;
+    if (detached) list.push(detached.open);
+    const storey = detached?.rest ?? drawn;
+    const {rooms} = storey;
     if (!rooms.length) continue;
-    const walls = tryPlanWalls({...storey, rooms});
+    const walls = tryPlanWalls(storey, detached ? site : undefined);
     if (!walls) continue;
     const stairs = storey.furniture.filter(isStairs).map(item => withRoomUnder(storey, item));
     const filler = apart ? [] : overhang(over, walls.g.footprint);
@@ -314,13 +448,26 @@ export function lowerStoreysKey(plan: Plan, whole: WholeHomeLayout | null = null
   const shown = shownStorey(plan);
   const lower = (plan.storeys ?? []).filter(storey => storey.level < shown.level);
   return JSON.stringify([
+    shown.id,
     shown.level,
+    // A level above the one shown can join an outbuilding to the house.
+    !whole && lower.length
+      ? [
+          plan.dwelling,
+          !!plan.buildings?.length,
+          plan.storeys
+            ?.filter(floor => floor.level > shown.level)
+            .map(floor => [floor.id, floor.rooms, floor.wall]),
+        ]
+      : null,
+    wallSettings(plan),
     whole,
     // the floor shown's outline: what reaches past the floors under it (overhang.ts)
     whole === 'apart' ? null : [storeyAsPlan(plan, shown.id).rooms, storeyAsPlan(plan, shown.id).wall],
     // the furniture: drawn whole, or on a terrace of a floor drawn as a block
     lower.map(storey => storey.furniture),
     lower.map(storey => [
+      storey.id,
       storey.level,
       storey.wall,
       storey.rooms,

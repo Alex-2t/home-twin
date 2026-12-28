@@ -9,6 +9,10 @@ at the top of the editor; the setup (**Run setup**) asks about devices after the
 
 <!-- picture: the Devices step, a list of switches with their kind chips, a kettle and a towel rail outlined on the plan -->
 
+If a switch already supplies a [model's status or control](devices.md#link-a-model-already-on-the-plan),
+select the model in **Devices** to see that link. The switch is skipped by **Place automatically** and is
+not offered as a spare switch while any model uses it. This leaves its dashboard tile unchanged.
+
 ## Tell Home Twin what a switch powers
 
 Home Twin guesses the kind from the switch's icon and name (see [With Home Assistant](#with-home-assistant)). To set it

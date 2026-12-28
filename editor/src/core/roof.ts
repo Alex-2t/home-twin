@@ -10,6 +10,7 @@
 // floor's terrace has none. Only the top floor shown gets one: with a floor over the one shown, what is drawn has no roof of
 // its own.
 
+import {buildingsOf, buildingHeight, type Building} from './buildings.ts';
 import pc from 'polygon-clipping';
 import * as THREE from 'three';
 import {ceilingOf, pointIn, STOREY_SLAB} from './geometry.ts';
@@ -86,7 +87,7 @@ export interface OutdoorPart {
 }
 
 /** The outdoor rooms a press in the "Outside" step covers or opens: no floor over them, the floor shown's first. */
-export function outdoorParts(plan: Plan, roof: RoofPlan): OutdoorPart[] {
+export function outdoorParts(plan: Plan, roof: RoofPlan, building?: Building): OutdoorPart[] {
   const shown = shownStorey(plan);
   const floors = storeysOf(plan)
     .filter(floor => floor.level <= shown.level)
@@ -97,7 +98,7 @@ export function outdoorParts(plan: Plan, roof: RoofPlan): OutdoorPart[] {
   floors.forEach((facts, index) => {
     const storey = facts.id === shown.id ? plan : storeyAsPlan(plan, facts.id);
     if (index > 0) base -= ceilingOf(storey) + STOREY_SLAB;
-    const rooms = drawableRooms(storey.rooms);
+    const rooms = drawableRooms(building ? (building.rooms.get(facts.id) ?? []) : storey.rooms);
     const house = rooms.filter(room => !outdoorRoom(room) || covers(roof, facts.id, room));
     const above = upper.slice();
     const isUnderFloor = (point: Point): boolean => above.some(over => pointIn(point, over.polygon));
@@ -110,7 +111,7 @@ export function outdoorParts(plan: Plan, roof: RoofPlan): OutdoorPart[] {
         house: house.filter(other => other !== room),
         outer: wallDefaults(storey).outer,
         floor: base,
-        top: base + ceilingOf(storey) + OVER_WALLS,
+        top: base + (building ? buildingHeight(building, storey) : ceilingOf(storey)) + OVER_WALLS,
         isUnderFloor,
       };
       parts.push({room, key, covered: covers(roof, facts.id, room), own: roof.own?.[key] ?? null, place});
@@ -172,7 +173,7 @@ function ringLength(ring: Point[]): number {
 }
 
 /** The parts of the home under a roof, each with its walls' top (the floor shown stands at 0, those under it lower). */
-export function roofParts(plan: Plan, roof: RoofPlan): RoofPart[] {
+export function roofParts(plan: Plan, roof: RoofPlan, building?: Building): RoofPart[] {
   const shown = shownStorey(plan);
   const floors = storeysOf(plan);
   if (floors.some(floor => floor.level > shown.level)) return [];
@@ -183,9 +184,9 @@ export function roofParts(plan: Plan, roof: RoofPlan): RoofPart[] {
   downwards.forEach((facts, index) => {
     const storey = facts.id === shown.id ? plan : storeyAsPlan(plan, facts.id);
     if (index > 0) base -= ceilingOf(storey) + STOREY_SLAB;
-    const rooms = drawableRooms(storey.rooms);
+    const rooms = drawableRooms(building ? (building.rooms.get(facts.id) ?? []) : storey.rooms);
     if (!rooms.length) return;
-    const walls = tryPlanWalls({...storey, rooms});
+    const walls = tryPlanWalls({...storey, rooms, buildings: undefined});
     if (!walls) return;
     let covered: MultiPolygon = walls.g.footprint;
     try {
@@ -209,7 +210,10 @@ export function roofParts(plan: Plan, roof: RoofPlan): RoofPart[] {
         rings.slice(1).reduce((sum, hole) => sum + Math.abs(signedArea(hole)), 0);
       const outline = rings.reduce((sum, ring) => sum + ringLength(ring), 0);
       if (area / outline < THINNEST_PART) continue;
-      parts.push({rings, top: base + ceilingOf(storey) + OVER_WALLS});
+      parts.push({
+        rings,
+        top: base + (building ? buildingHeight(building, storey) : ceilingOf(storey)) + OVER_WALLS,
+      });
     }
   });
   return parts;
@@ -231,14 +235,14 @@ function roofByPart(parts: RoofPart[], roof: RoofPlan): RoofPlan[] {
 }
 
 /** The house's roof beside the outdoor rooms with a roof of their own, and those roofs after it. */
-function withCanopies(house: RoofShape[], plan: Plan, roof: RoofPlan): RoofShape[] {
+function withCanopies(house: RoofShape[], plan: Plan, roof: RoofPlan, building?: Building): RoofShape[] {
   if (!roof.own) return house;
   // with a floor over the one shown, what is drawn has no roof (roofParts)
   const level = shownStorey(plan).level;
   if (storeysOf(plan).some(floor => floor.level > level)) return house;
   const planes = house.flatMap(shape => shape.planes);
   const canopies: RoofShape[] = [];
-  for (const {own, place} of outdoorParts(plan, roof)) {
+  for (const {own, place} of outdoorParts(plan, roof, building)) {
     const canopy = own && canopyShape(place, own, roof, planes);
     if (canopy) canopies.push(canopy);
   }
@@ -247,15 +251,32 @@ function withCanopies(house: RoofShape[], plan: Plan, roof: RoofPlan): RoofShape
 }
 
 /** The roof's shapes over every part, then the outdoor rooms' own roofs; a part whose roof cannot be built is left out. */
-export function roofShapes(plan: Plan, roof: RoofPlan, skeletonOf: SkeletonOf): RoofShape[] {
+export function roofShapes(
+  plan: Plan,
+  roof: RoofPlan,
+  skeletonOf: SkeletonOf,
+  buildings?: Building[],
+): RoofShape[] {
+  const site = buildings ?? (plan.buildings?.length ? buildingsOf(plan) : []);
+  if (!site.length) return shapesFor(plan, roof, skeletonOf);
+  return site.flatMap(building => {
+    const look = building.roof;
+    if (!look) return [];
+    const shapes = shapesFor(plan, look, skeletonOf, building);
+    for (const shape of shapes) shape.building = {key: building.key, look, facade: building.facade};
+    return shapes;
+  });
+}
+
+function shapesFor(plan: Plan, roof: RoofPlan, skeletonOf: SkeletonOf, building?: Building): RoofShape[] {
   const shapes: RoofShape[] = [];
-  const parts = roofParts(plan, roof);
+  const parts = roofParts(plan, roof, building);
   const roofs = roofByPart(parts, roof);
   parts.forEach((part, index) => {
     const shape = roofShape(part, roofs[index], skeletonOf);
     if (shape) shapes.push(shape);
   });
-  return withCanopies(shapes, plan, roof);
+  return withCanopies(shapes, plan, roof, building);
 }
 
 /** A wall that can be made a gable, though no ridge runs into it by itself, and the roof once it is. */
@@ -285,8 +306,13 @@ function withoutIdleSlopes(roof: RoofPlan, shapes: (RoofShape | null)[]): RoofPl
 }
 
 /** What the "Outside" step offers to turn (core/roof-turn.ts): the ridge of the largest part, and the walls of every part. */
-export function roofTurns(plan: Plan, roof: RoofPlan, skeletonOf: SkeletonOf): RoofTurns {
-  const parts = roofParts(plan, roof);
+export function roofTurns(
+  plan: Plan,
+  roof: RoofPlan,
+  skeletonOf: SkeletonOf,
+  building?: Building,
+): RoofTurns {
+  const parts = roofParts(plan, roof, building);
   const roofs = roofByPart(parts, roof);
   const shapes = parts.map((part, index) => roofShape(part, roofs[index], skeletonOf));
   const areas = parts.map(part => Math.abs(signedArea(part.rings[0])));
@@ -323,6 +349,8 @@ export function roofKey(plan: Plan, roof: RoofPlan | null): string {
   if (!roof) return 'none';
   return JSON.stringify([
     bareRoof(roof),
+    plan.roof === roof ? true : plan.roof && bareRoof(plan.roof),
+    plan.buildings,
     plan.rooms,
     plan.wall,
     plan.storey,

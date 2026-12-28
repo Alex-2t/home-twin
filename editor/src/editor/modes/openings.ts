@@ -1,3 +1,4 @@
+import {localWalls, roomCeiling} from '../../core/buildings.ts';
 // Windows and doors in the “Plan” mode. Placed by clicking a wall: its menu has “Door” and “Window” — the opening lands at the click point;
 // a garage's outside wall also has “Garage door” (D-148).
 // The selected opening moves along its wall and stretches by its edges (5 cm step, Shift — no step), never leaves the wall
@@ -18,7 +19,7 @@ import {
   OPENING,
   openingTop,
 } from '../../core/plan.ts';
-import {openingCoords, ceilingOf, WALL} from '../../core/geometry.ts';
+import {openingCoords, WALL} from '../../core/geometry.ts';
 import {GARAGE_DOOR, isGarageDoor, turnGarageDoor} from '../../core/garage-door.ts';
 import {makeGarageDoor} from '../../core/devices.ts';
 import {roomKind} from '../../core/overview.ts';
@@ -508,9 +509,9 @@ export function openingsTool(ed: Editor): OpeningsTool {
   // Window: regular (85 cm sill) or panoramic — from the floor almost to the ceiling; height above the floor and window height — as numbers.
   // Panoramic is one that starts at the floor (up to 10 cm): this way the switch tells the truth even after a manual edit.
   // (its top 10 cm under the plan's ceiling)
-  const panoramic = (): {bottom: number; top: number} => ({
+  const panoramic = (o: Opening): {bottom: number; top: number} => ({
     bottom: 0,
-    top: +(ceilingOf(plan()) - 0.1).toFixed(2),
+    top: +(roomCeiling(plan(), o.at.room) - 0.1).toFixed(2),
   });
   const isPano = (o: Opening): boolean => (o.bottom ?? OPENING.window.bottom) <= 0.1;
   function windowLine(o: Opening): HTMLElement {
@@ -527,7 +528,9 @@ export function openingsTool(ed: Editor): OpeningsTool {
         if (pano === k) return;
         Object.assign(
           o,
-          k ? panoramic() : {bottom: OPENING.window.bottom, top: openingTop(plan(), 'window')},
+          k
+            ? panoramic(o)
+            : {bottom: OPENING.window.bottom, top: openingTop(localWalls(plan(), o.at.room), 'window')},
         );
         ed.commit();
       };
@@ -559,7 +562,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
       return lab;
     };
     // the sill moves, the window top (lintel) stays; the top is not above the wall, the window is not lower than 30 cm
-    const ceiling = ceilingOf(plan());
+    const ceiling = roomCeiling(plan(), o.at.room);
     ln.append(
       num(t('Sill'), t('Sill height from the floor'), b0, v => {
         o.bottom = +Math.max(0, Math.min(ceiling - 0.3, v)).toFixed(2);

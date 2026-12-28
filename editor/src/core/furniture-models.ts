@@ -34,7 +34,13 @@ export function furnitureKey(it: Item3d): string {
     it.geo?.key,
     partsKey(it.parts),
     // a switch powering it adds its on-look (power-looks.ts); on and off only change it in place
-    it.power?.icon === 'flame' ? 'heated' : it.power ? 'powered' : '',
+    it.vehicle && it.power?.icon === 'car'
+      ? 'charging'
+      : it.power?.icon === 'flame'
+        ? 'heated'
+        : it.power
+          ? 'powered'
+          : '',
   ]);
 }
 

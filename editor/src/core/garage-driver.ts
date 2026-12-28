@@ -18,13 +18,13 @@ import type {GarageDoorState} from './devices.ts';
 import {openingOut} from './geometry.ts';
 import {OPENING} from './plan.ts';
 import type {LeafSurroundings} from './leaf-driver.ts';
-import type {Vector} from './types.ts';
+import type {Point, Vector} from './types.ts';
 import type * as THREE from 'three';
 
 /** The garage doors of one floor, as the scene drives them. */
 export interface DrivenGarageDoors {
   /** The walls were built again, `ceiling` high (the doors' old meshes are gone with them); null: there is no home. */
-  rebuild(around: LeafSurroundings | null, ceiling?: number): void;
+  rebuild(around: LeafSurroundings | null, ceiling?: number | ((point: Point) => number)): void;
   /** What Home Assistant says now; `still`: each door is at once where it says. → whether a door has just begun to move. */
   setStates(states: GarageDoorState[], still: boolean): boolean;
   /** One frame, in steps as long as the time gone (a slow tablet's too): → whether any door is still on its way. */
@@ -48,7 +48,11 @@ export function drivenGarageDoors(
         if (!isGarageDoor(opening)) return;
         const bottom = opening.bottom ?? OPENING.door.bottom;
         const top = opening.top ?? OPENING.door.top;
-        const shape = garageDoorShape(bottom, top, ceiling);
+        const shape = garageDoorShape(
+          bottom,
+          top,
+          typeof ceiling === 'function' ? ceiling(opening.a) : ceiling,
+        );
         const outOfRoom = openingOut(around.rooms, opening);
         const into: Vector = liftsOut(opening) ? outOfRoom : [-outOfRoom[0], -outOfRoom[1]];
         const offset =

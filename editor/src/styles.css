@@ -6127,6 +6127,26 @@ body:not([data-look='on']) #board-btn {
     height: 15px;
   }
 }
+/* Leave room for the active step on the narrowest phones. The full light count is in its panel. */
+@media (max-width: 375px) {
+  .modes.compact button {
+    min-width: 28px;
+    padding: 0 5px;
+  }
+  .modes.compact button.on {
+    font-size: 12px;
+    padding: 0 6px;
+    overflow: hidden;
+  }
+  .modes.compact em {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  .modes.compact button.on > .ic {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .pip-grip.pulse::before,
   .pip-grip.pulse::after,
@@ -6184,6 +6204,7 @@ body[data-look='on']
     #divider,
     .spot,
     .dev,
+    #building-tabs,
     #storeys,
     .storey-menu
   ) {
@@ -6300,7 +6321,8 @@ body[data-look='on']
 .row.device.appliance > .ic:last-child {
   grid-area: 1 / 4;
 }
-button.chip.kind {
+button.chip.kind,
+.row.device.model-device em.chip {
   display: block;
   flex: none;
   height: 22px;
@@ -7018,6 +7040,7 @@ body[data-bare]
     .pane-empty,
     .pip-grip,
     .pip-cover,
+    #building-tabs,
     #storeys
   ) {
   display: none !important;
@@ -10522,6 +10545,234 @@ button.pic-reload-btn {
   display: none;
 }
 
+/* The building buttons fit beside the steps on a wide screen and above the floors otherwise. */
+.storey-list,
+.storeys .building-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.storeys.with-buildings {
+  width: clamp(212px, 18vw, 222px);
+  padding: 6px;
+  gap: 6px;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.with-buildings .storey-list {
+  border-top: 1px solid var(--line2);
+  padding-top: 6px;
+}
+.storeys .building-picker button {
+  min-height: 38px;
+  height: auto;
+  padding: 7px 9px;
+  gap: 8px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.3;
+}
+.storeys .building-picker button span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.building-picker small {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.storeys .building-picker :is(small, .ic) {
+  color: var(--mut);
+}
+.building-picker [aria-pressed='true'] {
+  background: var(--acc2);
+  color: color-mix(in srgb, var(--acc) 75%, var(--tx));
+}
+.storeys .building-picker [aria-pressed='true'] :is(small, .ic) {
+  color: inherit;
+}
+/* Keep the row measurable even when the names are too long to fit. */
+.modes.snug button {
+  padding-inline: 7px;
+  gap: 5px;
+}
+#building-tabs {
+  visibility: hidden;
+  display: flex;
+  top: 12px;
+  width: max-content;
+  gap: 2px;
+  padding: 5px;
+}
+#building-tabs button {
+  height: 34px;
+  padding: 0 11px;
+  gap: 6px;
+}
+.building-header #building-tabs {
+  visibility: visible;
+}
+.building-header .storeys .building-picker,
+.building-header .storeys:has(.storey-list[hidden]) {
+  display: none;
+}
+.building-header .with-buildings {
+  width: 196px;
+}
+.building-header .with-buildings .storey-list {
+  padding-top: 0;
+  border-top: 0;
+}
+.with-buildings [role='tab'] {
+  max-width: none;
+  width: 100%;
+  padding-inline: 9px 6px;
+  justify-content: flex-start;
+}
+.with-buildings .storey-name {
+  display: block;
+}
+.with-buildings .storey-name::after {
+  display: none;
+}
+.with-buildings [role='tab'][aria-selected='true'] {
+  color: var(--tx);
+  background: var(--chip);
+  box-shadow: none;
+}
+.with-buildings [role='tab'][aria-selected='true'] .floor-glyph {
+  color: var(--acc);
+}
+.with-buildings [role='tab'][aria-selected='true']::after {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: var(--acc);
+}
+.with-buildings .storey-add {
+  display: flex;
+  font-size: 12px;
+  height: 32px;
+  margin: 2px 0 0;
+}
+.building-toggle,
+body[data-look='on'] .building-toggle,
+body[data-bare] .building-toggle {
+  display: none;
+}
+@media (max-width: 760px) {
+  .building-toggle {
+    display: flex;
+    height: 46px;
+    top: 12px;
+    z-index: 21;
+    justify-content: space-between;
+    text-align: left;
+    color: color-mix(in srgb, var(--acc) 75%, var(--tx));
+  }
+  .building-toggle span {
+    min-width: 0;
+  }
+  .building-toggle :is(b, small) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .building-toggle b {
+    font-weight: 600;
+  }
+  .building-toggle small {
+    font-size: 11px;
+    color: var(--mut);
+  }
+  .storeys.with-buildings:not(.expanded) {
+    display: none;
+  }
+  .storeys.with-buildings.expanded {
+    top: 66px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    z-index: 25;
+    width: min(340px, 100% - 24px);
+    max-height: calc(100% - 84px);
+    background: var(--panel-solid);
+  }
+  .storeys .building-picker button,
+  .with-buildings [role='tab'],
+  .with-buildings .storey-add {
+    min-height: 44px;
+  }
+  .with-buildings .storey-more {
+    display: grid;
+  }
+}
+@media (max-width: 350px) {
+  .building-toggle {
+    font-size: 12px;
+    gap: 2px;
+    padding: 0 6px;
+  }
+}
+@media (max-width: 960px) {
+  body.has-buildings:not([data-look='on']) .brand-back,
+  body.has-buildings .topr .saved {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  body.has-buildings .topr .sep {
+    display: none;
+  }
+  body.has-buildings .topr .ib {
+    min-width: 26px;
+    width: 26px;
+  }
+}
+.building-name span {
+  min-width: 0;
+  flex: 1;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.building-section summary i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  vertical-align: -1px;
+  box-shadow: inset 0 0 0 1px var(--line2);
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.building-walls .roof-row,
+.building-follow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+}
+.building-walls .building-reset {
+  font-size: 12px;
+  color: var(--acc);
+  padding: 2px 0;
+  height: auto;
+}
+.building-walls .building-name {
+  text-align: left;
+  gap: 8px;
+}
+.building-walls select {
+  max-width: 48%;
+}
+.building-follow {
+  padding: 4px 0;
+  cursor: pointer;
+}
 /* the "Outside" step's panel (modes/outside.ts): the roof's form as four pictures, the slope and eaves, the
    covering (each a strip of its pattern over its name, so a long name has the button's width) and its colour, a hint. Two to a row, and a long name ("Single-pitch" in some languages) wraps inside its button. */
 .roof-panel {
@@ -12386,4 +12637,103 @@ button.cm-signal-now[aria-expanded='true'] {
 /* The gear in the bar of what is picked in a step: a press on it has a view of its own (press-gear.ts) */
 .ctx .ib[data-press-gear].set {
   color: var(--acc);
+}
+
+.ctx .vehicle-links {
+  padding: 5px 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ctx .vehicle-links summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.ctx .vehicle-links[open] {
+  max-height: 35vh;
+  overflow-y: auto;
+}
+.ctx .vehicle-links label.line {
+  display: grid;
+  grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
+}
+.ctx .vehicle-links label.line small {
+  white-space: normal;
+}
+.ctx .vehicle-links input,
+.ctx .vehicle-links select {
+  min-width: 0;
+  width: 100%;
+}
+
+#yard-editor input[type='text'] {
+  min-width: 0;
+  max-width: 60%;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.row.device.model-device {
+  touch-action: pan-y;
+}
+.row.device.model-device small {
+  grid-column: 2 / -1;
+}
+.row.device.model-device:has(.chip) small {
+  grid-column: 2;
+}
+.row.device.model-device em.chip {
+  max-width: 115px;
+  color: var(--acc);
+  background: var(--acc2);
+}
+.row.device > .ic.missing:last-child {
+  color: var(--warn);
+}
+.ctx:has(.model-settings) {
+  width: min(380px, calc(100vw - 24px));
+}
+.ctx .model-heading {
+  flex-wrap: nowrap;
+}
+.ctx .model-heading :is(b, small) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ctx .model-heading b {
+  flex: 1;
+}
+.ctx .model-heading small {
+  max-width: 55%;
+}
+.ctx .model-warning {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ctx .vehicle-links.model-settings {
+  max-height: min(45vh, 360px);
+  overflow-y: auto;
+  display: grid;
+  gap: 4px;
+}
+.ctx label.line.model-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 35%) minmax(0, 1fr);
+  padding: 5px 8px;
+}
+.ctx label.line.model-settings small {
+  white-space: normal;
+}
+
+@media (max-width: 640px) {
+  .ctx:has(.model-settings) {
+    z-index: 16;
+  }
+  .ctx .vehicle-links.model-settings {
+    max-height: 33vh;
+  }
 }

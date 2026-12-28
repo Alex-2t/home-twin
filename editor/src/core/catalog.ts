@@ -2287,6 +2287,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   {
     id: 'car',
+    within: ['garage', 'carport'],
     free: true,
     cat: N('Garage & outdoor'),
     name: N('Car'),
@@ -2837,6 +2838,10 @@ export const CATEGORIES: string[] = [
   N('Lighting & decor'),
   N('Garage & outdoor'),
 ];
+// Remember outdoor models before their category names are translated. Placement must be the same in every language.
+export const outdoorModels: ReadonlySet<string> = new Set(
+  CATALOG.filter(item => item.cat === 'Garage & outdoor').map(item => item.id),
+);
 // Names, sections, search tags, variants, patterns and colors are in the UI language (D-036). The translation keys are the English strings above
 // (the scanner collects them from this whole file); the language is set before the module loads (i18n/boot.ts).
 for (const c of CATALOG) {

@@ -380,11 +380,23 @@ export interface PartsItem {
   live?: LivePlace[];
 }
 
+/** Optional Home Assistant entities for one car, in a room or on the plot. */
+export interface VehicleLinks {
+  home?: string;
+  battery?: string;
+  charging?: string;
+  power?: string;
+  remaining?: string;
+  range?: string;
+  control?: string;
+}
+
 /**
  * An item on the plan (plan.furniture[]): a catalog model (catalog.ts) or 'parts'. Its centre is at x, y; w × d is its footprint
  * along and across its front, h its height.
  */
 export interface FurnitureItem {
+  vehicle?: VehicleLinks;
   id: string;
   /** A catalog id, or 'parts' (then `parts` describes it). */
   model: string;
@@ -772,7 +784,7 @@ export interface Plan {
   switches?: PlanSwitch[];
   /**
    * The plan's walls, metres: the exterior thickness (none: geometry.ts OUTER), the partitions' (none: 10 cm) and the height from
-   * the floor to the ceiling, one for the whole home (none: geometry.ts WALL.height, 2.6 m; ceilingOf).
+   * the floor to the ceiling, the floor's default (none: geometry.ts WALL.height, 2.6 m; ceilingOf).
    */
   wall?: {outer?: number; inner?: number; height?: number};
   /** The area from the documents, m². */
@@ -820,8 +832,10 @@ export interface Plan {
   storeys?: Storey[];
   /** Kept for older projects. Every plan can have a roof. */
   dwelling?: Dwelling;
-  /** The home's roof (core/roof-shape.ts): one for the whole home, over every floor's part open to the sky. None: no roof. */
+  /** The main roof and the default for detached buildings (core/roof-shape.ts). None: no roof. */
   roof?: RoofPlan;
+  /** Settings for buildings detected from the walls. Absent on plans with shared finishes. */
+  buildings?: BuildingSettings[];
   /** Exterior lights anchored to the outer face of a room wall on any floor. */
   facadeLights?: FacadeLight[];
   /** One lot in the same metre coordinates as every floor. */
@@ -860,6 +874,7 @@ export interface YardBed {
 }
 
 export interface YardPlant {
+  vehicle?: VehicleLinks;
   id: string;
   model: string;
   point: Point;
@@ -958,6 +973,19 @@ export interface OwnRoof {
   pitch?: number;
   /** It slopes down to the room's side nearest to this point (none: away from the house). */
   low?: Point;
+}
+
+export interface BuildingSettings {
+  /** A room on the footprint identifies it even if it moves or grows another floor. */
+  floor: string;
+  room: string;
+  main?: boolean;
+  name?: string;
+  /** No value follows the main roof, null leaves this building open. Solar belongs to the site. */
+  roof?: Omit<RoofPlan, 'solar'> | null;
+  facade?: string;
+  /** Height of the walls on this building's highest floor, metres. */
+  height?: number;
 }
 
 /** The roof as the person sets it (modes/roof.ts); its shape follows the walls (core/roof-shape.ts). */
@@ -1122,6 +1150,7 @@ export type FacadeSideId = 'S' | 'E' | 'N' | 'W';
 
 /** A band of wall between two heights; `last` is the top band (its top face shows). */
 export interface WallBand extends Prism {
+  facade?: string;
   last: boolean;
 }
 
@@ -1165,6 +1194,8 @@ export interface WallPlan {
   step: number;
   /** How high the walls go: the plan's ceiling, metres (geometry.ts ceilingOf). */
   height: number;
+  /** Where an exposed ceiling has a different height. */
+  ceilings?: {footprint: MultiPolygon; height: number}[];
   /** The plan's staircases cut into steps and landings (plan-scene.ts planWalls): the 3D draws the walls under them up to their underside. */
   stairs?: StairSlice[];
 }

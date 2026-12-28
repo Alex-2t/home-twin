@@ -1,7 +1,7 @@
+import {localWalls} from '../../core/buildings.ts';
 // The “Furniture” mode: the catalog in the panel, dragging onto the plan, snapping back-to-wall, rotation, sizes.
-import {supportsHeatingSignal, heatingSources} from '../../core/radiator.ts';
-import {lightEntity} from '../../core/garden-lights.ts';
-import {gardenLightIds, smartIds} from '../../core/accessories.ts';
+import {modelLinks} from '../../core/model-links.ts';
+import {modelSettings} from '../model-settings.ts';
 import {readPrint} from '../../core/wall-art.ts';
 import {t} from '../../i18n/i18n.ts';
 import {axisCursor} from '../drag-gesture.ts';
@@ -86,9 +86,7 @@ import {searchCatalog} from '../../core/catalog-search.ts';
 import {catalogCards, catalogGroups, modelCard, popularCards, tileCards} from '../../core/catalog-cards.ts';
 import type {CatalogCard, CatalogGroup} from '../../core/catalog-cards.ts';
 import {CUSTOM_KEY, customCard, customKey} from '../../core/custom-models.ts';
-import {isLive} from '../../core/live-places.ts';
 import {modelSignal} from '../custom-models.ts';
-import {signalNames} from '../signal-picker.ts';
 import type {CustomModel} from '../../core/custom-models.ts';
 import {partsKey} from '../../core/parts.ts';
 import {addModelTile, waitingTile, withPen} from '../custom-tiles.ts';
@@ -1841,49 +1839,8 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       }
       lines.push(vl);
     }
-    const heater = supportsHeatingSignal(c.id);
-    const garden = gardenLightIds.has(c.id);
-    const isLiveThing = c.id === 'parts' && isLive(f.parts);
-    if (smartIds.has(c.id) || heater || isLiveThing) {
-      const label = el('<label class="line opts"></label>');
-      const caption = el('<small></small>');
-      caption.textContent =
-        c.id === 'radiator'
-          ? t('Radiator valve')
-          : heater
-            ? t('Heating level')
-            : garden
-              ? t('Home Assistant light')
-              : isLiveThing
-                ? t('Sensor or switch (optional)')
-                : t('Status entity');
-      const select = document.createElement('select');
-      select.style.cssText = 'max-width:100%;min-width:0';
-      select.add(new Option(t('None'), ''));
-      const entities = ed.ha.entities();
-      const choices = heater
-        ? heatingSources(entities, roomAt(plan(), [f.x, f.y])?.area)
-        : garden
-          ? entities.filter(e => lightEntity(e.entity))
-          : entities;
-      if (isLiveThing) {
-        // only what the thing has a place for (live-places.ts), its room's own first
-        const names = signalNames(ed.ha, f.parts, roomAt(plan(), [f.x, f.y])?.area);
-        for (const [entity, label] of Object.entries(names)) select.add(new Option(label, entity));
-      } else
-        for (const entity of choices)
-          select.add(new Option(entity.name + ' · ' + entity.entity, entity.entity));
-      if (f.displayEntity && ![...select.options].some(o => o.value === f.displayEntity))
-        select.add(new Option(f.displayEntity, f.displayEntity));
-      select.value = f.displayEntity ?? '';
-      select.onchange = () => {
-        if (select.value) f.displayEntity = select.value;
-        else delete f.displayEntity;
-        ed.commit();
-      };
-      label.append(caption, select);
-      lines.push(label);
-    }
+    const links = modelLinks(f);
+    if (links) lines.push(modelSettings(ed, links, true));
     if (c.id === 'picture') {
       const upload = el('<div class="line opts"></div>');
       const button = el('<button class="chip"></button>');
@@ -1977,7 +1934,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
           x.onkeydown = e => e.stopPropagation();
           x.onchange = () => {
             // the height: up to the model's limit, and a floor-to-ceiling one up to the plan's own ceiling (heightLimit)
-            const most = i === 2 ? heightLimit(c, plan()) : c.max[i];
+            const most = i === 2 ? heightLimit(c, localWalls(plan(), roomOf(f)?.id)) : c.max[i];
             const val = +Math.max(c.min[i], Math.min(most, (+x.value || 0) / 100)).toFixed(3);
             // for a built-in cabinet the width is the length along the walls: the end goes further along the outline (and around the corner)
             if (isRun(f) && k === 'w') {
@@ -2000,7 +1957,10 @@ export function furnitureMode(ed: Editor): FurnitureMode {
           const x = lab.querySelector('input')!; // in the markup above
           x.onkeydown = e => e.stopPropagation();
           x.onchange = () => {
-            const z = +Math.max(0, Math.min(ceilingOf(plan()) - f.h, (+x.value || 0) / 100)).toFixed(3);
+            const z = +Math.max(
+              0,
+              Math.min(ceilingOf(localWalls(plan(), roomOf(f)?.id)) - f.h, (+x.value || 0) / 100),
+            ).toFixed(3);
             // 'lift' in c (above)
             if (Math.abs(z - c.lift!) < 0.001) delete f.z;
             else f.z = z;

@@ -3,6 +3,7 @@ import {area, segDist, dist2, pointIn, ceilingOf, STOREY_SLAB} from './geometry.
 import {shownStorey, storeysOf, storeyAsPlan} from './storeys.ts';
 import {landscaping} from './accessories.ts';
 import {byId} from './catalog.ts';
+import {vehiclePower, validVehicle} from './vehicle.ts';
 import {livePower} from './live-places.ts';
 import {checkItem} from './parts.ts';
 import {smartState, validSignal} from './smart-state.ts';
@@ -84,7 +85,7 @@ export const gardenGroups = {
     'logRack',
     'fireBowl',
   ],
-  structures: ['gazebo', 'pergola', 'carport', 'garage', 'path'],
+  structures: ['gazebo', 'pergola', 'carport', 'car', 'garage', 'path'],
 };
 export type GardenGroup = keyof typeof gardenGroups;
 export const yardModels = new Map(
@@ -137,6 +138,9 @@ export function yardItems(plan: Plan, read: YardReader): Item3d[] {
         color: model.color,
         ...(plant.model === OWN_MODEL ? {parts: plant.parts} : {}),
         ...(plant.model === 'fountain' && plant.entity ? {power: smartState(read(plant.entity))} : {}),
+        ...(plant.model === 'car' && plant.vehicle
+          ? {vehicle: plant.vehicle, power: vehiclePower(plant.vehicle, read)}
+          : {}),
         ...ownPower(plant, read),
       },
     ];
@@ -478,6 +482,7 @@ export function yardIssue(value: unknown): YardIssue | null {
       !numberIn(plant.scale, ...THING_SCALE) ||
       !numberIn(plant.rotation, ...THING_TURN_DEGREES) ||
       (plant.model === OWN_MODEL && checkItem(plant.parts).length > 0) ||
+      (plant.vehicle !== undefined && !validVehicle(plant.vehicle)) ||
       (plant.name !== undefined && typeof plant.name !== 'string') ||
       (plant.entity !== undefined &&
         (!validSignal(plant.entity) || (plant.model !== OWN_MODEL && !plant.entity.startsWith('switch.'))))

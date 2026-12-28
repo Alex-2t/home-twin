@@ -10,8 +10,13 @@ the row of steps at the top of the editor. The setup (**Run setup**) asks about 
 
 ## What the list shows
 
+On a plot with [separate buildings](roof.md#detached-buildings), choose the garage to list
+its devices and models. The editor uses the position of a placed item and the Home Assistant area of an
+unplaced device. Tap the highlighted building name again to find devices without an area.
+
 The list on the left has a section for each Home Assistant area: first the areas of your rooms, in the plan's order,
-then **No area**, then areas that no room is linked to. A section's count says how many of its devices are on the plan.
+then **No area**, then areas that no room is linked to. A section's count includes placed devices and models
+with at least one link. A switch you can place separately is optional and stays out of the section count.
 
 Each row has the device's icon, its name and what it is doing now, for example “Cool · 22°”, “40% open” or **Closed**
 (**No connection** when Home Assistant has no state for it). A placed device has a tick. Curtains, blinds and door or
@@ -32,6 +37,26 @@ the other devices only have no tick.
 
 A `cover` with no class becomes curtains or a roller blind by its name (see
 [With Home Assistant](#with-home-assistant)).
+
+## Link a model already on the plan
+
+On the current floor, **Devices** also lists models you can link in **Furniture**. These include cars,
+chargers, home batteries, heating equipment and custom models with a live display. Look in the room
+where the item stands. A room without a Home Assistant area has its own heading. For an item outside all rooms,
+look in its source's area or under **No area**.
+
+1. Click the row or its round icon on the plan. The item's outline lights up and its settings open.
+   A model with no link says **Not linked** and offers **Set up**.
+2. Choose the source. For example, pick **Status entity** for an **EV charger**, or link the
+   [readings of an electric car](furniture.md#link-an-electric-car). The car takes one row even when it shows
+   its battery, charging status and power together. A heater already on a thermostat's row keeps its valve
+   setting there too.
+3. The row follows Home Assistant. A warning marks a missing or unavailable source. Select the row to see
+   which source needs attention. Other readings stay visible.
+
+Choose **None** to clear a link. The same change appears in **Furniture**, where you can also move or remove
+the item. A switch used by a model, even one shared by a car and its charger, is no longer offered for separate
+placement. Clearing the last link makes it available again. Existing switch placements stay editable.
 
 ## Put heating, humidity and ventilation on the plan
 

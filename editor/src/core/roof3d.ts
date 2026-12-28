@@ -400,7 +400,7 @@ function deckMaterial(deck: RoofDeck): THREE.MeshStandardMaterial {
   deckMaterials.set(deck, material);
   return material;
 }
-let wallMaterial: THREE.MeshStandardMaterial | null = null;
+const wallMaterials = new Map<number, THREE.MeshStandardMaterial>();
 let gutterMaterial: THREE.MeshStandardMaterial | null = null;
 
 function trim(): THREE.MeshStandardMaterial {
@@ -412,12 +412,16 @@ function trim(): THREE.MeshStandardMaterial {
   return trimMaterial;
 }
 
-function walls(): THREE.MeshStandardMaterial {
-  wallMaterial ??= new THREE.MeshStandardMaterial({
-    color: WALL_COLOUR,
+function walls(facade?: string): THREE.MeshStandardMaterial {
+  const color = facade ? Number.parseInt(facade.slice(1), 16) : WALL_COLOUR;
+  const known = wallMaterials.get(color);
+  if (known) return known;
+  const wallMaterial = new THREE.MeshStandardMaterial({
+    color,
     roughness: 0.95,
     side: THREE.DoubleSide,
   });
+  wallMaterials.set(color, wallMaterial);
   return wallMaterial;
 }
 
@@ -575,12 +579,17 @@ export function roofObject(shapes: RoofShape[], roof: RoofPlan): THREE.Group {
     group,
     shapes.flatMap(shape => [...shape.eaves, ...shape.rakes]),
   );
-  addShapes(
-    group,
-    shapes.filter(shape => !shape.canopy),
-    roof,
-  );
-  for (const shape of shapes) if (shape.canopy) addShapes(group, [shape], shape.canopy.look);
+  const groups = new Map<string, RoofShape[]>();
+  for (const shape of shapes) {
+    if (shape.canopy) {
+      addShapes(group, [shape], shape.canopy.look);
+      continue;
+    }
+    const key = shape.building?.key ?? '';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(shape);
+  }
+  for (const parts of groups.values()) addShapes(group, parts, parts[0].building?.look ?? roof);
   return group;
 }
 
@@ -627,7 +636,7 @@ function addShapes(group: THREE.Group, shapes: RoofShape[], roof: RoofPlan): voi
     meshOf(decks, deckMaterial(deckOf(roof)), 'deck'),
     meshOf(undersides, trim(), 'underside'),
     meshOf(boards, trim(), 'boards'),
-    meshOf(upright, walls(), 'gable walls'),
+    meshOf(upright, walls(shapes[0]?.building?.facade), 'gable walls'),
     meshOf(copings, trim(), 'copings'),
     meshOf(bars, gutters(), 'gutters'),
     meshOf(caps, capMaterial(covering, colour), 'ridge caps'),

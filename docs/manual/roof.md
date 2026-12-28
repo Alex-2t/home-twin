@@ -74,7 +74,11 @@ The moon button toggles **Night preview** without changing the dashboard setting
    then its place. With a finger, drag the model sideways, or hold it a moment and then drag it any way.
    **Leisure** includes pools, benches, swings and loungers. **Planting** includes trees, hedges and
    garden ornaments. **Kitchen** includes the grill and picnic table. **Structures** includes shelters,
-   a garage and a path. In **Planting**, tap once for each copy and press **Done**.
+   a garage, a **Car** and a path. To park under a **Carport**, put both on the same spot. Select the car on
+   the plan to reach it through the roof. Under **Electric car**, [link the car to Home Assistant](furniture.md#link-an-electric-car).
+   Use **Item name** to tell cars apart. The car keeps its own `vehicle` links and shows its
+   [marker](dashboard.md#check-an-electric-car) in **Outside**.
+   In **Planting**, tap once for each copy and press **Done**.
    Drag a model to move it, on the plan or in 3D. There, hold a finger on it for a moment first: a
    finger that moves at once turns the view. Select it to set **Scale** (30–300 percent) or **Rotation** in degrees,
    add another with **Add** or delete it. Use **Back** to return to the models.
@@ -132,6 +136,45 @@ Choose **Light or relay** to link a Home Assistant light or switch. The light sh
 On a **Motion floodlight**, **Motion** links a separate binary sensor. Its indicator turns red when it senses
 movement. Set any automation that switches the light in Home Assistant. The editor sends no commands as you
 aim or adjust a fitting. Open [the dashboard](dashboard.md) or **Preview** to switch it.
+
+## Detached buildings
+
+Draw the garage as a room with a gap between its outside walls and the house. Rooms with shared walls
+belong together. Rooms above one another belong to the same building. A garage placed as a garden object
+has no editable rooms.
+
+The building names appear at the top right. If they do not fit beside the steps, look above the floors
+on the right. The largest footprint starts as **Main house**. Tap a name to focus on one building.
+Tap the highlighted name again to see all buildings. In this view no name is highlighted.
+
+The floor buttons appear only when there are two or more levels in view. In 3D a detached single-storey
+garage stays open when you switch between the house's floors. **Outside** shows each building with its roof.
+To edit the garage, select it and open **Plan**, **Furniture** or another editing step.
+
+On a phone, tap **Buildings** or the selected name at the top to open the panel. For a building with
+several levels, the line below the name shows the floor or **Outside**. The phone starts with the
+settings folded so the plot stays visible. Tap the **Environment** heading to open them.
+
+- Open **Environment** with no building selected for dashboards, the plot and facade lighting.
+- Choose the garage in the panel or tap it on the plan or in 3D. The other roofs fade on the plan. The
+  garage starts with the house’s roof and facade colour. Every dashboard shares these settings.
+- Switch to **Plan**, **Furniture**, **Lights**, **Devices** or **Sensors**. The editor keeps the building
+  selected, shows its floors and remembers the last floor you used there. The catalogue stays the same.
+  Other buildings on the floor appear dimmer on the plan. Tap one to centre it and switch buildings.
+  Tap again to select a room or an object. Dragging across a dimmed building pans the plan.
+  Tap the highlighted name again to see all rooms and devices without a room. **Preview** shows the dashboard.
+- In **Roof**, choose **Flat roof** to give just the garage a flat deck. A change gives it its own roof settings.
+  Clear **Same as main house** to keep the current look when the house changes. Check it again to follow the house.
+  **Remove the roof** leaves the selected building open. Buildings following the main roof also follow its removal.
+- Open **Walls and floors**. Tap the name to rename the building. Pick a **Facade color** for the walls, gables and
+  parapet. The small colour sample beside the height shows the current finish. Choose **Same as main house** beside
+  the colours to restore the shared finish.
+- **Top floor wall height** sets the ceiling of the highest floor in this building. For a single-storey garage this
+  is its ground floor. Lower floors keep the level’s ceiling height so they meet the slab above. Choose **Reset** on
+  the main house to return to the floor setting, or **Same as main house** on the garage to follow the house again.
+- **Add a floor** here adds a room over the selected building. It uses the next level if there is one, or adds a new
+  level. Pick that floor to divide the room or add windows. Undo removes the last addition. To rename or remove an
+  entire level, clear the building selection first. The floor menu on the right affects every building on that level.
 
 ## Put a roof on
 
@@ -402,14 +445,13 @@ A flat roof's deck: **Bitumen** (the default), **Membrane**, **Gravel** or **Gre
   [Dashboard](dashboard.md)).
 
 In 3D the roof has its covering's pattern in the chosen colour, a board under every edge, a gutter under each eave and
-caps on the ridges and hips. Gable walls and a flat roof's parapet are in the walls' light outside finish.
+caps on the ridges and hips. Gable walls and a flat roof's parapet use the building's facade colour.
 
 <!-- picture: Preview's Outside tab on a one-floor house, the roof on; then zoomed in with the roof lifted off -->
 
 ## Good to know
 
-- There is one roof for the whole house: one form, slope, eaves, covering and colour. Only a terrace or a balcony can have a
-  roof of its own. A lower part that sticks out past
+- Each building has its own roof form, slope, eaves, covering and colour. A terrace or balcony can have a separate roof. A lower part that sticks out past
   the floor above (a garage beside a two-storey house) gets its own piece of roof at its own wall height. What lies
   under an upper floor's terrace has no roof: the terrace is its top.
 - The roof is never saved as a shape, only as settings. Move a wall or add a room and the roof follows.
@@ -438,8 +480,8 @@ homes without a roof.
 **How do I put a roof over the balcony?** Give the house a roof first. Then, in **Environment**, press the button with a plus
 and the word **Roof** on the balcony, and pick **Shed roof** or **Flat roof**.
 
-**Can the garage have a different roof from the house?** Not a different form: the whole house shares one roof. The
-garage gets its own piece at its own height, and you can change its ends on the plan.
+**Can the garage have a different roof from the house?** Yes. Select a [detached garage](#detached-buildings)
+and pick its roof. An attached garage shares the house’s form. You can change its ends on the plan.
 
 **My roof's ridge runs the wrong way.** Tap **Rotate 90°** under the forms, or click the wall where the gable should be.
 

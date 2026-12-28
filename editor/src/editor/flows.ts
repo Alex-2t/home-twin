@@ -2266,11 +2266,6 @@ export function createFlows(
   // The floors of a home of several (D-145): the switcher at the right of the plan, drawn again whenever the plan changes.
   const floors = storeySwitcher(ed);
   ed.floors = floors;
-  const updateBefore = ed.update;
-  ed.update = () => {
-    updateBefore();
-    floors.render();
-  };
   floors.render();
   // The whole home on a dashboard (D-059, in HA only): the Home Twin dashboard with the card, in the sidebar; there already — go there.
   // The menu item says which of the two it will do. Until the dashboard exists, Preview also has the button in plain sight

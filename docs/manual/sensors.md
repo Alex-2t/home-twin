@@ -6,6 +6,10 @@ The setup (**Run setup**) calls it **Sensors on walls** and asks about it last, 
 sensors need no step: a room where someone is glows softly (see [Motion and presence](#motion-and-presence)). Door and
 window sensors go on their doors and windows: see [Doors, windows and garage doors](doors-and-windows.md).
 
+With [separate buildings](roof.md#detached-buildings), the list follows the building and floor you select.
+A reading already on a wall belongs to its room. Other readings follow their Home Assistant areas.
+Tap the highlighted building name again to see sensors without an area.
+
 <!-- picture: the Sensors step, the list by area, a living room with TEMP. and HUM. readings on its wall in 3D -->
 
 ## Place readings automatically

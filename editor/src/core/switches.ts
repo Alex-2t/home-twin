@@ -13,6 +13,8 @@
 import {appliancePower, climateModels, type FanView, type HumidityView} from './climate-models.ts';
 import {thermostatState, type Thermostat} from './thermostat.ts';
 import {supportsHeatingSignal, heatingSignalPower, type ValveReading} from './radiator.ts';
+import {modelSwitches} from './model-links.ts';
+import {vehiclePower} from './vehicle.ts';
 import {gardenEntity, gardenPower} from './garden-lights.ts';
 import {smartIds} from './accessories.ts';
 import {livePower} from './live-places.ts';
@@ -25,6 +27,7 @@ import {METRICS, roomOfArea} from './sensors.ts';
 import {switchLightScore} from './switch-light.ts';
 import type {
   FurnitureItem,
+  Vec3,
   HaSwitch,
   HassEntityState,
   Plan,
@@ -681,8 +684,10 @@ export function autoBindSwitches(
   plan: Pick<Plan, 'rooms' | 'furniture' | 'devices'> & Partial<Pick<Plan, 'switches'>>,
   switches: HaSwitch[],
 ): number {
+  const used = modelSwitches(plan);
   let bound = 0;
   for (const sw of switches) {
+    if (used.has(sw.entity)) continue;
     const note = noteOf(plan, sw.entity);
     if (itemOf(plan, note) || note?.at) continue;
     const models = kindInfo(kindOf(sw, note))?.items ?? [];
@@ -756,6 +761,9 @@ export interface SwitchPower {
   /** Fan speed as a fraction of full speed, when reported. */
   speed?: number;
   mowing?: boolean;
+  away?: boolean;
+  /** The socket of a car's charger in the car's own coordinates, metres. */
+  charger?: Vec3;
   lightColor?: string;
   motion?: boolean;
   level?: number;
@@ -836,6 +844,7 @@ export function switchScene(
   }
   // what a thing of the user's own shows is its entity's to say, whatever powers it
   for (const item of plan.furniture) {
+    if (item.model === 'car' && item.vehicle) out.power.set(item.id, vehiclePower(item.vehicle, entityOf));
     const power = livePower(item.parts, item.displayEntity, entityOf);
     if (power) out.power.set(item.id, power);
   }

@@ -404,6 +404,25 @@ function drawStairwells(ed: Editor): void {
   ctx.restore();
 }
 
+// Draw over the mode's symbols as well as the walls. Leave courtyards and the rest of the plot clear.
+export function dimNeighbours(ed: Editor): void {
+  const {v} = ed;
+  const {ctx} = v;
+  if (!ed.buildings.neighbours.length) return;
+  ctx.save();
+  ctx.fillStyle = alpha(pal.cv, 0.7);
+  ctx.beginPath();
+  for (const building of ed.buildings.neighbours) {
+    for (const ring of building.footprint) {
+      ctx.moveTo(...v.S(ring[0]));
+      for (let i = 1; i < ring.length; i++) ctx.lineTo(...v.S(ring[i]));
+      ctx.closePath();
+    }
+  }
+  ctx.fill('evenodd');
+  ctx.restore();
+}
+
 export function drawPlan(ed: Editor): void {
   const {v, plan, sel} = ed;
   const {ctx} = v;
@@ -692,7 +711,7 @@ export function drawPlan(ed: Editor): void {
   for (const f of furnitureDrawOrder(plan.furniture)) {
     if (isStairs(f)) continue;
     // an item whose model this catalog does not have is drawn too, as its outline and name (catalog.ts modelOf)
-    const isSel = furnitureOn && f.id === sel.furn;
+    const isSel = (furnitureOn || mode === 'devices') && f.id === sel.furn;
     const isBad = furnitureOn && ed.conflicts.has(f.id);
     if (isRun(f)) {
       drawRun(ed, f, isSel, isBad);

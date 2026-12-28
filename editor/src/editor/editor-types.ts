@@ -406,6 +406,7 @@ export interface SensorsMode extends EditorMode {
 export interface OutsideMode extends EditorMode {
   id: 'outside';
   lightingOpen(): boolean;
+  buildingChanged(): void;
   /** The block of solar panels chosen (its index in the plan), marked in the 3D; null: none. */
   chosenSolar(): number | null;
 }
@@ -548,6 +549,8 @@ export interface EditorWizardStore {
 
 /** The editor (app.ts createApp): the plan, its views, the modes and everything they share. */
 export interface Editor {
+  buildings: import('./building-scope.ts').BuildingScope;
+  setBuilding(key?: string): void;
   /** The selected dashboard is local to the editor. The card gets its id from its own configuration. */
   environment?: {
     panel: HTMLElement;
@@ -898,6 +901,8 @@ export type LookEditor = Pick<
   | 'setRoomView'
   | 'roomReadings'
 > & {
+  /** Only the editor's Preview can save the current angle directly. */
+  saveView?: Editor['saveView'];
   /** Saves the plan after Preview changed its scenes or its dashboard layout. */
   history: {save(plan: Plan): void};
   /** Whether this user may change the plan: the card's administrators (look/roles.ts); none: yes. */

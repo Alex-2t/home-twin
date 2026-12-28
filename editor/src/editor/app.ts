@@ -1,10 +1,13 @@
+import {BuildingScope, buildingBounds} from './building-scope.ts';
+import {fillCeilingList} from './building-panel.ts';
+import {siteRoof, roomHeights} from '../core/buildings.ts';
 import {yardLevel, gatePosition, yardItems} from '../core/yard.ts';
 import type {Item3d} from '../core/furniture3d.ts';
 // Editor: state, history, the 2D–3D link, screen layout, mouse and keyboard.
 import {facadeGeometry, facadeItems} from '../core/facade.ts';
 import {gardenGeometry} from '../core/garden-lights.ts';
-import {t, num} from '../i18n/i18n.ts';
-import {setCeiling} from '../core/ceiling.ts';
+import {t} from '../i18n/i18n.ts';
+import {setFloorCeiling} from '../core/building-edits.ts';
 import {createView, type SkyLight} from '../core/scene.ts';
 import {
   validate,
@@ -39,17 +42,19 @@ import {
   shownStorey,
   storeyAsPlan,
   storeyNext,
+  allRooms,
   storeyRooms,
   storeysOf,
   withStoreyShown,
 } from '../core/storeys.ts';
 import {browserPhotos, browserPhotosFor, storeyPhotos, type StoreyPhotos} from './underlay.ts';
 import {createUnderlay} from './underlay.ts';
-import {drawPlan, drawGuides, readPalette} from './draw.ts';
+import {dimNeighbours, drawPlan, drawGuides, readPalette} from './draw.ts';
 import {icon, fillIcons} from './icons.ts';
 import {roomsMode, drawRect} from './modes/rooms.ts';
 import {outsideMode} from './modes/outside.ts';
 import {solarReader} from './solar-output.ts';
+import {parked, parkedFloors} from '../core/vehicle.ts';
 import {solarReadings} from './solar-water.ts';
 import {roofIn3d, roofKey, roofShapes, solarIn3d, solarKey} from '../core/roof.ts';
 import type {RoofShape} from '../core/roof-shape.ts';
@@ -178,8 +183,8 @@ export interface AppOptions {
 const isMouseWheel = (e: WheelEvent & {wheelDeltaY?: number}): boolean =>
   e.deltaX === 0 && e.wheelDeltaY !== undefined && e.wheelDeltaY !== 0 && e.wheelDeltaY % 120 === 0;
 const UI = 'home-twin-editor:ui';
-// How far the pointer may go between pressing the right button and letting it go for a right-click, not a pan, px.
-const RIGHT_CLICK_PX = 5;
+// How far the pointer may go between pressing the button and letting it go for a click, not a pan, px.
+const CLICK_PX = 5;
 /** The panel over the selection is not narrowed below this, CSS pixels: its row of buttons needs it. */
 const LEAST_PANEL_WIDTH = 280;
 // the scene settings and the dashboard layout are not plan edits: a restored or undone plan keeps the ones there are now
@@ -213,6 +218,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // the rest of the editor's members are set below, before it is returned
   const ed = {
     plan: emptyPlan(),
+    buildings: new BuildingScope(),
     sel: {},
     guides: [],
     drag: null,
@@ -603,6 +609,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     step = null;
     Object.values(ed.modes).forEach(md => md.reset?.()); // another plan — the previous wizard step is not about it
     ed.plan = migrate(plan);
+    frameBuilding = false;
+    ed.buildings = new BuildingScope();
+    ed.buildings.sync(ed.plan);
     ed.photosOf(ed.plan);
     // covers placed on top of each other at one window by an older editor share it as sections
     shareStackedCovers(ed.plan);
@@ -682,7 +691,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.syncAreas();
     keys.walls = keys.lights = keys.mask = '';
     // another floor is seen whole in 3D: the next walls fit it (a flight to the floor before's view is stopped)
-    if (floorChanged) ed.view.reframe();
+    if (floorChanged) {
+      ed.view.reframe();
+      if (ed.buildings.active && !look) frameBuilding = true;
+    }
     ed.commit();
     // the plan at its automatic fit is fitted to this floor and the one under it; one the user moved stays where it is
     if (floorChanged && ed.v.fitted) ed.fit();
@@ -766,7 +778,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (switching) waitForView();
     const roof =
       !!ed.yardPreview ||
-      !!ed.plan.roof ||
+      !!siteRoof(ed.plan) ||
       !!ed.plan.yard ||
       !!ed.plan.facadeLights?.length ||
       ed.modes.outside.lightingOpen();
@@ -785,6 +797,45 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.sel = {};
     ed.view.select(null);
   };
+  // Fit once the new floor's walls have reached both canvases. Repeated edits preserve the user's camera.
+  let frameBuilding = false;
+  function fitBuilding(): void {
+    frameBuilding = false;
+    if (look || bare || ed.yardPreview) return;
+    const building = ed.buildings.active;
+    ed.fit();
+    if (!building) {
+      ed.view.focus(null);
+      return;
+    }
+    const outside = ed.mode.id === 'outside';
+    ed.view.focus(building.footprint[0], {
+      pad: outside ? 1.72 : 1.28,
+      bounds: outside ? buildingBounds(ed.plan, building) : undefined,
+    });
+  }
+  function showBuildingFloor(): void {
+    if (!ed.buildings.multiple || ed.mode.id === 'outside') return;
+    const floor = ed.buildings.interiorFloor(ed.plan);
+    if (floor.id !== shownStorey(ed.plan).id) ed.showStorey(floor.id);
+  }
+  ed.setBuilding = key => {
+    if (look || !ed.buildings.multiple) return;
+    if (ed.modes.lights.guardLeave?.(() => ed.setBuilding(key))) return;
+    ed.cancelDrag?.();
+    ed.capture = null;
+    dropSelection();
+    ed.hover = null;
+    ed.furnHover = null;
+    ed.mode.reset?.();
+    ed.buildings.choose(key);
+    if (ed.mode.id === 'outside') ed.modes.outside.buildingChanged();
+    else showBuildingFloor();
+    frameBuilding = true;
+    ed.mode.refresh?.();
+    $('side-body').scrollTop = 0;
+    ed.update();
+  };
   ed.setMode = id => {
     ed.cancelDrag?.();
     if (ed.mode.id !== id && ed.modes.lights.guardLeave?.(() => ed.setMode(id))) return;
@@ -802,6 +853,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     document.body.dataset.mode = id;
     if (switchingEnvironment) layout();
     syncNight();
+    if (switchingEnvironment && ed.buildings.multiple) {
+      showBuildingFloor();
+      frameBuilding = !!ed.buildings.active;
+    }
     ed.mode.enter?.();
     ed.mode.refresh?.();
     ed.update();
@@ -830,6 +885,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     mask: '',
   };
   let pending = false;
+  let furnishedBelow = false;
   // the last 3D build: how long it took, or why it failed
   let last: {ms?: number; fail?: string | null} = {};
   // HA areas are the source of names: a linked room always has its name from HA (renamed there — changed here),
@@ -873,7 +929,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.draw();
   });
   ed.areaOnPlan = a => areaOnPlan(ed.plan, a);
-  ed.areaHere = a => areaOnStorey(ed.plan, a, areaFloor);
+  ed.areaHere = a => ed.buildings.area(a) && areaOnStorey(ed.plan, a, areaFloor);
   ed.lampWaits = L => lampWaits(ed.plan, L); // wizard-state.ts
   // lists by area (lights, devices, sensors): first the plan rooms in their order, then “No area”,
   // at the end — areas that are not on the plan
@@ -1020,7 +1076,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       }) ?? [],
     );
     const plants = yard ? yardItems({...plan, yard}, id => ha.entity(id)) : [];
-    ed.view.setFurniture(plants.length ? [...houseItems, ...plants] : houseItems);
+    const items = plants.length ? [...houseItems, ...plants] : houseItems;
+    ed.view.setFurniture(ed.look() ? items.filter(parked) : items);
   };
   ed.openingIsOpen = id => (tried?.opening === id ? tried.open : (sensedOpen(id) ?? false));
   ed.tryOpening = (id, open) => {
@@ -1043,7 +1100,24 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.walls2d = ed.rails2d = ed.glass2d = null;
       if (keys.walls !== 'empty') keys.walls = '';
     }
-    const L = ed.plan.lights.filter(l => !ed.lampWaits(l));
+    const hadSelection = !!ed.buildings.active;
+    ed.buildings.sync(ed.plan);
+    if (hadSelection && !ed.buildings.active) frameBuilding = true;
+    if (!look && ed.mode.id !== 'outside') {
+      const floor = shownStorey(ed.plan).id;
+      // Undo, a newly drawn level or an explicit floor change can take us outside the chosen building.
+      if (ed.buildings.active && !ed.buildings.active.rooms.has(floor)) ed.buildings.choose();
+      ed.buildings.remember(floor);
+    }
+    ed.floors?.render();
+    // Outside renders the highest storey. Count the lights the Lights step would actually open.
+    const lightFloor =
+      ed.mode.id === 'outside' && ed.buildings.multiple
+        ? storeyAsPlan(ed.plan, ed.buildings.interiorFloor(ed.plan).id)
+        : ed.plan;
+    const L = lightFloor.lights.filter(
+      l => !lampWaits(lightFloor, l) && ed.buildings.light(l, shownStorey(lightFloor).id),
+    );
     const done = L.filter(l => (l.placed && !l.draft) || l.skip).length;
     const badge = $('lights-badge');
     badge.hidden = !L.length;
@@ -1112,25 +1186,35 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         gardenGeometry(plan),
         plan.rooms,
         ceiling,
+        plan.buildings,
         plan.openings,
       ]);
       if (lk !== keys.lights) {
         keys.lights = lk;
-        ed.view.setLights(placed, plan.rooms, ceiling, ed.island?.active ? plan.storeys : undefined);
+        ed.view.setLights(
+          placed,
+          plan.rooms,
+          ceiling,
+          ed.island?.active ? plan.storeys : undefined,
+          roomHeights(plan),
+        );
       }
       // the floors under the one shown (D-145), before its walls: they fit the whole house
       {
         const whole = floorsBelowShown();
-        const bk = lowerStoreysKey(plan, whole);
+        const below = ed.look() ? parkedFloors(plan, id => ha.entity(id)) : plan;
+        const bk = lowerStoreysKey(below, whole);
         if (bk !== keys.below) {
           keys.below = bk;
           keys.belowLit = '';
           keys.belowOpenings = '';
-          ed.view.setBelow(lowerStoreys(plan, whole));
+          const floors = lowerStoreys(below, whole);
+          furnishedBelow = floors.some(floor => floor.whole);
+          ed.view.setBelow(floors);
           if (keys.walls !== 'empty') keys.walls = '';
         }
-        // the whole home: which rooms of the floors under the top one have a lamp on (HA's state, else the plan's)
-        if (whole) {
+        // The whole home or a detached building still visible beside the selected floor.
+        if (furnishedBelow) {
           // as Preview's panel reads a lamp (look.ts lampState): HA's state where it has the lamp, else the plan's
           const lit = litRoomsBelow(plan, lamp => {
             const state = lamp.entity ? ha.entity?.(lamp.entity) : null;
@@ -1178,6 +1262,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         }
       }
       syncRoof(plan);
+      if (frameBuilding) fitBuilding();
       // The “light does not leave the room” mask rebuilds the shaders — set it when the mouse is released.
       if (!ed.drag && keys.mask !== lk) {
         keys.mask = lk;
@@ -1205,7 +1290,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   }
   function syncRoof(plan: Plan): void {
     const wanted = ed.mode.id === 'outside' || ed.view.outsideViewOn();
-    const roof = plan.roof ?? null;
+    const roof = siteRoof(plan);
     const key = wanted ? roofKey(plan, roof) : 'none';
     if (key === roofBuilt) {
       syncSolar(plan);
@@ -1505,7 +1590,13 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       return [
         Math.max(
           4,
-          ...['topr', 'modes', 'brand', ...(side.classList.contains('closed') ? ['side'] : [])]
+          ...[
+            'topr',
+            'modes',
+            'brand',
+            ...(work.classList.contains('building-header') ? ['building-tabs'] : []),
+            ...(side.classList.contains('closed') ? ['side'] : []),
+          ]
             .map(across)
             .filter((r): r is DOMRect => Boolean(r))
             .map(r => r.bottom - cr.top + 6),
@@ -1745,9 +1836,19 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     place(x, y, below);
   }
   const zoomEl = $('zoom');
+  // Environment handles its roof picks in both views. The small plan, Preview and the
+  // guided outline check keep their own gestures.
+  const editingBuilding = (): boolean =>
+    !!ed.buildings.active &&
+    !look &&
+    !bare &&
+    !ed.yardPreview &&
+    ed.mode.id !== 'outside' &&
+    ed.role('plan') !== 'win';
   ed.draw = () => {
     drawPlan(ed);
     ed.mode.draw?.();
+    if (editingBuilding()) dimNeighbours(ed);
     ed.capture?.draw?.();
     drawGuides(ed);
     ed.knob?.draw();
@@ -1860,7 +1961,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     outsideLook = on;
     ed.view.setOutsideView(
-      on && (!ed.island?.active || !!ed.plan.roof || !!ed.plan.yard || !!ed.plan.facadeLights?.length),
+      on && (!ed.island?.active || !!siteRoof(ed.plan) || !!ed.plan.yard || !!ed.plan.facadeLights?.length),
     );
     // zoomed in, its roof lifts off: a closer look is a look inside
     ed.view.setRoofLid(on);
@@ -2252,18 +2353,28 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     stackRight = right;
     const stack = document.getElementById('storeys');
     if (!stack || stack.hidden) return;
+    // The phone opens the shared panel from the header, without reserving a column on the plan.
+    const shared = ed.buildings.multiple;
+    if (shared && innerWidth <= 760) {
+      stack.removeAttribute('style');
+      return;
+    }
     const H = work.clientHeight;
     const top = Math.max(...['modes', 'topr'].map(id => $(id).offsetTop + $(id).offsetHeight)) + 12;
     const workTop = work.getBoundingClientRect().top;
     const pipPane = pipMode() === 'win' ? panes[mainPane() === '3d' ? 'plan' : '3d'] : null;
     const pipTop = pipPane && !pipPane.hidden ? pipPane.getBoundingClientRect().top - workTop : H;
     const bottom = Math.min(pipTop, H) - 12;
-    const height = stack.offsetHeight;
     // the lights step's steady panel docked at the right edge: the stack goes under it, in the same column (the walks of
     // 12.12: the stack covered the panel's shapes)
     const ctxBox = $('ctx');
     const steadyRight = ed.mode.ctxSteady?.() && !ctxBox.hidden && steadyPanelSide() === 'right';
     const under = steadyRight ? ctxBox.getBoundingClientRect().bottom - workTop + 12 : top;
+    const available = bottom - under;
+    // Short screens can scroll the buildings and floors together.
+    const minimumStackPx = 156;
+    stack.style.maxHeight = shared ? Math.max(minimumStackPx, available) + 'px' : '';
+    const height = stack.offsetHeight;
     // no room for it between the panel and the 3D window under it: beside the window, its top level with the window's
     if (steadyRight && pipPane && !pipPane.hidden && under + height > bottom) {
       stack.style.right = right + pipPane.offsetWidth + 24 + 'px';
@@ -2272,7 +2383,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       return;
     }
     const centred = (Math.max(top, under) + bottom) / 2 - height / 2;
-    const y = Math.max(top, under, Math.min(centred, bottom - height));
+    const y = shared ? Math.max(top, under) : Math.max(top, under, Math.min(centred, bottom - height));
     stack.style.right = right + 12 + 'px';
     stack.style.top = Math.round(Math.max(top, y)) + 'px';
     stack.style.transform = 'none';
@@ -2316,20 +2427,51 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     };
     // in Preview the notifications' dots and gear sit at the top right of the 3D: the modes end before them
     const gearL = look ? lookUI.topRight() : null;
-    const modesR = gearL == null ? toprL : Math.min(toprL, gearL - work.getBoundingClientRect().left - 8);
+    let modesR = gearL == null ? toprL : Math.min(toprL, gearL - work.getBoundingClientRect().left - 8);
     // the modes nearly fit (a laptop with the 3D beside the plan) — “Preview” is its eye alone, so the steps keep their names;
     // they do not fit (a tablet next to the “Preview” panel, a phone) — icons, a label only for the selected one; the name — in the tooltip;
     // still too wide (“Add to dashboard” is there too) — “Preview” and “Add to dashboard” are icons as well
     const M = $('modes');
-    M.classList.remove('brief', 'compact', 'tight');
-    const modesRoom = (innerWidth <= 760 ? W - 24 : Math.min(W - R, modesR) - brandR) - 8;
+    M.classList.remove('brief', 'compact', 'tight', 'snug');
+    const ownRow = innerWidth <= 760;
+    const buildingToggle = work.querySelector<HTMLElement>('.building-toggle');
+    if (ownRow && buildingToggle && !buildingToggle.hidden) {
+      const width = Math.min(218, Math.max(0, toprL - brandR));
+      buildingToggle.style.width = width + 'px';
+      put(buildingToggle, 0, W, brandR, toprL);
+    }
+    const modesRoom = (ownRow ? W - 24 : Math.min(W - R, modesR) - brandR) - 8;
     if (M.scrollWidth > modesRoom) M.classList.add('brief');
     if (M.scrollWidth > modesRoom) M.classList.add('compact');
     if (M.scrollWidth > modesRoom) M.classList.add('tight');
-    put(M, pinL, W - R, brandR, modesR);
+    // Keep the step names when possible. If the buildings do not fit beside them,
+    // their buttons stay with the floors. Long names must never cover the undo button.
+    const tabs = document.getElementById('building-tabs');
+    let inHeader = false;
+    if (tabs && !tabs.hidden && !ownRow && !look && !bare) {
+      const panelGap = 12;
+      const left = $('topr').offsetLeft - panelGap - tabs.offsetWidth;
+      const space = left - panelGap - brandR;
+      const brief = M.classList.contains('brief');
+      if (M.offsetWidth > space) M.classList.add('snug');
+      if (M.offsetWidth > space) M.classList.add('brief');
+      inHeader = M.offsetWidth <= space;
+      if (inHeader) {
+        tabs.style.left = left + 'px';
+        modesR = left - panelGap;
+      } else {
+        M.classList.remove('snug');
+        M.classList.toggle('brief', brief);
+      }
+    }
+    work.classList.toggle('building-header', inHeader);
+    if (ownRow) put(M, 0, W, 12, W - 12);
+    else if (inHeader) put(M, Math.max(pinL, brandR), Math.min(W - R, modesR), brandR, modesR);
+    else put(M, pinL, W - R, brandR, modesR);
     put($('dock'), pinL, W - R, pinL + 12, Math.min(W - R - 12, pipL));
     put($('pill'), pinL, W - R, floatL, Math.min(W - R - 12, pipL), true);
     placeFloorStack(R);
+    if (ed.buildings.multiple) ed.insets3d?.();
     // the step hint — at its area (coach.ts), no area — at the bottom above the toolbar (at the top it covered the wall
     // menu); the problems badge — above the hint, if it is at the bottom
     // lane — between the open side panel and the 3D window: there the card covers neither. Too narrow for it (a tablet held upright
@@ -2518,7 +2660,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const k = ed.mode.id === 'rooms' && ed.path?.cur();
     return k === 'rect' || k === 'split' ? k : null;
   };
+  // Over a shared plot the phone's settings panel would cover the buildings being picked.
+  // Keep its disclosure local so picking a garage never changes a single home's saved layout.
+  const phone = matchMedia('(max-width: 760px)');
+  const phonePlot = (): boolean => phone.matches && ed.buildings.multiple && ed.mode.id === 'outside';
+  let phonePlotOpen = false;
+  phone.addEventListener('change', () => ed.applySide?.());
   ed.sideOpen = () => {
+    if (phonePlot()) return phonePlotOpen;
     const k = wizStep();
     if (wizSide?.k !== k) wizSide = null;
     if (k) return wizSide?.open ?? k === 'lights';
@@ -2608,7 +2757,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   };
   ed.toggleSide = () => {
     const k = wizStep();
-    if (k) wizSide = {k, open: !ed.sideOpen()};
+    if (phonePlot()) phonePlotOpen = !phonePlotOpen;
+    else if (k) wizSide = {k, open: !ed.sideOpen()};
     else {
       ui.sideBy[ed.mode.id] = !ed.sideOpen();
       saveUI();
@@ -2635,17 +2785,31 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.view.setInsets(0, i.right, i.bottom);
       return;
     }
-    ed.view.setInsets(mainPane() === '3d' && floatingOpen() ? side.offsetWidth + 24 : 0, 0);
+    const main = mainPane() === '3d';
+    const buildings = main && ed.buildings.multiple && innerWidth > 760;
+    const width = buildings ? document.getElementById('storeys')?.offsetWidth : 0;
+    ed.view.setInsets(main && floatingOpen() ? side.offsetWidth + 24 : 0, width ? width + 24 : 0);
   }
   ed.insets3d = insets3d;
+  function planPoints(): Point[] {
+    const selected = !look && !bare && !ed.yardPreview && ed.buildings.active;
+    if (selected) {
+      if (ed.mode.id === 'outside') return [...selected.footprint[0]];
+      const rooms = selected.rooms.get(shownStorey(ed.plan).id) ?? [];
+      return rooms.flatMap(room => room.polygon);
+    }
+    if (ed.mode?.id === 'outside') return allRooms(ed.plan).flatMap(room => room.polygon);
+    const below = storeyNext(ed.plan, shownStorey(ed.plan).id);
+    const rooms = below ? [...ed.plan.rooms, ...storeyRooms(ed.plan, below.id)] : ed.plan.rooms;
+    return rooms.flatMap(room => room.polygon);
+  }
+  const topInset = (): number => (innerWidth <= 760 ? 176 : 60);
   // Whether something covers the plan: it reaches past the canvas or under the top or bottom bar, or one of the panels over
   // it (the left panel, the floors' stack, the step card, the steady panel, the small 3D window) lies over it. A plan in the
   // small window is always fitted again with it.
   function planCovered(): boolean {
     if (!big(ed.role('plan'))) return true;
-    const below = storeyNext(ed.plan, shownStorey(ed.plan).id);
-    const own = below ? [...ed.plan.rooms, ...storeyRooms(ed.plan, below.id)] : ed.plan.rooms;
-    const points = own.flatMap(room => room.polygon);
+    const points = planPoints();
     if (!points.length) return false;
     const canvas = ed.v.cv.getBoundingClientRect();
     const onScreen = points.map(point => ed.v.S(point));
@@ -2659,8 +2823,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     };
     const narrow = innerWidth <= 760;
     if (box.left < canvas.left || box.right > canvas.right) return true;
-    if (box.top < canvas.top + (narrow ? 176 : 60) || box.bottom > canvas.bottom - (narrow ? 110 : 64))
-      return true;
+    if (box.top < canvas.top + topInset() || box.bottom > canvas.bottom - (narrow ? 110 : 64)) return true;
     const over: Array<HTMLElement | null> = [$('banner'), document.getElementById('storeys')];
     if (!narrow && floatingOpen()) over.push(side);
     if (ed.mode.ctxSteady?.()) over.push($('ctx'));
@@ -2683,11 +2846,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const only = Array.isArray(points) && points.length;
     // A floor of a home of several (D-145) fits together with the floor it is drawn over (dashed under it, draw.ts): the two
     // are seen whole, and two floors over each other are framed alike, so the view stays put when the other one is shown.
-    const below = storeyNext(ed.plan, shownStorey(ed.plan).id);
-    const own = below ? [...ed.plan.rooms, ...storeyRooms(ed.plan, below.id)] : ed.plan.rooms;
-    const pts = [...(only ? points : own.flatMap(r => r.polygon))];
+    const selected = !look && !bare && !ed.yardPreview && ed.buildings.active;
+    const pts = only ? [...points] : planPoints();
     // what stands in the garden is a part of the whole plan too
-    if (!only)
+    if (!only && !selected)
       pts.push(...ed.plan.furniture.filter(f => isBesideHome(ed.plan, f)).flatMap(f => footRects(f).flat()));
     // a margin for the outer walls (they are outside the room outlines)
     if (pts.length) {
@@ -2721,11 +2883,13 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       l: innerWidth > 760 && r === 'main' && floatingOpen() ? side.offsetWidth + 24 : 0,
     };
     // at the top — the title and the modes, at the bottom — the bottom bar
-    ins.t = innerWidth <= 760 ? 176 : 60;
+    ins.t = topInset();
     ins.b = innerWidth <= 760 ? 110 : 64;
-    // the floors' stack on the right (D-145): the plan keeps clear of it
-    const floorsStack = document.getElementById('storeys');
-    if (r === 'main' && floorsStack && !floorsStack.hidden) ins.r = floorsStack.offsetWidth + 24;
+    // The model's settings fill the width below the plan on a phone.
+    if (innerWidth <= 640 && ed.mode.id === 'devices' && ed.sel.furn && !$('ctx').hidden) {
+      const covered = ed.v.cv.getBoundingClientRect().bottom - $('ctx').getBoundingClientRect().top;
+      ins.b = Math.max(ins.b, covered + 8);
+    }
     // the guided path's card docked on the left (D-111): the plan goes beside it or below it, and beside or above the 3D
     // window — whichever leaves it larger
     let options = [ins];
@@ -2739,6 +2903,21 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         : {...ins, r: Math.max(ins.r ?? 0, canvas.right - area.left - card.left + 12)};
       const belowCard = {...ins, t: Math.max(ins.t, card.top + card.height + 12 - (canvas.top - area.top))};
       options = [besideCard, belowCard];
+    }
+    // The building panel only occupies the top corner. On a tablet the plan can be much
+    // larger below it than in the narrow strip between the two panels.
+    const stack = document.getElementById('storeys');
+    if (r === 'main' && stack && !stack.hidden) {
+      const reserve = stack.offsetWidth + 24;
+      if (!ed.buildings.multiple) {
+        options = options.map(option => ({...option, r: Math.max(option.r ?? 0, reserve)}));
+      } else if (innerWidth > 760) {
+        const below = stack.getBoundingClientRect().bottom - ed.v.cv.getBoundingClientRect().top + 12;
+        options = options.flatMap(option => [
+          {...option, r: Math.max(option.r ?? 0, reserve)},
+          {...option, t: Math.max(option.t ?? 0, below)},
+        ]);
+      }
     }
     // the steady panel (the “Lights” step) has its own place in a top corner: the plan goes beside it
     const ctxBox = $('ctx');
@@ -2758,7 +2937,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (r === 'main' && pipMode() === 'win')
       options = options.flatMap(option => [
         {...option, r: Math.max(option.r ?? 0, pw + 24)},
-        {...option, b: ph + 24},
+        {...option, b: Math.max(option.b ?? 0, ph + 24)},
       ]);
     let bestScale = -Infinity;
     for (const option of options) {
@@ -2768,7 +2947,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         ins = option;
       }
     }
-    const pad = o.pad ?? (only ? 60 : 24);
+    const pad = o.pad ?? (only ? 60 : selected && innerWidth > 760 ? 52 : 24);
     ed.v.fit(pts, pad, ins);
     // the hint landed beside it — good; at the bottom and covering the area — fit above it
     // the card's place — where it was put (style.top), not where it is now: it may still be moving
@@ -2799,7 +2978,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   const cv = ed.v.cv;
   cv.tabIndex = -1;
   // panning: where it started and the view then; a press: its pointer, a modal tool's drag, the plan before a drag; the pointer
-  let pan: {X: number; Y: number; ox: number; oy: number; fitted: boolean | undefined} | null = null;
+  let pan: {
+    X: number;
+    Y: number;
+    ox: number;
+    oy: number;
+    fitted: boolean | undefined;
+    building?: string;
+  } | null = null;
   let space = false;
   let press: {id: number; modal?: boolean; before?: Plan | null} | null = null;
   let lastPointer: Omit<PlanPointer, 'buttons'> | null = null;
@@ -2817,6 +3003,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   const handCursor = (): void => {
     if (!ed.drag) cv.style.cursor = pan ? 'grabbing' : ed.hand || space ? 'grab' : '';
   };
+  const neighbourAt = (point: Point): string | undefined =>
+    editingBuilding() ? ed.buildings.neighbourAt(point)?.key : undefined;
+  const hoverPlan = (event: PlanPointer, point: Point): void => {
+    if (neighbourAt(point)) cv.style.cursor = 'pointer';
+    else ed.mode.move?.(event, point);
+  };
   const refreshCursor = (): void => {
     if (ed.hand || space || pan) {
       handCursor();
@@ -2826,7 +3018,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (lastPointer) {
       const e = {...lastPointer, buttons: 0};
       if (ed.capture) ed.capture.move?.(P(e), e);
-      else ed.mode.move?.(e, P(e));
+      else hoverPlan(e, P(e));
     }
   };
   ed.refreshCursor = refreshCursor;
@@ -2964,10 +3156,13 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       }
       return;
     }
-    const before = grab ? null : structuredClone(ed.plan);
-    if (grab || !ed.mode.down?.(e, p)) {
-      pan = {X: e.offsetX, Y: e.offsetY, ox: ed.v.ox, oy: ed.v.oy, fitted: ed.v.fitted};
-      if (!grab) ed.mode.deselect?.();
+    // A tap on a dimmed building changes the selection on release. A drag still pans, and
+    // a second finger can still start a pinch. Never send the press to the editing tool.
+    const building = grab ? undefined : neighbourAt(p);
+    const before = grab || building ? null : structuredClone(ed.plan);
+    if (grab || building || !ed.mode.down?.(e, p)) {
+      pan = {X: e.offsetX, Y: e.offsetY, ox: ed.v.ox, oy: ed.v.oy, fitted: ed.v.fitted, building};
+      if (!grab && !building) ed.mode.deselect?.();
       gesture.begin(e, 'grabbing');
       handCursor();
       ed.draw();
@@ -2987,6 +3182,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     const p = P(e);
     if (pan) {
       if (!gesture.move(e)) return;
+      pan.building = undefined;
       ed.v.ox = pan.ox + e.offsetX - pan.X;
       ed.v.oy = pan.oy + e.offsetY - pan.Y;
       ed.v.fitted = false;
@@ -3005,7 +3201,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       if (!press?.modal || gesture.move(e)) ed.capture.move?.(p, e);
       return;
     }
-    ed.mode.move?.(e, p);
+    hoverPlan(e, p);
   });
   cv.addEventListener('pointerup', e => {
     if (e.pointerType === 'touch' && fingerUp(e)) return;
@@ -3014,9 +3210,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     release();
     if (pan) {
       // the right button pans the plan; let go where it was pressed, it is a right-click: the mode's menu of what is there
-      const rightClick = e.button === 2 && Math.hypot(e.offsetX - pan.X, e.offsetY - pan.Y) < RIGHT_CLICK_PX;
+      const click = Math.hypot(e.offsetX - pan.X, e.offsetY - pan.Y) < CLICK_PX;
+      const building = pan.building;
       pan = null;
-      if (rightClick) ed.mode.menuAt?.(e, P(e));
+      if (click && building && e.button === 0) ed.setBuilding(building);
+      else if (click && e.button === 2 && !neighbourAt(P(e))) ed.mode.menuAt?.(e, P(e));
     } else if (ed.capture?.up) ed.capture.up(P(e), e);
     else ed.mode.up?.(e, P(e));
     ed.guides = [];
@@ -3044,7 +3242,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.draw();
     }
   });
-  cv.addEventListener('dblclick', e => ed.mode.dblclick?.(e, P(e)));
+  cv.addEventListener('dblclick', e => {
+    if (!neighbourAt(P(e))) ed.mode.dblclick?.(e, P(e));
+  });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   let lastPinch = 0;
   // The room panel, the banner and the hints lie over the plan: the wheel and gestures over them keep moving the plan instead of being cut off
@@ -3410,6 +3610,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.view.setOutsideView(outsideViewBeforeLook);
     }
     look = v;
+    if (!look && ed.buildings.active) {
+      showBuildingFloor();
+      frameBuilding = true;
+    }
     document.body.dataset.look = v ? 'on' : '';
     syncNight();
     document
@@ -3448,7 +3652,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       });
       ed.view.home();
     }
-    ed.draw();
+    // A car away from home still has a parking spot while editing.
+    ed.update();
     ed.flows?.syncRoute?.();
   };
   $('look-btn').onclick = () => ed.setLook(!look);
@@ -3591,20 +3796,6 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     viewMoved = m;
     ed.syncSave();
   });
-  // The ceiling heights to choose from, metres; a plan's own height that is none of them (the AI build measures one) is listed too.
-  const CEILING_CHOICES = [2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3, 3.2, 3.5, 4];
-  const fillCeilingList = (sel: HTMLSelectElement, now: number): void => {
-    const heights = [...new Set([...CEILING_CHOICES, now])].sort((a, b) => a - b);
-    sel.replaceChildren(
-      ...heights.map(height => {
-        const option = document.createElement('option');
-        option.value = String(height);
-        option.textContent = t('{0} m', num(height));
-        return option;
-      }),
-    );
-    sel.value = String(now);
-  };
   // Default wall thicknesses are a plan property (the house is like that), so they change through the history.
   const near = (sel: HTMLSelectElement, v: number): void => {
     let best = sel.options[0];
@@ -3711,10 +3902,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ed.plan.wall = {...ed.plan.wall, [k]: +(e.target as HTMLSelectElement).value}; // the list the handler is on
       ed.commit();
     };
-  // The ceiling height is the whole home's too (a floor's own, of a home of several): what follows the ceiling moves with it
-  // (core/ceiling.ts), one step to undo.
+  // The level has a shared ceiling except where a building sets its own.
   $('wall-height').onchange = e => {
-    setCeiling(ed.plan, +(e.target as HTMLSelectElement).value); // the list the handler is on
+    setFloorCeiling(ed.plan, +(e.target as HTMLSelectElement).value); // the list the handler is on
     ed.commit();
   };
   // Day / night (D-068): auto — by the sun (it opens as it is outside, turns night after sunset and day after sunrise), or always day,

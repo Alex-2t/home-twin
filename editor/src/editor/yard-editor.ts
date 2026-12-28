@@ -4,6 +4,7 @@ import {icon} from './icons.ts';
 import {historyKey, typingIn} from './keyboard.ts';
 import {yardSession} from './yard-session.ts';
 import {yardPreview, yardTool} from './yard-preview.ts';
+import {vehicleName, vehicleSelectors} from './vehicle-links.ts';
 import {gardenDrawing, gateDrawing, yardChoices, yardPicture} from './yard-choices.ts';
 import {listDrag} from './list-drag.ts';
 import type {ListPointer} from './list-drag.ts';
@@ -821,6 +822,11 @@ function editYard(ed: Editor): void {
         action(t('Rotate') + ' 90°', 'rotate', () =>
           change(() => fitted(() => (plant.rotation = (plant.rotation + 90) % 360))),
         );
+      if (plant.model === 'car') {
+        section(t('Electric car'));
+        label(t('Item name'), vehicleName(plant, change));
+        vehicleSelectors(plant, ed.ha, select, change);
+      }
       if (plant.model === 'fountain') link(plant, id => id.startsWith('switch.'));
       if (plant.model === OWN_MODEL && isLive(plant.parts)) linkSignal(plant);
       action(
@@ -940,7 +946,10 @@ function editYard(ed: Editor): void {
     const houseHeld = inHand('house', 0);
     const rooms2d = houseRooms.map(room => `<polygon points="${points(room)}"/>`).join('');
     svg += `<g data-house="0" fill="#dae1e7" stroke="${houseHeld ? active : '#39465a'}" stroke-width=".13">${rooms2d}</g>`;
-    yard.plants.forEach((plant, i) => {
+    // Keep a car selectable under a shelter, including one placed after the car.
+    const plants = yard.plants.map((plant, i) => ({plant, i}));
+    plants.sort((a, b) => Number(a.plant.model === 'car') - Number(b.plant.model === 'car'));
+    plants.forEach(({plant, i}) => {
       const chosen = (mode === 'plant' && i === selected) || inHand('plant', i);
       const stroke = chosen ? active : '#ffffff85';
       svg += gardenDrawing(plant, i, unit, stroke);

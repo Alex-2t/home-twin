@@ -195,6 +195,9 @@
   "forest-cabin",
   "courtyard-house"
  ],
+ "Battery level": [
+  "house"
+ ],
  "Bay curtains": [
   "altbau"
  ],
@@ -444,6 +447,9 @@
  "Bunk bed reading light": [
   "family-house"
  ],
+ "Car at home": [
+  "house"
+ ],
  "Ceiling cove": [
   "euro-two",
   "large",
@@ -655,6 +661,9 @@
   "bungalow",
   "house",
   "country-house"
+ ],
+ "Driving range": [
+  "house"
  ],
  "Dryer": [
   "large"
@@ -2424,6 +2433,9 @@
  ],
  "Thermostat Wi-Fi signal": [
   "bungalow"
+ ],
+ "Time to full": [
+  "house"
  ],
  "Toilet": [
   "old-two",
