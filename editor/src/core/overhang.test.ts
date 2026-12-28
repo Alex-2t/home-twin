@@ -66,7 +66,7 @@ test('a detached building reaching past no part of the floor below gets no mass 
   assert.equal(area(overhang(over, rect(0, 0, 10, 8))), 0, 'nothing of the detached building');
 });
 
-test('a detached outbuilding on the ground floor gets no basement-sized block under it', () => {
+test('a basement under part of the ground floor leaves no ghost mass under the rest of the floor', () => {
   const ground = migrate({
     ...emptyPlan(),
     rooms: [room('house', 0, 0, 6, 8), room('workshop', 12, 0, 15, 6)],
@@ -75,12 +75,10 @@ test('a detached outbuilding on the ground floor gets no basement-sized block un
   const basement = withStoreyShown(plan, id);
   basement.rooms = [room('cellar', 1, 1, 5, 7)];
   const shownGround = withStoreyShown(basement, shownStorey(ground).id);
-  const filler = lowerStoreys(shownGround)[0].filler ?? [];
-  const xs = filler.flatMap(polygon => polygon.flatMap(ring => ring.map(([x]) => x)));
-  assert.ok(area(filler) > 0, 'the house still stands on its mass past the cellar');
-  assert.ok(
-    xs.every(x => x < 10),
-    `filler reaches x=${Math.max(...xs)}`,
+  assert.deepEqual(
+    lowerStoreys(shownGround)[0].filler ?? [],
+    [],
+    'no mass under the ground floor at basement level',
   );
 });
 

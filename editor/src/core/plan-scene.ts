@@ -213,7 +213,9 @@ export function lowerStoreys(plan: Plan, whole: WholeHomeLayout | null = null): 
     const walls = tryPlanWalls({...storey, rooms});
     if (!walls) continue;
     const stairs = storey.furniture.filter(isStairs).map(item => withRoomUnder(storey, item));
-    const filler = apart ? [] : overhang(over, walls.g.footprint);
+    // A basement is a hole in the ground under its own rooms: the ground floor around it rests on earth, not on a
+    // building mass down to the cellar's floor (it would read as a ghost basement storey).
+    const filler = apart || facts.level < 0 ? [] : overhang(over, walls.g.footprint);
     const wing = whole ? [] : notUnder(walls.g.footprint, over);
     if (!apart) over = joined(roofedFootprint(walls.g, rooms), filler);
     const open = whole ? [] : rooms.filter(openToSky);
