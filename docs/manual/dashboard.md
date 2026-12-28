@@ -425,6 +425,9 @@ there only while the rooms have an order of their own.
 
 ## Check devices on the model
 
+Open a single floor in the full dashboard or in **Preview**. Device and car markers are hidden on a compact
+card, inside a room, on the statistics page and when floors are shown side by side.
+
 On a floor, [smart models with a status link](furniture.md#show-a-devices-status) and custom models with a linked
 display can share a marker with an electric car. When a wall hides several devices in one room or their labels
 would overlap, the room marker shows a count. Tap it, then choose a device by its icon, name and current reading.

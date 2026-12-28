@@ -55,8 +55,11 @@ direction it faces on a **Lawn** with room ahead; parked by the lawn's edge or b
 away from it if it faces the lawn. The animation illustrates activity. Its position on the plan stays fixed and is independent
 of GPS. These indicators are read-only and show on the current floor. A camera or tablet model does not stream
 video or mirror a dashboard. Use the dashboard's own controls for that.
+
 In **Preview** or on the [dashboard](dashboard.md#check-devices-on-the-model), tap a linked model's marker
-to read its status. If the room marker shows a count, choose the model from the list.
+to read its status. If the room marker shows a count, choose the model from the list. A status marker appears
+only when the model is inside a room on the floor shown. An outdoor unit placed beyond the room walls
+can still show activity on the model itself.
 
 ## Link an electric car
 
