@@ -1,4 +1,8 @@
 {
+ "0.10.3": [
+  "Open a model made from photos and choose “Restore previous version” to switch between the last two saved versions.",
+  "If a redraw can’t be verified, the editor tells you and keeps your saved model unchanged."
+ ],
  "0.10.2": [
   "The start screen at twin.sync.md now shows eight examples, including three new homes with gardens. Try Pool villa, Forest cabin and Courtyard house.",
   "All three open in the Outside view so you can explore the garden first. Choose Inside to see the furnished rooms."

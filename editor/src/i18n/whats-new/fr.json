@@ -1,4 +1,8 @@
 {
+ "0.10.3": [
+  "Ouvrez un modèle créé à partir de photos et choisissez « Rétablir la version précédente » pour alterner entre les deux dernières versions enregistrées.",
+  "Si la modification ne peut pas être vérifiée après le nouveau dessin, l’éditeur vous en informe et conserve le modèle enregistré tel quel."
+ ],
  "0.10.2": [
   "L’écran d’accueil de twin.sync.md propose désormais huit exemples, dont trois nouvelles maisons avec jardin. Découvrez « Villa avec piscine », « Chalet en forêt » et « Maison avec patio ».",
   "Toutes trois s’ouvrent en vue « Extérieur » pour vous laisser explorer le jardin en premier. Choisissez « Intérieur » pour voir les pièces meublées."

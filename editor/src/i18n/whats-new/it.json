@@ -1,4 +1,8 @@
 {
+ "0.10.3": [
+  "Apri un modello creato da foto e scegli «Ripristina la versione precedente» per passare da una all’altra delle ultime due versioni salvate.",
+  "Se non è possibile verificare la modifica dopo aver ridisegnato il modello, l’editor ti avvisa e lascia invariato il modello salvato."
+ ],
  "0.10.2": [
   "La schermata iniziale di twin.sync.md ora mostra otto esempi, tra cui tre nuove case con giardino. Prova «Villa con piscina», «Baita nel bosco» e «Casa con cortile».",
   "Tutte e tre si aprono nella vista «Esterno» per farti esplorare prima il giardino. Scegli «Interno» per vedere le stanze arredate."

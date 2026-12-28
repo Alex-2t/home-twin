@@ -1,4 +1,8 @@
 {
+ "0.10.3": [
+  "Otwórz model utworzony ze zdjęć i wybierz „Przywróć poprzednią wersję”, aby przełączać się między dwiema ostatnimi zapisanymi wersjami.",
+  "Jeśli po ponownym narysowaniu modelu nie uda się potwierdzić zmiany, edytor wyświetli komunikat i pozostawi zapisany model bez zmian."
+ ],
  "0.10.2": [
   "Na ekranie startowym twin.sync.md jest teraz osiem przykładów, w tym trzy nowe domy z ogrodem. Zobacz „Willa z basenem”, „Domek w lesie” i „Dom z patio”.",
   "Wszystkie trzy otwierają się w widoku „Na zewnątrz”, więc możesz najpierw rozejrzeć się po ogrodzie. Wybierz „Wewnątrz”, aby zobaczyć umeblowane pokoje."

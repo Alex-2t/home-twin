@@ -1,4 +1,8 @@
 {
+ "0.10.3": [
+  "Åbn en model lavet ud fra fotos, og vælg “Gendan den forrige version” for at skifte mellem de to senest gemte versioner.",
+  "Hvis ændringen ikke kan bekræftes, efter at modellen er tegnet igen, får du besked i editoren. Den gemte model forbliver uændret."
+ ],
  "0.10.2": [
   "Startskærmen på twin.sync.md viser nu otte eksempler, heriblandt tre nye huse med have. Prøv “Villa med pool”, “Skovhytte” og “Gårdhavehus”.",
   "Alle tre åbner i visningen “Udenfor”, så du kan gå på opdagelse i haven først. Vælg “Indenfor” for at se de møblerede rum."

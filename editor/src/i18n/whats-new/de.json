@@ -1,4 +1,8 @@
 {
+ "0.10.3": [
+  "Öffne ein aus Fotos erstelltes Modell und wähle „Vorherige Version wiederherstellen“, um zwischen den beiden zuletzt gespeicherten Versionen zu wechseln.",
+  "Wenn sich eine Änderung nach dem Neuzeichnen nicht bestätigen lässt, zeigt der Editor dir einen Hinweis. Dein gespeichertes Modell bleibt unverändert."
+ ],
  "0.10.2": [
   "Auf dem Startbildschirm von twin.sync.md findest du jetzt acht Beispiele, darunter drei neue Häuser mit Garten. Probiere „Villa mit Pool“, „Waldhütte“ und „Haus mit Innenhof“ aus.",
   "Alle drei öffnen sich in der Ansicht „Außen“, damit du zuerst den Garten erkunden kannst. Wähle „Innen“, um die eingerichteten Räume zu sehen."

@@ -1,4 +1,8 @@
 {
+ "0.10.3": [
+  "Open een model dat je van foto’s hebt gemaakt en kies ‘Vorige versie herstellen’ om te wisselen tussen de laatste twee opgeslagen versies.",
+  "Als de wijziging na het opnieuw tekenen niet kan worden bevestigd, krijg je een melding in de editor. Je opgeslagen model blijft ongewijzigd."
+ ],
  "0.10.2": [
   "Op het startscherm van twin.sync.md staan nu acht voorbeelden, waaronder drie nieuwe huizen met een tuin. Bekijk ‘Villa met zwembad’, ‘Boshuisje’ en ‘Patiohuis’.",
   "Alle drie openen in de weergave ‘Buiten’, zodat je eerst de tuin kunt verkennen. Kies ‘Binnen’ om de ingerichte kamers te bekijken."
