@@ -13,6 +13,8 @@
     "Yard.fences": "roof.md",
     "Yard.gates": "roof.md",
     "Yard.height": "roof.md",
+    "Yard.sideHeights": "roof.md",
+    "Yard.sideStonePosts": "roof.md",
     "Yard.plants": "roof.md",
     "Yard.stonePosts": "roof.md",
     "Yard.surface": "roof.md",

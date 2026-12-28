@@ -66,6 +66,7 @@ import {
   keyboardInUse,
   holdFocus,
   keyTargetOf,
+  historyKey,
   editorKeyAllowed,
   rovingFocus,
   firstFocusable,
@@ -3195,6 +3196,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     handCursor();
   });
   addEventListener('keydown', e => {
+    // Rebuilding the plot panel can leave focus on the page. The plan underneath stays inactive.
+    if (ed.yardPreview) return;
     // A field takes the typing and a popup its own keys; a focused button keeps Enter, Space, Tab and the arrows (keyboard.ts).
     const target = e.target as Element; // an element or the document
     if (arrowOf(e.key)) {
@@ -3228,7 +3231,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     // ⌘Z and ⌘⇧Z also from a button of the step card or a note (it is no dialog): "Switched to {0}" took the focus after
     // one Undo, and the next ⌘Z did nothing
-    const undoInBanner = (e.metaKey || e.ctrlKey) && /^[zяyн]$/i.test(e.key) && !!target.closest?.('#banner');
+    const action = historyKey(e);
+    const undoInBanner = action && !!target.closest?.('#banner');
     if (!spaceOverPlan && !undoInBanner && !editorKeyAllowed(keyTargetOf(target), e.key)) return;
     // Delete removes what is selected: on a list row that is not the selected one it would remove something else
     if ((e.key === 'Delete' || e.key === 'Backspace') && target.closest?.('.row:not(.sel)')) return;
@@ -3238,15 +3242,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       return;
     }
     const mod = e.metaKey || e.ctrlKey;
-    const k = e.key.toLowerCase();
-    if (mod && /^[zя]$/.test(k)) {
+    if (action) {
       e.preventDefault();
-      e.shiftKey ? ed.redo() : ed.undo();
-      return;
-    }
-    if (mod && /^[yн]$/.test(k)) {
-      e.preventDefault();
-      ed.redo();
+      ed[action]();
       return;
     }
     if (e.code === 'Space') {
@@ -3581,6 +3579,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
                     : ed.keptOnAccount
                       ? t('The plan saves automatically in this browser and in your account')
                       : t('The plan saves automatically in this browser');
+      const plotSave = document.querySelector<HTMLElement>('#yard-editor .yard-save');
+      if (plotSave) {
+        plotSave.textContent = failed ? t('Not saved') : t('Saved');
+        plotSave.title = saved.title;
+        plotSave.classList.toggle('failed', failed);
+      }
     }
   };
   ed.view.onMoved?.(m => {

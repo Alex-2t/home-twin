@@ -113,13 +113,13 @@ export function facadePanel(ed: Editor): Panel {
     ed.commit();
   }
   function wall(x: number, y: number): FacadeLight | null {
-    const hit = ed.view.pick(x, y);
+    const hit = ed.view.pick(x, y, 'facade');
     if (!hit) return null;
     const old = mode === 'move' ? current() : undefined;
     return placement(ed.plan, hit, old?.kind ?? kind, old);
   }
   function target(x: number, y: number): {p: Point; height: number} | null {
-    const hit = ed.view.pick(x, y);
+    const hit = ed.view.pick(x, y, 'facade');
     if (hit) return hit;
     const box = canvas().getBoundingClientRect();
     const ray = new Raycaster();

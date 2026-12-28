@@ -1,4 +1,8 @@
 {
+ "0.10.4": [
+  "Ustaw wysokość i kamienne słupki osobno dla każdej strony ogrodzenia. Zmiany na działce zapisują się automatycznie. Gdy działka jest otwarta, cofanie i ponawianie dotyczy tylko jej. Dokładniejsze komunikaty pomagają poprawić rozmieszczenie obiektów.",
+  "W domu piętrowym możesz zamontować oświetlenie elewacji na parterze. Jeśli podzielisz taras opcją „Bez ściany”, płaski lub jednospadowy dach nad jedną częścią kończy się na linii podziału."
+ ],
  "0.10.3": [
   "Otwórz model utworzony ze zdjęć i wybierz „Przywróć poprzednią wersję”, aby przełączać się między dwiema ostatnimi zapisanymi wersjami.",
   "Jeśli po ponownym narysowaniu modelu nie uda się potwierdzić zmiany, edytor wyświetli komunikat i pozostawi zapisany model bez zmian."

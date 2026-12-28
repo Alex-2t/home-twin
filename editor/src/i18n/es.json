@@ -3001,5 +3001,12 @@
   "What a press on the dashboard does": "Qué hace una pulsación en el panel",
   "Restore previous version": "Restaurar la versión anterior",
   "The model has changed. Check it before trying again.": "El modelo ha cambiado. Revísalo antes de volver a intentarlo.",
-  "We could not verify the change. Your model stayed as it was.": "No pudimos verificar el cambio. Tu modelo sigue igual."
+  "We could not verify the change. Your model stayed as it was.": "No pudimos verificar el cambio. Tu modelo sigue igual.",
+  "Place the item inside the plot boundary.": "Coloca el objeto dentro de los límites de la parcela.",
+  "The plan has changed. Close the plot and reopen it before editing.": "El plano ha cambiado. Cierra la parcela y vuelve a abrirla antes de editarla.",
+  "Check the plot corners. Sides must not cross.": "Revisa las esquinas de la parcela. Los lados no deben cruzarse.",
+  "The fence can be at most {0} m long.": "La valla puede medir hasta {0} m.",
+  "Gate {0} needs more space on side {1}.": "La puerta {0} necesita más espacio en el lado {1}.",
+  "Keep ground patch {0} inside the plot without crossing its own edges.": "La zona de suelo {0} debe quedar dentro de la parcela sin que se crucen sus bordes.",
+  "Move {0} inside the plot.": "Mueve «{0}» al interior de la parcela."
 }

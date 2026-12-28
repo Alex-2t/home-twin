@@ -1,4 +1,8 @@
 {
+ "0.10.4": [
+  "Elige la altura y los pilares de piedra de cada lado de la valla. Los cambios en la parcela se guardan automáticamente. Mientras esté abierta, deshacer y rehacer solo afectan a la parcela. Los avisos te ayudan a corregir errores de colocación.",
+  "Ya puedes colocar luces de fachada en la planta baja de una casa de varias plantas. Si divides una terraza con «Sin pared», la cubierta plana o a un agua de una parte termina en la línea divisoria."
+ ],
  "0.10.3": [
   "Abre un modelo creado a partir de fotos y elige «Restaurar la versión anterior» para alternar entre las dos últimas versiones guardadas.",
   "Si no se puede verificar el cambio tras volver a dibujar el modelo, el editor te avisa y conserva el modelo guardado sin cambios."

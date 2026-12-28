@@ -557,7 +557,7 @@ export interface Editor {
   };
   syncEnvironment(): void;
   syncYard(): void;
-  /** Only the 3D scene sees the draft. The saved plan and dashboard time stay unchanged. */
+  /** Only the preview sees gestures in progress, night mode and demonstration gate positions. */
   yardPreview?: {yard: Yard; night?: boolean; gateDemo?: number};
   island?: {
     readonly active: boolean;

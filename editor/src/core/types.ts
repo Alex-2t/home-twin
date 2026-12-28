@@ -834,6 +834,9 @@ export interface Yard {
   fences: string[];
   height: number;
   stonePosts: boolean;
+  /** Metres and post style in boundary order, only when sides differ. Otherwise use height and stonePosts. */
+  sideHeights?: number[];
+  sideStonePosts?: boolean[];
   gates: YardGate[];
   beds: YardBed[];
   plants: YardPlant[];

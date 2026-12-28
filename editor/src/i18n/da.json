@@ -2923,5 +2923,12 @@
   "What a press on the dashboard does": "Hvad et tryk på betjeningspanelet gør",
   "Restore previous version": "Gendan den forrige version",
   "The model has changed. Check it before trying again.": "Modellen er ændret. Tjek den, før du prøver igen.",
-  "We could not verify the change. Your model stayed as it was.": "Vi kunne ikke bekræfte ændringen. Din model er uændret."
+  "We could not verify the change. Your model stayed as it was.": "Vi kunne ikke bekræfte ændringen. Din model er uændret.",
+  "Place the item inside the plot boundary.": "Placér genstanden inden for grundens grænse.",
+  "The plan has changed. Close the plot and reopen it before editing.": "Planen er ændret. Luk grunden, og åbn den igen, før du redigerer.",
+  "Check the plot corners. Sides must not cross.": "Tjek grundens hjørner. Siderne må ikke krydse hinanden.",
+  "The fence can be at most {0} m long.": "Hegnet må højst være {0} m langt.",
+  "Gate {0} needs more space on side {1}.": "Låge {0} skal have mere plads på side {1}.",
+  "Keep ground patch {0} inside the plot without crossing its own edges.": "Hold felt {0} inden for grunden, og undgå at kanterne krydser hinanden.",
+  "Move {0} inside the plot.": "Flyt »{0}« ind på grunden."
 }

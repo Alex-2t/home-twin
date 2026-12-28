@@ -1,4 +1,8 @@
 {
+ "0.10.4": [
+  "Lege Höhe und Steinpfosten für jede Zaunseite einzeln fest. Änderungen am Grundstück werden automatisch gespeichert. Solange es geöffnet ist, gelten Rückgängig und Wiederholen nur dort. Genauere Hinweise helfen bei der Platzierung.",
+  "Bei mehrstöckigen Häusern kannst du Fassadenleuchten im Erdgeschoss anbringen. Ein Pult- oder Flachdach über einem Teil der Terrasse endet jetzt an der mit „Keine Wand“ gezogenen Grenze."
+ ],
  "0.10.3": [
   "Öffne ein aus Fotos erstelltes Modell und wähle „Vorherige Version wiederherstellen“, um zwischen den beiden zuletzt gespeicherten Versionen zu wechseln.",
   "Wenn sich eine Änderung nach dem Neuzeichnen nicht bestätigen lässt, zeigt der Editor dir einen Hinweis. Dein gespeichertes Modell bleibt unverändert."

@@ -3001,5 +3001,12 @@
   "What a press on the dashboard does": "Wat een tik op het dashboard doet",
   "Restore previous version": "Vorige versie herstellen",
   "The model has changed. Check it before trying again.": "Het model is gewijzigd. Controleer het voordat je het opnieuw probeert.",
-  "We could not verify the change. Your model stayed as it was.": "We konden de wijziging niet controleren. Je model is ongewijzigd."
+  "We could not verify the change. Your model stayed as it was.": "We konden de wijziging niet controleren. Je model is ongewijzigd.",
+  "Place the item inside the plot boundary.": "Plaats het voorwerp binnen de grenzen van het perceel.",
+  "The plan has changed. Close the plot and reopen it before editing.": "De plattegrond is gewijzigd. Sluit het perceel en open het opnieuw voordat je het bewerkt.",
+  "Check the plot corners. Sides must not cross.": "Controleer de hoeken van het perceel. De zijden mogen elkaar niet kruisen.",
+  "The fence can be at most {0} m long.": "De omheining mag maximaal {0} m lang zijn.",
+  "Gate {0} needs more space on side {1}.": "Poort {0} heeft meer ruimte nodig aan zijde {1}.",
+  "Keep ground patch {0} inside the plot without crossing its own edges.": "Houd grondvlak {0} binnen het perceel en laat de randen elkaar niet kruisen.",
+  "Move {0} inside the plot.": "Verplaats ‘{0}’ naar een plek binnen het perceel."
 }

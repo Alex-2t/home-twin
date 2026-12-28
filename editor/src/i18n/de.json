@@ -3001,5 +3001,12 @@
   "What a press on the dashboard does": "Was ein Antippen auf dem Dashboard bewirkt",
   "Restore previous version": "Vorherige Version wiederherstellen",
   "The model has changed. Check it before trying again.": "Das Modell hat sich geändert. Prüfe es, bevor du es erneut versuchst.",
-  "We could not verify the change. Your model stayed as it was.": "Wir konnten die Änderung nicht überprüfen. Dein Modell ist unverändert."
+  "We could not verify the change. Your model stayed as it was.": "Wir konnten die Änderung nicht überprüfen. Dein Modell ist unverändert.",
+  "Place the item inside the plot boundary.": "Platziere das Objekt innerhalb der Grundstücksgrenze.",
+  "The plan has changed. Close the plot and reopen it before editing.": "Der Plan hat sich geändert. Schließe das Grundstück und öffne es vor der Bearbeitung erneut.",
+  "Check the plot corners. Sides must not cross.": "Prüfe die Ecken des Grundstücks. Die Seiten dürfen sich nicht kreuzen.",
+  "The fence can be at most {0} m long.": "Der Zaun darf höchstens {0} m lang sein.",
+  "Gate {0} needs more space on side {1}.": "Tor {0} braucht mehr Platz auf Seite {1}.",
+  "Keep ground patch {0} inside the plot without crossing its own edges.": "Fläche {0} muss innerhalb des Grundstücks liegen. Ihre Kanten dürfen sich nicht kreuzen.",
+  "Move {0} inside the plot.": "Verschiebe „{0}“ auf das Grundstück."
 }

@@ -84,6 +84,10 @@ catalog). New old shapes go into `FORMAT_STEPS` instead.
 
 Additions within version 1, no step needed (an older plan reads as it did):
 
+- **Fence sides (2026-12-28).** Optional `yard.sideHeights` (metres) and `yard.sideStonePosts` (booleans)
+  each follow the boundary, one value per side in the same order as `fences`. When absent, `height` and
+  `stonePosts` apply all round, as in earlier plans. Each property can vary independently.
+
 - **Climate appliances.** A device can name a heated room by `floorRoom` (its room id on this floor) instead of
   an item or opening. Without it the device controls no floor. A missing room leaves the device unplaced.
   Heating, fan and humidifier entities use the existing `furn` and `made` fields for appliances. An older

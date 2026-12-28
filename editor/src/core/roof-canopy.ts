@@ -11,6 +11,7 @@
 
 import pc from 'polygon-clipping';
 import {pointIn, WALL} from './geometry.ts';
+import {walledSpans} from './open-plan.ts';
 import {dot, minus, toSegment, unit} from './roof-lines.ts';
 import {edgesOf, pointAt, stretchesBeside, type Edge, type Stretch} from './roof-open-rooms.ts';
 import type {Canopy, RoofPlane, RoofPoint, RoofRim, RoofShape} from './roof-shape.ts';
@@ -25,6 +26,8 @@ const USUAL_RISE = 0.9;
 const HEADROOM = 2.1;
 /** How far it reaches past its posts, metres. */
 const EAVES = 0.3;
+/** The centre of a post inside the edge of a canopy with no overhang, metres. */
+const POST_INSET = 0.1;
 /** The posts stand at most this far apart, metres (12 feet). */
 const POST_SPACING = 3.6;
 /** How far the house may end from a corner of the terrace and still hold the roof there instead of a post, metres. */
@@ -39,6 +42,8 @@ const LEVEL = 0.02;
 /** An outdoor room and what stands round it. */
 export interface CanopyPlace {
   room: Room;
+  /** All rooms of this floor, including the uncovered half of a split terrace. */
+  rooms: Room[];
   /** The rooms of its floor under the house's roof. */
   house: Room[];
   /** An outer wall's thickness, metres. */
@@ -53,6 +58,8 @@ export interface CanopyPlace {
 /** A side of the room: the house's wall beside it, a wall of its own up to the ceiling, or open (a railing). */
 interface Side extends Edge {
   kind: 'house' | 'wall' | 'open';
+  /** A division across an open terrace has no outer wall or eaves. */
+  split: boolean;
   beside: Stretch[];
 }
 
@@ -80,13 +87,14 @@ function isHouseAt(side: Side, along: number): boolean {
   return side.beside.some(({from, to}) => along >= from - CORNER_REACH && along <= to + CORNER_REACH);
 }
 
-function sidesOf({room, house}: CanopyPlace): Side[] {
+function sidesOf({room, rooms, house}: CanopyPlace): Side[] {
   const sides = edgesOf(room.polygon).map((edge, i): Side => {
     const beside = stretchesBeside(edge, house, 0);
-    const side: Side = {...edge, kind: 'open', beside};
+    const split = !walledSpans({rooms}, room, i).length;
+    const side: Side = {...edge, kind: 'open', split, beside};
     const isRailing = (room.rail?.[i] ?? 0) > 0;
     if (lengthBeside(side) >= edge.length / 2) side.kind = 'house';
-    else if (!isRailing) side.kind = 'wall';
+    else if (!split && !isRailing) side.kind = 'wall';
     return side;
   });
   return sides.filter(side => side.length > 1e-6);
@@ -270,6 +278,7 @@ export function canopyShape(
   // the terrace's own walls and railings stand `outer` thick, WALL.inner of it on the room's side
   const face = place.outer - WALL.inner;
   const eaves = movedOut(sides, side => {
+    if (side.split) return 0;
     if (side.kind !== 'house') return face + EAVES;
     return side === lean.high && reach ? reach - WALL.inner : 0;
   });
@@ -300,10 +309,13 @@ export function canopyShape(
     else shape.rakes.push(rim);
   });
   shape.walls = uprights(place, rise, heightAt, reach);
-  const middle = movedOut(sides, side => (side.kind === 'house' ? 0 : place.outer / 2 - WALL.inner));
+  const middle = movedOut(sides, side => {
+    if (side.split) return -POST_INSET;
+    return side.kind === 'house' ? 0 : place.outer / 2 - WALL.inner;
+  });
   shape.canopy = {
     look: lookOf(own, roof),
-    over: cornersOf(movedOut(sides, side => (side.kind === 'house' ? 0 : face))),
+    over: cornersOf(movedOut(sides, side => (side.kind === 'house' || side.split ? 0 : face))),
     posts: postPlaces(sides, middle).map(at => ({at, from: place.floor, to: heightAt(at)})),
     beams: sides.flatMap((side, i): Canopy['beams'] =>
       side.kind === 'open' ? [[lift(middle[i].a), lift(middle[i].b)]] : [],
@@ -322,7 +334,10 @@ function uprights(
   const {sides, lean, isUnderWall} = rise;
   const {top} = place;
   const walls: RoofPoint[][] = [];
-  const faces = movedOut(sides, side => (side.kind === 'house' ? -WALL.inner : place.outer - WALL.inner));
+  const faces = movedOut(sides, side => {
+    if (side.split) return 0;
+    return side.kind === 'house' ? -WALL.inner : place.outer - WALL.inner;
+  });
   const over = (point: Point): RoofPoint => [point[0], point[1], Math.max(heightAt(point), top)];
   sides.forEach((side, i) => {
     if (side.kind === 'open' || (side.kind === 'house' && isUnderWall)) return;

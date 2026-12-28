@@ -3001,5 +3001,12 @@
   "What a press on the dashboard does": "点按仪表板时的效果",
   "Restore previous version": "恢复上一版本",
   "The model has changed. Check it before trying again.": "模型已更改。请先检查模型，然后重试。",
-  "We could not verify the change. Your model stayed as it was.": "无法确认修改是否符合要求。模型保持不变。"
+  "We could not verify the change. Your model stayed as it was.": "无法确认修改是否符合要求。模型保持不变。",
+  "Place the item inside the plot boundary.": "请将物品放在地块范围内。",
+  "The plan has changed. Close the plot and reopen it before editing.": "平面图已更改。请关闭并重新打开地块后再编辑。",
+  "Check the plot corners. Sides must not cross.": "请检查地块的各个顶点。各边不能交叉。",
+  "The fence can be at most {0} m long.": "围栏总长不能超过 {0} 米。",
+  "Gate {0} needs more space on side {1}.": "第 {1} 条边上没有足够的空间放置 {0} 号大门。",
+  "Keep ground patch {0} inside the plot without crossing its own edges.": "请将 {0} 号地面区域保持在地块内，并确保其边缘不相交。",
+  "Move {0} inside the plot.": "请将“{0}”移到地块内。"
 }

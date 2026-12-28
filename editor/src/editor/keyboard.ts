@@ -89,6 +89,15 @@ export function nudgeKeyAllowed(target: KeyTarget, element: Element | null, used
   return true;
 }
 
+// The plan and the plot have separate histories and the same shortcuts in either keyboard layout.
+export function historyKey(
+  event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'key'>,
+): 'undo' | 'redo' | null {
+  if (!event.ctrlKey && !event.metaKey) return null;
+  if (/^[zя]$/i.test(event.key)) return event.shiftKey ? 'redo' : 'undo';
+  return /^[yн]$/i.test(event.key) ? 'redo' : null;
+}
+
 // ---------- a dialog that holds the focus ----------
 
 /** A dialog holding the focus; release() gives it back. */

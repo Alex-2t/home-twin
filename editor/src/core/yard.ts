@@ -379,17 +379,76 @@ export function newGate(yard: Yard, kind: string): YardGate | null {
   return best;
 }
 
+export const fenceHeight = (yard: Yard, edge: number): number => yard.sideHeights?.[edge] ?? yard.height;
+export const stonePosts = (yard: Yard, edge: number): boolean =>
+  yard.sideStonePosts?.[edge] ?? yard.stonePosts;
+
+// Setting one property on all sides leaves the other property alone. Store uniform values in the original fields.
+function uniformFence(yard: Yard): void {
+  const heights = yard.sideHeights;
+  if (heights && heights.every(value => value === heights[0])) {
+    yard.height = heights[0];
+    delete yard.sideHeights;
+  }
+  const posts = yard.sideStonePosts;
+  if (posts && posts.every(value => value === posts[0])) {
+    yard.stonePosts = posts[0];
+    delete yard.sideStonePosts;
+  }
+}
+
+export function setFenceHeight(yard: Yard, edge: number | null, value: number): void {
+  if (edge === null) {
+    yard.height = value;
+    delete yard.sideHeights;
+  } else {
+    yard.sideHeights ??= yard.boundary.map(() => yard.height);
+    yard.sideHeights[edge] = value;
+    uniformFence(yard);
+  }
+}
+
+export function setStonePosts(yard: Yard, edge: number | null, value: boolean): void {
+  if (edge === null) {
+    yard.stonePosts = value;
+    delete yard.sideStonePosts;
+  } else {
+    yard.sideStonePosts ??= yard.boundary.map(() => yard.stonePosts);
+    yard.sideStonePosts[edge] = value;
+    uniformFence(yard);
+  }
+}
+
+export function validSideHeights(value: unknown, sides: number): boolean {
+  return (
+    Array.isArray(value) && value.length === sides && value.every(h => numberIn(h, ...FENCE_HEIGHT_METRES))
+  );
+}
+export function validSidePosts(value: unknown, sides: number): boolean {
+  return Array.isArray(value) && value.length === sides && value.every(stone => typeof stone === 'boolean');
+}
+
 export function validYard(value: unknown): value is Yard {
-  if (!record(value)) return false;
+  return yardIssue(value) === null;
+}
+
+type YardIssue =
+  {kind: 'boundary' | 'settings' | 'perimeter'} | {kind: 'bed' | 'plant' | 'gate'; index: number};
+
+/** The same checks guard plan files and explain which edit the plot cannot keep. */
+export function yardIssue(value: unknown): YardIssue | null {
+  if (!record(value)) return {kind: 'settings'};
   const {boundary, surface, fences, height, stonePosts, gates, beds, plants} = value;
+  if (!simple(boundary)) return {kind: 'boundary'};
   if (
-    !simple(boundary) ||
     !name(surface) ||
     !Array.isArray(fences) ||
     fences.length !== boundary.length ||
     !fences.every(name) ||
     !numberIn(height, ...FENCE_HEIGHT_METRES) ||
     typeof stonePosts !== 'boolean' ||
+    (value.sideHeights !== undefined && !validSideHeights(value.sideHeights, boundary.length)) ||
+    (value.sideStonePosts !== undefined && !validSidePosts(value.sideStonePosts, boundary.length)) ||
     !Array.isArray(gates) ||
     gates.length > MAX_GATES ||
     !Array.isArray(beds) ||
@@ -397,21 +456,18 @@ export function validYard(value: unknown): value is Yard {
     !Array.isArray(plants) ||
     plants.length > 300
   )
-    return false;
+    return {kind: 'settings'};
   const perimeter = boundary.reduce(
     (sum, a, i) => sum + Math.sqrt(dist2(a, boundary[(i + 1) % boundary.length])),
     0,
   );
-  if (perimeter > MOST_FENCE_METRES) return false;
-  if (
-    !beds.every(
-      (bed: unknown) =>
-        record(bed) && name(bed.surface) && simple(bed.polygon) && insideOutline(bed.polygon, boundary),
-    )
-  )
-    return false;
+  if (perimeter > MOST_FENCE_METRES) return {kind: 'perimeter'};
+  for (const [index, bed] of (beds as unknown[]).entries()) {
+    if (!record(bed) || !name(bed.surface) || !simple(bed.polygon) || !insideOutline(bed.polygon, boundary))
+      return {kind: 'bed', index};
+  }
   const ids = new Set<string>();
-  for (const plant of plants as unknown[]) {
+  for (const [index, plant] of (plants as unknown[]).entries()) {
     if (
       !record(plant) ||
       !name(plant.id) ||
@@ -426,11 +482,11 @@ export function validYard(value: unknown): value is Yard {
       (plant.entity !== undefined &&
         (!validSignal(plant.entity) || (plant.model !== OWN_MODEL && !plant.entity.startsWith('switch.'))))
     )
-      return false;
+      return {kind: 'plant', index};
     ids.add(plant.id);
   }
   const accepted: YardGate[] = [];
-  for (const gate of gates as unknown[]) {
+  for (const [index, gate] of (gates as unknown[]).entries()) {
     if (
       !record(gate) ||
       !name(gate.kind) ||
@@ -442,7 +498,7 @@ export function validYard(value: unknown): value is Yard {
       (gate.reverse !== undefined && typeof gate.reverse !== 'boolean') ||
       (gate.open !== undefined && !numberIn(gate.open, ...GATE_OPEN_PERCENT))
     )
-      return false;
+      return {kind: 'gate', index};
     const {at, width, edge, kind} = gate;
     const length = Math.sqrt(dist2(boundary[edge], boundary[(edge + 1) % boundary.length]));
     const clearance = GATE_CLEARANCE_METRES - ROUNDING_METRES;
@@ -451,16 +507,18 @@ export function validYard(value: unknown): value is Yard {
       at + width / 2 > length - clearance ||
       accepted.some(g => g.edge === edge && Math.abs(g.at - at) < (g.width + width) / 2 + clearance)
     )
-      return false;
+      return {kind: 'gate', index};
     accepted.push({at, width, edge, kind});
   }
-  return true;
+  return null;
 }
 
 // Keep gate centres in metres when a straight side is split. Splitting through a gate is rejected by validYard.
 export function splitSide(yard: Yard, edge: number, at: number): void {
   yard.boundary.splice(edge + 1, 0, alongSide(yard, edge, at));
   yard.fences.splice(edge + 1, 0, yard.fences[edge]);
+  yard.sideHeights?.splice(edge + 1, 0, yard.sideHeights[edge]);
+  yard.sideStonePosts?.splice(edge + 1, 0, yard.sideStonePosts[edge]);
   for (const gate of yard.gates) {
     if (gate.edge === edge && gate.at > at) {
       gate.at -= at;
@@ -480,4 +538,7 @@ export function joinSides(yard: Yard, corner: number): void {
   }
   yard.boundary.splice(corner, 1);
   yard.fences.splice(corner, 1);
+  yard.sideHeights?.splice(corner, 1);
+  yard.sideStonePosts?.splice(corner, 1);
+  uniformFence(yard);
 }

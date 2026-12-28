@@ -3001,5 +3001,12 @@
   "What a press on the dashboard does": "Что делает нажатие на дашборде",
   "Restore previous version": "Вернуть предыдущую версию",
   "The model has changed. Check it before trying again.": "Модель изменилась. Проверьте её перед повторной попыткой.",
-  "We could not verify the change. Your model stayed as it was.": "Не удалось проверить правку. Модель осталась без изменений."
+  "We could not verify the change. Your model stayed as it was.": "Не удалось проверить правку. Модель осталась без изменений.",
+  "Place the item inside the plot boundary.": "Разместите объект внутри границ участка.",
+  "The plan has changed. Close the plot and reopen it before editing.": "План изменился. Чтобы продолжить редактирование, закройте участок и откройте его снова.",
+  "Check the plot corners. Sides must not cross.": "Проверьте углы участка. Стороны не должны пересекаться.",
+  "The fence can be at most {0} m long.": "Максимальная длина забора — {0} м.",
+  "Gate {0} needs more space on side {1}.": "Для ворот № {0} недостаточно места на стороне {1}.",
+  "Keep ground patch {0} inside the plot without crossing its own edges.": "Контур покрытия № {0} должен быть внутри участка и не пересекать сам себя.",
+  "Move {0} inside the plot.": "Переместите объект «{0}» внутрь участка."
 }

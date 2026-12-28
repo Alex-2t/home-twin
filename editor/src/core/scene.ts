@@ -401,7 +401,8 @@ export interface SceneView {
   onSlowFrames(listener: () => void): void;
   /** Highlights a room's floor. */
   select(id: string | null | undefined): void;
-  pick(clientX: number, clientY: number): PickHit | null;
+  /** Only facade placement and aiming reach the walls of floors below the one being edited. */
+  pick(clientX: number, clientY: number, mode?: 'facade'): PickHit | null;
   /** The plan's point under the pointer at this height over the shown floor, metres, whatever stands before it. */
   pointAt(clientX: number, clientY: number, height: number): Point;
   /** A point of the plan at height z, in the view's pixels. */
@@ -1455,6 +1456,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
           yard.fences,
           yard.height,
           yard.stonePosts,
+          yard.sideHeights,
+          yard.sideStonePosts,
           yard.surface,
           yard.beds,
           yard.gates.map(g => [g.edge, g.at, g.width, g.kind, g.reverse]),
@@ -1789,8 +1792,21 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const strength = windowDaylight() * share;
     for (const lights of windowLights.values()) for (const light of lights) light.intensity = strength;
   }
-  // The floors under the one shown (D-145): quiet blocks, never picked, lit but casting and taking no shadow (the sun's shadow
+  // The floors under the one shown (D-145): quiet blocks, lit but casting and taking no shadow (the sun's shadow
   // camera covers the floor shown). The ground goes down under the lowest.
+  // The facade tool works on every level. Other tools must still see through the floors below.
+  const facadeRay = new THREE.Raycaster();
+  function lowerSurface(
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material | THREE.Material[],
+  ): THREE.Mesh {
+    const mesh = new THREE.Mesh(geometry, material);
+    const intersect = mesh.raycast.bind(mesh);
+    mesh.raycast = (ray, hits) => {
+      if (ray === facadeRay) intersect(ray, hits);
+    };
+    return mesh;
+  }
   const below = new THREE.Group();
   scene.add(below);
   // the staircases coming up from the floor right under the one shown: its floor is open over them (set)
@@ -1981,8 +1997,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         m: THREE.Material | THREE.Material[],
       ): THREE.Mesh | null => {
         if (!g) return null;
-        const mesh = new THREE.Mesh(g, m);
-        mesh.raycast = () => {};
+        const mesh = lowerSurface(g, m);
         group.add(mesh);
         return mesh;
       };
@@ -2129,7 +2144,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   /**
    * A floor under the one shown, drawn whole (the whole home seen at once): its rooms' floors as the floor shown has them,
    * its walls and facades, its windows, its staircases and furniture; no ceiling, so it is seen into from above.
-   * Never picked: the floor shown is the one to work on.
+   * Only the facade tool picks the structure of a lower floor.
    */
   function dressedStorey(
     group: THREE.Group,
@@ -2142,8 +2157,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       parent: THREE.Object3D = group,
     ): THREE.Mesh | null => {
       if (!g) return null;
-      const mesh = new THREE.Mesh(g, m);
-      mesh.raycast = () => {};
+      const mesh = lowerSurface(g, m);
       mesh.receiveShadow = true;
       parent.add(mesh);
       return mesh;
@@ -6389,12 +6403,12 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // → {p: [x, y], z, height, inside: [x, y], item: id | null} or null (nothing there)
   const pickRay = new THREE.Raycaster();
   const pickAt = new THREE.Vector2();
-  function aimPickRay(clientX: number, clientY: number): void {
+  function aimPickRay(clientX: number, clientY: number, ray: THREE.Raycaster = pickRay): void {
     const box = renderer.domElement.getBoundingClientRect();
     const view = viewCamera();
     view.updateMatrixWorld();
     pickAt.set(((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
-    pickRay.setFromCamera(pickAt, view);
+    ray.setFromCamera(pickAt, view);
   }
   // The view always looks down a little (maxPolarAngle), so its rays, which are parallel, meet every level plane.
   function pointAt(clientX: number, clientY: number, height: number): Point {
@@ -6403,14 +6417,15 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const along = (height - origin.y) / direction.y;
     return [origin.x + along * direction.x, -(origin.z + along * direction.z)];
   }
-  function pick(clientX: number, clientY: number): PickHit | null {
-    aimPickRay(clientX, clientY);
+  function pick(clientX: number, clientY: number, mode?: 'facade'): PickHit | null {
+    const ray = mode === 'facade' ? facadeRay : pickRay;
+    aimPickRay(clientX, clientY, ray);
     const shown = (o: THREE.Object3D): boolean => {
       for (let q: THREE.Object3D | null = o; q; q = q.parent)
         if (!q.visible || slides.isLeaving(q)) return false;
       return true;
     };
-    const hit = pickRay
+    const hit = ray
       .intersectObjects(scene.children, true)
       .find(h => (isMesh(h.object) || h.object.userData.humidity) && shown(h.object));
     if (!hit) return null;
@@ -6428,7 +6443,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       }
     let lamp: string | null = null;
     for (let q: THREE.Object3D | null = hit.object; q && !lamp; q = q.parent) lamp = q.userData.lamp ?? null;
-    const back = hit.point.clone().addScaledVector(pickRay.ray.direction, -0.12);
+    const back = hit.point.clone().addScaledVector(ray.ray.direction, -0.12);
     const r3 = (v: number): number => +v.toFixed(3);
     return {
       p: [r3(hit.point.x), r3(-hit.point.z)],

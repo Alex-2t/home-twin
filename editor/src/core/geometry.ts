@@ -571,30 +571,42 @@ interface RailFrame {
   inside: number;
   out: number;
 }
+// At an open split two straight runs of railing meet at the same point. Either room can mark the missing wall.
+function railContinues(rooms: Room[], room: Room, side: number, end: Point, n: Vector): boolean {
+  for (const other of rooms) {
+    if (other === room || !other.rail) continue;
+    const p = other.polygon;
+    for (let i = 0; i < p.length; i++) {
+      if ((other.rail[i] ?? 0) <= 0) continue;
+      const next = (i + 1) % p.length;
+      let facing: number;
+      if (dist2(end, p[i]) < 1e-6) facing = (i + p.length - 1) % p.length;
+      else if (dist2(end, p[next]) < 1e-6) facing = next;
+      else continue;
+      if (room.wt?.[side] !== 0 && other.wt?.[facing] !== 0) continue;
+      const outward = edgeFrame(other, i).n;
+      if (n[0] * outward[0] + n[1] * outward[1] > 0.9999) return true;
+    }
+  }
+  return false;
+}
 // A railing at edge i: the strip from the room's inner face out through the wall. Along the edge it reaches across the corner
 // where the next edge has a railing too (the balcony's outer corner), and stops at the inner face of a wall that goes on.
 // A, B — its ends on the edge line; n — outward; it spans from `inside` in to `out` out.
-function railFrame(r: Room, i: number, outer: number): RailFrame | null {
+function railFrame(rooms: Room[], r: Room, i: number, outer: number): RailFrame | null {
   const p = r.polygon;
   const N = p.length;
-  const a = p[i];
-  const b = p[(i + 1) % N];
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const l = Math.hypot(dx, dy);
+  const {a, l, u, n} = edgeFrame(r, i);
   if (l < 0.05) return null;
-  const u = [dx / l, dy / l];
-  const s = area(p) > 0 ? 1 : -1;
-  const n: Vector = [u[1] * s, -u[0] * s];
+  const b = p[(i + 1) % N];
   const e = WALL.inner;
   const out = edgeThickness(r, i, outer) - e + 0.01;
-  // how far past corner j the strip reaches: across it when that edge is a railing too, else back to the wall's inner face
-  const ext = (j: number): number => {
-    const railing = r.rail?.[j];
-    return railing != null && railing > 0 ? edgeThickness(r, j, outer) + 0.01 : -e;
+  const ext = (j: number, end: Point): number => {
+    if ((r.rail?.[j] ?? 0) > 0) return edgeThickness(r, j, outer) + 0.01;
+    return railContinues(rooms, r, j, end, n) ? 0 : -e;
   };
-  const x0 = ext((i - 1 + N) % N);
-  const x1 = ext((i + 1) % N);
+  const x0 = ext((i - 1 + N) % N, a);
+  const x1 = ext((i + 1) % N, b);
   return {
     A: [a[0] - u[0] * x0, a[1] - u[1] * x0],
     B: [b[0] + u[0] * x1, b[1] + u[1] * x1],
@@ -603,9 +615,7 @@ function railFrame(r: Room, i: number, outer: number): RailFrame | null {
     out,
   };
 }
-function railStrip(r: Room, i: number, outer: number): ClipPolygon | null {
-  const f = railFrame(r, i, outer);
-  if (!f) return null;
+function railStrip(f: RailFrame): ClipPolygon {
   const {A, B, n, inside, out} = f;
   return poly([
     [A[0] - n[0] * inside, A[1] - n[1] * inside],
@@ -615,9 +625,7 @@ function railStrip(r: Room, i: number, outer: number): ClipPolygon | null {
   ]);
 }
 // A glass railing's pane: along the middle of its strip, from the kerb up to the railing's height.
-function railPane(r: Room, i: number, outer: number, h: number, ceiling: number): GlassRail | null {
-  const f = railFrame(r, i, outer);
-  if (!f) return null;
+function railPane(f: RailFrame, h: number, ceiling: number): GlassRail {
   const {A, B, n, inside, out} = f;
   const c = (out - inside) / 2;
   return {
@@ -656,19 +664,16 @@ function buildRaw(
   for (const r of rooms)
     (r.rail || []).forEach((h, i) => {
       if (h == null || !(h > 0)) return;
-      const q = railStrip(r, i, outer);
-      if (!q) return;
+      const frame = railFrame(rooms, r, i, outer);
+      if (!frame) return;
       const k = r.railGlass ? KERB : Math.min(h, height);
       let strips = railBy.get(k);
       if (!strips) {
         strips = [];
         railBy.set(k, strips);
       }
-      strips.push(q);
-      if (r.railGlass) {
-        const pane = railPane(r, i, outer, h, height);
-        if (pane) glassRails.push(pane);
-      }
+      strips.push(railStrip(frame));
+      if (r.railGlass) glassRails.push(railPane(frame, h, height));
     });
   const rails: WallBand[] = [];
   if (railBy.size && walls.length) {

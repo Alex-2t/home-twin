@@ -130,3 +130,24 @@ test('glass railings: kept by the plan file, stay glass when the room is split, 
   setRail(s, wallInfo(s, s.rooms[1], 2), 0);
   assert.equal(s.rooms[1].railGlass, undefined);
 });
+
+test('two railings meet across an open split and stop at a real partition', () => {
+  for (const glass of [true, false]) {
+    for (const open of [true, false]) {
+      const plan = home();
+      plan.rooms[1].railGlass = glass;
+      const [a] = splitRoom(plan, plan.rooms[1], [2.5, 6.3], [2.5, 8], {open})!;
+      if (open && glass) delete a.wt; // the other room alone marks the opening
+      const g = buildPlan2d(plan.rooms, []);
+      for (const x of [2.48, 2.52]) {
+        assert.equal(inMP([x, 8.1], wallsAt(g)), !open, 'no pillar between the railings at an open split');
+        assert.equal(inMP([x, 8.1], g.rails[0].mp), open);
+      }
+      if (glass && open) {
+        const ends = g.glassRails.flatMap(pane => [pane.a, pane.b]).filter(([x, y]) => x === 2.5 && y > 8);
+        assert.equal(ends.length, 2);
+        assert.deepEqual(ends[0], ends[1]);
+      }
+    }
+  }
+});

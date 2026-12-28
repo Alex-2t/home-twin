@@ -2,7 +2,7 @@ import * as T from 'three';
 import {area} from './geometry.ts';
 import {gardenFinish} from './garden-finishes.ts';
 import {gardenRandom} from './garden-sprays.ts';
-import {gateTravel, sideLength} from './yard.ts';
+import {fenceHeight, gateTravel, sideLength, stonePosts} from './yard.ts';
 import type {GateTravel} from './yard.ts';
 import type {Point, Yard, YardGate} from './types.ts';
 
@@ -211,27 +211,41 @@ export function yardModel(yard: Yard): YardModel {
   }
   patch(yard.boundary, yard.surface, -0.026);
   yard.beds.forEach((bed, i) => patch(bed.polygon, bed.surface, -0.02 + i * 0.00025));
-  const h = yard.height;
-  const postSize = yard.stonePosts ? 0.28 : 0.092;
+  // A shared post reaches the taller panel. One masonry side is enough for a masonry corner.
+  const size = (stone: boolean): number => (stone ? 0.28 : 0.092);
+  const corners = yard.fences.map((_, edge) => {
+    const previous = (edge + yard.fences.length - 1) % yard.fences.length;
+    const sides = [previous, edge].filter(i => yard.fences[i] !== 'none');
+    return {
+      height: Math.max(0, ...sides.map(i => fenceHeight(yard, i))),
+      stone: sides.some(i => stonePosts(yard, i)),
+    };
+  });
   yard.boundary.forEach(([x, y], edge) => {
     const [bx, by] = yard.boundary[(edge + 1) % yard.boundary.length];
     const frame = new T.Matrix4().makeRotationY(Math.atan2(by - y, bx - x)).setPosition(x, 0, -y);
     const length = sideLength(yard, edge);
     const material = yard.fences[edge];
-    function post(at: number): void {
-      const count = yard.stonePosts ? Math.ceil(h / 0.22) : 1;
+    const h = fenceHeight(yard, edge);
+    const stone = stonePosts(yard, edge);
+    const postSize = size(stone);
+    const startCorner = corners[edge];
+    const endCorner = corners[(edge + 1) % corners.length];
+    function post(at: number, height = h, masonryPost = stone): void {
+      const width = size(masonryPost);
+      const count = masonryPost ? Math.ceil(height / 0.22) : 1;
       for (let i = 0; i < count; i++)
         blocks.add(
-          yard.stonePosts ? masonry : rail,
+          masonryPost ? masonry : rail,
           at,
-          ((i + 0.5) * (h + 0.075)) / count - 0.025,
+          ((i + 0.5) * (height + 0.075)) / count - 0.025,
           0,
-          postSize,
-          (h + 0.075) / count - 0.006,
-          postSize,
+          width,
+          (height + 0.075) / count - 0.006,
+          width,
           frame,
         );
-      blocks.add(rail, at, h + 0.07, 0, postSize + 0.038, 0.045, postSize + 0.038, frame);
+      blocks.add(rail, at, height + 0.07, 0, width + 0.038, 0.045, width + 0.038, frame);
     }
     function run(start: number, end: number): void {
       if (material === 'none' || end <= start) return;
@@ -240,9 +254,11 @@ export function yardModel(yard: Yard): YardModel {
       for (let j = 0; j < n; j++) {
         const a = start + span * j;
         if (j) post(a);
-        const w = span - postSize;
+        const leftPost = j === 0 && start === 0 ? size(startCorner.stone) : postSize;
+        const rightPost = j === n - 1 && end === length ? size(endCorner.stone) : postSize;
+        const w = span - (leftPost + rightPost) / 2;
         if (w <= 0) continue;
-        const middle = a + span / 2;
+        const middle = a + (leftPost + w) / 2;
         const board = (
           paint: T.Material,
           dx: number,
@@ -296,8 +312,7 @@ export function yardModel(yard: Yard): YardModel {
         }
       }
     }
-    if (material !== 'none' || yard.fences[(edge + yard.fences.length - 1) % yard.fences.length] !== 'none')
-      post(0);
+    if (startCorner.height) post(0, startCorner.height, startCorner.stone);
     let cursor = 0;
     for (const gate of yard.gates.filter(g => g.edge === edge).sort((a, b) => a.at - b.at)) {
       const left = gate.at - (gate.width + postSize) / 2;

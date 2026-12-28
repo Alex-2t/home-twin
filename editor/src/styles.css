@@ -11062,6 +11062,16 @@ button.pic-reload-btn {
 #yard-editor footer {
   border-top: 1px solid var(--line);
 }
+#yard-editor .yard-save {
+  color: var(--mut);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#yard-editor .yard-save.failed {
+  color: var(--bad);
+}
 #yard-editor footer button:nth-last-child(2) {
   margin-left: auto;
 }
@@ -11379,6 +11389,12 @@ button.pic-reload-btn {
   margin-top: auto;
   align-self: center;
   font-size: 13px;
+}
+#yard-editor input:indeterminate {
+  width: 22px;
+  height: 22px;
+  margin: 0 8px;
+  accent-color: var(--acc);
 }
 #yard-editor input[role='switch'] {
   appearance: none;

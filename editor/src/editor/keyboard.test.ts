@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {editorKeyAllowed, keyTargetOf, nextRovingIndex} from './keyboard.ts';
+import {editorKeyAllowed, historyKey, keyTargetOf, nextRovingIndex} from './keyboard.ts';
 import {typedOutlineSize, OUTLINE_LIVING_SHARE} from './wizard-state.ts';
 
 // A stand-in for a focused element: which selectors it sits inside (closest), and its tag.
@@ -96,4 +96,20 @@ test('every dialog holds the focus: the page under it sleeps, Escape closes it, 
   const app = fs.readFileSync(path.join(folder, 'app.ts'), 'utf8');
   if (!/holdFocus\(keysBox/.test(app)) missing.push('app.ts (the shortcuts dialog)');
   assert.deepEqual(missing, []);
+});
+
+test('the plan and the plot use the same undo and redo keys', () => {
+  const plain = {ctrlKey: false, metaKey: false, shiftKey: false};
+  assert.equal(historyKey({...plain, key: 'z'}), null);
+  const undoKeys = ['z', 'я']; // allow-cyrillic: the same key on a Russian keyboard
+  const redoKeys = ['y', 'н']; // allow-cyrillic: the same key on a Russian keyboard
+  for (const modifier of ['ctrlKey', 'metaKey']) {
+    const held = {...plain, [modifier]: true};
+    for (const key of undoKeys) {
+      assert.equal(historyKey({...held, key}), 'undo');
+      assert.equal(historyKey({...held, key: key.toUpperCase(), shiftKey: true}), 'redo');
+    }
+    for (const key of redoKeys) assert.equal(historyKey({...held, key}), 'redo');
+    assert.equal(historyKey({...held, key: 's'}), null);
+  }
 });

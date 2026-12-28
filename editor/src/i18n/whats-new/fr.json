@@ -1,4 +1,8 @@
 {
+ "0.10.4": [
+  "Réglez la hauteur et les piliers en pierre de chaque côté de la clôture. Les modifications du terrain sont enregistrées automatiquement. Tant qu’il est ouvert, les commandes Annuler et Rétablir ne concernent que le terrain. Des messages plus précis vous aident à corriger les erreurs de placement.",
+  "Vous pouvez poser des luminaires en façade au rez-de-chaussée d’une maison à étages. Si vous divisez une terrasse avec « Sans mur », le toit plat ou à un pan qui en couvre une partie s’arrête à la séparation."
+ ],
  "0.10.3": [
   "Ouvrez un modèle créé à partir de photos et choisissez « Rétablir la version précédente » pour alterner entre les deux dernières versions enregistrées.",
   "Si la modification ne peut pas être vérifiée après le nouveau dessin, l’éditeur vous en informe et conserve le modèle enregistré tel quel."

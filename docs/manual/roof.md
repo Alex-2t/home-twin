@@ -16,11 +16,11 @@ On a wide screen, **Side by side** shows the plan and the house in 3D together. 
 either view more room or double-click it to split the space evenly. Choose 2D or 3D to use the full width.
 On a phone, switch between these two views. The settings and your selection stay in place.
 
-Draw on the plan and watch the draft change in 3D. Whatever you see on the plan, you can drag: the house, a side or
+Draw on the plan and watch the changes in 3D. Whatever you see on the plan, you can drag: the house, a side or
 a corner of the plot, a gate, a ground patch, a garden object. The house, the gates, the patches and the objects move
 from any tab. What meets the fence stops there and slides along it. Garden objects stand inside the fence whole, plants
 may lean over it, and the fence never cuts through the house. Esc puts back what is in your hand, then leaves a drawing
-or a chosen model. It closes the plot only when nothing was changed: **Apply** keeps the changes, **Cancel** drops them.
+or a chosen model. With changes to keep, choose **Apply** to close the plot. **Cancel** restores the plot as it was when you opened it.
 Finish a new outline with **Done** to see it in 3D. Drag the model to turn it, scroll or pinch to zoom,
 and use the house button to fit the whole plot again. On a touch screen, two fingers zoom the plan and move it too.
 The moon button toggles **Night preview** without changing the dashboard settings or switching any devices.
@@ -41,8 +41,11 @@ The moon button toggles **Night preview** without changing the dashboard setting
    For a four-sided outline, **Make rectangular** straightens the sides to the full width and length.
 3. In **Fence**, choose **All sides** to set one style around the plot, or tap one side on the plan
    or select it from the list. Pick a picture. Or drag a picture onto a side, on the plan or in 3D: that side
-   alone changes. **None** leaves the side open. **Height** (0.4–3 m)
-   and **Stone posts** apply to the whole fence. The editor spaces the posts automatically.
+   alone changes. **None** leaves the side open. **Height** (0.4–3 m) and **Stone posts** also follow **Apply to**.
+   With **All sides** selected, a dash means the values differ. Setting one value for all sides leaves the other
+   settings alone. Sliding, swing and wicket gates follow the height of their side. A barrier arm keeps its own
+   height. Where two fences meet, the post reaches the higher fence and is stone if either fence uses stone
+   posts. **Add corner** gives both new sides the original settings.
 4. **Gates** selects the first gate on the plot. Pick another by number on the plan or in the list.
    Choose **Sliding gate**, **Swing gate**, **Wicket gate** or **Barrier arm** to change the selected
    gate in place. Its width, position and Home Assistant link stay the same. The plan shows how it opens.
@@ -78,7 +81,17 @@ The moon button toggles **Night preview** without changing the dashboard setting
    **Sensor or switch (optional)** in its panel. See
    [Add a model of your own from photos](furniture.md#add-a-model-of-your-own-from-photos).
 
-**Undo** and **Redo** work on the draft. **Apply** saves the changes in one step. **Cancel** discards the draft.
+The editor saves each completed change automatically, including in Home Assistant when connected.
+Look beside **Undo** and **Redo** for **Saved** or **Not saved**. Saved changes survive a reload even before
+you press **Apply**. A drag in progress or an unfinished outline stays out of the saved plan. A rejected change
+leaves the previous layout in place. The message on the plan tells you what to check, such as which gate needs
+space or which garden item lies outside the boundary. If the plan has been replaced, close the plot and reopen
+it to work on the new plan.
+
+While the plot is open, **Undo**, **Redo** and their [keyboard shortcuts](keyboard.md) affect only the plot.
+When typing in a field, the shortcuts undo and redo the text. Press Enter to finish editing the field.
+After **Apply**, one **Undo** on the house plan takes back that session’s changes. **Cancel** restores the
+original plot, reversing even the changes saved during this session, including in Home Assistant.
 **Delete plot** asks before removing the boundary, gates, ground cover and garden objects. Pieces placed from [Furniture](furniture.md#furnish-the-garden) stay where they are.
 
 ### Link a gate
@@ -93,8 +106,9 @@ Assistant controls. Editing a gate sends no commands.
 
 1. Open **Environment** and expand **Facade lighting**. All the walls are visible even before you add a roof.
 2. Drag a fitting onto the outside of a wall in 3D. Or pick it, then tap a free spot there. Avoid windows, doors, railings and corners.
-   The light faces out and follows that wall when it moves. On a house with several floors, tap at the intended
-   floor. **Night preview** shows the spill on the wall. Enable **Lamps light the rooms** in the picture settings
+   The light faces out and follows that wall when it moves. On a house with several floors, tap the wall at the
+   intended level. You can place and aim lights on the ground floor even with an upper floor selected.
+   **Night preview** shows the spill on the wall. Enable **Lamps light the rooms** in the picture settings
    to see the light on nearby surfaces.
 3. Select a fitting by tapping it or choosing its entry below the pictures. Drag it on the wall, or choose **Move**
    and tap another wall. **Height above floor** measures to the centre of its wall plate. If a wall goes away,
@@ -233,6 +247,8 @@ floor over it, a garden too, is also listed in the side panel: expand **Roof** a
 - A shed roof slopes down away from the house. It starts at 12°, or gentler over a deep terrace, so none of the steps may
   be lit at first. Set its **Slope** under the pictures: 5° to 30°. **Rotate 90°** turns the way it falls; an arrow on the
   plan shows it.
+- To cover only part of a terrace, split it with **No wall** and put a separate roof on one part.
+  The roof ends at the split. The outer edges keep their eaves.
 - Posts stand at its open corners, and between them where they are more than 3.6 m apart. Walls up to the ceiling need none.
 - A shed roof has the covering and colour of the house's roof. Beside a flat house roof it is standing seam, or the covering
   you picked while the house's roof was sloped.

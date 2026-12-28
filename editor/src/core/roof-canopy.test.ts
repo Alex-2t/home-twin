@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildFromPolygon, init} from '@matthewjacobson/str8';
 import {HOMES} from '../../demo/homes.ts';
-import {migrate} from './plan.ts';
+import {migrate, splitRoom} from './plan.ts';
 import {outdoorPartAt, outdoorParts, roofShapes} from './roof.ts';
 import {canopyPitch, canopyTurned} from './roof-canopy.ts';
 import {firstSkeleton, signedArea, type RoofPoint, type RoofShape, type SkeletonOf} from './roof-shape.ts';
@@ -205,4 +205,52 @@ test('every outdoor room of the typical homes can have a roof of its own, in bot
     }
   }
   assert.ok(count >= 24, `outdoor rooms tried: ${count}`);
+});
+
+test('a flat or shed canopy ends at the open split across a terrace', () => {
+  const terrace: Room = {...BALCONY, polygon: rect(0, -3, 10, 0)};
+  const plan = planOf([HOUSE, terrace]);
+  const split = splitRoom(plan, plan.rooms[1], [5, -3], [5, 0], {open: true, stay: [2, -1]});
+  assert.ok(split);
+  const [covered] = split;
+  // A missing wall can be marked on both sides of the split or just the other one.
+  for (const both of [true, false]) {
+    if (!both) delete covered.wt;
+    for (const form of ['flat', 'shed'] as const) {
+      const {canopy} = shapesOf(plan, covered.id, {form});
+      const xs = canopy.planes[0].points.map(([x]) => x);
+      assert.equal(Math.max(...xs), 5);
+      assert.ok(Math.min(...xs) < 0, 'the outside edge keeps its eaves');
+      assert.ok(canopy.canopy?.posts.some(({at: [x]}) => x > 4.8 && x < 5));
+      assert.ok(canopy.walls.every(wall => !wall.every(([x]) => x >= 5)));
+    }
+  }
+});
+
+test('both halves of a diagonal open split keep their roofs on their side as the house turns', () => {
+  for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    const turn = ([x, y]: Point): Point => [
+      Math.round(x * Math.cos(angle) - y * Math.sin(angle)),
+      Math.round(x * Math.sin(angle) + y * Math.cos(angle)),
+    ];
+    const house = {...HOUSE, polygon: HOUSE.polygon.map(turn)};
+    const terrace = {...BALCONY, polygon: rect(0, -3, 10, 0).map(turn)};
+    const plan = planOf([house, terrace]);
+    const from = turn([4, -3]);
+    const to = turn([6, 0]);
+    const halves = splitRoom(plan, plan.rooms[1], from, to, {open: true});
+    assert.ok(halves);
+    const side = ([x, y]: Point | RoofPoint): number =>
+      (x - from[0]) * (to[1] - from[1]) - (y - from[1]) * (to[0] - from[0]);
+    for (const room of halves) {
+      const sign = Math.sign(room.polygon.reduce((sum, point) => sum + side(point), 0));
+      for (const own of [{form: 'flat'}, {form: 'shed'}, {form: 'shed', low: turn([5, -1])}] as const) {
+        const {canopy} = shapesOf(plan, room.id, own);
+        const points = canopy.planes.flatMap(plane => plane.points);
+        assert.ok(points.every(point => sign * side(point) >= -1e-6));
+        assert.ok(points.filter(point => Math.abs(side(point)) < 1e-6).length >= 2);
+        assert.ok(canopy.canopy?.posts.every(({at}) => sign * side(at) > 0));
+      }
+    }
+  }
 });

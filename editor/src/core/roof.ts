@@ -106,6 +106,7 @@ export function outdoorParts(plan: Plan, roof: RoofPlan): OutdoorPart[] {
       const key = roomKey(facts.id, room.id);
       const place: CanopyPlace = {
         room,
+        rooms,
         house: house.filter(other => other !== room),
         outer: wallDefaults(storey).outer,
         floor: base,

@@ -1,6 +1,8 @@
 import {num, t} from '../i18n/i18n.ts';
 import {el, esc, find} from './ui.ts';
 import {icon} from './icons.ts';
+import {historyKey, typingIn} from './keyboard.ts';
+import {yardSession} from './yard-session.ts';
 import {yardPreview, yardTool} from './yard-preview.ts';
 import {gardenDrawing, gateDrawing, yardChoices, yardPicture} from './yard-choices.ts';
 import {listDrag} from './list-drag.ts';
@@ -39,6 +41,10 @@ import {
   alongSide,
   draggedGate,
   fences,
+  fenceHeight,
+  stonePosts,
+  setFenceHeight,
+  setStonePosts,
   gates,
   gateSignal,
   gateTravel,
@@ -54,6 +60,7 @@ import {
   splitSide,
   surfaces,
   validYard,
+  yardIssue,
   yardLevel,
   thingFits,
   nearestPlace,
@@ -193,6 +200,7 @@ interface NumberOptions {
 function editYard(ed: Editor): void {
   const plan = ed.plan;
   let yard = structuredClone(plan.yard ?? initial(plan));
+  const session = yardSession(ed, yard);
   const rooms = allRooms(plan);
   const dialog = el<HTMLDialogElement>(
     `<dialog id="yard-editor" aria-labelledby="yard-title">
@@ -255,8 +263,9 @@ function editYard(ed: Editor): void {
   const undo = yardTool('undo', t('Undo'), () => restore(history, future));
   const redo = yardTool('redo', t('Redo'), () => restore(future, history));
   const apply = button(t('Apply'), () => save(yard), true);
-  const cancel = button(t('Cancel'), () => dialog.close());
-  actions.append(undo, redo, cancel, apply);
+  const cancel = button(t('Cancel'), discard);
+  const status = el('<span class="yard-save" role="status" hidden></span>');
+  actions.append(undo, redo, status, cancel, apply);
   function scale(value: number, most = Math.max(BUTTONS_ZOOM, zoom)): void {
     zoom = Math.min(most, Math.max(LEAST_ZOOM, value));
     draw();
@@ -273,12 +282,55 @@ function editYard(ed: Editor): void {
     bed: t('Ground cover'),
     plant: t('Garden'),
   };
-  function save(value?: Yard): void {
-    if (plan !== ed.plan || (value && !validYard(value))) return;
-    if (value) plan.yard = value;
-    else delete plan.yard;
+  function current(): boolean {
+    if (session.current()) return true;
+    status.hidden = true;
+    warning.textContent = t('The plan has changed. Close the plot and reopen it before editing.');
+    return false;
+  }
+  function autosave(): void {
+    if (!current()) return;
+    session.save(yard);
+    status.hidden = false;
+    ed.syncSave();
+  }
+  function discard(): void {
+    session.cancel();
     dialog.close();
-    ed.commit();
+  }
+  function problem(value: Yard): string {
+    const issue = yardIssue(value);
+    if (!issue) return '';
+    switch (issue.kind) {
+      case 'boundary':
+        return t('Check the plot corners. Sides must not cross.');
+      case 'perimeter':
+        return t('The fence can be at most {0} m long.', MOST_FENCE_METRES);
+      case 'gate':
+        return t(
+          'Gate {0} needs more space on side {1}.',
+          issue.index + 1,
+          value.gates[issue.index].edge + 1,
+        );
+      case 'bed':
+        return t('Keep ground patch {0} inside the plot without crossing its own edges.', issue.index + 1);
+      case 'plant': {
+        const plant = value.plants[issue.index];
+        return t('Move {0} inside the plot.', plant.name || plantModel(plant)?.name || plant.model);
+      }
+      case 'settings':
+        return t('Check the boundary, gate clearances and planting positions.');
+    }
+  }
+  function save(value?: Yard): void {
+    if (!current()) return;
+    const issue = value && problem(value);
+    if (issue) {
+      warning.textContent = issue;
+      return;
+    }
+    dialog.close();
+    session.apply(value);
   }
   function restore(source: Yard[], other: Yard[]): void {
     const next = source.pop();
@@ -286,36 +338,42 @@ function editYard(ed: Editor): void {
     other.push(yard);
     yard = next;
     preview.update();
-    reset(mode);
+    reset(mode, mode === 'fence');
+    autosave();
   }
-  function reset(next: Mode): void {
+  function reset(next: Mode, keepSide = false): void {
     const gateIndex = mode === 'gate' ? Math.max(0, selected) : 0;
     mode = next;
     selected = mode === 'gate' ? Math.min(gateIndex, yard.gates.length - 1) : -1;
     corner = -1;
-    edge = 0;
     editingOutline = false;
-    allSides = yard.fences.every(style => style === yard.fences[0]);
+    if (!keepSide || edge >= yard.boundary.length) {
+      edge = 0;
+      allSides = yard.fences.every(
+        (style, i) =>
+          style === yard.fences[0] &&
+          fenceHeight(yard, i) === fenceHeight(yard, 0) &&
+          stonePosts(yard, i) === stonePosts(yard, 0),
+      );
+    }
     adding = false;
     controls.scrollTop = 0;
     drawing = null;
     warning.textContent = '';
     render();
   }
-  function finish(
-    before: Yard,
-    redrawPanel = true,
-    refusal = t('Check the boundary, gate clearances and planting positions.'),
-  ): boolean {
+  function finish(before: Yard, redrawPanel = true, refusal?: string): boolean {
     preview.update();
-    if (!validYard(yard)) return refuse(before, refusal);
+    const issue = problem(yard);
+    if (issue) return refuse(before, refusal ?? issue);
     if (!keepsHouse(before, yard)) return refuse(before, tooSmall);
+    warning.textContent = '';
     if (JSON.stringify(before) !== JSON.stringify(yard)) {
       history.push(before);
       if (history.length > 60) history.shift();
       future.length = 0;
+      autosave();
     }
-    warning.textContent = '';
     if (redrawPanel) render();
     else {
       syncActions();
@@ -368,14 +426,15 @@ function editYard(ed: Editor): void {
   function measure(
     title: string,
     unit: string,
-    value: number,
+    value: number | null,
     update: (n: number) => void,
   ): HTMLLabelElement {
     const row = el<HTMLLabelElement>(
       `<label class="yard-measure"><span>${esc(title)}</span><span class="yard-value"><input type="text" inputmode="decimal" autocomplete="off" aria-label="${esc(title)}"><span>${esc(unit)}</span></span></label>`,
     );
     const input = find<HTMLInputElement>(row, 'input');
-    let lastValue = num(value, undefined, {grouping: false});
+    let lastValue = value === null ? '' : num(value, undefined, {grouping: false});
+    if (value === null) input.placeholder = '—';
     input.value = lastValue;
     input.onfocus = () => input.select();
     input.onkeydown = event => {
@@ -399,12 +458,12 @@ function editYard(ed: Editor): void {
   /** A number of the panel; after(): what else of the panel depends on it. */
   function number(
     title: string,
-    value: number,
+    value: number | null,
     update: (n: number) => void,
     {unit = metre, factor = 1, limits, after}: NumberOptions,
   ): void {
     controls.append(
-      measure(title, unit, value * factor, n => {
+      measure(title, unit, value === null ? null : value * factor, n => {
         const before = structuredClone(yard);
         if (limits && !(n / factor >= limits[0] && n / factor <= limits[1])) {
           const [least, most] = limits;
@@ -412,8 +471,7 @@ function editYard(ed: Editor): void {
           return;
         }
         update(n / factor);
-        const isGate = mode === 'gate';
-        const done = finish(before, false, isGate ? t('No room for this gate on this side.') : undefined);
+        const done = finish(before, false);
         if (done) after?.();
       }),
     );
@@ -483,6 +541,8 @@ function editYard(ed: Editor): void {
         if (
           change(() => {
             const style = yard.fences[edge];
+            setFenceHeight(yard, null, fenceHeight(yard, edge));
+            setStonePosts(yard, null, stonePosts(yard, edge));
             yard.boundary = next;
             yard.fences = next.map(() => style);
             edge = 0;
@@ -597,9 +657,20 @@ function editYard(ed: Editor): void {
       ),
     );
     if (yard.fences.some(style => style !== 'none')) {
-      section(t('All sides'));
-      number(t('Height'), yard.height, n => (yard.height = n), {limits: FENCE_HEIGHT_METRES});
-      check(t('Stone posts'), yard.stonePosts, b => (yard.stonePosts = b));
+      const side = allSides ? null : edge;
+      section(side === null ? t('All sides') : t('Side {0}', side + 1));
+      const height = fenceHeight(yard, edge);
+      const mixedHeight = allSides && yard.sideHeights?.some(value => value !== height);
+      number(t('Height'), mixedHeight ? null : height, n => setFenceHeight(yard, side, n), {
+        limits: FENCE_HEIGHT_METRES,
+      });
+      const stone = stonePosts(yard, edge);
+      const mixedPosts = allSides && !!yard.sideStonePosts?.some(value => value !== stone);
+      const posts = check(t('Stone posts'), !mixedPosts && stone, b => setStonePosts(yard, side, b));
+      if (mixedPosts) {
+        posts.removeAttribute('role');
+        posts.indeterminate = true;
+      }
     }
     hint(t('Drag a fence onto a side, or tap a side to change just it.'));
   }
@@ -1013,8 +1084,12 @@ function editYard(ed: Editor): void {
   /** A tap with a model chosen puts it there. */
   function plantAt(p: Point): void {
     selected = -1;
+    if (!insideLot(p, yard.boundary)) {
+      warning.textContent = t('Place the item inside the plot boundary.');
+      return;
+    }
     const plant = newPlant(species, p);
-    if (change(() => yard.plants.push(insideLot(p, yard.boundary) ? placed(plant) : plant))) showNewPlant();
+    if (change(() => yard.plants.push(placed(plant)))) showNewPlant();
   }
   /** Plants are put one after another; anything else is selected, to be turned and sized. */
   function showNewPlant(): void {
@@ -1408,8 +1483,11 @@ function editYard(ed: Editor): void {
         if (yard !== before && p) {
           finish(before);
           showLanded(key, p);
-        } else if (p && (mode === 'gate' || mode === 'plant'))
-          warning.textContent = t('Check the boundary, gate clearances and planting positions.');
+        } else if (p && mode === 'gate') warning.textContent = t('No room for this gate on this side.');
+        else if (p && mode === 'plant')
+          warning.textContent = insideLot(p, before.boundary)
+            ? t('Check the boundary, gate clearances and planting positions.')
+            : t('Place the item inside the plot boundary.');
         landing = -1;
         render();
       },
@@ -1507,27 +1585,25 @@ function editYard(ed: Editor): void {
     warning.textContent = t('Apply keeps your changes, Cancel drops them.');
     return true;
   }
-  // Esc lets go of what is in hand, then goes a step back; with nothing changed the browser closes the plot. Heard before
-  // everything: a panel drawn again takes the focus out of the dialog, and the key with it. A dialog over the plot has its own Esc.
-  const letGo = (event: KeyboardEvent): void => {
-    const isOnTop = [...document.querySelectorAll('dialog[open]')].at(-1) === dialog;
-    if (event.key !== 'Escape' || !isOnTop) return;
-    if (!(tileDrag.cancel() || thingDrag.cancel() || undoDrag() || stepBack())) return;
+  // Replacing the controls can leave focus on the body. Catch the keys there too, even with no undo
+  // steps left. A field keeps its own typing history and a dialog above the plot keeps its keys.
+  const plotKey = (event: KeyboardEvent): void => {
+    const action = historyKey(event);
+    if (!action && event.key !== 'Escape') return;
+    if ([...document.querySelectorAll('dialog[open]')].at(-1) !== dialog) return;
+    if (action && typingIn(dialog)) return;
+    const dropped = tileDrag.cancel() || thingDrag.cancel() || undoDrag();
+    if (!dropped && !action && !stepBack()) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (action && !dropped) (action === 'redo' ? redo : undo).click();
   };
-  addEventListener('keydown', letGo, {capture: true, signal: closed.signal});
+  addEventListener('keydown', plotKey, {capture: true, signal: closed.signal});
   // the same for a phone's Back
   dialog.oncancel = event => {
     if (event.target === dialog && stepBack()) event.preventDefault();
   };
-  dialog.onkeydown = event => {
-    event.stopPropagation();
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
-      event.preventDefault();
-      (event.shiftKey ? redo : undo).click();
-    }
-  };
+  dialog.onkeydown = event => event.stopPropagation();
   // A model of the user's own is ready, renamed or gone: its group's tiles, unless one is in hand just now.
   const stopModels = ed.customModels?.onChange(() => {
     if (mode === 'plant' && selected < 0 && !drag && !carried) render();

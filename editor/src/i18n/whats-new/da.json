@@ -1,4 +1,8 @@
 {
+ "0.10.4": [
+  "Vælg højde og stenstolper for hver side af hegnet. Ændringer på grunden gemmes automatisk. Mens grunden er åben, gælder Fortryd og Gentag kun den. Tydeligere beskeder hjælper dig med at rette fejl i placeringen.",
+  "Du kan placere facadelys i stueetagen på et hus med flere etager. Et ensidigt skråt tag eller et fladt tag over en del af terrassen stopper nu ved skellet fra «Ingen væg»."
+ ],
  "0.10.3": [
   "Åbn en model lavet ud fra fotos, og vælg “Gendan den forrige version” for at skifte mellem de to senest gemte versioner.",
   "Hvis ændringen ikke kan bekræftes, efter at modellen er tegnet igen, får du besked i editoren. Den gemte model forbliver uændret."

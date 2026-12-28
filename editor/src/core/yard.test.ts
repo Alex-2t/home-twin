@@ -10,6 +10,11 @@ import {
   thingFits,
   nearestPlace,
   validYard,
+  yardIssue,
+  fenceHeight,
+  stonePosts,
+  setFenceHeight,
+  setStonePosts,
   newGate,
   draggedGate,
   gardenGroups,
@@ -484,4 +489,97 @@ test("a thing of the user's own on the plot shows its entity in its live places;
   assert.equal(yardItems(plan, read)[0].power?.live?.values.state.text, '26.4');
   plan.yard.plants = [{...plant, entity: 'sensor.pool', parts: {...thing, live: undefined}}];
   assert.equal(yardItems(plan, read)[0].power, undefined);
+});
+
+test('an old plot has one fence setting until a side changes, then each property can be reset independently', () => {
+  const yard = plot();
+  assert.equal(fenceHeight(yard, 2), 1.6);
+  assert.equal(stonePosts(yard, 2), true);
+  setFenceHeight(yard, 2, 2.4);
+  setStonePosts(yard, 0, false);
+  assert.deepEqual(yard.sideHeights, [1.6, 1.6, 2.4, 1.6]);
+  assert.deepEqual(yard.sideStonePosts, [false, true, true, true]);
+  assert.equal(stonePosts(yard, 0), false);
+  const plan = {...emptyPlan(), yard};
+  assert.deepEqual(readPlan(JSON.stringify(plan)).yard, yard);
+  setFenceHeight(yard, null, 0.4);
+  assert.equal(yard.sideHeights, undefined);
+  assert.equal(fenceHeight(yard, 2), 0.4);
+  assert.equal(stonePosts(yard, 0), false);
+  setStonePosts(yard, null, false);
+  assert.equal(yard.sideStonePosts, undefined);
+  assert.equal(stonePosts(yard, 2), false);
+  setFenceHeight(yard, 1, 3);
+  setFenceHeight(yard, 1, 0.4);
+  assert.equal(yard.sideHeights, undefined);
+  assert.equal(yard.fences[2], 'brick');
+});
+
+test('side settings follow the boundary through a split, a join across the first corner, resize and straightening', () => {
+  const yard = plot();
+  yard.gates = [];
+  yard.beds = [];
+  yard.plants = [];
+  setFenceHeight(yard, 3, 2.5);
+  setStonePosts(yard, 3, false);
+  splitSide(yard, 3, 7);
+  assert.deepEqual(yard.sideHeights, [1.6, 1.6, 1.6, 2.5, 2.5]);
+  assert.deepEqual(yard.sideStonePosts, [true, true, true, false, false]);
+  joinSides(yard, 0);
+  assert.deepEqual(yard.sideHeights, [1.6, 1.6, 2.5, 2.5]);
+  assert.deepEqual(yard.sideStonePosts, [true, true, false, false]);
+  const resized = resizeYard(yard, sizedBox(bounds(yard.boundary), 25, 22))!;
+  const straight = straightenYard(resized);
+  assert.ok(validYard(straight));
+  assert.deepEqual(straight.sideHeights, yard.sideHeights);
+  assert.deepEqual(straight.sideStonePosts, yard.sideStonePosts);
+});
+
+test('bad side settings are rejected in files and mended without losing the garden in a stored home', () => {
+  for (const settings of [
+    {sideHeights: [1]},
+    {sideHeights: [2, 3.01, 2, 2]},
+    {sideHeights: [0.39, 1, 1, 1]},
+    {sideStonePosts: [true, true, false]},
+    {sideStonePosts: [false, false, 1, true]},
+  ]) {
+    const plan = {...emptyPlan(), yard: Object.assign(plot(), settings)};
+    assert.equal(validYard(plan.yard), false);
+    assert.throws(() => readPlan(JSON.stringify(plan)));
+    assert.deepEqual(migrate(plan).yard, plot());
+  }
+});
+
+test('plot validation identifies the item preventing a change', () => {
+  const yard = plot();
+  assert.equal(yardIssue(yard), null);
+  yard.gates[1].at = 0;
+  assert.deepEqual(yardIssue(yard), {kind: 'gate', index: 1});
+  yard.plants[0].point = [20, 20];
+  assert.deepEqual(yardIssue(yard), {kind: 'plant', index: 0});
+  yard.beds[0].polygon[0] = [20, 20];
+  assert.deepEqual(yardIssue(yard), {kind: 'bed', index: 0});
+  yard.boundary[1] = yard.boundary[0];
+  assert.deepEqual(yardIssue(yard), {kind: 'boundary'});
+});
+
+test('a corner uses the taller adjoining fence and a stone post if either side needs one, ignoring absent panels', () => {
+  const yard = plot();
+  yard.stonePosts = false;
+  setFenceHeight(yard, 0, 2.5);
+  setStonePosts(yard, 1, true);
+  const top = (x: number, z: number): number => {
+    const model = yardModel(yard);
+    model.group.updateMatrixWorld(true);
+    const ray = new Raycaster(new Vector3(x, 4, z), new Vector3(0, -1, 0));
+    const hit = ray.intersectObject(model.group, true).find(h => h.object instanceof InstancedMesh);
+    model.dispose();
+    return hit?.point.y ?? 0;
+  };
+  assert.ok(top(16.12, 5) > 2.5, 'wide stone cap on the high corner');
+  assert.ok(top(16.12, -10) < 1.7, 'the other corner is shorter');
+  assert.ok(top(-4.12, 5) < 0.1, 'no stone cap on the slim post');
+  assert.ok(top(10, 5 - 0.24) > 2.4, 'the gate follows the taller side');
+  yard.fences[0] = 'none';
+  assert.ok(top(16.12, 5) < 1.7, 'the open side does not raise the shared post');
 });

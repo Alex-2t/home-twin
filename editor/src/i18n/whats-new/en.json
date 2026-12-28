@@ -1,4 +1,8 @@
 {
+ "0.10.4": [
+  "Set the height and stone posts for each side of the fence. Plot edits save automatically, undo and redo stay within the plot while it’s open, and clearer messages help you fix placement errors.",
+  "You can place facade lights on the ground floor of a multi-storey house. A shed or flat roof over part of a terrace now stops at the “No wall” split."
+ ],
  "0.10.3": [
   "Open a model made from photos and choose “Restore previous version” to switch between the last two saved versions.",
   "If a redraw can’t be verified, the editor tells you and keeps your saved model unchanged."
