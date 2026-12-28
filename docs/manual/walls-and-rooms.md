@@ -163,7 +163,9 @@ Open Settings (**⋯** at the top right):
 
 - **Exterior walls**: 25, 30 (the default), 38, 40, 51 or 64 cm, for every outer wall without a thickness of its own.
 - **Interior walls**: 10 (the default), 12 or 15 cm, for the walls of rooms you split or draw from then on.
-- **Ceiling height**: from 2.3 to 4 m (2.6 m by default).
+- **Ceiling height**: from 2.3 to 4 m (2.6 m by default). This sets the default for the current floor.
+  If a building has its own **Top floor wall height**, that top floor and its fittings keep their height.
+  Change it in [**Environment** under **Walls and floors**](roof.md#detached-buildings).
 - **Per-wall thickness**: a wall's own thickness. Then a selected wall shows its thickness and a round handle: drag the
   handle (it stops at common thicknesses, else at whole cm; Shift for none), or choose **This wall's thickness** under
   **⋯** and type it. An interior wall grows both ways and both rooms get smaller; an outer wall grows outward.

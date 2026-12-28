@@ -6,6 +6,11 @@ move them. All dashboards for the same home share it.
 
 <!-- picture: Environment, a two-storey house in 3D with a gable roof, the roof panel at the side -->
 
+For a single house, open **Environment** and expand **Walls and floors**. Pick a **Facade color** from
+the swatches or choose **Custom color**. Set **Top floor wall height** here, or choose **Add a floor**
+to build above the house if there is room for another level. With [several buildings](#detached-buildings),
+select a building first to see **Walls and floors** and **Roof**.
+
 ## Draw the plot
 
 Open **Environment** and choose **Create plot**. A rectangle starts around the house. Each grid square is
@@ -82,7 +87,8 @@ The moon button toggles **Night preview** without changing the dashboard setting
    In **Planting**, tap once for each copy and press **Done**.
    Drag a model to move it, on the plan or in 3D. There, hold a finger on it for a moment first: a
    finger that moves at once turns the view. Select it to set **Scale** (30–300 percent) or **Rotation** in degrees,
-   add another with **Add** or delete it. Use **Back** to return to the models.
+   add another with **Add** or delete it. For a car, **Add** starts a new blue sedan with no links.
+   Choose its **Type** and **Color** separately. Use **Back** to return to the models.
    A plant keeps its individual shape when moved or reopened.
    You can link the **Garden fountain** to a Home Assistant switch to show the jets while the pump runs.
    The first tile, **Add custom model from photos**, makes a model of your own garden thing. Your models stand after it,
@@ -143,6 +149,9 @@ aim or adjust a fitting. Open [the dashboard](dashboard.md) or **Preview** to sw
 Draw the garage as a room with a gap between its outside walls and the house. Rooms with shared walls
 belong together. Rooms above one another belong to the same building. A garage placed as a garden object
 has no editable rooms.
+
+Older plans saved as a flat (`dwelling: "flat"`) without building settings keep disconnected rooms
+together. Drawing a separate garage in such a plan does not bring up building names or separate settings.
 
 The building names appear at the top right. If they do not fit beside the steps, look above the floors
 on the right. The largest footprint starts as **Main house**. Tap a name to focus on one building.
@@ -466,9 +475,9 @@ caps on the ridges and hips. Gable walls and a flat roof's parapet use the build
   cannot be loaded (for example offline), the roof's panel says **Could not load the roof: check the connection and try
   again**, with **Try again**, which asks for the file again at once.
 - An AI build does not make the roof. Later rounds of the same build keep your roof.
-- Not there yet: chimneys, dormers and roof windows (solar panels do not go round them), solar panels on the ground, and a
-  choice of facade colour.
-- In the plan file the roof is `roof` (see [the plan format](../plan-format.md)).
+- The editor does not yet draw chimneys, dormers, roof windows or ground-mounted solar panels.
+- The plan file stores the main roof in `roof` and individual building settings in `buildings`
+  (see [the plan format](../plan-format.md)).
 
 ## Questions
 

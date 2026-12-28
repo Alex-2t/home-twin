@@ -1,7 +1,7 @@
 {
  "0.11.0": [
-  "Eine freistehende Garage kann ein eigenes Dach, eine eigene Fassadenfarbe und eine eigene Wandhöhe haben. Wähle ein Gebäude, um seine Etagen zu bearbeiten. Unter „Geräte“ kannst du Modelle im Plan mit Home Assistant verknüpfen.",
-  "Limousine und SUV haben einen neuen Look. Neu ist auch ein Pickup. Vorhandene Autos behalten Farbe und Größe. Verknüpfe den Akkusensor, um den Ladestand im Dashboard zu sehen. Mit einem Ladeschalter kannst du den Ladevorgang über die Fahrzeugkarte starten und stoppen."
+  "Wähle unter „Umgebung“ ein Gebäude, um Dach, Fassadenfarbe und Wandhöhe im obersten Stockwerk einzustellen. Verknüpfe Modelle im Plan unter „Geräte“. Tippe im Dashboard auf eine Markierung, um etwa den Status des Heimspeichers zu sehen.",
+  "Stelle die überarbeitete Limousine, den neuen Pickup oder das überarbeitete SUV in die Garage oder auf die Einfahrt. Vorhandene Autos behalten Farbe und Größe. Mit Akkusensor und Ladeschalter siehst und steuerst du das Laden im Dashboard. Ein Tracker kann das Auto unterwegs ausblenden."
  ],
  "0.10.4": [
   "Lege Höhe und Steinpfosten für jede Zaunseite einzeln fest. Änderungen am Grundstück werden automatisch gespeichert. Solange es geöffnet ist, gelten Rückgängig und Wiederholen nur dort. Genauere Hinweise helfen bei der Platzierung.",

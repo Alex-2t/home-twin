@@ -1,7 +1,7 @@
 {
  "0.11.0": [
-  "Ustaw osobny dach, kolor elewacji i wysokość ścian dla wolnostojącego garażu. Wybierz budynek, aby edytować jego piętra. W sekcji „Urządzenia” możesz teraz połączyć modele na planie z Home Assistant.",
-  "Samochód osobowy i SUV mają nowy wygląd. Do wyboru jest też pickup. Auta na planie zachowują kolor i wymiary. Połącz czujnik baterii, aby zobaczyć poziom naładowania na pulpicie. Dodaj przełącznik, aby uruchamiać i zatrzymywać ładowanie z karty auta."
+  "W sekcji „Otoczenie” wybierz budynek, aby ustawić dach, kolor elewacji lub wysokość ścian na ostatniej kondygnacji. Połącz modele na planie w sekcji „Urządzenia”. Dotknij znacznika na pulpicie, aby sprawdzić np. stan domowego magazynu energii.",
+  "Zaparkuj odświeżone auto osobowe, SUV-a lub nowego pickupa w garażu albo na podjeździe. Auta na planie zachowują kolor i wymiary. Połącz czujnik baterii i przełącznik, aby sprawdzać poziom naładowania i sterować ładowaniem z pulpitu. Lokalizator może ukryć auto na czas wyjazdu."
  ],
  "0.10.4": [
   "Ustaw wysokość i kamienne słupki osobno dla każdej strony ogrodzenia. Zmiany na działce zapisują się automatycznie. Gdy działka jest otwarta, cofanie i ponawianie dotyczy tylko jej. Dokładniejsze komunikaty pomagają poprawić rozmieszczenie obiektów.",

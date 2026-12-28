@@ -238,7 +238,9 @@ by AI keeps in `source.shift` and `source.turn` how far it was moved and turned.
 - Up to six floors. The first dialog offers four floors and a basement; **Add a floor** adds the rest.
 - **Ceiling height**, **Exterior walls** and **Interior walls** in Settings (**⋯** at the top right) are the floor
   shown's. A new floor starts with those of the floor shown when it was added. In 3D the floors stack by their own
-  ceiling heights, with a 22 cm slab between them.
+  ceiling heights, with a 22 cm slab between them. A building with a separate **Top floor wall height**
+  keeps its top floor and fittings at that height when you change **Ceiling height**. Use
+  [**Walls and floors** in **Environment**](roof.md#detached-buildings) to change it.
 - Showing another floor is a step of undo. ⌘Z / Ctrl+Z across a floor change shows that floor and says **Switched to
   Upstairs: that step was there.**
 - A small room drawn under a staircase, a cupboard under the stairs, has its walls cut to the underside of the steps in

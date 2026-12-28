@@ -1,7 +1,7 @@
 {
  "0.11.0": [
-  "Give a detached garage its own roof, facade colour and wall height. Select a building to work on its floors. In Devices, you can now link models already on the plan to Home Assistant.",
-  "The sedan and SUV have a new look, and there’s a pickup. Existing cars keep their colour and size. Link an electric car to see its battery level on the dashboard and add a charging switch to start or stop charging from its card."
+  "In Environment, select a building to change its roof, facade colour or top floor wall height. Link models on the plan in Devices. On the dashboard, tap a marker to read the status of a linked model such as a home battery.",
+  "Park a redesigned sedan or SUV, or the new pickup, in a garage or on a driveway. Existing cars keep their colour and size. Link the battery sensor and charging switch to check the charge and control charging on the dashboard. A tracker can hide the car while it’s away."
  ],
  "0.10.4": [
   "Set the height and stone posts for each side of the fence. Plot edits save automatically, undo and redo stay within the plot while it’s open, and clearer messages help you fix placement errors.",

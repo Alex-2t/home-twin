@@ -1,7 +1,7 @@
 {
  "0.11.0": [
-  "Giv en fritstående garage sit eget tag, sin egen facadefarve og sin egen væghøjde. Vælg en bygning for at arbejde med dens etager. Under Enheder kan du nu knytte modeller på planen til Home Assistant.",
-  "Sedanen og SUV’en har fået et nyt udseende, og du kan nu vælge en pickup. Biler på planen beholder farve og størrelse. Tilknyt en batterisensor for at se batteriniveauet på dashboardet og en ladekontakt for at starte og stoppe opladning fra bilens kort."
+  "Vælg en bygning i Omgivelser for at ændre tag, facadefarve eller væghøjde på øverste etage. Tilknyt modeller på planen under Enheder. Tryk på en markør på dashboardet for at se status, f.eks. på husets batteri.",
+  "Parkér den nye pickup eller den opdaterede sedan eller SUV i garagen eller indkørslen. Eksisterende biler beholder farve og størrelse. Tilknyt batterisensor og ladekontakt for at se ladeniveauet og styre opladningen på dashboardet. En tracker kan skjule bilen, når den er ude."
  ],
  "0.10.4": [
   "Vælg højde og stenstolper for hver side af hegnet. Ændringer på grunden gemmes automatisk. Mens grunden er åben, gælder Fortryd og Gentag kun den. Tydeligere beskeder hjælper dig med at rette fejl i placeringen.",

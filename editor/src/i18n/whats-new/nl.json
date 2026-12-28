@@ -1,7 +1,7 @@
 {
  "0.11.0": [
-  "Geef een vrijstaande garage een eigen dak, gevelkleur en muurhoogte. Selecteer een gebouw om de verdiepingen te bewerken. Onder ‘Apparaten’ kun je modellen op de plattegrond nu aan Home Assistant koppelen.",
-  "De personenauto en de SUV zien er anders uit en er is nu een pick-up. Bestaande auto’s behouden hun kleur en afmetingen. Koppel de batterijsensor om het laadniveau op het dashboard te zien. Met een laadschakelaar start of stop je het laden via de kaart van de auto."
+  "Kies in ‘Omgeving’ een gebouw om het dak, de gevelkleur of de muurhoogte op de bovenste verdieping te wijzigen. Koppel modellen op de plattegrond via ‘Apparaten’. Tik op een markering op het dashboard om bijvoorbeeld de status van de thuisbatterij te zien.",
+  "Parkeer de vernieuwde personenauto of SUV of de nieuwe pick-up in de garage of op de oprit. Bestaande auto’s behouden hun kleur en afmetingen. Koppel de batterijsensor en laadschakelaar om het laden te volgen en te regelen op het dashboard. Een tracker kan de auto onderweg verbergen."
  ],
  "0.10.4": [
   "Kies per zijde van de omheining de hoogte en de stenen palen. Wijzigingen aan het perceel worden automatisch opgeslagen. Zolang het perceel open is, gelden ongedaan maken en opnieuw uitvoeren alleen daar. Duidelijkere meldingen helpen je bij het plaatsen.",

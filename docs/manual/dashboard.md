@@ -450,7 +450,8 @@ to the same switch or charging signal as the car. Otherwise the cable runs to a 
 
 Tap the car or its own marker for the charging power, time to full, driving range and other linked readings. Tap **Start charging** or **Stop charging**
 to operate the linked switch. Without a switch the card only shows readings. A switch with no known state cannot be
-operated. To try it with simulated devices, open example 10, the two-story house, on the ground floor.
+operated. To try it with simulated devices, open the **Detached house** example. In **Preview**, choose the
+ground floor and tap the car marker in the garage.
 
 ## Cameras and the doorbell
 

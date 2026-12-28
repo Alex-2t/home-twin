@@ -1,7 +1,7 @@
 {
  "0.11.0": [
-  "Escolha o telhado, a cor da fachada e a altura das paredes de uma garagem separada. Selecione um prédio para editar seus andares. Em “Dispositivos”, agora você pode vincular ao Home Assistant os modelos que já estão na planta.",
-  "O carro de passeio e o SUV estão de cara nova e agora há uma picape. Os carros na planta mantêm a cor e as dimensões. Vincule o sensor da bateria para ver o nível de carga no painel e um interruptor para iniciar ou parar a recarga pelo cartão do carro."
+  "Em “Ambiente”, selecione um prédio para ajustar o telhado, a cor da fachada e a altura das paredes do último andar. Vincule modelos da planta em “Dispositivos”. Toque em um marcador no painel para ver, por exemplo, o estado da bateria da casa.",
+  "Estacione o carro de passeio ou o SUV renovados ou a nova picape na garagem ou na entrada. Os carros da planta mantêm a cor e as dimensões. Vincule o sensor da bateria e o interruptor para acompanhar e controlar a recarga no painel. Um rastreador pode ocultar o carro quando ele sair."
  ],
  "0.10.4": [
   "Escolha a altura e os pilares de pedra de cada lado da cerca. As alterações no terreno são salvas automaticamente. Enquanto estiver aberto, desfazer e refazer só afetam o terreno. Mensagens mais claras ajudam a corrigir erros de posicionamento.",

@@ -1,7 +1,7 @@
 {
  "0.11.0": [
-  "Un garage séparé peut avoir son propre toit, sa couleur de façade et sa hauteur de murs. Sélectionnez un bâtiment pour modifier ses étages. Dans « Appareils », vous pouvez désormais lier les modèles du plan à Home Assistant.",
-  "La berline et le SUV ont changé d’allure et un pick-up fait son entrée. Les voitures du plan gardent leur couleur et leurs dimensions. Liez le capteur de batterie pour voir son niveau sur le tableau de bord et un interrupteur pour lancer ou arrêter la recharge depuis la fiche du véhicule."
+  "Dans « Environnement », choisissez un bâtiment pour régler le toit, la couleur de façade ou la hauteur des murs du dernier étage. Liez les modèles du plan dans « Appareils ». Touchez un repère sur le tableau de bord pour voir l’état de la batterie domestique, par exemple.",
+  "Garez la berline ou le SUV restylés ou le nouveau pick-up au garage ou dans l’allée. Les voitures gardent leur couleur et leurs dimensions. Liez capteur de batterie et interrupteur pour suivre et piloter la recharge au tableau de bord. Un traceur peut masquer la voiture en déplacement."
  ],
  "0.10.4": [
   "Réglez la hauteur et les piliers en pierre de chaque côté de la clôture. Les modifications du terrain sont enregistrées automatiquement. Tant qu’il est ouvert, les commandes Annuler et Rétablir ne concernent que le terrain. Des messages plus précis vous aident à corriger les erreurs de placement.",
