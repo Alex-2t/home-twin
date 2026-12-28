@@ -871,6 +871,8 @@ export interface YardGate {
 export interface YardBed {
   polygon: Point[];
   surface: string;
+  /** A ramp down to a lower level (a garage driveway): the polygon's edge `edge` is the low one, `drop` metres below the yard. */
+  ramp?: {edge: number; drop: number};
 }
 
 export interface YardPlant {

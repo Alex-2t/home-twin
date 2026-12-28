@@ -169,6 +169,40 @@ export function alongSide(yard: Yard, edge: number, at: number): Point {
 /** From the least to the most a plot can have. */
 export type Limits = [least: number, most: number];
 export const FENCE_HEIGHT_METRES: Limits = [0.4, 3];
+/** A ramp's drop below the yard, metres. */
+export const RAMP_DROP_METRES: Limits = [0.2, 6];
+/** Height of a ramp at p, relative to the yard: 0 along the high side, -drop at the low edge. */
+export function rampHeight(
+  polygon: Point[],
+  ramp: {edge: number; drop: number} | undefined,
+  p: Point,
+): number {
+  if (!ramp) return 0;
+  const n = polygon.length;
+  const a = polygon[ramp.edge % n];
+  const b = polygon[(ramp.edge + 1) % n];
+  const l = Math.sqrt(dist2(a, b));
+  if (l < 1e-6) return 0;
+  let nx = -(b[1] - a[1]) / l;
+  let ny = (b[0] - a[0]) / l;
+  let cx = 0;
+  let cy = 0;
+  for (const q of polygon) {
+    cx += q[0];
+    cy += q[1];
+  }
+  cx /= n;
+  cy /= n;
+  if ((cx - a[0]) * nx + (cy - a[1]) * ny < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  let far = 0;
+  for (const q of polygon) far = Math.max(far, (q[0] - a[0]) * nx + (q[1] - a[1]) * ny);
+  if (far < 1e-6) return 0;
+  const d = (p[0] - a[0]) * nx + (p[1] - a[1]) * ny;
+  return -ramp.drop * Math.min(1, Math.max(0, 1 - d / far));
+}
 export const GATE_WIDTH_METRES: Limits = [0.6, 10];
 export const GATE_OPEN_PERCENT: Limits = [0, 100];
 export const THING_SCALE: Limits = [0.3, 3];
@@ -476,6 +510,15 @@ export function yardIssue(value: unknown): YardIssue | null {
   for (const [index, bed] of (beds as unknown[]).entries()) {
     if (!record(bed) || !name(bed.surface) || !simple(bed.polygon) || !insideOutline(bed.polygon, boundary))
       return {kind: 'bed', index};
+    const ramp = bed.ramp;
+    if (ramp !== undefined) {
+      const ok =
+        record(ramp) &&
+        Number.isInteger(ramp.edge) &&
+        numberIn(ramp.edge, 0, bed.polygon.length - 1) &&
+        numberIn(ramp.drop, ...RAMP_DROP_METRES);
+      if (!ok) return {kind: 'bed', index};
+    }
   }
   const ids = new Set<string>();
   for (const [index, plant] of (plants as unknown[]).entries()) {
