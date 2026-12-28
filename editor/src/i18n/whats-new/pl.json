@@ -1,4 +1,8 @@
 {
+ "0.11.0": [
+  "Ustaw osobny dach, kolor elewacji i wysokość ścian dla wolnostojącego garażu. Wybierz budynek, aby edytować jego piętra. W sekcji „Urządzenia” możesz teraz połączyć modele na planie z Home Assistant.",
+  "Samochód osobowy i SUV mają nowy wygląd. Do wyboru jest też pickup. Auta na planie zachowują kolor i wymiary. Połącz czujnik baterii, aby zobaczyć poziom naładowania na pulpicie. Dodaj przełącznik, aby uruchamiać i zatrzymywać ładowanie z karty auta."
+ ],
  "0.10.4": [
   "Ustaw wysokość i kamienne słupki osobno dla każdej strony ogrodzenia. Zmiany na działce zapisują się automatycznie. Gdy działka jest otwarta, cofanie i ponawianie dotyczy tylko jej. Dokładniejsze komunikaty pomagają poprawić rozmieszczenie obiektów.",
   "W domu piętrowym możesz zamontować oświetlenie elewacji na parterze. Jeśli podzielisz taras opcją „Bez ściany”, płaski lub jednospadowy dach nad jedną częścią kończy się na linii podziału."

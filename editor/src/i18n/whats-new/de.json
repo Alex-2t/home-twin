@@ -1,4 +1,8 @@
 {
+ "0.11.0": [
+  "Eine freistehende Garage kann ein eigenes Dach, eine eigene Fassadenfarbe und eine eigene Wandhöhe haben. Wähle ein Gebäude, um seine Etagen zu bearbeiten. Unter „Geräte“ kannst du Modelle im Plan mit Home Assistant verknüpfen.",
+  "Limousine und SUV haben einen neuen Look. Neu ist auch ein Pickup. Vorhandene Autos behalten Farbe und Größe. Verknüpfe den Akkusensor, um den Ladestand im Dashboard zu sehen. Mit einem Ladeschalter kannst du den Ladevorgang über die Fahrzeugkarte starten und stoppen."
+ ],
  "0.10.4": [
   "Lege Höhe und Steinpfosten für jede Zaunseite einzeln fest. Änderungen am Grundstück werden automatisch gespeichert. Solange es geöffnet ist, gelten Rückgängig und Wiederholen nur dort. Genauere Hinweise helfen bei der Platzierung.",
   "Bei mehrstöckigen Häusern kannst du Fassadenleuchten im Erdgeschoss anbringen. Ein Pult- oder Flachdach über einem Teil der Terrasse endet jetzt an der mit „Keine Wand“ gezogenen Grenze."

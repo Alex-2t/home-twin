@@ -1,4 +1,8 @@
 {
+ "0.11.0": [
+  "Un garage séparé peut avoir son propre toit, sa couleur de façade et sa hauteur de murs. Sélectionnez un bâtiment pour modifier ses étages. Dans « Appareils », vous pouvez désormais lier les modèles du plan à Home Assistant.",
+  "La berline et le SUV ont changé d’allure et un pick-up fait son entrée. Les voitures du plan gardent leur couleur et leurs dimensions. Liez le capteur de batterie pour voir son niveau sur le tableau de bord et un interrupteur pour lancer ou arrêter la recharge depuis la fiche du véhicule."
+ ],
  "0.10.4": [
   "Réglez la hauteur et les piliers en pierre de chaque côté de la clôture. Les modifications du terrain sont enregistrées automatiquement. Tant qu’il est ouvert, les commandes Annuler et Rétablir ne concernent que le terrain. Des messages plus précis vous aident à corriger les erreurs de placement.",
   "Vous pouvez poser des luminaires en façade au rez-de-chaussée d’une maison à étages. Si vous divisez une terrasse avec « Sans mur », le toit plat ou à un pan qui en couvre une partie s’arrête à la séparation."

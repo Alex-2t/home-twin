@@ -62,6 +62,9 @@ to read its status. If the room marker shows a count, choose the model from the 
 
 In **Furniture**, open **Garage & outdoor** and place a **Sedan**, **SUV** or **Pickup**. Select the car to
 choose its **Color**. Changing **Type** gives the car the new body's standard dimensions and keeps its links.
+When you open an older plan, the sedan and SUV use the new designs. Each car keeps its position, rotation,
+dimensions and paint. A car without a body type uses the sedan. It stays parked until you link a tracker.
+
 Open **Electric car** in the same panel.
 Use **Item name** to give it a short, distinct name. With several cars the [dashboard](dashboard.md#check-an-electric-car)
 uses these names, then the trackers’ names, then numbered labels. The numbers stay with the cars when the view turns

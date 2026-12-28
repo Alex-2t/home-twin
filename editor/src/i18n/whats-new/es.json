@@ -1,4 +1,8 @@
 {
+ "0.11.0": [
+  "Elige el tejado, el color de la fachada y la altura de las paredes de un garaje independiente. Selecciona un edificio para editar sus plantas. En «Dispositivos» ya puedes vincular a Home Assistant los modelos que están en el plano.",
+  "El turismo y el SUV tienen un nuevo diseño y ahora hay una camioneta. Los coches del plano conservan su color y tamaño. Vincula el sensor de batería para ver la carga en el panel y añade un interruptor para iniciar o detener la carga desde la tarjeta del coche."
+ ],
  "0.10.4": [
   "Elige la altura y los pilares de piedra de cada lado de la valla. Los cambios en la parcela se guardan automáticamente. Mientras esté abierta, deshacer y rehacer solo afectan a la parcela. Los avisos te ayudan a corregir errores de colocación.",
   "Ya puedes colocar luces de fachada en la planta baja de una casa de varias plantas. Si divides una terraza con «Sin pared», la cubierta plana o a un agua de una parte termina en la línea divisoria."

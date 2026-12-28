@@ -1,4 +1,8 @@
 {
+ "0.11.0": [
+  "Scegli il tetto, il colore della facciata e l’altezza delle pareti di un garage separato. Seleziona un edificio per modificarne i piani. In «Dispositivi» ora puoi collegare a Home Assistant i modelli già presenti nella pianta.",
+  "La berlina e il SUV hanno un nuovo aspetto e ora puoi scegliere anche un pick-up. Le auto già presenti mantengono colore e dimensioni. Collega il sensore della batteria per vedere la carica nella dashboard e un interruttore per avviare o fermare la ricarica dalla scheda dell’auto."
+ ],
  "0.10.4": [
   "Scegli altezza e pilastri in pietra per ogni lato della recinzione. Le modifiche al terreno si salvano automaticamente. Finché il terreno è aperto, Annulla e Ripeti agiscono solo su di esso. Messaggi più precisi aiutano a correggere gli errori di posizionamento.",
   "Ora puoi installare le luci di facciata al piano terra di una casa a più piani. Se dividi una terrazza con «Senza parete», il tetto piano o a una falda che ne copre una parte termina sulla linea di divisione."
