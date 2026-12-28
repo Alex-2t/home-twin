@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {joined, openToSky, overhang} from './overhang.ts';
 import {lowerStoreys} from './plan-scene.ts';
-import {addStorey, withStoreyShown} from './storeys.ts';
+import {addStorey, shownStorey, withStoreyShown} from './storeys.ts';
 import {emptyPlan, migrate} from './plan.ts';
 import type {FurnitureItem, MultiPolygon, Plan, Room} from './types.ts';
 
@@ -59,6 +59,29 @@ test('a strip too narrow to be a part of the building is left out, a real piece 
   const over = joined(rect(0, 0, 10.1, 8), rect(-2, 2, 0, 5));
   const filler = overhang(over, rect(0, 0, 10, 8));
   assert.ok(Math.abs(area(filler) - 6) < 0.05, `area ${area(filler)}`);
+});
+
+test('a detached building reaching past no part of the floor below gets no mass under it', () => {
+  const over = joined(rect(0, 0, 10, 8), rect(20, 0, 23, 8));
+  assert.equal(area(overhang(over, rect(0, 0, 10, 8))), 0, 'nothing of the detached building');
+});
+
+test('a detached outbuilding on the ground floor gets no basement-sized block under it', () => {
+  const ground = migrate({
+    ...emptyPlan(),
+    rooms: [room('house', 0, 0, 6, 8), room('workshop', 12, 0, 15, 6)],
+  });
+  const {plan, id} = addStorey(ground, {name: 'Basement', level: -1});
+  const basement = withStoreyShown(plan, id);
+  basement.rooms = [room('cellar', 1, 1, 5, 7)];
+  const shownGround = withStoreyShown(basement, shownStorey(ground).id);
+  const filler = lowerStoreys(shownGround)[0].filler ?? [];
+  const xs = filler.flatMap(polygon => polygon.flatMap(ring => ring.map(([x]) => x)));
+  assert.ok(area(filler) > 0, 'the house still stands on its mass past the cellar');
+  assert.ok(
+    xs.every(x => x < 10),
+    `filler reaches x=${Math.max(...xs)}`,
+  );
 });
 
 test('a room with a railing for a wall is open to the sky', () => {

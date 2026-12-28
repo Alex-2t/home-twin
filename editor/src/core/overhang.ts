@@ -43,13 +43,20 @@ function ringLength(ring: [number, number][]): number {
 /**
  * What of `over` (the floor above, walls included) stands over no part of `under` (the floor below): the pieces a mass of
  * the building fills. Pieces narrower than OVERHANG_MIN_WIDTH are left out (two floors drawn a few centimetres apart are
- * one wall over the other), and the pieces kept reach back to `under` with no gap.
+ * one wall over the other), and the pieces kept reach back to `under` with no gap. A part of `over` that touches no
+ * part of `under` is another building on its own (a shed beside the house); it gets no mass under it, down to the
+ * lowest floor.
  */
 export function overhang(over: MultiPolygon, under: MultiPolygon): MultiPolygon {
   if (!over.length) return [];
   if (!under.length) return over;
   try {
-    const loose = pc.difference(over, grown(under, OVERHANG_TOLERANCE));
+    const reach = grown(under, OVERHANG_TOLERANCE);
+    // Each polygon of a union is one connected piece: keep only the ones that meet `under` (walls included), so a
+    // detached outbuilding at ground level does not hang its own basement-sized block under it.
+    const sameBuilding = pc.union(over).filter(polygon => pc.intersection([polygon], reach).length > 0);
+    if (!sameBuilding.length) return [];
+    const loose = pc.difference(sameBuilding, reach);
     const kept = loose.filter(polygon => {
       const outer = polygon[0];
       const area = ringArea(outer) - polygon.slice(1).reduce((sum, hole) => sum + ringArea(hole), 0);
@@ -57,7 +64,7 @@ export function overhang(over: MultiPolygon, under: MultiPolygon): MultiPolygon 
       return area >= OVERHANG_MIN_AREA && width >= OVERHANG_MIN_WIDTH;
     });
     if (!kept.length) return [];
-    return pc.difference(pc.intersection(over, grown(kept, OVERHANG_TOLERANCE * 1.5)), under);
+    return pc.difference(pc.intersection(sameBuilding, grown(kept, OVERHANG_TOLERANCE * 1.5)), under);
   } catch {
     return [];
   }
