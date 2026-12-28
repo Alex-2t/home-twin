@@ -874,6 +874,9 @@ export interface YardBed {
 }
 
 export interface YardPlant {
+  /** A car's body and finish, using the same catalog keys as indoor furniture. */
+  v?: string;
+  color?: string;
   vehicle?: VehicleLinks;
   id: string;
   model: string;

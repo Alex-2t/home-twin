@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {car} from './car3d.ts';
 import {makeObject} from './furniture3d.ts';
 import {byId} from './catalog.ts';
+import {cardsOf} from './catalog-cards.ts';
 import type {Item3d} from './furniture3d.ts';
 import type {Vec3} from './types.ts';
 
@@ -49,11 +50,29 @@ for (const [v, , size] of spec.vars!)
       assert.ok(extent.x <= w + 0.32 && extent.x >= w - 0.05, `${label}: only mirrors may exceed body width`);
       assert.ok(extent.z <= d + 0.06 && extent.z >= d - 0.01, `${label}: bumpers follow the chosen length`);
       assert.ok(extent.y <= h + 0.04 && extent.y >= h - 0.05, `${label}: roof follows the chosen height`);
-      assert.ok(meshes <= 32, 'detail must stay within the overview draw-call budget');
-      assert.ok(triangles < 100000, 'detail must stay within the overview geometry budget');
+      assert.ok(meshes > 1 && meshes <= 8, 'detail must stay within the overview draw-call budget');
+      assert.ok(triangles < 20000, 'detail must stay within the overview geometry budget');
       dispose(g);
     }
   });
+
+test('every car has a closed bonnet and only the pickup has an open cargo bed', () => {
+  for (const {v, w, d, h} of cardsOf(spec)) {
+    const group = new THREE.Group();
+    car(group, {v, w, d, h});
+    const top = (x: number, z: number): number => {
+      const down = new THREE.Raycaster(new THREE.Vector3(x * w, 2 * h, z * d), new THREE.Vector3(0, -1, 0));
+      return down.intersectObject(group)[0].point.y / h;
+    };
+    for (const x of [-0.21, 0.21]) {
+      assert.ok(top(x, 0.38) > 0.45);
+      const rear = top(x, -0.32);
+      if (v === 'pickup') assert.ok(rear > 0.39 && rear < 0.46);
+      else assert.ok(rear > 0.63);
+    }
+    dispose(group);
+  }
+});
 
 test('car generation preserves existing children and rebuilding does not alter shared paint', () => {
   const g = new THREE.Group();

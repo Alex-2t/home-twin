@@ -35,6 +35,8 @@
     "YardGate.open": "roof.md",
     "YardGate.reverse": "roof.md",
     "YardGate.width": "roof.md",
+    "YardPlant.v": "roof.md",
+    "YardPlant.color": "roof.md",
     "YardPlant.vehicle": "roof.md",
     "YardPlant.entity": "roof.md",
     "YardPlant.id": "roof.md",

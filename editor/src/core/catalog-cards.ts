@@ -56,6 +56,11 @@ const COGNAC = '#6b3a22';
 // hyphens (U+00AD, not seen here) where the card may break it, in every language, as catalog.ts names do: a card is 70 px
 // wide, and without them "Scandinavian" broke as "Scandinavia / n".
 const VARIANT_CARDS: Record<string, VariantCard[]> = {
+  car: [
+    ['sedan', N('Sedan')],
+    ['suv', N('SUV'), 'white'],
+    ['pickup', N('Pickup'), 'sage'],
+  ],
   loungeSofa: [
     ['modern'],
     ['scandi', N('Scan­di­na­vian sofa')],

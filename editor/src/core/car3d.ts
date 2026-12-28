@@ -1,18 +1,10 @@
-// The catalog car (D-062): a fastback electric sedan and a large luxury SUV.
-// Glazing, panel lines, recessed lights and machined wheels stay readable from the home overview; furniture3d.ts batches details by material.
-// The body is one smooth lofted surface, not boxes: sections along the length, each a superellipse sized by the side profile
-// (the top: nose, hood, beltline, deck; the bottom: sills, bumpers) and the plan (rounded nose and tail); the wheel arches are cut
-// out of it. The glass house is a second loft set in from the shoulders, narrowing upwards. Lights, the grille, seams and handles
-// are thin patches lying on the body's surface. Sizes come from the item: everything is laid out in shares of its length and height.
+// Car bodies use longitudinal sections. Each material gets one indexed mesh,
+// including the four wheels. The charging lead moves separately.
 import * as THREE from 'three';
 import type {SwitchPower} from './switches.ts';
 import type {Vec3} from './types.ts';
 import {CAR_COLORS, hexOf} from './catalog.ts';
 
-/** Points [x, y] of a profile or of a section. */
-type Pair = [number, number];
-
-/** What the car is built from: the item's size, its colour (a key or '#rrggbb') and its variant ('sedan', 'suv'). */
 export interface CarItem {
   w: number;
   d: number;
@@ -21,54 +13,16 @@ export interface CarItem {
   v?: string;
 }
 
-/** A car's profiles and proportions (SPEC below says what each one is). */
-interface CarSpec {
-  H: number;
-  L: number;
-  uf: number;
-  ur: number;
-  R: number;
-  gap: number;
-  tw: number;
-  af: number;
-  pf: number;
-  ar: number;
-  pr: number;
-  NT: number;
-  NB: number;
-  inset: number;
-  tum: number;
-  GT: number;
-  fend: number;
-  roof?: boolean;
-  top: Pair[];
-  bot: Pair[];
-  glass: Pair[];
-}
+type Pair = [number, number];
 
-/** A point of a section from its height e (−1 the bottom, 1 the top), how far out ex (1 the widest) and the side s: [x, y]. */
-type SectionAt = (z: number, e: number, ex: number, s: number) => Pair;
-
-/** A surface the patches lie on: its stations, its ends along the length, its section by angle and its axis. */
-interface Surface {
-  zs: number[];
-  lo: number;
-  hi: number;
-  /** The body: a patch reaching the nose or the tail runs round the tip. */
-  wrap?: boolean;
-  th(e: number): number;
-  at(z: number, a: number, s: number): Pair;
-  mid(z: number): number;
-}
-
-/** A section height on a patch: a number, or one for each station z. */
-type Height = number | ((z: number) => number);
-
-/** A patch on the body: stations z0…z1, section heights e0…e1, its material and how far off the surface. */
-type PatchArgs = [z0: number, z1: number, e0: Height, e1: Height, m: THREE.Material, dd?: number];
-
-/** A station of a patch strip: [z, the side]. */
-type Station = [number, number];
+type Material = THREE.Material;
+const sides = [-1, 1];
+const clamp = (x: number): number => Math.max(0, Math.min(1, x));
+const mix = (a: number, b: number, t: number): number => a + t * (b - a);
+const steps = (a: number, b: number, count: number): number[] =>
+  Array.from({length: count + 1}, (_, i) => mix(a, b, i / count));
+const sorted = (values: number[]): number[] =>
+  values.sort((a, b) => a - b).filter((value, i) => !i || value - values[i - 1] > 1e-6);
 
 // y(x) through points [[x,y],…] with x ascending: a monotone cubic, so a profile never overshoots between its points
 function curve(P: Pair[]): (x: number) => number {
@@ -104,818 +58,822 @@ function curve(P: Pair[]): (x: number) => number {
   };
 }
 
-// Profiles: u along the length (−1 the tail, 1 the nose), y in meters for the reference height H (scaled to the item's height).
-// top/bot — the body's top and bottom on the center line; glass — the glass house's top; wheels at uf/ur, radius R, arch gap;
-// the plan rounds the last af/ar meters of the nose/tail with exponent pf/pr (2 — round, 4 — squarish);
-// NT/NB — how square the section is above/below its middle; inset — the glass house's foot in from the shoulder, tum — how much
-// it narrows to the roof, GT — how flat the roof is.
-const SPEC: Record<string, CarSpec> = {
-  sedan: {
-    H: 1.44,
-    L: 4.7,
-    uf: 0.62,
-    ur: -0.6,
-    R: 0.355,
-    gap: 0.045,
-    tw: 0.245,
-    af: 0.46,
-    pf: 2.2,
-    ar: 0.34,
-    pr: 3,
-    NT: 3.8,
-    NB: 5,
-    inset: 0.1,
-    tum: 0.22,
-    GT: 5,
-    fend: 0.016,
-    top: [
-      [-1, 0.8],
-      [-0.99, 0.9],
-      [-0.965, 0.96],
-      [-0.92, 0.99],
-      [-0.8, 1],
-      [-0.55, 0.985],
-      [-0.2, 0.965],
-      [0.2, 0.945],
-      [0.44, 0.905],
-      [0.56, 0.85],
-      [0.72, 0.775],
-      [0.85, 0.72],
-      [0.93, 0.68],
-      [0.975, 0.63],
-      [1, 0.55],
-    ],
-    bot: [
-      [-1, 0.5],
-      [-0.99, 0.4],
-      [-0.96, 0.3],
-      [-0.9, 0.2],
-      [-0.82, 0.15],
-      [0.8, 0.15],
-      [0.9, 0.19],
-      [0.96, 0.25],
-      [0.99, 0.31],
-      [1, 0.36],
-    ],
-    glass: [
-      [0.45, 0.87],
-      [0.36, 1.035],
-      [0.26, 1.2],
-      [0.14, 1.345],
-      [0.02, 1.425],
-      [-0.12, 1.44],
-      [-0.3, 1.43],
-      [-0.48, 1.34],
-      [-0.63, 1.2],
-      [-0.75, 1.07],
-      [-0.83, 0.985],
-    ],
-  },
-  suv: {
-    H: 1.8,
-    L: 4.9,
-    uf: 0.62,
-    ur: -0.6,
-    R: 0.415,
-    gap: 0.055,
-    tw: 0.275,
-    af: 0.22,
-    pf: 3.2,
-    ar: 0.22,
-    pr: 4,
-    NT: 5,
-    NB: 6,
-    inset: 0.07,
-    tum: 0.1,
-    GT: 6,
-    fend: 0.012,
-    roof: true,
-    top: [
-      [-1, 1],
-      [-0.99, 1.1],
-      [-0.97, 1.16],
-      [-0.93, 1.19],
-      [-0.85, 1.2],
-      [-0.4, 1.195],
-      [0.1, 1.185],
-      [0.36, 1.17],
-      [0.42, 1.14],
-      [0.6, 1.11],
-      [0.85, 1.095],
-      [0.95, 1.08],
-      [0.985, 1.05],
-      [1, 0.98],
-    ],
-    bot: [
-      [-1, 0.56],
-      [-0.985, 0.46],
-      [-0.95, 0.34],
-      [-0.88, 0.25],
-      [-0.8, 0.23],
-      [0.8, 0.23],
-      [0.9, 0.28],
-      [0.96, 0.34],
-      [0.99, 0.42],
-      [1, 0.48],
-    ],
-    glass: [
-      [0.4, 1.13],
-      [0.33, 1.32],
-      [0.26, 1.5],
-      [0.2, 1.64],
-      [0.14, 1.72],
-      [0.04, 1.76],
-      [-0.6, 1.75],
-      [-0.84, 1.735],
-      [-0.885, 1.68],
-      [-0.915, 1.52],
-      [-0.94, 1.34],
-      [-0.955, 1.18],
-    ],
-  },
+// Longitudinal coordinates run from -1 at the tailgate to 1 at the nose.
+// Heights are fractions of the chosen height. The belt line continues
+// under the windows to give all sizes the same shoulder and wheel openings.
+interface Body {
+  belt: Pair[];
+  roof: Pair[];
+  windscreen: number;
+  backlight: number;
+  pillar: number;
+  front: number;
+  back: number;
+  tyre: number;
+  sill: number;
+  taper: number;
+}
+const sedan: Body = {
+  belt: [
+    [-1, 0.595],
+    [-0.97, 0.638],
+    [-0.91, 0.67],
+    [-0.79, 0.662],
+    [-0.5, 0.645],
+    [0, 0.617],
+    [0.4, 0.598],
+    [0.65, 0.569],
+    [0.84, 0.515],
+    [0.95, 0.456],
+    [1, 0.405],
+  ],
+  roof: [
+    [-0.865, 0.651],
+    [-0.76, 0.716],
+    [-0.56, 0.84],
+    [-0.37, 0.951],
+    [-0.21, 0.995],
+    [-0.128, 1],
+    [0.007, 0.977],
+    [0.14, 0.914],
+    [0.285, 0.794],
+    [0.49, 0.584],
+  ],
+  windscreen: 0.135,
+  backlight: -0.47,
+  pillar: -0.12,
+  front: 0.625,
+  back: -0.61,
+  tyre: 0.246,
+  sill: 0.106,
+  taper: 0.23,
+};
+const suv: Body = {
+  belt: [
+    [-1, 0.582],
+    [-0.974, 0.629],
+    [-0.91, 0.657],
+    [-0.46, 0.651],
+    [0.34, 0.638],
+    [0.62, 0.626],
+    [0.87, 0.61],
+    [0.965, 0.585],
+    [1, 0.555],
+  ],
+  roof: [
+    [-0.97, 0.62],
+    [-0.949, 0.738],
+    [-0.889, 0.918],
+    [-0.852, 0.966],
+    [-0.795, 0.989],
+    [-0.39, 1],
+    [0, 0.995],
+    [0.111, 0.966],
+    [0.184, 0.909],
+    [0.382, 0.625],
+  ],
+  windscreen: 0.115,
+  backlight: -0.817,
+  pillar: -0.147,
+  front: 0.626,
+  back: -0.595,
+  tyre: 0.229,
+  sill: 0.129,
+  taper: 0.128,
+};
+const pickup: Body = {
+  belt: [
+    [-1, 0.57],
+    [-0.975, 0.633],
+    [-0.92, 0.641],
+    [-0.312, 0.641],
+    [-0.24, 0.653],
+    [0.37, 0.657],
+    [0.73, 0.638],
+    [0.934, 0.605],
+    [1, 0.546],
+  ],
+  roof: [
+    [-0.319, 0.62],
+    [-0.307, 0.896],
+    [-0.28, 0.974],
+    [-0.236, 0.995],
+    [0.018, 1],
+    [0.131, 0.977],
+    [0.21, 0.93],
+    [0.455, 0.641],
+  ],
+  windscreen: 0.146,
+  backlight: -0.265,
+  pillar: -0.018,
+  front: 0.655,
+  back: -0.635,
+  tyre: 0.229,
+  sill: 0.147,
+  taper: 0.133,
 };
 
-const M = new Map<string, THREE.Material>();
-const once = (k: string, f: () => THREE.Material): THREE.Material => {
-  if (!M.has(k)) M.set(k, f());
-  // set just above when it was missing
-  return M.get(k)!;
-};
-const std = (c: number, r: number, m = 0): THREE.Material =>
-  once(`s${c}:${r}:${m}`, () => new THREE.MeshStandardMaterial({color: c, roughness: r, metalness: m}));
-// car paint: metallic under a clear coat
-const paint = (c: THREE.ColorRepresentation): THREE.Material =>
-  once(
-    'p' + c,
-    () =>
-      new THREE.MeshPhysicalMaterial({
-        color: c,
-        metalness: 0.42,
-        roughness: 0.2,
-        clearcoat: 1,
-        clearcoatRoughness: 0.075,
-        envMapIntensity: 1.4,
-      }),
-  );
-const paintF = (c: THREE.ColorRepresentation): THREE.Material =>
-  once('pf' + c, () => {
-    const m = paint(c).clone();
-    Object.assign(m, {
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -4,
-    });
-    return m;
+function finish(color: number, roughness: number, metalness = 0, emission = 0): Material {
+  const material = new THREE.MeshStandardMaterial({
+    color,
+    roughness,
+    metalness,
+    side: THREE.DoubleSide,
+    emissive: emission ? color : 0,
+    emissiveIntensity: emission,
   });
-// patches lie a few millimeters off the body: pulled in front of it in depth so they never flicker
-const flat = (c: number, r: number, m = 0, e = 0): THREE.Material =>
-  once(
-    `f${c}:${r}:${m}:${e}`,
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: c,
-        roughness: r,
-        metalness: m,
-        emissive: e ? c : 0,
-        emissiveIntensity: e,
-        side: THREE.DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -4,
-      }),
-  );
-const se = (t: number, n: number): number => Math.sign(t) * Math.pow(Math.abs(t), 2 / n);
+  material.userData.ownColours = true;
+  return material;
+}
+const glass = finish(0x122331, 0.145, 0.38);
+const trim = finish(0x151b21, 0.38, 0.25);
+const tyre = finish(0x202125, 0.89);
+const gunmetal = finish(0x48515c, 0.32, 0.63);
+const alloy = finish(0xc4cbd0, 0.25, 0.7);
+const headlamp = finish(0xd2f2ff, 0.2, 0.18, 0.9);
+const tailLamp = finish(0xe40a16, 0.22, 0.22, 0.65);
+const paintwork = new Map<number, Material>();
+function lacquer(color: number): Material {
+  const cached = paintwork.get(color);
+  if (cached) return cached;
+  const material = new THREE.MeshPhysicalMaterial({
+    color,
+    side: THREE.DoubleSide,
+    metalness: 0.38,
+    roughness: 0.215,
+    clearcoat: 1,
+    clearcoatRoughness: 0.115,
+    envMapIntensity: 1.45,
+  });
+  paintwork.set(color, material);
+  return material;
+}
 
-export function car(g: THREE.Group, {w, d, h, color, v}: CarItem): void {
-  // a body this catalog does not have (also a name every object has, like 'toString') is the sedan
-  const S = (v && Object.hasOwn(SPEC, v) && SPEC[v]) || SPEC.sedan;
-  const L = d;
-  const hl = L / 2;
-  const sh = h / S.H;
-  const sl = L / S.L;
-  // CAR_COLORS: a colour key → [name, number]; any other colour (a custom #rrggbb, a furniture key) goes through hexOf
-  // no colour (undefined) finds no swatch
-  const c = CAR_COLORS[color as string]?.[1] ?? hexOf(color, CAR_COLORS.navy[1]);
-  const prof = (P: Pair[]): ((x: number) => number) =>
-    curve(P.map(([u, y]): Pair => [u * hl, y * sh]).sort((a, b) => a[0] - b[0]));
-  const top = prof(S.top);
-  const bot = prof(S.bot);
-  const gtop = prof(S.glass);
-  const R = Math.min(S.R * sh, h * 0.25);
-  const Ra = R + S.gap * sh;
-  const tw = (S.tw * w) / (v === 'suv' ? 1.98 : 1.85);
-  const zf = S.uf * hl;
-  const zr = S.ur * hl;
-  const af = S.af * sl;
-  const ar = S.ar * sl;
-  const W = w / 2;
-  const add = (geo: THREE.BufferGeometry, m: THREE.Material, cast = true): THREE.Mesh => {
-    const o = new THREE.Mesh(geo, m);
-    o.castShadow = cast;
-    o.receiveShadow = true;
-    g.add(o);
-    return o;
-  };
-  // plan: a little wider over the wheels (haunches); the last meters round into the nose and the tail
-  const wide = (z: number): number =>
-    W * (0.972 + 0.028 * Math.max(Math.exp(-(((z - zf) / 0.75) ** 2)), Math.exp(-(((z - zr) / 0.75) ** 2))));
-  const end = (t: number, p: number): number => Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, t), p)), 1 / p);
-  const hwAt = (z: number): number => {
-    const df = z - (hl - af);
-    const dr = -hl + ar - z;
-    return wide(z) * (df > 0 ? end(df / af, S.pf) : dr > 0 ? end(dr / ar, S.pr) : 1);
-  };
-  const arch = (z: number): number => {
-    let y = -1;
-    for (const zw of [zf, zr]) {
-      const dz = Math.abs(z - zw);
-      if (dz < Ra) y = Math.max(y, R - 0.03 + Math.sqrt(Ra * Ra - dz * dz));
+// Adjacent sections share normals. Separate strips make crisp folds on
+// the bonnet, bumpers, wheel faces and the edges of the window openings.
+class Panels {
+  private readonly buffers = new Map<Material, {points: number[]; indices: number[]}>();
+  strip(material: Material, rows: Vec3[][], reverse = false): void {
+    let buffer = this.buffers.get(material);
+    if (!buffer) {
+      buffer = {points: [], indices: []};
+      this.buffers.set(material, buffer);
     }
-    return y;
-  };
-  // a body point: e — height in the section (−1 the bottom, 1 the top), ex — how far out (1 the widest), s — the side;
-  // the sides lean in a touch at the shoulder and tuck under at the sill
-  // over the front wheels the fenders stand above the hood, which dips between them
-  const gF = Math.max(...S.glass.map(p => p[0])) * hl;
-  const fend = (z: number): number =>
-    S.fend * sh * Math.exp(-(((z - zf) / 0.7) ** 2)) * (z < gF ? Math.exp(-(((z - gF) / 0.2) ** 2)) : 1);
-  const body: SectionAt = (z, e, ex, s) => {
-    const y0 = bot(z);
-    const y1 = top(z);
-    const f =
-      e > 0.2
-        ? fend(z) *
-          Math.min(1, (e - 0.2) / 0.6) *
-          (Math.exp(-(((ex - 0.8) / 0.2) ** 2)) - 0.5 * Math.exp(-((ex / 0.42) ** 2)))
-        : 0;
-    return [
-      s * hwAt(z) * ex * (1 - 0.035 * Math.max(0, e) ** 3 - 0.06 * (Math.max(0, -e - 0.5) / 0.5) ** 2),
-      (y0 + y1) / 2 + ((y1 - y0) / 2) * e + f,
-    ];
-  };
-  const bodyE = (z: number, e: number, s: number): Pair => {
-    const n = e >= 0 ? S.NT : S.NB;
-    const t = Math.sign(e) * Math.abs(e) ** (n / 2);
-    return body(z, e, Math.pow(Math.max(0, 1 - t * t), 1 / n), s);
-  };
-  const ring = (z: number, N: number, f: SectionAt, NT: number, NB: number): Pair[] => {
-    const out: Pair[] = [];
-    for (let i = 0; i < N; i++) {
-      const a = -Math.PI / 2 + (2 * Math.PI * i) / N;
-      const co = Math.cos(a);
-      const si = Math.sin(a);
-      const n = si >= 0 ? NT : NB;
-      out.push(f(z, se(si, n), Math.pow(Math.abs(co), 2 / n), co >= 0 ? 1 : -1));
+    // Reverse the winding on mirrored panels so the two halves receive
+    // the same shadow bias. Reuse the clipped vertex at a wheel opening.
+    const previous: number[] = [];
+    for (const row of rows) {
+      let aboveLeft = -1;
+      for (let j = 0; j < row.length; j++) {
+        const above = previous[j];
+        const left = previous[j - 1];
+        let at = left;
+        if (!j || row[j] !== row[j - 1]) {
+          at = buffer.points.length / 3;
+          buffer.points.push(...row[j]);
+        }
+        if (j && above !== undefined) {
+          const a = reverse ? at : aboveLeft;
+          const b = reverse ? aboveLeft : at;
+          if (aboveLeft !== above) buffer.indices.push(a, above, b);
+          if (left !== at) buffer.indices.push(b, left, a);
+        }
+        previous[j] = at;
+        aboveLeft = above;
+      }
     }
-    return out;
-  };
-
-  // stations: dense where the nose and the tail round off, every 3 cm between, and on the edges of the arches
-  const zs: number[] = [];
-  for (let i = 0; i <= 18; i++) {
-    const p = ((i / 18) * Math.PI) / 2;
-    zs.push(-hl + ar - ar * Math.pow(Math.cos(p), 2 / S.pr), hl - af + af * Math.pow(Math.cos(p), 2 / S.pf));
   }
-  for (let z = -hl + ar; z < hl - af; z += 0.03) zs.push(z);
-  for (const zw of [zf, zr]) zs.push(zw - Ra - 0.002, zw - Ra + 0.002, zw + Ra - 0.002, zw + Ra + 0.002);
-  zs.sort((a, b) => a - b);
-  const Z = zs.filter((z, i) => !i || z - zs[i - 1] > 1e-4);
+  box(
+    material: Material,
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    height: number,
+    depth: number,
+  ): void {
+    const edge = (s: number, t: number): Vec3[] =>
+      sides.map(side => [x + (s * width) / 2, y + (side * height) / 2, z + (t * depth) / 2]);
+    const a = edge(-1, -1);
+    const b = edge(1, -1);
+    const c = edge(1, 1);
+    const d = edge(-1, 1);
+    for (const [first, last] of [
+      [a, b],
+      [b, c],
+      [c, d],
+      [d, a],
+    ])
+      this.strip(material, [first, last]);
+    for (const i of [0, 1])
+      this.strip(material, [
+        [a[i], b[i]],
+        [d[i], c[i]],
+      ]);
+  }
+  addTo(group: THREE.Group): void {
+    for (const [material, {points, indices}] of this.buffers) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      // At the symmetry plane the two half panels have the same tangent.
+      // This keeps reflections continuous along the bonnet and the glass.
+      const normals = geometry.attributes.normal;
+      for (let i = 0; i < normals.count; i++) if (points[i * 3] === 0) normals.setX(i, 0);
+      geometry.normalizeNormals();
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.castShadow =
+        material !== headlamp && material !== tailLamp && material !== alloy && material !== gunmetal;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  }
+}
 
-  // the body, the arches cut out of it (the section is clipped where the arch is: the sides stay as they are)
-  add(
-    loft(Z, z => ring(z, 64, body, S.NT, S.NB), arch),
-    paint(c),
-  );
-  // the glass house: its foot inside the body, in from the shoulders, narrowing to the roof
-  const gu = S.glass.map(p => p[0] * hl);
-  const ga = Math.min(...gu);
-  const gb = Math.max(...gu);
-  const GZ = [ga, ...Z.filter(z => z > ga + 1e-4 && z < gb - 1e-4), gb];
-  const hwG = (z: number): number => Math.min(hwAt(z), W * 0.972) - S.inset;
-  const house: SectionAt = (z, e, ex, s) => {
-    const y0 = top(z) - 0.17;
-    const y1 = gtop(z);
-    const f = (e + 1) / 2;
-    return [s * hwG(z) * ex * (1 - S.tum * f), (y0 + y1) / 2 + ((y1 - y0) / 2) * e];
-  };
-  const glassM = once(
-    'glass',
-    () =>
-      new THREE.MeshPhysicalMaterial({
-        color: 0x18252e,
-        metalness: 0.22,
-        roughness: 0.16,
-        clearcoat: 1,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 1.4,
-      }),
-  );
-  add(
-    loft(GZ, z => ring(z, 48, house, S.GT, 8)),
-    glassM,
-  );
-  const black = std(0x141518, 0.35, 0.2);
-  const trim = flat(0x111214, 0.45);
-  const chrome = flat(0xc9ccd0, 0.18, 0.9);
-  // wheels in the arches, the arch liners dark
-  for (const zw of [zf, zr]) {
-    const lg = new THREE.CylinderGeometry(Ra - 0.012, Ra - 0.012, 2 * W - 0.08, 32, 1, true, 0, Math.PI);
-    lg.rotateZ(Math.PI / 2);
-    lg.translate(0, R - 0.03, zw);
-    add(
-      lg,
-      once(
-        'liner',
-        () => new THREE.MeshStandardMaterial({color: 0x101113, roughness: 0.9, side: THREE.DoubleSide}),
-      ),
-      false,
+export function car(group: THREE.Group, {w, d, h, color, v}: CarItem): void {
+  const spec = v === 'suv' ? suv : v === 'pickup' ? pickup : sedan;
+  const truck = spec === pickup;
+  const low = spec === sedan;
+  const paint = lacquer(CAR_COLORS[color ?? '']?.[1] ?? hexOf(color, CAR_COLORS.navy[1]));
+  const panels = new Panels();
+  const half = w / 2;
+  const length = d / 2;
+  const belt = curve(spec.belt);
+  const roof = curve(spec.roof);
+  const start = spec.roof[0][0];
+  const end = spec.roof.at(-1)![0];
+  const radius = Math.min(spec.tyre * h, d * 0.138);
+  const opening = radius * (low ? 1.085 : 1.123);
+  const tread = w * (truck ? 0.145 : 0.13);
+  const axles = [spec.back, spec.front];
+  const width = (u: number): number => {
+    const distance = Math.min(...axles.map(axle => Math.abs(axle - u)));
+    return (
+      half *
+      (0.974 +
+        0.026 * Math.exp(-((distance / 0.205) ** 2)) -
+        (low ? 0.059 : 0.032) * clamp((Math.abs(u) - 0.785) / 0.215) ** 2)
     );
-    for (const s of [-1, 1]) wheel(g, s * (W - 0.03 - tw / 2), R, zw, s, R, tw, v === 'suv');
-  }
-
-  // a patch lying on a surface (lights, the grille, pillars, seams): stations z0…z1 (on the body: through the nose or the tail when it
-  // reaches the tip), section heights e0…e1 (numbers or functions of z), dd off the surface. F.pt(z,e,s) — the surface, F.mid(z) — its axis
-  // A surface is walked by the angle round its section (as the loft is built), so the points spread evenly even where a flat roof
-  // turns sharply into its sides; heights e are turned into that angle. F.at(z,θ,s) — the surface, F.mid(z) — its axis.
-  const exOf = (e: number, NT: number, NB: number): number => {
-    const n = e >= 0 ? NT : NB;
-    const t = Math.sign(e) * Math.abs(e) ** (n / 2);
-    return Math.pow(Math.max(0, 1 - t * t), 1 / n);
   };
-  const surf = (f: SectionAt, NT: number, NB: number): Pick<Surface, 'th' | 'at'> => ({
-    th: e => Math.asin(Math.sign(e) * Math.abs(e) ** ((e >= 0 ? NT : NB) / 2)),
-    at: (z, a, s) => {
-      const si = Math.sin(a);
-      const n = si >= 0 ? NT : NB;
-      return f(z, se(si, n), Math.pow(Math.abs(Math.cos(a)), 2 / n), s);
-    },
-  });
-  const onBody: Surface = {
-    zs: Z,
-    lo: -hl,
-    hi: hl,
-    wrap: true,
-    ...surf(body, S.NT, S.NB),
-    mid: z => (top(z) + bot(z)) / 2,
+  // Wrap the outer part of the lamp, bumper and bonnet sections around
+  // each corner. No coincident caps at the ends of the car.
+  const depth = (u: number, x: number): number =>
+    length *
+    (u -
+      Math.sign(u) *
+        clamp((Math.abs(u) - 0.791) / 0.209) ** 1.48 *
+        ((low ? 0.047 : 0.018) * x ** 2 + 0.024 * x ** 8 + 0.029 * x ** 24));
+  const crown = (u: number, x: number): number => {
+    const bonnet = clamp((u - end + 0.09) / 0.25) * Math.sin((clamp((1 - u) / 0.23) * Math.PI) / 2);
+    const shoulder = Math.exp(-(((Math.abs(x) - 0.8) / 0.167) ** 2));
+    return h * (belt(u) - 0.027 * x ** 2 + bonnet * ((low ? 0.054 : 0.026) * shoulder - 0.017 * (1 - x * x)));
   };
-  const onGlass: Surface = {
-    zs: GZ,
-    lo: ga,
-    hi: gb,
-    ...surf(house, S.GT, 8),
-    mid: z => (top(z) - 0.17 + gtop(z)) / 2,
-  };
-  const patchOn = (
-    F: Surface,
-    z0: number,
-    z1: number,
-    e0: Height,
-    e1: Height,
-    m: THREE.Material,
-    dd = 0.003,
-  ): void => {
-    const cl = (z: number): number => Math.max(F.lo, Math.min(F.hi, z));
-    const A0 = (z: number): number => F.th(typeof e0 === 'function' ? e0(z) : e0);
-    const A1 = (z: number): number => F.th(typeof e1 === 'function' ? e1(z) : e1);
-    const P = (z: number, a: number, s: number): THREE.Vector3 => {
-      z = cl(z);
-      const [x, y] = F.at(z, Math.max(-Math.PI / 2, Math.min(Math.PI / 2, a)), s);
-      return new THREE.Vector3(x, y, z);
-    };
-    const off = (z: number, a: number, s: number): THREE.Vector3 => {
-      const p = P(z, a, s);
-      const u = P(z + 0.002, a, s).sub(P(z - 0.002, a, s));
-      const w = P(z, a + 0.01, s).sub(P(z, a - 0.01, s));
-      const n = u.cross(w).normalize();
-      if (n.dot(p.clone().sub(new THREE.Vector3(0, F.mid(cl(z)), 0))) < 0) n.negate();
-      return p.addScaledVector(n, dd);
-    };
-    const cols = F.zs.filter(z => z > z0 + 1e-4 && z < z1 - 1e-4);
-    cols.unshift(z0);
-    cols.push(z1);
-    const E = Math.max(2, Math.ceil(Math.max(...cols.map(z => A1(z) - A0(z))) / 0.04));
-    const strip = (list: Station[]): void => {
-      const pos: number[] = [];
-      const idx: number[] = [];
-      for (const [z, s] of list) {
-        const a = A0(z);
-        const b = A1(z);
-        for (let j = 0; j <= E; j++) {
-          const p = off(z, a + ((b - a) * j) / E, s);
-          pos.push(p.x, p.y, p.z);
-        }
-      }
-      for (let i = 0; i < list.length - 1; i++)
-        for (let j = 0; j < E; j++) {
-          const q = i * (E + 1) + j;
-          idx.push(q, q + E + 1, q + 1, q + 1, q + E + 1, q + E + 2);
-        }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      add(geo, m, false);
-    };
-    if (F.wrap && z1 >= hl - 1e-6)
-      strip([
-        ...cols.map((z): Station => [z, -1]),
-        ...cols
-          .slice(0, -1)
-          .reverse()
-          .map((z): Station => [z, 1]),
-      ]);
-    else if (F.wrap && z0 <= -hl + 1e-6)
-      strip([
-        ...cols
-          .slice()
-          .reverse()
-          .map((z): Station => [z, -1]),
-        ...cols.slice(1).map((z): Station => [z, 1]),
-      ]);
-    else for (const s of [-1, 1]) strip(cols.map((z): Station => [z, s]));
-  };
-  const patch = (...a: PatchArgs): void => patchOn(onBody, ...a);
-  // a height on the body as a section height at each station: bands that run level across a bumper instead of following its curve
-  const at =
-    (y: number) =>
-    (z: number): number =>
-      Math.max(-1, Math.min(1, (2 * y * sh - bot(z) - top(z)) / (top(z) - bot(z))));
-  // where the side glass comes out of the body: the window line
-  const half = (z: number, y: number): number => {
-    const y0 = bot(z);
-    const y1 = top(z);
-    const e = (2 * y - y0 - y1) / (y1 - y0);
-    return e >= 1 ? 0 : body(z, e, exOf(e, S.NT, S.NB), 1)[0];
-  };
-  const beltE = (z: number): number => {
-    for (let e = -1; e < 1; e += 0.01) {
-      const [x, y] = house(z, e, exOf(e, S.GT, 8), 1);
-      if (x > half(z, y) + 0.002) return e;
+  const edge = 0.925;
+  const sill = spec.sill * h;
+  // Keep the side contour independent of the wheel cuts so the highlight
+  // runs straight through the doors and across the tops of both arches.
+  const sideX = curve([
+    [0, 0.918],
+    [0.055, 0.953],
+    [0.14, 0.969],
+    [0.21, 0.971],
+    [0.33, 0.957],
+    [0.56, 0.974],
+    [0.75, 0.996],
+    [0.81, 1],
+    [0.855, 0.995],
+    [0.89, 0.987],
+    [0.948, 0.976],
+    [0.98, 0.955],
+    [1, edge],
+  ]);
+  const sidePoint = (u: number, t: number, side: number, out = 0): Vec3 => [
+    side * (width(u) * sideX(t) + out),
+    mix(sill, crown(u, edge), t),
+    depth(u, 1),
+  ];
+  const shoulder = (u: number, side: number, x: number): Vec3 => [
+    side * x * width(u),
+    crown(u, x),
+    depth(u, x / edge),
+  ];
+  const heights = [0, 0.055, 0.14, 0.21, 0.33, 0.56, 0.75, 0.81, 0.855, 0.89, 0.948, 0.98, 1];
+  const stations = [
+    ...steps(-1, 1, 36),
+    ...spec.belt.map(([u]) => u),
+    start,
+    end,
+    -0.945,
+    -0.343,
+    -0.31,
+    0.947,
+    0.988,
+    -0.988,
+  ];
+  const archProfile = (angle: number, delta: number): Pair => [
+    Math.cos(angle) * (opening + delta),
+    radius + Math.sin(angle) * (opening + delta),
+  ];
+  const angles = steps(0, Math.PI, truck ? 8 : 20);
+  for (const axle of axles)
+    for (const angle of angles) stations.push(axle + archProfile(angle, 0)[0] / length);
+  const bodySections = sorted(stations);
+  const archBottom = (u: number): number => {
+    let floor = sill;
+    for (const axle of axles) {
+      const dz = (u - axle) * length;
+      if (Math.abs(dz) <= opening + 1e-6) floor = radius + Math.sqrt(Math.max(0, opening ** 2 - dz ** 2));
     }
-    return 1;
+    return floor;
   };
-  const white = flat(0xe3efff, 0.25, 0, 0.65);
-  const red = flat(0xb51b20, 0.25, 0, 0.65);
-  const grille = flat(0x1a1b1e, 0.5, 0.4);
-  const zA = zf - Ra * 0.82;
-  const zB = zr + Ra * 0.75;
-  const doorMid = -0.06 * hl; // door edges belong BETWEEN the wheel arches
-  // a chrome line along the foot of the side windows
-  patchOn(onGlass, ga + 0.25 * sl, gb - 0.22 * sl, beltE, z => Math.min(1, beltE(z) + 0.04), chrome, 0.002);
-  // Deliberate panel breaks keep the window shapes legible even at the floor-plan's scale.
-  const pillar = flat(0x10171b, 0.26, 0.2);
-  const seal = flat(0x151a1e, 0.6);
-  const sill = flat(0x282d32, 0.55, 0.15);
-  patchOn(
-    onGlass,
-    doorMid - 0.045 * sl,
-    doorMid + 0.045 * sl,
-    beltE,
-    v === 'suv' ? 0.79 : 0.655,
-    pillar,
-    0.006,
-  );
-  patchOn(
-    onGlass,
-    ga + 0.21 * sl,
-    gb - 0.12 * sl,
-    z => Math.max(-1, beltE(z) - 0.015),
-    z => Math.min(1, beltE(z) + 0.018),
-    seal,
-    0.004,
-  );
-  if (v === 'suv')
-    patchOn(onGlass, -0.59 * hl - 0.035 * sl, -0.59 * hl + 0.035 * sl, beltE, 0.79, pillar, 0.006);
-  // Rocker panels and seams which stop clear of the wheel openings.
-  patch(zB - 0.08 * sl, zA + 0.08 * sl, -0.86, -0.64, sill, 0.003);
-  patch(zB, zA, -0.86, -0.82, chrome, 0.005);
-  for (const z of [zA, doorMid, zB]) patch(z, z + 0.004 * sl, -0.64, 0.88, seal, 0.002);
-  for (const z of [doorMid + 0.13 * sl, zB + 0.13 * sl]) {
-    patch(z, z + 0.145 * sl, 0.62, 0.69, pillar, 0.003);
-    patch(z + 0.012 * sl, z + 0.135 * sl, 0.645, 0.675, chrome, 0.005);
-  }
-  // Tight strips follow the fenders instead of oversized black rings around the wheels.
-  for (const zw of [zf, zr])
-    for (const side of [-1, 1]) {
-      const points: THREE.Vector3[] = [];
-      for (let i = 0; i <= 48; i++) {
-        const a = 0.1 + ((Math.PI - 0.2) * i) / 48;
-        const z = zw + Ra * Math.cos(a);
-        const y = R - 0.03 + Ra * Math.sin(a);
-        const e = Math.max(-0.99, Math.min(0.99, (2 * y - bot(z) - top(z)) / (top(z) - bot(z))));
-        const [x] = bodyE(z, e, side);
-        points.push(new THREE.Vector3(x + side * 0.003, y, z));
-      }
-      add(
-        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 48, v === 'suv' ? 0.014 : 0.009, 5, false),
-        v === 'suv' ? black : paint(c),
-        false,
+  for (const side of sides) {
+    const flank: Vec3[][] = [];
+    for (const u of bodySections) {
+      const section = heights.map(t => sidePoint(u, t, side));
+      const floor = archBottom(u);
+      const intersection = sidePoint(u, clamp((floor - sill) / (crown(u, edge) - sill)), side);
+      const cut = section.map(p => (p[1] < floor ? intersection : p));
+      // Duplicate the end section at the vertical cut into the wheel well.
+      const vertical = axles.find(axle => Math.abs(Math.abs(u - axle) * length - opening) < 1e-5);
+      if (vertical !== undefined && u < vertical) flank.push(section);
+      flank.push(cut);
+      if (vertical !== undefined && u > vertical) flank.push(section);
+    }
+    panels.strip(paint, flank, side < 0);
+    const deck = [0, 0.26, 0.5, 0.6, 0.655, 0.715, 0.775, 0.827, 0.875, edge];
+    // Only the shoulder is visible beside the cabin. The centre of
+    // the car needs a deck ahead of the windscreen and behind the glass.
+    const deckStrip = (from: number, to: number, xs: number[]): void => {
+      panels.strip(
+        paint,
+        [from, ...bodySections.filter(u => u > from && u < to), to].map(u =>
+          xs.map(x => shoulder(u, side, x)),
+        ),
+        side > 0,
+      );
+    };
+    deckStrip(truck ? -0.343 : -1, start, deck);
+    deckStrip(start, end, deck.slice(-3));
+    deckStrip(end, 1, deck);
+    if (truck) {
+      // The bed replaces the centre of the rear deck between the side rails.
+      const inner = 0.715;
+      deckStrip(
+        -1,
+        -0.343,
+        deck.filter(x => x >= inner),
+      );
+      deckStrip(
+        -1,
+        -0.945,
+        deck.filter(x => x <= inner),
+      );
+      panels.strip(
+        tyre,
+        bodySections
+          .filter(u => u >= -0.945 && u <= -0.343)
+          .map(u => [shoulder(u, side, inner), [side * half * 0.685, h * 0.403, depth(u, inner / edge)]]),
       );
     }
-  if (v === 'suv') {
-    // the roof in body color over dark pillars: it seems to float; a fin at the back
-    const r0 = 0.15 * hl;
-    const r1 = -0.885 * hl;
-    patchOn(onGlass, r1, r0, 0.84, 1, paintF(c), 0.003);
-    patchOn(onGlass, ga + 0.25 * sl, r0 - 0.05, 0.8, 0.82, chrome, 0.002);
-    patchOn(
-      onGlass,
-      -0.62 * hl,
-      0.08 * hl,
-      0.992,
-      1,
-      once('roofGlass', () => {
-        const m = glassM.clone();
-        Object.assign(m, {
-          side: THREE.DoubleSide,
-          polygonOffset: true,
-          polygonOffsetFactor: -2,
-          polygonOffsetUnits: -8,
+    for (const axle of axles) {
+      const lip = (offset: number, out: number): Vec3[] => {
+        const arc = angles.map(angle => archProfile(angle, offset));
+        arc.unshift([opening + offset, sill]);
+        arc.push([-opening - offset, sill]);
+        return arc.map(([dz, y]) => {
+          const u = axle + dz / length;
+          const t = clamp((y - sill) / (crown(u, edge) - sill));
+          return [side * (width(u) * Math.max(0.983, sideX(t)) + out), y, depth(u, 1)];
         });
-        return m;
-      }),
-      0.01,
+      };
+      const rim = lip(-radius * 0.014, 0.009);
+      const liner = rim.map(([x, y, z]): Vec3 => [x - side * tread * 1.25, y, z]);
+      panels.strip(tyre, [liner, rim]);
+      panels.strip(tyre, [liner, liner.map(([, , z]): Vec3 => [side * (half - tread * 1.35), sill, z])]);
+      const outside = lip(radius * (low ? 0.045 : truck ? 0.164 : 0.103), 0.003);
+      panels.strip(low ? paint : trim, [rim, lip(radius * 0.019, 0.017), outside]);
+      panels.strip(low ? paint : trim, [outside, outside.map(([x, y, z]): Vec3 => [x - side * 0.065, y, z])]);
+      wheel(panels, spec, side, half, axle * length, radius, tread);
+    }
+    const doorRear = truck ? -0.301 : spec.back + (opening / length) * 0.69;
+    const doorFront = Math.min(spec.front - opening / length - 0.022, end - 0.036);
+    const middle = spec.pillar + 0.006;
+    const stepStart = spec.back + opening / length;
+    panels.strip(
+      trim,
+      steps(stepStart, spec.front - opening / length, 16).map(u => [
+        sidePoint(u, 0, side, 0.005),
+        sidePoint(u, 0.064, side, 0.004),
+        sidePoint(u, low ? 0.097 : 0.153, side, 0.004),
+      ]),
     );
-    patchOn(onGlass, -0.88 * hl, -0.78 * hl, 0.84, 1, paintF(c), 0.012 * sh);
-    const fin = new THREE.SphereGeometry(1, 16, 10);
-    fin.scale(0.035, 0.05, 0.12);
-    fin.translate(0, gtop(r1 + 0.3) + 0.02 * sh, r1 + 0.3);
-    add(fin, black);
-    // front: a wide dark grille between slim headlights that wrap round the corners, a lower intake; the clamshell hood's shut line
-    patch(hl - 0.028 * sl, hl, -0.29, 0.52, chrome);
-    patch(hl - 0.02 * sl, hl, -0.25, 0.48, grille, 0.005);
-    patch(hl - 0.05 * sl, hl, at(0.53), at(0.62), trim);
-    for (let e = -0.17; e < 0.45; e += 0.13)
-      patch(hl - 0.017 * sl, hl, e, e + 0.026, flat(0x65727b, 0.35, 0.7), 0.008);
-    patch(hl - 0.28 * sl, hl - 0.022 * sl, 0.23, 0.55, trim);
-    patch(hl - 0.265 * sl, hl - 0.03 * sl, 0.44, 0.48, white, 0.007);
-    patch(hl - 0.265 * sl, hl - 0.03 * sl, 0.28, 0.32, white, 0.007);
-    for (const z of [hl - 0.18 * sl, hl - 0.105 * sl]) patch(z, z + 0.035 * sl, 0.34, 0.42, chrome, 0.008);
-    patch(zf - 0.2, hl, 0.8, 0.82, trim, 0.002);
-    // back: a black band across the tailgate with the lights at its ends, a dark diffuser
-    patch(-hl, -hl + 0.3 * sl, 0.36, 0.64, flat(0x0d0e10, 0.25, 0.3));
-    patch(-hl + 0.06 * sl, -hl + 0.3 * sl, 0.42, 0.58, red, 0.005);
-    patch(-hl, -hl + 0.08 * sl, at(0.6), at(0.66), trim);
-    // sides: a vent on the front fender, door seams, flush handles
-    patch(zA + 0.08 * sl, zA + 0.23 * sl, 0.32, 0.57, trim);
-    patch(zA + 0.09 * sl, zA + 0.12 * sl, 0.34, 0.55, chrome, 0.005);
-  } else {
-    // the pillars and the roof's edges in body color: the windshield, the side windows and the glass roof read apart
-    patchOn(onGlass, ga, gb, 0.68, 0.83, paintF(c), 0.003);
-    patchOn(onGlass, ga + 0.2 * sl, gb - 0.15 * sl, 0.66, 0.68, chrome, 0.005);
-    // Roof headers separate the windshield, panoramic roof and rear window.
-    patchOn(onGlass, 0.095 * hl, 0.15 * hl, 0.81, 1, paintF(c), 0.004);
-    patchOn(onGlass, -0.48 * hl, -0.43 * hl, 0.81, 1, paintF(c), 0.004);
-    // Recessed LED lamps, a hood shut line and a low, wide intake.
-    patch(hl - 0.47 * sl, hl - 0.1 * sl, 0.5, 0.76, trim, 0.004);
-    patch(hl - 0.455 * sl, hl - 0.115 * sl, 0.7, 0.745, white, 0.008);
-    patch(hl - 0.455 * sl, hl - 0.4 * sl, 0.54, 0.71, white, 0.008);
-    patch(hl - 0.37 * sl, hl - 0.19 * sl, 0.56, 0.61, chrome, 0.008);
-    patch(hl - 0.3 * sl, hl, at(0.29), at(0.37), trim);
-    patch(hl - 0.46 * sl, hl - 0.35 * sl, -0.45, -0.12, trim);
-    patch(hl - 0.3 * sl, hl, at(0.255), at(0.275), chrome, 0.004);
-    patch(0.43 * hl, 0.91 * hl, 0.947, 0.952, flat(0x3d444b, 0.45, 0.25), 0.002);
-    // A level tail-light blade in a dark lens; a sculpted lower bumper.
-    patch(-hl, -hl + 0.36 * sl, at(0.735), at(0.8), trim, 0.004);
-    patch(-hl, -hl + 0.35 * sl, at(0.756), at(0.777), red, 0.008);
-    patch(-hl, -hl + 0.18 * sl, at(0.31), at(0.46), sill, 0.004);
-    patch(-hl, -hl + 0.14 * sl, at(0.32), at(0.335), chrome, 0.006);
-  }
-  // A small recessed registration plate, without branding or text textures.
-  const rearY = (v === 'suv' ? 0.77 : 0.59) * sh;
-  const plateFrame = new THREE.BoxGeometry((0.43 * w) / 1.85, 0.12 * sh, 0.018);
-  plateFrame.translate(0, rearY, -hl - 0.006);
-  add(plateFrame, black, false);
-  const plate = new THREE.BoxGeometry((0.38 * w) / 1.85, 0.085 * sh, 0.012);
-  plate.translate(0, rearY, -hl - 0.012);
-  add(plate, std(0xdce1df, 0.42, 0.2), false);
-  for (const side of [-1, 1]) {
-    const screw = new THREE.SphereGeometry(0.006, 6, 4);
-    screw.translate((side * 0.16 * w) / 1.85, rearY, -hl - 0.021);
-    add(screw, black, false);
-  }
-  // Mirrors: body-colored cap above a black housing and an inset reflective rear face.
-  const zm = gb - 0.31 * sl;
-  const ym = top(zm) + 0.025 * sh;
-  const xm = hwAt(zm) * 0.95 + 0.06 * sl;
-  const k = v === 'suv' ? 1.15 : 1;
-  for (const side of [-1, 1]) {
-    const st = new THREE.BoxGeometry(0.16 * sl, 0.035 * sh, 0.05 * sl);
-    st.rotateZ(side * 0.17);
-    st.translate(side * (xm - 0.1 * sl), ym - 0.035 * sh, zm);
-    add(st, black);
-    const housing = new THREE.SphereGeometry(1, 20, 12);
-    housing.scale(0.125 * k, 0.055 * k, 0.09 * k);
-    housing.translate(side * xm, ym, zm);
-    add(housing, black);
-    const cap = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-    cap.scale(0.126 * k, 0.06 * k, 0.091 * k);
-    cap.translate(side * xm, ym, zm);
-    add(cap, paint(c));
-    const mirror = new THREE.CircleGeometry(1, 20);
-    mirror.scale(0.09 * k, 0.033 * k, 1);
-    mirror.rotateY(Math.PI);
-    mirror.translate(side * xm, ym - 0.004, zm - 0.086 * k);
-    add(mirror, std(0x9bacb5, 0.14, 0.95), false);
-  }
-}
-
-// A closed loft: ring(z) — the section at z, points counter-clockwise seen from the front, the same number for every z; the ends capped.
-// floor(z) cuts it from below (the wheel arches): points under it go up onto it, and every point keeps the normal of the whole surface,
-// so the sides round an arch shade as smoothly as anywhere else.
-function loft(
-  zs: number[],
-  ring: (z: number) => Pair[],
-  floor?: (z: number) => number,
-): THREE.BufferGeometry {
-  const R = zs.map(ring);
-  const n = R[0].length;
-  const N = zs.length;
-  const pos = new Float32Array((N * n + 2) * 3);
-  const idx: number[] = [];
-  let k = 0;
-  R.forEach((r, i) =>
-    r.forEach(([x, y]) => {
-      pos[k++] = x;
-      pos[k++] = y;
-      pos[k++] = zs[i];
-    }),
-  );
-  for (let i = 0; i < N - 1; i++)
-    for (let j = 0; j < n; j++) {
-      const a = i * n + j;
-      const b = i * n + ((j + 1) % n);
-      idx.push(a, b, a + n, b, b + n, a + n);
+    if (!low) panels.box(gunmetal, side * half * 0.975, sill + 0.003, 0, 0.065, 0.04, length * 0.806);
+    for (const at of [doorRear, middle, doorFront]) {
+      const levels = [0.093, 0.14, 0.21, 0.33, 0.56, 0.75, 0.81, 0.855, 0.89, 0.948, 0.98, 1];
+      panels.strip(
+        trim,
+        levels.map(t => {
+          const u =
+            at === doorRear && !truck ? mix(stepStart + 0.028, doorRear, clamp((t - 0.1) / 0.64)) : at;
+          return [sidePoint(u, t, side, 0.003), sidePoint(u + 0.0026, t, side, 0.004)];
+        }),
+      );
     }
-  // the two end caps: the ring, whether it is the front one, and the index of its centre point
-  const caps: Array<[number, boolean, number]> = [
-    [0, false, N * n],
-    [N - 1, true, N * n + 1],
-  ];
-  for (const [i, front, ci] of caps) {
-    let cx = 0;
-    let cy = 0;
-    R[i].forEach(([x, y]) => {
-      cx += x;
-      cy += y;
-    });
-    pos.set([cx / n, cy / n, zs[i]], ci * 3);
-    for (let j = 0; j < n; j++) {
-      const a = i * n + j;
-      const b = i * n + ((j + 1) % n);
-      front ? idx.push(ci, a, b) : idx.push(ci, b, a);
+    for (const u of [doorRear + 0.071, middle + 0.065]) {
+      const t = 0.763;
+      const x = sidePoint(u, t, side, 0.006);
+      panels.box(trim, ...x, 0.016, h * 0.023, 0.154);
+      panels.box(low ? gunmetal : alloy, x[0] + side * 0.009, x[1] + 0.002, x[2], 0.008, h * 0.012, 0.131);
     }
+    if (truck)
+      panels.strip(
+        trim,
+        [0.1, 0.18, 0.27, 0.35, 0.5, 0.76, 0.85, 0.96, 1].map(t => [
+          sidePoint(-0.335, t, side, 0.004),
+          sidePoint(-0.331, t, side, 0.004),
+        ]),
+      );
+    // Hood crease, stopping just behind the headlight.
+    panels.strip(
+      gunmetal,
+      steps(end, 0.91, 17).map(u =>
+        [0.654, 0.66].map(x => {
+          const p = shoulder(u, side, x);
+          p[1] += 0.003;
+          return p;
+        }),
+      ),
+    );
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  // a ring shrunk to a line (the nose's or the tail's tip): the surface there faces straight ahead, so it takes the next ring's normals
-  // without their sideways part — no pinch down the middle
-  const nm = geo.attributes.normal;
-  for (const [i, j0] of [
-    [0, 1],
-    [N - 1, N - 2],
-  ])
-    if (R[i].every(([x]) => Math.abs(x) < 1e-6))
-      for (let j = 0; j < n; j++) {
-        const a = j0 * n + j;
-        const v = new THREE.Vector3(0, nm.getY(a), nm.getZ(a)).normalize();
-        nm.setXYZ(i * n + j, v.x, v.y, v.z);
-      }
-  if (floor) {
-    for (let i = 0; i < N; i++) {
-      const f = floor(zs[i]);
-      if (f < 0) continue;
-      for (let j = 0; j < n; j++) {
-        const q = i * n + j;
-        if (pos[q * 3 + 1] < f) pos[q * 3 + 1] = f;
-      }
+  panels.box(tyre, 0, sill + 0.01, 0, w * 0.875, 0.032, d * 0.906);
+  if (truck) {
+    const bottom = h * 0.402;
+    panels.box(tyre, 0, bottom, -0.64 * length, w * 0.706, 0.04, 0.608 * length);
+    for (const u of [-0.942, -0.343]) panels.box(trim, 0, h * 0.514, u * length, w * 0.717, 0.231 * h, 0.047);
+    for (const side of sides) {
+      panels.box(trim, side * half * 0.794, h * 0.628, -0.64 * length, 0.126 * w, 0.03, 0.602 * length);
+      panels.box(tyre, side * half * 0.641, h * 0.45, spec.back * length, w * 0.115, 0.14 * h, radius * 2.15);
     }
+    for (let i = -6; i <= 6; i++)
+      panels.box(trim, half * i * 0.09, bottom + 0.021, -0.64 * length, 0.044, 0.021, 0.566 * length);
   }
-  return geo;
-}
-
-// Wheels have a recessed barrel, machined split spokes, rounded tires and a visible brake disc.
-function wheel(
-  g: THREE.Group,
-  x: number,
-  y: number,
-  z: number,
-  s: number,
-  R: number,
-  tw: number,
-  suv: boolean,
-): void {
-  const rr = R * 0.73;
-  const add = (geo: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => {
-    const o = new THREE.Mesh(geo, m);
-    o.castShadow = o.receiveShadow = true;
-    g.add(o);
-    return o;
+  // The windscreen, roof and rear glass belong to a single curved surface.
+  // Intersections with the pillars are actual edges, not decals on the glass.
+  const roofSections = sorted([
+    ...steps(start, end, low ? 30 : 22),
+    ...spec.roof.map(([u]) => u),
+    spec.backlight,
+    spec.windscreen,
+    spec.pillar - 0.024,
+    spec.pillar + 0.019,
+    ...(truck ? [] : [-0.624, -0.597]),
+  ]);
+  const window = (u: number, t: number, side: number): Vec3 => {
+    const base = crown(u, 0.87) - 0.012;
+    const rise = Math.max(0.003, h * roof(u) - base);
+    const x = width(u) * (0.898 - spec.taper * (rise / (h * 0.39)) * (0.78 * t + 0.22 * t * t));
+    return [side * x, base + rise * t, u * length];
   };
-  const alloy = std(0xbec7ce, 0.24, 0.8);
-  const dark = std(0x30373e, 0.42, 0.65);
-  const axle = <T extends THREE.BufferGeometry>(geo: T): T => {
-    geo.rotateZ(Math.PI / 2);
-    return geo;
+  const rail = (u: number, side: number): Vec3 => window(u, 0.896, side);
+  const roofPoint = (u: number, x: number, side: number): Vec3 => {
+    const [outer, y] = rail(u, side);
+    const top = Math.max(y, h * roof(u));
+    return [outer * x, mix(top, y, x ** 2.6), u * length];
   };
-  const tp = [
-    [rr * 0.98, -tw / 2 + 0.012],
-    [R - 0.035, -tw / 2],
-    [R - 0.01, -tw / 2 + 0.022],
-    [R, -tw / 2 + 0.055],
-    [R, tw / 2 - 0.055],
-    [R - 0.01, tw / 2 - 0.022],
-    [R - 0.035, tw / 2],
-    [rr * 0.98, tw / 2 - 0.012],
-  ];
-  const tire = axle(
-    new THREE.LatheGeometry(
-      tp.map(([r, a]) => new THREE.Vector2(r, a)),
-      48,
-    ),
-  );
-  tire.translate(x, y, z);
-  add(tire, std(0x202226, 0.9));
-  const face = x + s * (tw / 2 - 0.016);
-  const barrel = axle(new THREE.CylinderGeometry(rr, rr, tw * 0.78, 40, 1, true));
-  barrel.translate(x, y, z);
-  add(barrel, dark);
-  const disc = axle(new THREE.CylinderGeometry(rr * 0.77, rr * 0.77, 0.02, 40));
-  disc.translate(face - s * 0.055, y, z);
-  add(disc, std(0x788088, 0.5, 0.7));
-  const cal = new THREE.BoxGeometry(0.065, rr * 0.48, 0.105);
-  cal.rotateX(-0.75);
-  cal.translate(face - s * 0.037, y + Math.cos(0.75) * rr * 0.63, z - Math.sin(0.75) * rr * 0.63);
-  add(cal, std(suv ? 0x353d43 : 0xa82b22, 0.4, 0.35));
-  const ring = (r: number, t: number, offset: number, m: THREE.Material): void => {
-    const geo = new THREE.TorusGeometry(r, t, 6, 48);
-    geo.rotateY(Math.PI / 2);
-    geo.translate(face - s * offset, y, z);
-    add(geo, m);
-  };
-  ring(rr - 0.008, 0.012, 0, alloy);
-  ring(rr * 0.92, 0.009, 0.028, dark);
-  ring(R - 0.035, 0.003, -0.012, std(0x303236, 0.85));
-  const n = suv ? 7 : 5;
-  const hub = rr * 0.22;
-  for (let i = 0; i < n; i++)
-    for (const branch of [-1, 1]) {
-      // A tapered, swept spoke with depth: its root sits behind its polished rim end.
-      const shape = new THREE.Shape();
-      shape.moveTo(hub, -0.017);
-      shape.lineTo(rr * 0.95, branch * 0.046 - 0.018);
-      shape.lineTo(rr * 0.95, branch * 0.046 + 0.018);
-      shape.lineTo(hub, 0.017);
-      shape.closePath();
-      const geo = new THREE.ExtrudeGeometry(shape, {
-        depth: 0.024,
-        bevelEnabled: true,
-        bevelThickness: 0.003,
-        bevelSize: 0.004,
-        bevelSegments: 1,
-        steps: 1,
-      });
-      const p = geo.attributes.position;
-      const a = (i * 2 * Math.PI) / n;
-      for (let j = 0; j < p.count; j++) {
-        const radial = p.getX(j);
-        const tangent = p.getY(j);
-        const depth = p.getZ(j);
-        const dish = 0.025 * (1 - radial / rr);
-        p.setXYZ(
-          j,
-          face - s * (depth + dish),
-          y + radial * Math.cos(a) - tangent * Math.sin(a),
-          z + radial * Math.sin(a) + tangent * Math.cos(a),
+  for (const side of sides) {
+    const frame = low || truck ? paint : trim;
+    panels.strip(
+      trim,
+      roofSections.map(u => [window(u, 0, side), window(u, 0.043, side)]),
+    );
+    panels.strip(
+      glass,
+      roofSections.map(u => [0.043, 0.28, 0.58, 0.84, 0.896].map(t => window(u, t, side))),
+      side < 0,
+    );
+    panels.strip(
+      frame,
+      roofSections.map(u => [
+        rail(u, side),
+        roofPoint(u, 0.985, side),
+        roofPoint(u, 0.945, side),
+        roofPoint(u, 0.909, side),
+      ]),
+    );
+    const roofBand = (a: number, b: number, material: Material): void => {
+      panels.strip(
+        material,
+        roofSections
+          .filter(u => u >= a && u <= b)
+          .map(u => [0, 0.23, 0.45, 0.63, 0.76, 0.837, 0.909].map(x => roofPoint(u, x, side))),
+        side > 0,
+      );
+    };
+    roofBand(start, spec.backlight, glass);
+    roofBand(spec.backlight, spec.windscreen, truck ? paint : glass);
+    roofBand(spec.windscreen, end, glass);
+    const arch = (
+      from: number,
+      to: number,
+      t0: number,
+      t1: number,
+      material: Material,
+      offset: number,
+    ): void => {
+      const samples = sorted([from, ...roofSections.filter(u => u > from && u < to), to]);
+      panels.strip(
+        material,
+        samples.map(u =>
+          steps(t0, t1, t1 - t0 > 0.5 ? 4 : 1).map(t => {
+            const p = window(u, t, side);
+            p[0] += side * offset;
+            return p;
+          }),
+        ),
+      );
+    };
+    // Painted A and C pillars taper into a thin bright edge.
+    const rearPillar = low ? -0.65 : truck ? -0.245 : -0.857;
+    const frontPillar = end - (low ? 0.08 : 0.053);
+    arch(start, rearPillar, 0, 0.913, frame, 0.009);
+    arch(frontPillar, end, 0, 0.91, frame, 0.009);
+    arch(rearPillar, frontPillar, 0.811, 0.894, trim, 0.012);
+    arch(rearPillar, frontPillar, 0.03, 0.074, trim, 0.01);
+    if (!low) arch(rearPillar, frontPillar, 0.052, 0.073, alloy, 0.013);
+    if (low) {
+      // Sweep the rear quarter light up into the roofline.
+      panels.strip(
+        paint,
+        steps(rearPillar - 0.01, -0.275, 15).map(u =>
+          [0, 0.23, 0.46, 0.7, 1].map(t => {
+            const p = window(u, t * 0.803 * clamp((-u - 0.275) / 0.375) ** 2, side);
+            p[0] += side * 0.013;
+            return p;
+          }),
+        ),
+      );
+    }
+    const pillars = spec === suv ? [spec.pillar, -0.595] : [spec.pillar];
+    for (const u of pillars) arch(u - 0.023, u + 0.018, 0.042, 0.874, trim, 0.012);
+    for (const z of [spec.backlight, spec.windscreen]) {
+      panels.strip(
+        spec === suv ? paint : trim,
+        steps(z - 0.016, z + 0.016, 3).map(u =>
+          [0, 0.3, 0.59, 0.76, 0.91].map(x => {
+            const p = roofPoint(u, x, side);
+            p[1] += 0.004;
+            return p;
+          }),
+        ),
+      );
+    }
+    if (spec === suv) {
+      panels.strip(
+        alloy,
+        steps(-0.79, 0.085, 20).map(u =>
+          [0.84, 0.84, 0.871, 0.871].map((x, i) => {
+            const p = roofPoint(u, x, side);
+            p[1] += i === 0 || i === 3 ? 0 : 0.036;
+            return p;
+          }),
+        ),
+      );
+    }
+    const mirrorZ = (end - (low ? 0.194 : 0.113)) * length;
+    const mirrorY = h * belt(mirrorZ / length) + 0.041;
+    panels.box(trim, side * (half - 0.03), mirrorY - 0.008, mirrorZ, 0.186, 0.036, 0.055);
+    const mirrorX = half + 0.051;
+    const scale = Math.min(1, w / 1.85);
+    const shell = (level: number, size: number): Vec3[] =>
+      steps(0, Math.PI * 2, 12).map(angle => [
+        side * (mirrorX + 0.098 * size * scale * Math.cos(angle)),
+        mirrorY + level,
+        mirrorZ + 0.01 * Math.cos(angle) + 0.074 * size * Math.max(-0.45, Math.sin(angle)),
+      ]);
+    panels.strip(trim, [shell(-0.028, 0.1), shell(-0.014, 0.94), shell(0.014, 1)]);
+    panels.strip(low ? paint : trim, [shell(0.014, 1), shell(0.047, 0.84), shell(0.059, 0.001)]);
+    panels.box(gunmetal, side * mirrorX, mirrorY + 0.013, mirrorZ - 0.036, 0.143, 0.044, 0.008);
+  }
+  if (spec === suv) {
+    panels.strip(
+      trim,
+      steps(-1, 1, 22).map(x => {
+        const y = h * (0.987 - 0.037 * x * x);
+        const z = length * (-0.955 + 0.039 * x * x);
+        return [
+          [x * half * 0.816, y - 0.045, -length * 0.834],
+          [x * half * 0.833, y - 0.042, z],
+          [x * half * 0.833, y - 0.012, z - 0.008],
+          [x * half * 0.817, y, -length * 0.862],
+          [x * half * 0.814, y - 0.01, -length * 0.794],
+        ];
+      }),
+    );
+    panels.box(tailLamp, 0, h * 0.969, -length * 0.956, 0.502, 0.018, 0.013);
+  }
+  // Nose and tail share the same section edges as the doors and bonnet.
+  // The narrow lamp strips follow the actual turn of each bumper.
+  for (const direction of sides) {
+    const front = direction > 0;
+    const fractions = [0, 0.18, 0.37, 0.55, 0.67, 0.77, 0.838, 0.881, 0.92, 0.952, 0.982, 1];
+    const face = (x: number, t: number, lift = 0): Vec3 => [
+      width(direction) * sideX(t) * x + lift * x ** 9,
+      mix(sill, crown(direction, x * edge), t),
+      depth(direction, x) + direction * lift * (1 - x ** 12),
+    ];
+    for (const side of sides) {
+      panels.strip(
+        paint,
+        heights.map(t => fractions.map(x => face(side * x, t))),
+        side !== direction,
+      );
+      const band = (x0: number, x1: number, a: Pair, b: Pair, material: Material, offset: number): void => {
+        const samples = sorted([x0, ...fractions.filter(x => x > x0 && x < x1), x1]);
+        panels.strip(
+          material,
+          samples.map(x => {
+            const k = (x - x0) / (x1 - x0);
+            const first = mix(a[0], b[0], k);
+            const last = mix(a[1], b[1], k);
+            return steps(first, last, Math.max(a[1] - a[0], b[1] - b[0]) > 0.18 ? 6 : 1).map(t =>
+              face(side * x, t, offset),
+            );
+          }),
+          side === direction,
         );
-      }
-      // The coordinate transform is a reflection for one side; reverse its winding too.
-      if (s === 1) {
-        for (let j = 0; j < p.count; j += 3) {
-          const b = new THREE.Vector3().fromBufferAttribute(p, j + 1);
-          const c = new THREE.Vector3().fromBufferAttribute(p, j + 2);
-          p.setXYZ(j + 1, c.x, c.y, c.z);
-          p.setXYZ(j + 2, b.x, b.y, b.z);
+      };
+      band(0, 1, [0, 0.112], [0.008, 0.147], trim, 0.005);
+      if (front) {
+        band(0, low ? 0.745 : 0.905, [0.079, low ? 0.324 : 0.329], [0.116, 0.254], trim, 0.006);
+        band(0, 0.59, [0.104, 0.132], [0.13, 0.157], gunmetal, 0.012);
+        if (low) {
+          band(0.355, 1, [0.698, 0.752], [0.664, 0.953], trim, 0.009);
+          band(0.389, 1, [0.714, 0.737], [0.86, 0.915], headlamp, 0.015);
+          band(0.639, 0.942, [0.736, 0.756], [0.73, 0.813], gunmetal, 0.014);
+          for (const x of [0.778, 0.838, 0.892])
+            band(x, x + 0.028, [0.738, 0.789], [0.738, 0.789], headlamp, 0.017);
+          band(0.747, 0.923, [0.214, 0.236], [0.14, 0.51], trim, 0.009);
+          band(0.806, 0.901, [0.231, 0.25], [0.191, 0.232], gunmetal, 0.013);
+        } else if (truck) {
+          band(0, 1, [0.54, 0.848], [0.527, 0.842], trim, 0.007);
+          band(0, 1, [0.753, 0.808], [0.753, 0.808], headlamp, 0.013);
+          band(0.664, 0.822, [0.382, 0.89], [0.382, 0.89], trim, 0.014);
+          band(0.69, 0.796, [0.427, 0.857], [0.427, 0.857], headlamp, 0.017);
+          band(0.709, 0.777, [0.47, 0.813], [0.47, 0.813], glass, 0.021);
+          for (const t of [0.541, 0.641, 0.741])
+            band(0.718, 0.766, [t, t + 0.034], [t, t + 0.034], alloy, 0.023);
+          band(0, 0.648, [0.078, 0.15], [0.078, 0.19], alloy, 0.014);
+        } else {
+          band(0, 0.553, [0.39, 0.839], [0.431, 0.839], trim, 0.008);
+          for (let i = 0; i < 5; i++) {
+            const t = 0.454 + i * 0.069;
+            band(0, 0.531, [t, t + 0.013], [t + 0.023, t + 0.036], gunmetal, 0.012);
+          }
+          band(0.55, 1, [0.593, 0.838], [0.607, 0.874], trim, 0.007);
+          for (const t of [0.637, 0.778])
+            band(0.567, 1, [t, t + 0.039], [t + 0.024, t + 0.062], headlamp, 0.014);
+          band(0.677, 0.923, [0.19, 0.461], [0.172, 0.443], trim, 0.012);
+          for (const x of [0.74, 0.8, 0.86])
+            band(x, x + 0.02, [0.245, 0.411], [0.245, 0.411], gunmetal, 0.017);
+          band(0, 0.623, [0.08, 0.13], [0.1, 0.184], alloy, 0.015);
         }
+      } else {
+        band(0, 1, [0.634, 0.843], [0.628, 0.899], trim, 0.008);
+        band(0, 1, [0.763, 0.796], [0.78, 0.846], tailLamp, 0.014);
+        band(0.64, 1, [0.695, 0.716], [0.657, 0.716], tailLamp, 0.013);
+        if (truck) band(0.863, 0.976, [0.394, 0.723], [0.398, 0.739], tailLamp, 0.016);
+        band(0, 0.877, [0.07, 0.264], [0.08, 0.274], trim, 0.009);
+        band(0.625, 0.854, [0.169, 0.198], [0.191, 0.223], tailLamp, 0.014);
       }
-      geo.computeVertexNormals();
-      add(geo, alloy);
+      // Return the light around the corner of the fender.
+      const stop = front ? (low ? 0.823 : 0.891) : truck ? 0.93 : 0.877;
+      const wrap = (t0: number, t1: number, taper: number, material: Material, out: number): void => {
+        panels.strip(
+          material,
+          steps(stop, 1, 14).map(u => {
+            const k = clamp((u - stop) / (1 - stop));
+            return steps(mix(taper, t0, k), mix(taper, t1, k), 3).map(t =>
+              sidePoint(direction * u, t, side, out),
+            );
+          }),
+        );
+      };
+      if (!front) {
+        wrap(0.628, 0.899, 0.82, trim, 0.008);
+        wrap(0.78, 0.846, 0.825, tailLamp, 0.014);
+        wrap(0.657, 0.716, 0.773, tailLamp, 0.013);
+      } else if (low) {
+        wrap(0.664, 0.953, 0.885, trim, 0.009);
+        wrap(0.86, 0.915, 0.878, headlamp, 0.015);
+      } else if (truck) {
+        wrap(0.527, 0.842, 0.803, trim, 0.007);
+        wrap(0.753, 0.808, 0.781, headlamp, 0.013);
+      } else {
+        wrap(0.607, 0.874, 0.79, trim, 0.007);
+        for (const t of [0.637, 0.778]) wrap(t + 0.024, t + 0.062, 0.785, headlamp, 0.014);
+      }
     }
-  const hb = axle(new THREE.CylinderGeometry(hub, hub * 1.1, 0.028, 24));
-  hb.translate(face - s * 0.025, y, z);
-  add(hb, alloy);
-  const cap = axle(new THREE.CylinderGeometry(hub * 0.52, hub * 0.52, 0.03, 20));
-  cap.translate(face - s * 0.018, y, z);
-  add(cap, dark);
-  for (let i = 0; i < 5; i++) {
-    const a = (i * Math.PI * 2) / 5;
-    const bolt = axle(new THREE.CylinderGeometry(0.008, 0.008, 0.031, 6));
-    bolt.translate(face - s * 0.016, y + Math.cos(a) * hub * 0.76, z + Math.sin(a) * hub * 0.76);
-    add(bolt, dark);
+    if (!front) {
+      const y = mix(sill, crown(-1, 0), 0.443);
+      panels.box(trim, 0, y, -length - 0.004, 0.46, 0.133, 0.016);
+      panels.box(alloy, 0, y, -length - 0.014, 0.411, 0.101, 0.01);
+    }
   }
+  panels.addTo(group);
+}
+
+function wheel(
+  panels: Panels,
+  spec: Body,
+  side: number,
+  half: number,
+  z: number,
+  radius: number,
+  tread: number,
+): void {
+  const rim = spec === pickup ? 0.624 : spec === suv ? 0.686 : 0.73;
+  const face = half - 0.016;
+  const point = (angle: number, r: number, inset: number): Vec3 => [
+    side * (face - inset),
+    radius * (1 + r * Math.sin(angle)),
+    z + radius * r * Math.cos(angle),
+  ];
+  const ring = (material: Material, profile: Pair[]): void => {
+    panels.strip(
+      material,
+      steps(0, 2 * Math.PI, 32).map(angle => profile.map(([r, inset]) => point(angle, r, inset))),
+    );
+  };
+  ring(tyre, [
+    [rim, 0.014],
+    [0.865, 0],
+    [0.958, 0.012],
+    [1, 0.046],
+    [1, tread - 0.045],
+    [0.945, tread],
+    [0.12, tread],
+  ]);
+  ring(trim, [
+    [0.015, 0.056],
+    [rim, 0.054],
+    [rim, 0.005],
+  ]);
+  ring(alloy, [
+    [rim - 0.039, 0.007],
+    [rim - 0.02, 0.001],
+    [rim + 0.015, 0.004],
+    [rim + 0.017, 0.016],
+  ]);
+  ring(gunmetal, [
+    [0.12, 0.05],
+    [rim * 0.726, 0.05],
+    [rim * 0.748, 0.063],
+  ]);
+  panels.box(
+    spec === sedan ? tailLamp : alloy,
+    side * (face - 0.036),
+    radius * 1.14,
+    z + radius * 0.4,
+    0.021,
+    radius * 0.377,
+    radius * 0.165,
+  );
+  const blades = spec === pickup ? 6 : spec === suv ? 10 : 5;
+  for (let i = 0; i < blades; i++) {
+    const angle = (i * Math.PI * 2) / blades;
+    for (const branch of spec === sedan ? [-1, 1] : [1]) {
+      const spoke = (r: number, turn: number, spread: number, depth: number): Vec3[] => {
+        const mid = angle + turn;
+        return [
+          point(mid - spread, r, 0.048),
+          point(mid - spread, r, depth + 0.006),
+          point(mid - spread * 0.8, r, depth),
+          point(mid + spread, r, depth),
+          point(mid + spread, r, 0.05),
+        ];
+      };
+      const outer = spec === pickup ? 0.237 : spec === suv ? 0.077 : 0.064;
+      panels.strip(spec === pickup ? gunmetal : alloy, [
+        spoke(0.136, branch * 0.115, outer * 1.7, 0.019),
+        spoke(rim * 0.632, branch * 0.119 + 0.02, outer * 1.32, 0.011),
+        spoke(rim * 0.967, branch * 0.193 + 0.072, outer, 0.004),
+      ]);
+      if (spec === pickup)
+        panels.strip(alloy, [spoke(0.48, 0.212, 0.152, 0.006), spoke(0.596, 0.236, 0.137, 0.005)]);
+    }
+  }
+  ring(alloy, [
+    [0.132, 0.007],
+    [0.162, 0.006],
+    [0.171, 0.02],
+  ]);
+  ring(trim, [
+    [0.004, 0],
+    [0.13, 0],
+    [0.165, 0.01],
+    [0.169, 0.038],
+  ]);
 }
 
 // The lead illustrates charging even when the plan has no wallbox. A ground

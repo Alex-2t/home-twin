@@ -16253,7 +16253,7 @@ const GEN: Record<string, Generator> = {
       haloColour: 0x6fe08a,
     });
   },
-  // Car: a fastback electric sedan or a large luxury SUV, a smooth lofted body (car3d.ts).
+  // Car: sedan, SUV or pickup. The charging lead fits all three bodies.
   car(g, o) {
     car3d(g, o);
     if (o.vehicle && o.power?.icon === 'car') chargingLead(g, o);

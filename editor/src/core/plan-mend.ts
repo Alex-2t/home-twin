@@ -169,11 +169,15 @@ export class PlanMender {
       });
     }
     this.dropField(plan, 'plan', 'facadeLights', validFacadeLights);
-    // Keep an otherwise sound plot when only a car's links are broken.
+    // Keep an otherwise sound plot when only a car's appearance or links are broken.
     const yard = plan.yard;
     if (isObject(yard) && Array.isArray(yard.plants)) {
-      for (const plant of yard.plants)
-        if (isObject(plant)) this.dropField(plant, 'yard.plants', 'vehicle', validVehicle);
+      for (const plant of yard.plants) {
+        if (!isObject(plant)) continue;
+        this.dropField(plant, 'yard.plants', 'v', isText);
+        this.dropField(plant, 'yard.plants', 'color', isText);
+        this.dropField(plant, 'yard.plants', 'vehicle', validVehicle);
+      }
     }
     if (isObject(yard) && Array.isArray(yard.boundary)) {
       const count = yard.boundary.length;

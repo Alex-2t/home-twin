@@ -60,7 +60,9 @@ to read its status. If the room marker shows a count, choose the model from the 
 
 ## Link an electric car
 
-In **Furniture**, open **Garage & outdoor**, place a **Car** and select it. Open **Electric car** in its panel.
+In **Furniture**, open **Garage & outdoor** and place a **Sedan**, **SUV** or **Pickup**. Select the car to
+choose its **Color**. Changing **Type** gives the car the new body's standard dimensions and keeps its links.
+Open **Electric car** in the same panel.
 Use **Item name** to give it a short, distinct name. With several cars the [dashboard](dashboard.md#check-an-electric-car)
 uses these names, then the trackers’ names, then numbered labels. The numbers stay with the cars when the view turns
 or one drives away.

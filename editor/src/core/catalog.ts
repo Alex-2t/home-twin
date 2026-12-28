@@ -2298,8 +2298,9 @@ export const CATALOG: CatalogEntry[] = [
     color: 'navy',
     colors: ['navy', 'sage', 'terracotta', 'white', 'grey', 'graphite', 'black'],
     vars: [
-      ['sedan', N('Sedan')],
+      ['sedan', N('Sedan'), {w: 1.85, d: 4.7, h: 1.44}],
       ['suv', N('SUV'), {w: 1.98, d: 4.9, h: 1.8}],
+      ['pickup', N('Pickup'), {w: 2.02, d: 5.32, h: 1.88}],
     ],
     tags: N('car vehicle automobile garage parking'),
     min: [1.5, 3.5, 1.3],

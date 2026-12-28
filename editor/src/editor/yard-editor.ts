@@ -33,6 +33,7 @@ import {area, pointIn, segDist} from '../core/geometry.ts';
 import {allRooms} from '../core/storeys.ts';
 import type {GardenGroup, PlantKind} from '../core/yard.ts';
 import {plantIds} from '../core/accessories.ts';
+import {CAR_COLORS} from '../core/catalog.ts';
 import {CUSTOM_KEY, customKey} from '../core/custom-models.ts';
 import {isLive} from '../core/live-places.ts';
 import {modelSignal} from './custom-models.ts';
@@ -55,6 +56,7 @@ import {
   nearestSide,
   OWN_MODEL,
   plantModel,
+  yardModels,
   newGate,
   joinSides,
   sideLength,
@@ -823,6 +825,20 @@ function editYard(ed: Editor): void {
           change(() => fitted(() => (plant.rotation = (plant.rotation + 90) % 360))),
         );
       if (plant.model === 'car') {
+        const car = yardModels.get('car')!;
+        const variants = car.vars!;
+        select(
+          t('Type|furniture variant'),
+          Object.fromEntries(variants.map(([id, title]) => [id, title])),
+          variants.find(([id]) => id === plant.v)?.[0] ?? variants[0][0],
+          v => change(() => fitted(() => (plant.v = v))),
+        );
+        select(
+          t('Color'),
+          Object.fromEntries(car.colors!.map(key => [key, CAR_COLORS[key][0]])),
+          model?.color ?? car.color!,
+          color => change(() => (plant.color = color)),
+        );
         section(t('Electric car'));
         label(t('Item name'), vehicleName(plant, change));
         vehicleSelectors(plant, ed.ha, select, change);

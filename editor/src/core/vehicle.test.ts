@@ -8,7 +8,7 @@ import type {SceneItem} from './plan-scene.ts';
 import {planFurniture} from './plan-scene.ts';
 import {readPlan} from './plan-file.ts';
 import {emptyPlan, migrate} from './plan.ts';
-import {yardItems} from './yard.ts';
+import {plantModel, yardItems} from './yard.ts';
 import {mockHA} from '../editor/ha.ts';
 import house from '../../demo/homes/house.ts';
 
@@ -79,7 +79,7 @@ test('missing readings cannot masquerade as an empty battery, a departure or a w
   assert.equal(vehicleState({home: 'binary_sensor.parked'}, () => reading('on')).home, true);
 });
 
-test('an absent car leaves its garage or plot on the dashboard without deleting the parking spot', () => {
+function garageAndDriveway(): ReturnType<typeof emptyPlan> {
   const plan = emptyPlan();
   plan.furniture.push(car);
   plan.yard = {
@@ -97,6 +97,11 @@ test('an absent car leaves its garage or plot on the dashboard without deleting 
     beds: [],
     plants: [{id: 'drive', model: 'car', vehicle: links, point: [3, 4], rotation: 90, scale: 1}],
   };
+  return plan;
+}
+
+test('an absent car leaves its garage or plot on the dashboard without deleting the parking spot', () => {
+  const plan = garageAndDriveway();
   const saved = readPlan(JSON.stringify(plan));
   assert.deepEqual(saved.furniture[0].vehicle, links);
   assert.deepEqual(saved.yard?.plants[0].vehicle, links);
@@ -118,6 +123,28 @@ test('an absent car leaves its garage or plot on the dashboard without deleting 
   assert.equal(restored.furniture[0].vehicle, undefined);
   assert.equal(restored.yard?.plants[0].vehicle, undefined);
   assert.equal(restored.yard?.plants[0].model, 'car');
+});
+
+test('a driveway car saves its body and finish independently of its charging links', () => {
+  const saved = readPlan(JSON.stringify(garageAndDriveway()));
+  const spot = saved.yard!.plants[0];
+  const before = plantModel(spot)!;
+  assert.deepEqual([before.w, before.d, before.h, before.color], [1.85, 4.7, 1.44, 'navy']);
+  spot.v = 'pickup';
+  spot.color = 'sage';
+  const [truck] = yardItems(readPlan(JSON.stringify(saved)), id =>
+    reading(id === links.home ? 'home' : 'on'),
+  );
+  assert.deepEqual([truck.v, truck.w, truck.d, truck.h, truck.color], ['pickup', 2.02, 5.32, 1.88, 'sage']);
+  assert.deepEqual(truck.vehicle, links);
+  assert.equal(truck.power?.on, true);
+  assert.deepEqual(plantModel({...spot, v: 'future', color: 'future'}), before);
+  const badPaint = JSON.stringify(saved, (key, value) => (key === 'color' ? {} : value));
+  assert.throws(() => readPlan(badPaint));
+  const repaired = migrate(JSON.parse(badPaint)).yard!.plants[0];
+  assert.equal(repaired.color, undefined);
+  assert.equal(repaired.v, 'pickup');
+  assert.deepEqual(repaired.vehicle, links);
 });
 
 test('the car picker leaves out other percentages and door contacts', () => {

@@ -88,6 +88,11 @@ Additions within version 1, no step needed (an older plan reads as it did):
   each follow the boundary, one value per side in the same order as `fences`. When absent, `height` and
   `stonePosts` apply all round, as in earlier plans. Each property can vary independently.
 
+- **Car bodies (2026-12-28).** A car in `yard.plants` can store its catalog variant in `v` (`sedan`, `suv` or
+  `pickup`) and its paint key in `color`. Both are optional strings. Missing or unknown values use the sedan
+  and navy defaults respectively. Plot dimensions come from the variant and the existing `scale`. Older readers
+  ignore both plot fields. Indoor cars use the existing furniture fields and retain their saved dimensions.
+
 - **Electric cars (2026-12-27).** A car in `furniture` or `yard.plants` can have a `vehicle` object. Each of its
   fields is an optional entity id. `home` takes a tracker or binary sensor, `charging` a binary sensor, sensor or
   switch, and `control` a switch. The numeric sensors are `battery`, `power`, `remaining` and `range`. No readings

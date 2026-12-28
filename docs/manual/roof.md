@@ -75,7 +75,8 @@ The moon button toggles **Night preview** without changing the dashboard setting
    **Leisure** includes pools, benches, swings and loungers. **Planting** includes trees, hedges and
    garden ornaments. **Kitchen** includes the grill and picnic table. **Structures** includes shelters,
    a garage, a **Car** and a path. To park under a **Carport**, put both on the same spot. Select the car on
-   the plan to reach it through the roof. Under **Electric car**, [link the car to Home Assistant](furniture.md#link-an-electric-car).
+   the plan to reach it through the roof. Choose **Sedan**, **SUV** or **Pickup** under **Type** and pick its
+   **Color**. Under **Electric car**, [link the car to Home Assistant](furniture.md#link-an-electric-car).
    Use **Item name** to tell cars apart. The car keeps its own `vehicle` links and shows its
    [marker](dashboard.md#check-an-electric-car) in **Outside**.
    In **Planting**, tap once for each copy and press **Done**.
