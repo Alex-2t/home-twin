@@ -1,3 +1,4 @@
+import {siteRoof} from '../core/buildings.ts';
 import {t} from '../i18n/i18n.ts';
 import {loadSkeleton, onSkeletonsCome} from '../core/roof-skeleton.ts';
 import type {LookEditor} from './editor-types.ts';
@@ -8,7 +9,7 @@ const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => res
 // the furnished home is still usable, and the asset will draw when it arrives.
 export async function firstFrame(ed: LookEditor): Promise<void> {
   const island = ed.island?.ready;
-  const roof = ed.plan.roof && ed.view.outsideViewOn();
+  const roof = siteRoof(ed.plan) && ed.view.outsideViewOn();
   if (island || roof) {
     const outlines =
       roof &&

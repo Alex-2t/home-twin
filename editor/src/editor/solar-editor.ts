@@ -30,6 +30,7 @@ export interface SolarEditorHost {
   ed: Editor;
   /** The roof as it is now. */
   shapes: () => RoofShape[];
+  addTo: () => RoofShape[];
   /** The 3D is large and shows the home from outside in this step. */
   isIn3d: () => boolean;
 }
@@ -83,7 +84,7 @@ interface BlockDrag {
   moved: boolean;
 }
 
-export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarEditor {
+export function createSolarEditor({ed, shapes, addTo, isIn3d}: SolarEditorHost): SolarEditor {
   let chosen: number | null = null;
   let drag: BlockDrag | null = null;
   let drag3d: {pointerId: number; from: Point} | null = null;
@@ -154,7 +155,7 @@ export function createSolarEditor({ed, shapes, isIn3d}: SolarEditorHost): SolarE
   function add(use: SolarUse): void {
     const latitude = ed.ha.homeConfig?.()?.latitude ?? 0;
     const [[kind]] = SOLAR_KINDS[use];
-    const block = newSolarBlock(shapes(), solar(), plan().north, latitude, kind);
+    const block = newSolarBlock(addTo(), solar(), plan().north, latitude, kind);
     noRoom = block ? null : use;
     if (!block) {
       ed.mode.refresh();

@@ -1,3 +1,5 @@
+import {siteRoof} from '../core/buildings.ts';
+import {buildingPicker} from './building-picker.ts';
 // The floors of a home of several (D-145), in the editor: a stack of floor buttons at the right of the plan, the top floor at
 // the top (as a lift's buttons and indoor maps list them), each with the home drawn small and its own floor filled
 // (icons.ts floorGlyph); on a phone only those drawings. A tap shows that floor, a tap on the one shown opens its menu
@@ -11,7 +13,6 @@ import {N, t} from '../i18n/i18n.ts';
 import {
   MOST_STOREYS,
   addStorey,
-  floorPlace,
   haFloorAt,
   haFloorOrder,
   hasStoreys,
@@ -56,7 +57,7 @@ const PAIR_NAMES: Record<number, string> = {
  * The name a floor at this level gets: Home Assistant's floor that stands there (by its place in Home Assistant's order,
  * core/storeys.ts haFloorAt), else the usual one; `pair` for a home of a ground floor and one floor over it.
  */
-function levelName(level: number, floors: HaFloor[], pair = false): {name: string; haFloor?: string} {
+export function levelName(level: number, floors: HaFloor[], pair = false): {name: string; haFloor?: string} {
   const ha = haFloorAt(floors, level);
   if (ha) return {name: ha.name, haFloor: ha.floor_id};
   if (pair && PAIR_NAMES[level]) return {name: t(PAIR_NAMES[level])};
@@ -153,11 +154,12 @@ export interface StoreyUi {
 
 /** The floor switcher and its dialogs (see the top of the file); render() draws it again after the floors changed. */
 export function storeySwitcher(ed: Editor): StoreyUi {
-  const stack = el(
-    `<div id="storeys" class="fl storeys glass" role="tablist" aria-label="${esc(t('Floors'))}" hidden></div>`,
-  );
+  const stack = el('<div id="storeys" class="fl storeys glass" hidden></div>');
+  const tabs = el(`<div class="storey-list" role="tablist" aria-label="${esc(t('Floors'))}"></div>`);
+  stack.append(tabs);
   const wait = el('<div class="storey-wait" role="status" hidden><span><i></i><b></b></span></div>');
   find(document, '#work').append(stack, wait);
+  const showBuildings = buildingPicker(ed, stack);
   let interior: Editor['mode']['id'] = 'rooms';
   let menu: HTMLElement | null = null;
 
@@ -168,54 +170,58 @@ export function storeySwitcher(ed: Editor): StoreyUi {
 
   let lastMarkup = '';
   function render(): void {
-    const several = hasStoreys(ed.plan);
-    const wasHidden = stack.hidden;
-    stack.hidden = !several;
+    const {multiple, active: building} = ed.buildings;
+    const floors = ed.buildings.floorChoices(ed.plan);
+    const several = floors.length > 0;
+    stack.hidden = !several && !multiple;
+    tabs.hidden = !several;
     document.body.classList.toggle('has-storeys', several);
-    if (!several) {
-      closeMenu();
-      return;
-    }
-    const exterior = !!ed.plan.roof || !!ed.island?.enabled;
-    const outside = exterior && ed.mode.id === 'outside';
-    if (ed.mode.id !== 'outside') interior = ed.mode.id;
-    const shown = shownStorey(ed.plan).id;
-    const floors = storeysOf(ed.plan);
-    // On top, an empty dashed place where a new floor goes (a basement is one of the dialog's choices). Every floor's button
-    // keeps room for the menu's mark, shown on the floor shown only: the stack keeps its width whichever floor is shown.
+    const outside = ed.mode.id === 'outside';
+    if (!outside) interior = ed.mode.id;
+    const shown = shownStorey(ed.plan);
+    showBuildings(several ? (outside ? t('Outside') : shown.name) : '');
+    const exterior = several && (multiple || !!siteRoof(ed.plan) || !!ed.island?.enabled);
+    // Adding or removing a level here changes every building sharing it.
+    // A building has its own Add a floor action under Walls and floors.
+    // A single home keeps its dashed slot above the floors. With buildings the labelled
+    // action goes below the floors, away from the building choices.
     const addSlot =
-      floors.length < MOST_STOREYS
-        ? `<button type="button" class="storey-add" data-a="add" title="${esc(t('Add a floor'))}" aria-label="${esc(t('Add a floor'))}">${icon('plus', 14)}</button>`
+      !building && several && floors.length < MOST_STOREYS
+        ? `<button type="button" class="storey-add" data-a="add" title="${esc(t('Add a floor'))}" aria-label="${esc(t('Add a floor'))}">${icon('plus', 14)}${multiple ? esc(t('Add a floor')) : ''}</button>`
         : '';
     const label = esc(t('Outside'));
     const outsideTab = exterior
       ? `<button type="button" role="tab" data-a="outside" aria-selected="${outside}" aria-label="${label}" title="${label}">${floorGlyph(floors.length, 'outside', floors.filter(f => f.level < 0).length, 18)}<span class="storey-name" data-name="${label}">${label}</span></button>`
       : '';
-    const buttons = floors.map(floor => {
-      const place = floorPlace(ed.plan, floor.id);
-      const isShown = !outside && floor.id === shown;
-      const title = isShown ? t('Rename, move or remove this floor') : floor.name;
+    const basements = floors.filter(floor => floor.level < 0).length;
+    const buttons = floors.map((floor, index) => {
+      const isShown = !(exterior && outside) && floor.id === shown.id;
+      const name = floor.name;
+      const text = esc(multiple ? name : shortName(name));
+      const title = isShown && !building ? t('Rename, move or remove this floor') : name;
       return (
-        `<button type="button" role="tab" data-storey="${esc(floor.id)}" aria-selected="${isShown}" aria-label="${esc(floor.name)}" title="${esc(title)}">` +
-        `${floorGlyph(place.count, place.at, place.belowGround, 18)}` +
-        `<span class="storey-name" data-name="${esc(shortName(floor.name))}">${esc(shortName(floor.name))}</span>` +
-        `<span class="storey-more">${icon('more', 14)}</span></button>`
+        `<button type="button" role="tab" data-storey="${esc(floor.id)}" aria-selected="${isShown}" aria-label="${esc(name)}" title="${esc(title)}">` +
+        `${floorGlyph(floors.length, index, basements, 18)}` +
+        `<span class="storey-name" data-name="${text}">${text}</span>` +
+        (building ? '</button>' : `<span class="storey-more">${icon('more', 14)}</span></button>`)
       );
     });
-    const markup = addSlot + outsideTab + buttons.join('');
+    const levels = outsideTab + buttons.join('');
+    const markup = multiple ? levels + addSlot : addSlot + levels;
     if (markup !== lastMarkup) {
-      stack.innerHTML = markup;
+      closeMenu();
+      tabs.innerHTML = markup;
       lastMarkup = markup;
     }
-    const rows = String(floors.length + Number(exterior) + Number(!!addSlot));
+    const rows = [floors.length, exterior, !!addSlot, multiple ? ed.buildings.all.length : 0].join('-');
     // the stack's height changed (a floor added or taken away), or it has just appeared: it is placed again
-    if (wasHidden || stack.dataset.count !== rows) {
+    if (stack.dataset.count !== rows) {
       stack.dataset.count = rows;
       ed.placeFloats?.();
     }
   }
 
-  stack.addEventListener('click', e => {
+  tabs.addEventListener('click', e => {
     const button = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!button || !wait.hidden) return;
     if (button.dataset.a === 'add') return askAdd();
@@ -223,7 +229,7 @@ export function storeySwitcher(ed: Editor): StoreyUi {
     const id = button.dataset.storey;
     if (!id && !outside) return;
     if (button.getAttribute('aria-selected') === 'true') {
-      if (id) openMenu(button, id);
+      if (id && hasStoreys(ed.plan) && !ed.buildings.active) openMenu(button, id);
       return;
     }
     closeMenu();
@@ -399,8 +405,9 @@ export function storeySwitcher(ed: Editor): StoreyUi {
     const stackBox = stack.getBoundingClientRect();
     // to the left of the stack, a gap from its edge (not the button's, which sits inside it), its first row level with the
     // floor's button; kept on the screen
-    menu.style.right = `${innerWidth - stackBox.left + 8}px`;
-    const menuTop = box.top - 6;
+    const phone = ed.buildings.multiple && innerWidth <= 760;
+    menu.style.right = phone ? '12px' : `${innerWidth - stackBox.left + 8}px`;
+    const menuTop = phone ? 66 : box.top - 6;
     const lowest = innerHeight - menu.offsetHeight - 12;
     menu.style.top = `${Math.max(12, Math.min(menuTop, lowest))}px`;
     const name = find<HTMLInputElement>(menu, '[data-a=name]');

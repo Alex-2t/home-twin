@@ -1,3 +1,4 @@
+import {siteRoof} from '../core/buildings.ts';
 // Preview (D-047, D-049): the home as it will be seen on the HA card (D-015). The panel is the home card from 3d_floor,
 // one to one (the owner asked to take the panel logic entirely from the neighboring project: the same colors and animations):
 // its styles (look/card.css), icons (look/icons.ts), rules (look/overview.ts, ac-control.ts, history.ts) and markup —
@@ -139,6 +140,9 @@ import type {TargetAttribute} from '../look/target-wait.ts';
 import {modelTaps} from '../look/model-tap.ts';
 import {lampTipSpot, lampUnder, lampsOnScreen} from '../look/lamp-tap.ts';
 import type {LampOnScreen, ScreenSpot} from '../look/lamp-tap.ts';
+import {sceneMarkers} from './scene-markers.ts';
+import {vehiclePanel} from './vehicle-panel.ts';
+import {statusPanel} from './status-panel.ts';
 import {readingTips} from './reading-tip.ts';
 import {floorToStepOnto, littleMan, roomsToStepInto} from '../look/little-man.ts';
 import {leftIn, roundOrder, worthALook} from '../look/home-round.ts';
@@ -695,6 +699,13 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   addEventListener('pointerup', e => taps.up(e), true);
   addEventListener('pointercancel', e => taps.cancel(e), true);
   // the reading of a thing under the mouse or tapped, large over it
+  const placeMarkers = sceneMarkers(ed, $('.canvas-wrap'), coveredRight);
+  const statuses = statusPanel(ed, $('.canvas-wrap'));
+  const vehicles = vehiclePanel(
+    ed,
+    $('.canvas-wrap'),
+    () => on && !editing && !lay && !dnd && !presses.isOpen() && !host.classList.contains('compact'),
+  );
   const readings = readingTips(ed, {tip: () => $('.reading-tip'), isAsked: takesTips, coveredRight});
   // A mouse over a lamp of the room opened: the hand, and the lamp's name and state beside it (a finger sees it after its tap).
   addEventListener(
@@ -2967,10 +2978,14 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       const spec = METRICS[key];
       const value = key === 'temperature' ? num(measurement) : String(measurement);
       const colour = metricColor(key, measurement);
+      const unit =
+        key === 'temperature'
+          ? ed.sensorCtx().sensors.find(s => s.entity === ent.temperature)?.unit || spec.unit
+          : spec.unit;
       const path = sparkline(hist(ent[key]), {width: 160, height: 46, pad: 4, span: spec.span});
       return `<div class="metric-card ${key === 'co2' ? 'wide' : ''}" style="--metric:${colour}">
         <div class="metric-top"><span>${escape(t(spec.label))}</span>${icon(spec.icon)}</div>
-        <div class="metric-value"><b data-climate="${key}">${escape(value)}</b><small>${escape(spec.unit)}</small></div>
+        <div class="metric-value"><b data-climate="${key}">${escape(value)}</b><small>${escape(unit)}</small></div>
         ${path ? `<svg class="metric-graph" viewBox="0 0 160 46" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="metric-fill" d="${path.area}"/><path class="metric-line" d="${path.line}"/></svg>` : ''}</div>`;
     };
     const cards = card('temperature') + card('humidity') + card('co2');
@@ -3631,7 +3646,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function outsideOffered(): boolean {
     return (
       !!ed.setOutsideLook &&
-      (!!ed.plan.roof || !!ed.plan.yard || !!ed.plan.facadeLights?.length || !!ed.island?.enabled)
+      (!!siteRoof(ed.plan) || !!ed.plan.yard || !!ed.plan.facadeLights?.length || !!ed.island?.enabled)
     );
   }
   function floorRow(column: boolean): string {
@@ -3813,6 +3828,15 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       );
     else gardenPanel.remove();
     pins(M);
+    const pinsVisible =
+      !insideShown &&
+      !editing &&
+      !lay &&
+      !presses.isOpen() &&
+      !host.classList.contains('compact') &&
+      lv !== 'stats';
+    const cars = vehicles.sync();
+    placeMarkers(pinsVisible ? [...cars, ...statuses.sync()] : []);
     if (thing) drawThing();
     roundBar();
     homeMap(M);
@@ -3884,6 +3908,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (editing || lay || dnd || presses.isOpen()) return;
     if (insideShown) return tapInside(x, y);
     const hit = ed.view.pick(x, y);
+    if (hit?.item && vehicles.open(hit.item)) return;
     if (hit?.item?.startsWith('gate:') && ed.view.outsideViewOn()) {
       const entity = ed.plan.yard?.gates[Number(hit.item.slice(5))]?.entity;
       if (entity) ed.ha.moreInfo?.(entity);
@@ -4061,7 +4086,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     ed.view.setGlow?.([]);
     ed.view.inside.listen({
       floorAbove: () => floorBeside(true) !== null,
-      onGround: () => !!ed.plan.roof || hasStoreys(ed.plan),
+      onGround: () => !!siteRoof(ed.plan) || hasStoreys(ed.plan),
       onInside: showInside,
       onRoom: walkedInto,
       onFloor: (up, landing) => {
@@ -4410,6 +4435,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   function tapInside(x: number, y: number): void {
     showThing(null);
     const hit = ed.view.pick(x, y);
+    if (hit?.item && vehicles.open(hit.item)) return;
     const {lamp, entity} = thingUnder(x, y, hit);
     const light = ed.plan.lights.find(({id}) => id === lamp);
     if (light) {
@@ -5325,6 +5351,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       if (on) return;
       on = true;
       nav.home();
+      host.classList.toggle('edit-preview', !!ed.saveView);
       host.hidden = false;
       shown.clear();
       shownDim.clear();
@@ -5346,6 +5373,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       unsub?.();
       unsub = null;
       notes.close();
+      placeMarkers([]);
+      vehicles.close();
+      statuses.close();
       clearTimeout(flashT);
       flashT = 0;
       clearInterval(wxT);

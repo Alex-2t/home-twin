@@ -15,7 +15,7 @@ import {
 import {isWallAcross, joinedAcrossBorders, spaceRings} from './open-plan.ts';
 import {roomWalls, roomAt, uniqueName, swingOf, zoneParts} from './plan.ts';
 import {isGarageDoor} from './garage-door.ts';
-import {byId, isStairs, zOf, lArms, nameOf} from './catalog.ts';
+import {byId, isStairs, zOf, lArms, nameOf, outdoorModels} from './catalog.ts';
 import {isRun, runGeo} from './runs.ts';
 import {giveSeenBack} from './seen-lamps.ts';
 import {partBoxes} from './part-bounds.ts';
@@ -592,12 +592,9 @@ export function allFurnitureProblems(plan: Plan): Map<string, Set<string>> {
   );
 }
 
-/** The catalog's things that may stand out of doors (catalog.ts cat). */
-const OUTDOOR_CATEGORY = 'Garage & outdoor';
-
 /** Whether a thing stands beside the home: a lamp post, a bench or a car outside every room. */
 export function isBesideHome(plan: Plan, f: FurnitureItem): boolean {
-  return entryOf(f)?.cat === OUTDOOR_CATEGORY && !roomAt(plan, [f.x, f.y]);
+  return outdoorModels.has(f.model) && !roomAt(plan, [f.x, f.y]);
 }
 
 interface FurnitureProblem {

@@ -8,9 +8,11 @@
 // - a value that is well formed but unknown here (a furniture model, a variant, a finish, a light's form from a newer editor) is
 //   kept: the drawing code degrades it where it is drawn (an unknown model is a plain box of its size).
 // A valid plan comes out exactly as it went in. What was mended is listed, for the console.
+import {CEILING_RANGE} from './geometry.ts';
 import {validSideHeights, validSidePosts, validYard} from './yard.ts';
 import {validFacadeLights} from './facade-spec.ts';
 import {validPrint} from './wall-art.ts';
+import {validVehicle} from './vehicle.ts';
 import {validSignal} from './smart-state.ts';
 import {MOST_PER_ROW, MOST_ROWS} from './solar-panels.ts';
 import {isSolarBlockKind} from './solar-kinds.ts';
@@ -146,8 +148,37 @@ export class PlanMender {
     this.mendDevices(plan);
     this.mendSwitches(plan);
     this.mendRoof(plan);
+    this.dropField(plan, 'plan', 'buildings', Array.isArray);
+    if (Array.isArray(plan.buildings)) {
+      plan.buildings = this.entries('buildings', plan.buildings, entry => {
+        if (!isText(entry.floor) || !isText(entry.room)) {
+          this.note('buildings', entry.room, 'no anchor room: left out');
+          return false;
+        }
+        this.dropField(entry, 'buildings', 'main', value => typeof value === 'boolean');
+        this.dropField(entry, 'buildings', 'name', isText);
+        this.dropField(entry, 'buildings', 'facade', isHex);
+        this.dropField(
+          entry,
+          'buildings',
+          'height',
+          value => isNumber(value) && value >= CEILING_RANGE[0] && value <= CEILING_RANGE[1],
+        );
+        if (entry.roof !== null) this.mendRoof(entry);
+        return true;
+      });
+    }
     this.dropField(plan, 'plan', 'facadeLights', validFacadeLights);
+    // Keep an otherwise sound plot when only a car's appearance or links are broken.
     const yard = plan.yard;
+    if (isObject(yard) && Array.isArray(yard.plants)) {
+      for (const plant of yard.plants) {
+        if (!isObject(plant)) continue;
+        this.dropField(plant, 'yard.plants', 'v', isText);
+        this.dropField(plant, 'yard.plants', 'color', isText);
+        this.dropField(plant, 'yard.plants', 'vehicle', validVehicle);
+      }
+    }
     if (isObject(yard) && Array.isArray(yard.boundary)) {
       const count = yard.boundary.length;
       this.dropField(yard, 'yard', 'sideHeights', value => validSideHeights(value, count));
@@ -315,6 +346,7 @@ export class PlanMender {
     this.dropField(item, list, 'pat', isText);
     this.dropField(item, list, 'fronts', isText);
     this.dropField(item, list, 'displayEntity', validSignal);
+    this.dropField(item, list, 'vehicle', validVehicle);
     this.dropField(item, list, 'printRGB', validPrint);
     this.dropField(item, list, 'style', isText);
     this.dropField(item, list, 'patSpec', isObject);

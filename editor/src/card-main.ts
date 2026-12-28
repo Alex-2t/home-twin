@@ -1,3 +1,4 @@
+import {siteRoof, roomHeights} from './core/buildings.ts';
 import {yardLevel, gatePosition, yardItems} from './core/yard.ts';
 // The dashboard card (D-059): the plan from HA in 3D with the home panel — the editor's “Preview” (editor/look.ts, D-047) without
 // the editor. The plan comes from home_twin/plan/subscribe and follows every write; states, commands, history and statistics — the
@@ -24,6 +25,7 @@ import {
 } from './core/storeys.ts';
 import {bindIsland} from './editor/island.ts';
 import {solarReader} from './editor/solar-output.ts';
+import {parked, parkedFloors} from './core/vehicle.ts';
 import {solarReadings} from './editor/solar-water.ts';
 import {createView} from './core/scene.ts';
 import {dashboardPath} from './core/dashboards.ts';
@@ -123,6 +125,7 @@ type DrawnKeys = Partial<
     | 'walls'
     | 'mask'
     | 'below'
+    | 'carsAway'
     | 'belowLit'
     | 'belowOpenings'
     | 'roof'
@@ -378,6 +381,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
 
   // ---------- the plan ----------
   let keys: DrawnKeys = {};
+  let furnishedBelow = false;
   let rev: number | null = null;
   let mine: number | null = null;
   // the home kept before is shown (the plan has no room yet): the card's settings are not written into the plan
@@ -451,7 +455,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     outsideLook = on;
     if (ed.island?.enabled) ed.island.set(true, !on);
     view.setOutsideView(
-      on && (!ed.island?.active || !!ed.plan.roof || !!ed.plan.yard || !!ed.plan.facadeLights?.length),
+      on && (!ed.island?.active || !!siteRoof(ed.plan) || !!ed.plan.yard || !!ed.plan.facadeLights?.length),
     );
     // zoomed in, its roof lifts off: a closer look is a look inside
     view.setRoofLid(on);
@@ -493,7 +497,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
         }
       }
     }
-    const showRoof = outsideLook && (!!ed.plan.roof || !!ed.plan.yard || !!ed.plan.facadeLights?.length);
+    const showRoof = outsideLook && (!!siteRoof(ed.plan) || !!ed.plan.yard || !!ed.plan.facadeLights?.length);
     if (ed.island?.active && view.outsideViewOn() !== showRoof) {
       view.setOutsideView(showRoof);
       view.reframe();
@@ -522,22 +526,39 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     live(mounted);
     const placed = plan.lights.filter(l => l.placed);
     const ceiling = ceilingOf(plan);
-    const lk = JSON.stringify([placed, facadeGeometry(mounted), gardenGeometry(plan), plan.rooms, ceiling]);
+    const lk = JSON.stringify([
+      placed,
+      facadeGeometry(mounted),
+      gardenGeometry(plan),
+      plan.rooms,
+      ceiling,
+      plan.buildings,
+    ]);
     if (lk !== keys.lights) {
       keys.lights = lk;
-      view.setLights(placed, plan.rooms, ceiling, ed.island?.active ? plan.storeys : undefined);
+      view.setLights(
+        placed,
+        plan.rooms,
+        ceiling,
+        ed.island?.active ? plan.storeys : undefined,
+        roomHeights(plan),
+      );
     }
     // the floors under the one shown (D-145), before its walls: they fit the whole house
     const whole = ed.wholeHome?.() ? (ed.island?.active && outsideLook ? 'stacked' : wholeLayout) : null;
-    const bk = lowerStoreysKey(plan, whole);
+    const below = parkedFloors(plan, id => ha.entity(id));
+    keys.carsAway = carsAwayKey(below);
+    const bk = lowerStoreysKey(below, whole);
     if (bk !== keys.below) {
       keys.below = bk;
       keys.belowLit = '';
       keys.belowOpenings = '';
-      view.setBelow(lowerStoreys(plan, whole));
+      const floors = lowerStoreys(below, whole);
+      furnishedBelow = floors.some(floor => floor.whole);
+      view.setBelow(floors);
       keys.walls = '';
     }
-    if (whole) liveBelow();
+    if (furnishedBelow) liveBelow();
     const wk = wallsKey(plan);
     if (wk !== keys.walls) {
       keys.walls = wk;
@@ -563,12 +584,12 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     view.setSolar(solarIn3d(roofShown, plan));
   }
   function syncRoof(plan: Plan): void {
-    if (outsideLook && !ed.island?.active && !plan.roof && !plan.yard && !plan.facadeLights?.length) {
+    if (outsideLook && !ed.island?.active && !siteRoof(plan) && !plan.yard && !plan.facadeLights?.length) {
       ed.setOutsideLook?.(false);
       return;
     }
     const wanted = view.outsideViewOn();
-    const roof = plan.roof ?? null;
+    const roof = siteRoof(plan);
     const key = wanted && roof ? roofKey(plan, roof) : 'none';
     if (key === keys.roof) {
       syncSolar(plan);
@@ -669,7 +690,9 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
       : undefined;
     if (devices === undefined || devices !== keys.devices) {
       keys.devices = devices;
-      view.setFurniture([...planFurniture(plan, {...l, power: switchesNow.power}), ...mounted, ...plants]);
+      view.setFurniture(
+        [...planFurniture(plan, {...l, power: switchesNow.power}), ...mounted, ...plants].filter(parked),
+      );
       view.setSensors(spots);
       view.setClimate?.(l.climate);
       view.setSwitchMarks?.(switchesNow.marks);
@@ -764,14 +787,21 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
 
   // Apply only the latest device states when a hidden card becomes visible again.
   let pendingState = false;
+  function carsAwayKey(below: Plan): string {
+    if (below === ed.plan) return '';
+    return JSON.stringify(
+      below.storeys?.map(f => f.furniture.filter(item => item.vehicle).map(item => item.id)),
+    );
+  }
   function updateState() {
     if (!received || !visible()) {
       pendingState = true;
       return;
     }
     pendingState = false;
-    live();
-    if (ed.wholeHome?.()) liveBelow();
+    if (keys.carsAway !== carsAwayKey(parkedFloors(ed.plan, id => ha.entity(id)))) sync();
+    else live();
+    if (furnishedBelow) liveBelow();
     if (showNight()) look.refresh();
   }
   ha.onState(updateState);

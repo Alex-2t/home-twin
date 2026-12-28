@@ -1,4 +1,8 @@
 {
+ "0.11.0": [
+  "In «Ambiente» scegli un edificio per impostare tetto, colore della facciata e altezza delle pareti dell’ultimo piano. Collega i modelli della pianta in «Dispositivi». Tocca un indicatore nella dashboard per vedere, ad esempio, lo stato della batteria di casa.",
+  "Parcheggia la berlina o il SUV rinnovati o il nuovo pick-up in garage o nel vialetto. Le auto già presenti mantengono colore e dimensioni. Collega sensore della batteria e interruttore per seguire e gestire la ricarica dalla dashboard. Un localizzatore può nascondere l’auto quando è fuori."
+ ],
  "0.10.4": [
   "Scegli altezza e pilastri in pietra per ogni lato della recinzione. Le modifiche al terreno si salvano automaticamente. Finché il terreno è aperto, Annulla e Ripeti agiscono solo su di esso. Messaggi più precisi aiutano a correggere gli errori di posizionamento.",
   "Ora puoi installare le luci di facciata al piano terra di una casa a più piani. Se dividi una terrazza con «Senza parete», il tetto piano o a una falda che ne copre una parte termina sulla linea di divisione."

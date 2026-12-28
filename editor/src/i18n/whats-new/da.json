@@ -1,4 +1,8 @@
 {
+ "0.11.0": [
+  "Vælg en bygning i Omgivelser for at ændre tag, facadefarve eller væghøjde på øverste etage. Tilknyt modeller på planen under Enheder. Tryk på en markør på dashboardet for at se status, f.eks. på husets batteri.",
+  "Parkér den nye pickup eller den opdaterede sedan eller SUV i garagen eller indkørslen. Eksisterende biler beholder farve og størrelse. Tilknyt batterisensor og ladekontakt for at se ladeniveauet og styre opladningen på dashboardet. En tracker kan skjule bilen, når den er ude."
+ ],
  "0.10.4": [
   "Vælg højde og stenstolper for hver side af hegnet. Ændringer på grunden gemmes automatisk. Mens grunden er åben, gælder Fortryd og Gentag kun den. Tydeligere beskeder hjælper dig med at rette fejl i placeringen.",
   "Du kan placere facadelys i stueetagen på et hus med flere etager. Et ensidigt skråt tag eller et fladt tag over en del af terrassen stopper nu ved skellet fra «Ingen væg»."

@@ -1,4 +1,5 @@
 import {area, openingCoords, ceilingOf, STOREY_SLAB, WALL} from './geometry.ts';
+import {buildingsOf, buildingHeight} from './buildings.ts';
 import {wallAt} from './plan.ts';
 import {shownStorey, storeysOf, storeyAsPlan} from './storeys.ts';
 import {outdoorRoom} from './roof.ts';
@@ -24,18 +25,25 @@ interface Floor {
   plan: Plan;
   id: string;
   bottom: number;
+  heights: Map<string, number>;
 }
 type Target = {p: Point; height: number};
 
 function floors(plan: Plan): Floor[] {
   const shown = shownStorey(plan);
   const result: Floor[] = [];
+  const buildings = plan.buildings?.some(b => b.height) ? buildingsOf(plan) : [];
   let bottom = 0;
   for (const floor of storeysOf(plan)) {
     if (floor.level > shown.level) continue;
     const own = storeyAsPlan(plan, floor.id);
     if (floor.level < shown.level) bottom -= ceilingOf(own) + STOREY_SLAB;
-    result.push({plan: own, id: floor.id, bottom});
+    const heights = new Map<string, number>();
+    for (const building of buildings) {
+      const height = buildingHeight(building, own);
+      for (const room of building.rooms.get(floor.id) ?? []) heights.set(room.id, height);
+    }
+    result.push({plan: own, id: floor.id, bottom, heights});
   }
   return result;
 }
@@ -74,7 +82,11 @@ function mount(floor: Floor, light: FacadeLight): MountedLight | null {
   const w =
     light.kind === 'eaves' ? Math.min(edgeClearance * 2, clamp(light.span ?? spec.w, 0.25, 12)) : spec.w;
   if (w < 0.04 || w > edgeClearance * 2 + 1e-6) return null;
-  const height = clamp(light.height, spec.h / 2 + 0.01, ceilingOf(plan) - spec.h / 2 - 0.01);
+  const height = clamp(
+    light.height,
+    spec.h / 2 + 0.01,
+    (floor.heights.get(room.id) ?? ceilingOf(plan)) - spec.h / 2 - 0.01,
+  );
   for (const opening of plan.openings) {
     if (opening.at.room !== room.id && opening.at.room !== wall.neighbor?.id) continue;
     if (
@@ -153,50 +165,50 @@ export function fitsFacade(plan: Plan, light: FacadeLight): boolean {
 
 export function placement(plan: Plan, hit: Target, kind: string, old?: FacadeLight): FacadeLight | null {
   const spec = FACADES[kind];
-  const floor = floors(plan).find(
-    f => hit.height >= f.bottom - 0.01 && hit.height <= f.bottom + ceilingOf(f.plan) + 0.01,
-  );
-  if (!floor || !spec) return null;
+  if (!spec) return null;
   let best: FacadeLight | null = null;
   let nearest = 0.075;
-  for (const room of floor.plan.rooms) {
-    const points = room.polygon;
-    for (let edge = 0; edge < points.length; edge++) {
-      const a = points[edge];
-      const b = points[(edge + 1) % points.length];
-      const dx = b[0] - a[0];
-      const dy = b[1] - a[1];
-      const length = Math.hypot(dx, dy);
-      if (!length) continue;
-      const at = ((hit.p[0] - a[0]) * dx + (hit.p[1] - a[1]) * dy) / (length * length);
-      if (at <= 0 || at >= 1 || Math.abs((hit.p[0] - a[0]) * dy - (hit.p[1] - a[1]) * dx) > length * 1.2)
-        continue;
-      const height =
-        kind === 'wash' && !old
-          ? 0.11
-          : kind === 'eaves' && !old
-            ? ceilingOf(floor.plan) - 0.075
-            : hit.height - floor.bottom;
-      const light: FacadeLight = {
-        ...old,
-        id: old?.id ?? 'preview',
-        kind,
-        floor: floor.id,
-        room: room.id,
-        edge,
-        at,
-        height: clamp(height, spec.h / 2 + 0.01, ceilingOf(floor.plan) - spec.h / 2 - 0.01),
-      };
-      if (kind === 'eaves' && !old) light.span = Math.min(spec.w, Math.min(at, 1 - at) * length * 2 - 0.03);
-      const item = mount(floor, light);
-      if (!item) continue;
-      const distance = Math.hypot(item.x - hit.p[0], item.y - hit.p[1]);
-      if (distance >= nearest) continue;
-      if (occupied(floor, light, item, plan.facadeLights ?? [])) continue;
-      nearest = distance;
-      best = light;
+  for (const floor of floors(plan))
+    for (const room of floor.plan.rooms) {
+      const ceiling = floor.heights.get(room.id) ?? ceilingOf(floor.plan);
+      if (hit.height < floor.bottom - 0.01 || hit.height > floor.bottom + ceiling + 0.01) continue;
+      const points = room.polygon;
+      for (let edge = 0; edge < points.length; edge++) {
+        const a = points[edge];
+        const b = points[(edge + 1) % points.length];
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const length = Math.hypot(dx, dy);
+        if (!length) continue;
+        const at = ((hit.p[0] - a[0]) * dx + (hit.p[1] - a[1]) * dy) / (length * length);
+        if (at <= 0 || at >= 1 || Math.abs((hit.p[0] - a[0]) * dy - (hit.p[1] - a[1]) * dx) > length * 1.2)
+          continue;
+        const height =
+          kind === 'wash' && !old
+            ? 0.11
+            : kind === 'eaves' && !old
+              ? ceiling - 0.075
+              : hit.height - floor.bottom;
+        const light: FacadeLight = {
+          ...old,
+          id: old?.id ?? 'preview',
+          kind,
+          floor: floor.id,
+          room: room.id,
+          edge,
+          at,
+          height: clamp(height, spec.h / 2 + 0.01, ceiling - spec.h / 2 - 0.01),
+        };
+        if (kind === 'eaves' && !old) light.span = Math.min(spec.w, Math.min(at, 1 - at) * length * 2 - 0.03);
+        const item = mount(floor, light);
+        if (!item) continue;
+        const distance = Math.hypot(item.x - hit.p[0], item.y - hit.p[1]);
+        if (distance >= nearest) continue;
+        if (occupied(floor, light, item, plan.facadeLights ?? [])) continue;
+        nearest = distance;
+        best = light;
+      }
     }
-  }
   return best;
 }
 

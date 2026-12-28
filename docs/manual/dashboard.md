@@ -423,6 +423,39 @@ To go back to the plan's order, open **Customize panel** (the gear) on the overv
 **Room order as on the plan**: the strip shows it at once, **Done** keeps it and **Cancel** brings your order back. It is
 there only while the rooms have an order of their own.
 
+## Check devices on the model
+
+Open a single floor in the full dashboard or in **Preview**. Device and car markers are hidden on a compact
+card, inside a room, on the statistics page and when floors are shown side by side.
+
+On a floor, [smart models with a status link](furniture.md#show-a-devices-status) and custom models with a linked
+display can share a marker with an electric car. When a wall hides several devices in one room or their labels
+would overlap, the room marker shows a count. Tap it, then choose a device by its icon, name and current reading.
+Its card opens over the same view. A single marker opens its card directly, even behind a wall.
+
+For a status link, the card shows the room and current reading. Use **Open in Home Assistant** when available
+for the entity's own controls.
+
+## Check an electric car
+
+Open the floor where you parked the [car](furniture.md#link-an-electric-car), or **Outside** for a car on the plot.
+The car icon shows the battery percentage when available. A lightning bolt means the car is charging.
+A short line ends on the car. When a wall blocks the view, the marker shows the room name.
+
+If several cars are linked on this floor or on the plot, the markers show their names. A group of cars shows
+the car count. A group that includes other models, such as a home battery, shows the device count.
+Choosing a car opens its card without moving the camera or switching the charger. A charger in the same room
+that shares the parked car's charging switch, status or power reading has no duplicate marker.
+
+The cable appears while the car is charging. Its moving lights stop with reduced motion. For a cable to the wall, place an
+**EV charger** beside the car in the same room, within two metres of its rear charging port. Set **Status entity**
+to the same switch or charging signal as the car. Otherwise the cable runs to a small socket on the ground.
+
+Tap the car or its own marker for the charging power, time to full, driving range and other linked readings. Tap **Start charging** or **Stop charging**
+to operate the linked switch. Without a switch the card only shows readings. A switch with no known state cannot be
+operated. To try it with simulated devices, open the **Detached house** example. In **Preview**, choose the
+ground floor and tap the car marker in the garage.
+
 ## Cameras and the doorbell
 
 **All cameras.** The camera in **Security** is the one at the entrance (in a hallway, or named for a door, an entrance

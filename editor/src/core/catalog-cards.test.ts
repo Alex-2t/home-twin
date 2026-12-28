@@ -72,6 +72,7 @@ test('the plants, the sofas and the bathtubs show each of their kinds; a pot or 
     'Channel-tufted sofa',
   ]);
   assert.deepEqual(names('bathFree'), ['Freestanding bathtub', 'Stone bathtub', 'Clawfoot bathtub']);
+  assert.deepEqual(names('car'), ['Sedan', 'SUV', 'Pickup']);
   assert.deepEqual(names('sofaBed'), ['Sofa bed']);
   assert.deepEqual(names('toilet'), ['Toilet']);
 });

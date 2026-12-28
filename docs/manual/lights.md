@@ -8,6 +8,10 @@ room-by-room **Lights** step (**Run setup**). A placed lamp glows in 3D while it
 
 ## The list of lights
 
+With [separate buildings](roof.md#detached-buildings), select a building to see its lights on the current floor.
+**Auto-place** works on that selection. Tap the highlighted building name again to see the full list,
+including lights waiting for a room.
+
 Link garden fixtures directly in [Furniture](furniture.md#furnish-the-garden). A light linked there needs no
 second placement. It stays out of this list and **Auto-place** until unlinked. A fitting already placed here
 keeps its position and shares control with the garden model.

@@ -1,4 +1,4 @@
-// The plan's ceiling height (plan.wall.height): one for the whole home, set in the settings or by the AI build. A plan without
+// The default ceiling height of a floor (plan.wall.height), set in the settings or by the AI build. A plan without
 // one keeps the usual 2.6 m walls exactly as before. Here: how tall a thing may be under it, how a new thing fits under it, and
 // what follows the ceiling when it changes (lights on it, things that reach it, floor-to-ceiling windows).
 import {WALL, CEILING_RANGE, STOREY_SLAB, ceilingOf} from './geometry.ts';

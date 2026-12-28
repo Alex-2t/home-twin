@@ -1,9 +1,10 @@
+import {roomCeiling} from '../core/buildings.ts';
 import {Mesh, Raycaster, Vector2, Vector3, Plane} from 'three';
 import type {Group} from 'three';
 import {aimAt, facadeItems, placement, fitsFacade} from '../core/facade.ts';
 import {FACADES, facadeSignal, motionSignal, headAngles} from '../core/facade-spec.ts';
 import {ceilingOf, STOREY_SLAB} from '../core/geometry.ts';
-import {storeysOf, storeyAsPlan, shownStorey} from '../core/storeys.ts';
+import {storeysOf, storeyAsPlan, shownStorey, withStoreyShown} from '../core/storeys.ts';
 import {makeObject} from '../core/furniture3d.ts';
 import {t} from '../i18n/i18n.ts';
 import {el, esc} from './ui.ts';
@@ -339,7 +340,7 @@ export function facadePanel(ed: Editor): Panel {
       body.append(line);
     }
     const cm = ' ' + t('cm');
-    const high = ceilingOf(storeyAsPlan(ed.plan, light.floor));
+    const high = roomCeiling(withStoreyShown(ed.plan, light.floor), light.room);
     slider(
       'height',
       t('Height above floor'),

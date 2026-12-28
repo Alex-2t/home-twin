@@ -5,6 +5,14 @@ lights, devices, sensors and plan photo, its own wall thicknesses and ceiling he
 setup. You edit one floor at a time; the floor below shows faintly under it. A staircase joins a floor to the one over
 it. In 3D and on the dashboard a floor switch shows each floor, or all floors side by side.
 
+On a plot with [separate buildings](roof.md#detached-buildings), choose a name at the top right.
+On a phone, open **Buildings** or tap the selected name at the top. The floor switch appears only for
+two or more levels in the selected building, or across the site when no building is selected.
+A basement counts as a level. Each building remembers its last floor while you edit.
+Tap the highlighted name again to manage a level shared by several buildings.
+To add a floor over the garage alone, choose the garage, then open
+**Environment** and **Walls and floors**.
+
 <!-- picture: Plan of an upper floor, the floor stack at the right, the floor below dashed under it, a stairwell crossed -->
 
 ## Start a home with several floors
@@ -25,19 +33,25 @@ from there (see below).
 
 ## Switch floors
 
-With more than one floor, a stack of floor buttons stands at the right of the plan, the top floor at the top. Each
-button shows the home drawn small with its floor filled in, and the floor's name; on a phone, only the drawings. Click
-or tap a floor to show it: the plan, its photo and the 3D window change to it, and the guided setup goes on where that
-floor's own setup is. Click or tap the floor shown to open its menu (below).
+The floor buttons on the right show the top floor first. Each button shows a small drawing of the home
+with that floor filled in. On a phone, a single home shows only the drawings. With several buildings,
+tap the building name at the top to see the floor names too. Choose a floor to change the plan, its
+photo and the 3D window. The guided setup continues where you left off on that floor. To open the
+floor menu, clear any building selection by tapping its highlighted name, then tap the current floor.
 
-If the home has a roof or the selected dashboard uses **Sky island**, choose **Outside** above the floors to open
-**Environment** and see the whole home. Choose a floor to return to editing it. The roof is visible only in
-**Outside**. Selecting any floor, including the top one, reveals its rooms.
+If the home has a roof, the plot has several buildings or the dashboard uses **Sky island**, choose **Outside** to open
+**Environment** and see the whole home. Choosing a floor from **Outside** returns to the last editing step
+you used, or **Plan** if you opened **Environment** first. Selecting any floor, including the top one,
+reveals its rooms.
 
 ## Add a floor
 
-1. Click the dashed **+** on top of the floor stack (**Add a floor**). Or open the menu behind the house button at the
-   top left and choose **Add a floor**.
+For a [detached building](roof.md#detached-buildings), choose it in **Environment** and use **Add a floor** in
+**Walls and floors**. This adds a room above that building and leaves the neighbouring house as it was.
+
+1. Choose **Add a floor** in the menu behind the house button at the top left. With several floors, you can also
+   click the dashed **+** above the floors in a single home. With several buildings, **Add a floor** appears
+   below the floors when no building is selected.
 2. Pick the place: **Above** the top floor, or **Basement** under the lowest one. The drawing shows the home with the
    new floor.
 3. Check the name in **Name**. It is filled in for that place.
@@ -154,9 +168,13 @@ staircase's are about 21 cm high: 13 steps.
 
 ## In 3D and on the dashboard
 
-In the editor's 3D window, the floor shown is open from above, and the floors under it stand under it as plain blocks
-with their windows (in **Environment**, whole, with their rooms); terraces and open balconies on them keep their floors
-and railings. A staircase rises through an opening in the floor over it.
+The selected floor is open from above. The floors under it stand as plain blocks with their windows.
+Terraces and open balconies keep their floors and railings. A staircase rises through an opening in the floor over it.
+
+On a plot with [separate buildings](roof.md#detached-buildings), a single-storey building stays open
+at its own height when you go upstairs. For example, you can see into the garage on both **Downstairs**
+and **Upstairs**. This works in the editor's 3D window, **Preview** and the dashboard card. To work on
+the garage or use its device controls, select its floor. Choose **Outside** to see the roofs again.
 
 In **Preview** and on the dashboard (the Home Twin panel and the card), the floor switch has:
 
@@ -220,7 +238,9 @@ by AI keeps in `source.shift` and `source.turn` how far it was moved and turned.
 - Up to six floors. The first dialog offers four floors and a basement; **Add a floor** adds the rest.
 - **Ceiling height**, **Exterior walls** and **Interior walls** in Settings (**⋯** at the top right) are the floor
   shown's. A new floor starts with those of the floor shown when it was added. In 3D the floors stack by their own
-  ceiling heights, with a 22 cm slab between them.
+  ceiling heights, with a 22 cm slab between them. A building with a separate **Top floor wall height**
+  keeps its top floor and fittings at that height when you change **Ceiling height**. Use
+  [**Walls and floors** in **Environment**](roof.md#detached-buildings) to change it.
 - Showing another floor is a step of undo. ⌘Z / Ctrl+Z across a floor change shows that floor and says **Switched to
   Upstairs: that step was there.**
 - A small room drawn under a staircase, a cupboard under the stairs, has its walls cut to the underside of the steps in
@@ -235,8 +255,7 @@ by AI keeps in `source.shift` and `source.turn` how far it was moved and turned.
 
 ## Questions
 
-**How do I add a second floor?** Click the **+** on top of the floor stack, or **Add a floor** in the menu behind the
-house button. Pick **Above**, check the name, click **Add**, then choose how to start it.
+**How do I add a second floor?** Choose **Add a floor** in the menu behind the house button. Pick **Above**, check the name, click **Add**, then choose how to start it.
 
 **My upstairs plan photo is at another scale. How do I line it up?** Draw the floor's outline over the photo. With the
 proportions of the floor below, it takes that floor's size and place. Otherwise type its area and drag it into place.

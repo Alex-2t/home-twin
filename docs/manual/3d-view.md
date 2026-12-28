@@ -70,6 +70,9 @@ step, because the readings go on the walls you see from that view. The same view
 [**Whole home** in the window of the **Rooms** card's gear](dashboard.md#choose-what-the-3d-shows-on-a-press), which also takes
 it away with **Reset**.
 
+Turning, panning or zooming in **Preview** leaves the saved view unchanged. Each floor remembers its own view.
+To set it in the editor, follow these steps.
+
 1. Open **Sensors**.
 2. Turn, move and zoom the 3D until the home looks the way you want it on the dashboard.
 3. Click **Save view**: among the small window's buttons, or in the bottom bar when the 3D is the main view.

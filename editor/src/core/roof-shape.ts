@@ -129,6 +129,7 @@ export interface RoofRim {
 }
 
 export interface RoofShape {
+  building?: {key: string; look: RoofPlan; facade?: string};
   planes: RoofPlane[];
   /** Upright faces in the walls' finish: gable ends, a shed's high walls, a parapet's faces. Each lists its corners in turn. */
   walls: RoofPoint[][];

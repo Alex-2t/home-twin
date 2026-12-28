@@ -2269,7 +2269,7 @@ export function roomsMode(ed: Editor): RoomsMode {
     }
     const side = $('side-body');
     side.innerHTML = '';
-    const rooms = plan().rooms;
+    const rooms = plan().rooms.filter(room => ed.buildings.room(room.id));
     const total = rooms.filter(r => !r.solid).reduce((t, r) => t + Math.abs(area(r.polygon)), 0);
     ed.sideHead(t('Rooms'), rooms.length ? `${rooms.length} · ${fmtArea(total)}` : '');
     // The list: a dot in the floor color (as in 3D), name, area, how many lamps, what is wrong. On hover — rename and delete.

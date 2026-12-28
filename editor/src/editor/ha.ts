@@ -630,6 +630,9 @@ export function mockHA({
           ssubs.forEach(f => f());
         }, 1800);
       } else return Promise.resolve(false);
+      // The example home's car follows its wallbox. A real car reports independently.
+      if (e === 'switch.wallbox' && 'sensor.wallbox_power' in states)
+        states['sensor.wallbox_power'] = x.state === 'on' ? 7400 : 0;
       if (domain === 'humidifier' && A.current_humidity != null && A.humidity != null) {
         const drying = A.device_class === 'dehumidifier';
         const working = drying ? A.current_humidity > A.humidity : A.current_humidity < A.humidity;

@@ -40,6 +40,10 @@ the water may still be cold even when the valve is open. See [Devices](devices.m
 
 ## Show a device's status
 
+You can also [edit a model's links in **Devices**](devices.md#link-a-model-already-on-the-plan).
+Both steps use the same settings, including the readings of an electric car.
+For a camera, video doorbell or smart lock, set the status in **Furniture**. These models have no dashboard marker.
+
 Under **Smart home**, place a model and choose its **Status entity**. For example, link a battery percentage
 to **Home battery**, a charging switch to **EV charger**, or an operating signal to **Heat pump**. The indicator
 fills to a percentage. A positive number or an active state lights the full strip. Off, unknown and unavailable
@@ -51,6 +55,43 @@ direction it faces on a **Lawn** with room ahead; parked by the lawn's edge or b
 away from it if it faces the lawn. The animation illustrates activity. Its position on the plan stays fixed and is independent
 of GPS. These indicators are read-only and show on the current floor. A camera or tablet model does not stream
 video or mirror a dashboard. Use the dashboard's own controls for that.
+
+In **Preview** or on the [dashboard](dashboard.md#check-devices-on-the-model), tap a linked model's marker
+to read its status. If the room marker shows a count, choose the model from the list. A status marker appears
+only when the model is inside a room on the floor shown. An outdoor unit placed beyond the room walls
+can still show activity on the model itself.
+
+## Link an electric car
+
+In **Furniture**, open **Garage & outdoor** and place a **Sedan**, **SUV** or **Pickup**. Select the car to
+choose its **Color**. Changing **Type** gives the car the new body's standard dimensions and keeps its links.
+When you open an older plan, the sedan and SUV use the new designs. Each car keeps its position, rotation,
+dimensions and paint. A car without a body type uses the sedan. It stays parked until you link a tracker.
+
+Open **Electric car** in the same panel.
+Use **Item name** to give it a short, distinct name. With several cars the [dashboard](dashboard.md#check-an-electric-car)
+uses these names, then the trackers’ names, then numbered labels. The numbers stay with the cars when the view turns
+or one drives away.
+For a driveway or a carport on the plot, use [the garden](roof.md#draw-the-plot) instead. Each car has its own
+links. Start with just the battery if you like. Choose **None** to clear a link.
+
+| Field | What to choose in Home Assistant |
+| --- | --- |
+| **Car at home** | A `device_tracker` (`home` or away, including another zone) or a `binary_sensor` that is on while the car is parked at home. |
+| **Battery level** | A sensor reporting 0–100 percent. |
+| **Charging status** | A binary sensor or switch that is on during charging, or a sensor reporting `charging`. |
+| **Charging power** | A power sensor in W or kW. Without a status link, positive power means charging. |
+| **Time to full** | A duration sensor in seconds, minutes or hours. |
+| **Driving range** | A distance sensor in km, mi or m. |
+| **Charging switch** | The `switch` that starts and stops charging. This is the only link that enables commands. |
+
+A sensor without a unit is read as percent, watts, minutes or kilometres respectively. Choose the car's own
+charging power. A charger enabled by a switch may still be idle. Link **Charging status** separately if the
+charger draws power while idle.
+
+In **Preview** and on the [dashboard](dashboard.md#check-an-electric-car), a car away from home disappears.
+An unavailable tracker leaves it parked. You can always select the parking spot in the editor. The links are saved
+as `vehicle` on the car. Removing every link leaves a parked car with no readings.
 
 ## Furnish the garden
 

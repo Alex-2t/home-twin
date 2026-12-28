@@ -635,14 +635,8 @@ function railPane(f: RailFrame, h: number, ceiling: number): GlassRail {
     top: Math.min(h, ceiling),
   };
 }
-function buildRaw(
-  rooms: Room[],
-  openings: WallOpening[],
-  {outer = OUTER, height = WALL.height}: {outer?: number; height?: number} = {},
-): Omit<WallPlan, 'step'> {
-  // room.solid is a shaft, column or boxing: not cut out of the walls, it stays a solid mass at full height
-  const insetRooms = rooms.filter(r => !r.solid).map(r => poly(offset(r.polygon, -WALL.inner)));
-  const footprint = unionAll(
+export function wallFootprint(rooms: Room[], outer = OUTER): MultiPolygon {
+  return unionAll(
     rooms.map(r =>
       poly(
         offsetVar(
@@ -652,6 +646,16 @@ function buildRaw(
       ),
     ),
   );
+}
+
+function buildRaw(
+  rooms: Room[],
+  openings: WallOpening[],
+  {outer = OUTER, height = WALL.height}: {outer?: number; height?: number} = {},
+): Omit<WallPlan, 'step'> {
+  // room.solid is a shaft, column or boxing: not cut out of the walls, it stays a solid mass at full height
+  const insetRooms = rooms.filter(r => !r.solid).map(r => poly(offset(r.polygon, -WALL.inner)));
+  const footprint = wallFootprint(rooms, outer);
   let walls = pc.difference(footprint, ...insetRooms);
   const cuts = rooms
     .flatMap(r => (r.wt || []).map((t, i) => (t === 0 ? openCut(rooms, r, i, outer) : null)))

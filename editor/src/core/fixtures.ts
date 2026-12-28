@@ -1,9 +1,10 @@
+import {roomCeiling} from './buildings.ts';
 // What kind of light it is (the lamp's form) and where it goes by default. The form determines the rest: points or lines,
 // height, where it shines in 3D. An HA light is one entity; it can have many points (spots on one relay) or pieces
 // (a strip along three walls). No three.js, covered by tests.
 import {t} from '../i18n/i18n.ts';
 import pc from 'polygon-clipping';
-import {WALL, ceilingOf, pointIn, area, offset, segDist, openingCoords, poly} from './geometry.ts';
+import {WALL, pointIn, area, offset, segDist, openingCoords, poly} from './geometry.ts';
 import {openSpans} from './open-plan.ts';
 import {zoneParts} from './plan.ts';
 import {axes, footRects} from './layout.ts';
@@ -946,7 +947,7 @@ function stripPlace(plan: LightPlan, L: PlanLight, cell: LampCell, guess = true)
     L.segments = fs.segments;
   } else {
     if (isFurnStrip(L.opt)) L.opt = FURN_STRIP[L.opt].back;
-    const ceiling = ceilingOf(plan);
+    const ceiling = roomCeiling(plan, cell.room.id);
     L.h = stripHeight(L.opt, ceiling) ?? stripHeight('top', ceiling);
     L.segments = stripLayout(plan, cell, L.opt, L.name);
   }
@@ -1231,7 +1232,7 @@ function mirrorSpot(plan: LightPlan, cell: LampCell): {p: Point; h: number} | nu
   const hung = f.model === 'wallMirror' || f.model === 'mirrorCabinet';
   return {
     p: [f.x - (fz[0] * f.d) / 2, f.y - (fz[1] * f.d) / 2],
-    h: R3(Math.min(2.35, ceilingOf(plan) - 0.15, hung ? zOf(f) + f.h + 0.08 : 1.95)),
+    h: R3(Math.min(2.35, roomCeiling(plan, cell.room.id) - 0.15, hung ? zOf(f) + f.h + 0.08 : 1.95)),
   };
 }
 // Floor lamp by a sofa or armchair: to the side, closer to the back, in a free spot inside the cell. No such furniture: null.
@@ -1334,7 +1335,7 @@ export function placeForm(
   const P = cell.poly;
   const F = freeCeiling(plan, cell);
   const tb = tableOf(plan, cell);
-  const heights = lightHeights(ceilingOf(plan));
+  const heights = lightHeights(roomCeiling(plan, cell.room.id));
   L.points = [];
   L.segments = [];
   L.form = form;
@@ -1420,7 +1421,7 @@ export function relayout(plan: LightPlan, L: PlanLight, cell: LampCell, was?: st
   else if (f === 'strip' && (isFurnStrip(L.opt) || isFurnStrip(was)))
     stripPlace(plan, L, cell, false); // onto furniture or from furniture back to the wall: place again
   else if (f === 'strip') {
-    L.h = stripHeight(L.opt, ceilingOf(plan)) ?? L.h; // floor strip: breaks at doors; ceiling strip: continuous above a door
+    L.h = stripHeight(L.opt, roomCeiling(plan, cell.room.id)) ?? L.h; // floor strip: breaks at doors; ceiling strip: continuous above a door
     // runs follow the previous kind (at the floor doors do not split the strip), segments the new one
     const was = stripContour(plan, cell, L.opt === 'floor' ? 'top' : 'floor');
     const K = stripContour(plan, cell, L.opt);

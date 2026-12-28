@@ -1,4 +1,8 @@
 {
+ "0.11.0": [
+  "En «Entorno», selecciona un edificio para cambiar el tejado, el color de la fachada o la altura de las paredes de la última planta. Vincula modelos del plano en «Dispositivos». Toca un marcador en el panel para ver el estado de un equipo, como la batería doméstica.",
+  "Aparca el turismo o SUV renovados o la nueva camioneta en el garaje o la entrada. Los coches del plano conservan color y tamaño. Conecta el sensor de batería y el interruptor para ver y controlar la carga desde el panel. Un localizador puede ocultar el coche cuando está fuera."
+ ],
  "0.10.4": [
   "Elige la altura y los pilares de piedra de cada lado de la valla. Los cambios en la parcela se guardan automáticamente. Mientras esté abierta, deshacer y rehacer solo afectan a la parcela. Los avisos te ayudan a corregir errores de colocación.",
   "Ya puedes colocar luces de fachada en la planta baja de una casa de varias plantas. Si divides una terraza con «Sin pared», la cubierta plana o a un agua de una parte termina en la línea divisoria."

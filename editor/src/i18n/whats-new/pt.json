@@ -1,4 +1,8 @@
 {
+ "0.11.0": [
+  "Em “Ambiente”, selecione um prédio para ajustar o telhado, a cor da fachada e a altura das paredes do último andar. Vincule modelos da planta em “Dispositivos”. Toque em um marcador no painel para ver, por exemplo, o estado da bateria da casa.",
+  "Estacione o carro de passeio ou o SUV renovados ou a nova picape na garagem ou na entrada. Os carros da planta mantêm a cor e as dimensões. Vincule o sensor da bateria e o interruptor para acompanhar e controlar a recarga no painel. Um rastreador pode ocultar o carro quando ele sair."
+ ],
  "0.10.4": [
   "Escolha a altura e os pilares de pedra de cada lado da cerca. As alterações no terreno são salvas automaticamente. Enquanto estiver aberto, desfazer e refazer só afetam o terreno. Mensagens mais claras ajudam a corrigir erros de posicionamento.",
   "Agora é possível instalar luzes na fachada do térreo de uma casa com vários andares. Se você dividir um terraço com “Sem parede”, o telhado plano ou de uma água sobre uma das partes termina na linha de divisão."

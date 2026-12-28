@@ -3,6 +3,8 @@ import {area, segDist, dist2, pointIn, ceilingOf, STOREY_SLAB} from './geometry.
 import {shownStorey, storeysOf, storeyAsPlan} from './storeys.ts';
 import {landscaping} from './accessories.ts';
 import {byId} from './catalog.ts';
+import {variantSize} from './catalog-cards.ts';
+import {vehiclePower, validVehicle} from './vehicle.ts';
 import {livePower} from './live-places.ts';
 import {checkItem} from './parts.ts';
 import {smartState, validSignal} from './smart-state.ts';
@@ -84,7 +86,7 @@ export const gardenGroups = {
     'logRack',
     'fireBowl',
   ],
-  structures: ['gazebo', 'pergola', 'carport', 'garage', 'path'],
+  structures: ['gazebo', 'pergola', 'carport', 'car', 'garage', 'path'],
 };
 export type GardenGroup = keyof typeof gardenGroups;
 export const yardModels = new Map(
@@ -101,10 +103,15 @@ export type PlantModel = Pick<CatalogEntry, 'name' | 'w' | 'd' | 'h' | 'round'> 
   Partial<Pick<CatalogEntry, 'color'>>;
 
 /** What a thing on the plot is, wherever it stands. */
-export type PlantKind = Pick<YardPlant, 'model' | 'parts' | 'name' | 'entity'>;
+export type PlantKind = Pick<YardPlant, 'model' | 'parts' | 'name' | 'entity' | 'v' | 'color'>;
 
 /** The model of a thing on the plot: the catalog's, or the user's own; undefined: one this editor does not know. */
 export function plantModel(plant: PlantKind): PlantModel | undefined {
+  if (plant.model === 'car') {
+    const car = yardModels.get('car')!;
+    const color = plant.color && car.colors?.includes(plant.color) ? plant.color : car.color;
+    return {name: car.name, ...variantSize(car, plant.v), color};
+  }
   if (plant.model !== OWN_MODEL) return yardModels.get(plant.model);
   if (!plant.parts) return undefined;
   const {w, d, h} = plant.parts;
@@ -135,8 +142,12 @@ export function yardItems(plan: Plan, read: YardReader): Item3d[] {
         d: model.d * plant.scale,
         h: model.h * plant.scale,
         color: model.color,
+        ...(plant.model === 'car' && plant.v ? {v: plant.v} : {}),
         ...(plant.model === OWN_MODEL ? {parts: plant.parts} : {}),
         ...(plant.model === 'fountain' && plant.entity ? {power: smartState(read(plant.entity))} : {}),
+        ...(plant.model === 'car' && plant.vehicle
+          ? {vehicle: plant.vehicle, power: vehiclePower(plant.vehicle, read)}
+          : {}),
         ...ownPower(plant, read),
       },
     ];
@@ -478,6 +489,9 @@ export function yardIssue(value: unknown): YardIssue | null {
       !numberIn(plant.scale, ...THING_SCALE) ||
       !numberIn(plant.rotation, ...THING_TURN_DEGREES) ||
       (plant.model === OWN_MODEL && checkItem(plant.parts).length > 0) ||
+      (plant.v !== undefined && !name(plant.v)) ||
+      (plant.color !== undefined && !name(plant.color)) ||
+      (plant.vehicle !== undefined && !validVehicle(plant.vehicle)) ||
       (plant.name !== undefined && typeof plant.name !== 'string') ||
       (plant.entity !== undefined &&
         (!validSignal(plant.entity) || (plant.model !== OWN_MODEL && !plant.entity.startsWith('switch.'))))

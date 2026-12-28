@@ -1,4 +1,5 @@
 import {drawThumbnails} from '../core/furniture3d.ts';
+import {CAR_COLORS} from '../core/catalog.ts';
 import type {GardenGroup} from '../core/yard.ts';
 import {fences, gates, surfaces, gardenGroups, plantModel, yardModels} from '../core/yard.ts';
 import {customKey, inGardenGroup} from '../core/custom-models.ts';
@@ -208,6 +209,23 @@ export function gardenDrawing(item: YardPlant, index: number, unit: number, stro
           : '#ae8055';
   const radius = item.model === 'roundPool' ? width / 2 : Math.min(width, depth) * 0.09;
   let shape = `<rect x="${-width / 2}" y="${-depth / 2}" width="${width}" height="${depth}" rx="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="${unit * 2}"/>`;
+  if (item.model === 'car') {
+    const paint = '#' + CAR_COLORS[entry?.color ?? 'navy'][1].toString(16).padStart(6, '0');
+    const cabin =
+      item.v === 'pickup'
+        ? `<rect x="-.4" y="-.45" width=".8" height=".29" fill="#252b33"/>
+         <path d="M-.38 -.11H.38L.42 .26H-.42Z" fill="#152c43"/>
+         <rect x="-.36" y="-.075" width=".72" height=".22" rx=".04" fill="${paint}"/>`
+        : `<path d="M-.38 -.29H.38L.42 .26H-.42Z" fill="#152c43"/>
+         <rect x="-.35" y="-.18" width=".7" height=".33" rx=".06" fill="#6087aa"/>`;
+    return (
+      frame +
+      `<g transform="scale(${width} ${depth})" stroke="${stroke}" stroke-width="0.025">
+      <rect x="-.5" y="-.5" width="1" height="1" rx=".18" ry=".1" fill="${paint}"/>
+      ${cabin}
+      <path d="M-.36 .45h.17m.38 0h.17" stroke="white" stroke-width=".04"/></g></g>`
+    );
+  }
   if (water) {
     shape += `<rect x="${-width * 0.445}" y="${-depth * 0.43}" width="${width * 0.89}" height="${depth * 0.86}" rx="${radius}" fill="none" stroke="#d1f9ff" stroke-width="${unit * 1.5}"/>`;
   } else if (roof) {

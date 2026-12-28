@@ -1,3 +1,4 @@
+import {buildingsOf, localWalls} from './buildings.ts';
 // The floor plan and operations on it. The plan is plain JSON (D-005), stored by the editor and then by the HA integration.
 // Rooms: an outline of [x,y] in meters (x is east, y is north). Walls are not stored: geometry.ts builds them from the outlines.
 import {STOREY_PARTS, shownStorey} from './storeys.ts';
@@ -169,9 +170,23 @@ export function addRoom(plan: Pick<Plan, 'rooms'>, polygon: Outline, name?: stri
   return room;
 }
 export function removeRoom(
-  plan: Pick<Plan, 'rooms' | 'openings'> & Partial<Pick<Plan, 'devices'>>,
+  plan: Pick<Plan, 'rooms' | 'openings' | 'storey' | 'storeys' | 'wall' | 'buildings'> &
+    Partial<Pick<Plan, 'devices'>>,
   id: string,
 ): void {
+  // Keep a building's settings with a surviving room. A future room may reuse the removed id.
+  const floor = shownStorey(plan).id;
+  const anchor = plan.buildings?.find(entry => entry.floor === floor && entry.room === id);
+  if (anchor) {
+    const building = buildingsOf(plan).find(b => b.settings === anchor);
+    const replacement =
+      building &&
+      [...building.rooms].flatMap(([level, rooms]) =>
+        rooms.filter(room => level !== floor || room.id !== id).map(room => ({floor: level, room: room.id})),
+      )[0];
+    if (replacement) Object.assign(anchor, replacement);
+    else plan.buildings = plan.buildings?.filter(entry => entry !== anchor);
+  }
   plan.rooms = plan.rooms.filter(r => r.id !== id);
   plan.openings = plan.openings.filter(o => o.at.room !== id);
   if (plan.devices) plan.devices = plan.devices.filter(record => record.floorRoom !== id);
@@ -1283,7 +1298,7 @@ interface MergeSource {
 // Merge two rooms across a shared wall (info is the wallInfo of an interior wall): one room without that wall; the name and area come from the larger one.
 // A door in the removed wall disappears; lights and furniture stay in place.
 export function mergeRooms(
-  plan: Pick<Plan, 'rooms' | 'openings' | 'lights'>,
+  plan: Pick<Plan, 'rooms' | 'openings' | 'lights' | 'buildings' | 'storey'>,
   info: WallInfo,
   stays?: Room,
 ): Room | null {
@@ -1397,6 +1412,8 @@ export function mergeRooms(
   if (keep.rail && (A.railGlass || B.railGlass)) keep.railGlass = true;
   else delete keep.railGlass;
   plan.rooms = plan.rooms.filter(r => r !== gone);
+  for (const entry of plan.buildings ?? [])
+    if (entry.floor === shownStorey(plan).id && entry.room === gone.id) entry.room = keep.id;
   // first by where each stood in the old rooms, under the old ids: a window of the room that goes would else be looked up on the
   // staying room's side of the same number, and jump to another wall
   reattachOpenings(plan, before);
@@ -1756,7 +1773,7 @@ export function addOpening(
     kind,
     at: {room: room.id, edge: i, s0: +(c - w / 2).toFixed(3), s1: +(c + w / 2).toFixed(3), d: 0},
     bottom: OPENING[kind].bottom,
-    top: openingTop(plan, kind),
+    top: openingTop(localWalls(plan, room.id), kind),
   };
   if (kind === 'door') o.swing = c - lo <= hi - c ? 0 : 1; // hinges at the nearer corner, the leaf opens into the room on the side that was clicked
   plan.openings.push(o);

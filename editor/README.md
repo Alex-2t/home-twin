@@ -24,6 +24,23 @@ The JSON contains the plan, including light drafts, but not the underlay image. 
 
 A plan that arrives without that check (from Home Assistant, the history, the browser's save, an older or newer editor) is mended on load by the same rules (`src/core/plan-mend.ts`): an entry that cannot mean anything is left out, a field that is not one goes back to its default, and a value that is well formed but unknown here is kept and drawn plainly — an unknown furniture model as a box of its size, flagged in its panel (D-095). `demo/odd-plans.ts` holds a plan with one odd value of each kind; `src/core/odd-plans.test.ts` checks them on every typical home.
 
+## Markers on the 3D plan
+
+For a new dashboard device, supply a `SceneMarker` to the shared pass in `src/editor/look.ts`.
+Use a stable key from the plan, a model position and height, an icon for the device type, a full accessible
+label and an action. Give it a `callout` as in
+`src/editor/vehicle-panel.ts` or `src/editor/status-panel.ts`. Show a value and an optional activity icon. Put secondary readings and
+controls in the device dialog. Give similar devices distinct names before filtering out absent ones.
+
+`src/editor/scene-markers.ts` projects the markers for both Preview and the card. A leader ends on a visible
+surface of the item. If another object blocks all sample points, use the area label. Callouts in the same
+room can group across device types. A mixed group shows the device count, and each row keeps its own icon,
+reading and action. Both a single marker and a row in a group open the device dialog without moving the
+camera or operating the device.
+Keep placement rules in `src/core/marker-layout.ts`, appearance in the scene marker section of
+`src/look/card.css` and the touch target at least 44 CSS pixels across. Check a close view, an obstructed
+view, two devices together and a phone in portrait.
+
 ## What is where
 ```
 src/main.ts          standalone app: demo HA data and the demo homes (build.ts puts them into src/gen/), plan in the browser
