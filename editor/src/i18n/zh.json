@@ -2998,5 +2998,8 @@
   "Settings: {0}": "设置：{0}",
   "Buy it once, and all pro features are free for you for good.": "只需购买一次，所有专业功能对您永久免费。",
   "All pro features free for good, also after the package ends": "所有专业功能永久免费，套餐结束后也一样",
-  "What a press on the dashboard does": "点按仪表板时的效果"
+  "What a press on the dashboard does": "点按仪表板时的效果",
+  "Restore previous version": "恢复上一版本",
+  "The model has changed. Check it before trying again.": "模型已更改。请先检查模型，然后重试。",
+  "We could not verify the change. Your model stayed as it was.": "无法确认修改是否符合要求。模型保持不变。"
 }

@@ -2920,5 +2920,8 @@
   "Settings: {0}": "Indstillinger: {0}",
   "Buy it once, and all pro features are free for you for good.": "Køb den én gang, så er alle pro-funktioner gratis for dig for altid.",
   "All pro features free for good, also after the package ends": "Alle pro-funktioner gratis for altid, også når pakken slutter",
-  "What a press on the dashboard does": "Hvad et tryk på betjeningspanelet gør"
+  "What a press on the dashboard does": "Hvad et tryk på betjeningspanelet gør",
+  "Restore previous version": "Gendan den forrige version",
+  "The model has changed. Check it before trying again.": "Modellen er ændret. Tjek den, før du prøver igen.",
+  "We could not verify the change. Your model stayed as it was.": "Vi kunne ikke bekræfte ændringen. Din model er uændret."
 }

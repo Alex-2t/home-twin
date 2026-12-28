@@ -2998,5 +2998,8 @@
   "Settings: {0}": "Réglages : {0}",
   "Buy it once, and all pro features are free for you for good.": "Achetez-le une fois : toutes les fonctions pro sont gratuites pour vous, pour toujours.",
   "All pro features free for good, also after the package ends": "Toutes les fonctions pro gratuites pour toujours, même après la fin du forfait",
-  "What a press on the dashboard does": "Ce que fait un appui sur le tableau de bord"
+  "What a press on the dashboard does": "Ce que fait un appui sur le tableau de bord",
+  "Restore previous version": "Rétablir la version précédente",
+  "The model has changed. Check it before trying again.": "Le modèle a changé. Vérifiez-le avant de réessayer.",
+  "We could not verify the change. Your model stayed as it was.": "Nous n’avons pas pu vérifier la modification. Votre modèle reste inchangé."
 }

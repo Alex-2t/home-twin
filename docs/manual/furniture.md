@@ -186,8 +186,13 @@ To see a model in 3D, click the pen on its card. There you can:
 
 - **Rename it:** change **Name**.
 - **Change it:** under **Not quite right?** write what to change, for example "the ropes are black, the seat is lower",
-  and click **Redraw**. This takes a share of a package, also for a model made free. The photos are kept for 30 days after you last worked
-  on the model; after that it cannot be redrawn.
+  and click **Redraw**. Your instructions take priority over the photos. A later request can change an earlier one.
+  A redraw takes a share of a package, even for a model made free. If the check cannot verify the change, your
+  saved model stays as it was. Only clicking **Redraw** again starts another attempt.
+  Photos are kept for 30 days after you last worked on the model. After that it cannot be redrawn.
+- **Restore previous version** switches between the last two saved drawings, even after the photos expire.
+  The button appears once the service has saved a previous drawing. Restoring one uses no AI and takes nothing
+  from your package.
 - **Delete it:** click **Delete**, then **Delete for good**.
 
 What already stands in a plan stays as it is when you change or delete the model. To have the new look there, place the

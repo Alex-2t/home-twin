@@ -7,6 +7,7 @@
 //   POST   <api>/api/models              ← a form: request (JSON ModelRequest) and 1 to 6 photos (photo) → the model
 //   POST   <api>/api/models/<id>         ← {name} → the model
 //   POST   <api>/api/models/<id>/again   ← {text, shows}: what to change, in the user's words → the model
+//   POST   <api>/api/models/<id>/restore ← {token}: switch to the previous drawing → the model
 //   DELETE <api>/api/models/<id>
 //   GET    <api>/api/models/<id>/photo   its first photo; 404 once the photos are deleted
 // What a model shows of the home (live-signal.ts): the service is told what kind of numbers it is drawn for, never which
@@ -74,6 +75,7 @@ export interface CustomModels {
    * an entity is linked to it.
    */
   again(id: string, words: string, shows?: SignalProfile | null): Promise<void>;
+  restore(id: string, token: string): Promise<void>;
   remove(id: string): Promise<void>;
   photoUrl(id: string): string;
   /** The tile's picture; undefined while it is being drawn: it goes into every img[data-custom-picture=<id>] on the page. */
@@ -250,6 +252,9 @@ function customModels({api, inHa}: {api: string; inHa: boolean}, home: SignalHom
     },
     async again(id, words, shows) {
       put(await post(urlOf(id, '/again'), {text: words, ...(shows ? {shows} : {})}));
+    },
+    async restore(id, token) {
+      put(await post(urlOf(id, '/restore'), {token}));
     },
     async remove(id) {
       await call(urlOf(id), {method: 'DELETE'});

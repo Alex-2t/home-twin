@@ -125,6 +125,7 @@ function whyNot(error: unknown): string {
   if (code === 'TOO_BIG') return t('The photos are too big. Send fewer.');
   if (code === 'TOO_MANY') return t('Too many at once: wait for the ones being drawn, or delete some.');
   if (code === 'PHOTOS_GONE') return t('The photos are no longer kept, so it cannot be redrawn.');
+  if (code === 'MODEL_CHANGED') return t('The model has changed. Check it before trying again.');
   return refusalText(error);
 }
 
@@ -326,6 +327,7 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
     } catch (error) {
       errorText = whyNot(error);
       if (isSignedOut(error)) account = null;
+      if (error instanceof AccountError && error.code === 'MODEL_CHANGED') await models.refresh();
       // the package, or the free one, was used up meanwhile: the foot says so by itself, and its button offers another
       if (error instanceof AccountError && error.code === 'BALANCE_EMPTY') {
         errorText = '';
@@ -584,6 +586,8 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
     }
     if (model.state !== 'failed') return '';
     let why = t('Sorry, something went wrong on our side');
+    if (model.error === 'UNCONFIRMED' && model.parts)
+      why = t('We could not verify the change. Your model stayed as it was.');
     if (model.error === 'UNCLEAR')
       why = model.parts
         ? t('Could not change it. Say it in other words.')
@@ -636,6 +640,14 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
       if (!making) drawModelSignal(model);
     }
     if (model.parts && !making) {
+      const token = model.restoreToken;
+      if (token) {
+        const restore = el<HTMLButtonElement>(
+          `<button type="button" class="soft">${icon('undo', 14)}<span>${esc(t('Restore previous version'))}</span></button>`,
+        );
+        restore.onclick = () => void work(() => models.restore(model.id, token));
+        body.append(restore);
+      }
       if (model.photos) body.append(wishField(model));
       else
         body.append(
@@ -884,6 +896,7 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
       model.error,
       model.paused,
       model.photos,
+      model.restoreToken,
       model.name,
       partsKey(model.parts),
       models.free(model.place),

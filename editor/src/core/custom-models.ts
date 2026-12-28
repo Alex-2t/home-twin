@@ -16,7 +16,7 @@ const STATES = ['waiting', 'making', 'ready', 'failed'] as const;
 export type CustomModelState = (typeof STATES)[number];
 
 /** Why a model was not drawn: the photos do not show one thing plainly, or something went wrong on our side. */
-export type CustomModelError = 'UNCLEAR' | 'FAILED';
+export type CustomModelError = 'UNCLEAR' | 'FAILED' | 'UNCONFIRMED';
 
 /** Where a model was asked for: the furniture catalog, or the plot's garden. */
 export type ModelSpot = 'home' | 'garden';
@@ -44,6 +44,8 @@ export interface CustomModel {
   lift: number;
   /** It was drawn, or tried, as the account's free one. */
   free: boolean;
+  /** Only the version offered with this drawing can be restored, even with two browsers open. */
+  restoreToken: string | null;
 }
 
 /** The key of a model's tile: apart from the catalog's own keys. */
@@ -62,18 +64,26 @@ function customModelFrom(value: unknown): CustomModel | null {
   // parts this editor cannot draw are as good as none: the tile must not put a box into the plan
   const parts = checkItem(fields.parts).length ? null : (fields.parts as PartsItem);
   const drawn = state !== 'ready' || !!parts;
+  const error = fields.error === 'UNCLEAR' || fields.error === 'UNCONFIRMED' ? fields.error : 'FAILED';
   return {
     id,
     name,
     place: fields.place === 'garden' ? 'garden' : 'home',
     group: typeof fields.group === 'string' ? fields.group : '',
     state: drawn ? state : 'failed',
-    error: state === 'failed' || !drawn ? (fields.error === 'UNCLEAR' ? 'UNCLEAR' : 'FAILED') : null,
+    error: state === 'failed' || !drawn ? error : null,
     paused: fields.paused === 'balance',
     photos: fields.photos === true,
     parts,
     lift: typeof lift === 'number' && lift > 0 && lift <= MOST_LIFT_METRES ? lift : 0,
     free: fields.free === true,
+    restoreToken:
+      parts &&
+      (state === 'ready' || state === 'failed') &&
+      typeof fields.restoreToken === 'string' &&
+      fields.restoreToken.trim()
+        ? fields.restoreToken
+        : null,
   };
 }
 

@@ -73,6 +73,18 @@ test('a model whose change failed keeps the one before', () => {
   assert.ok(isBeingMade(modelOf({state: 'making', parts: null})));
 });
 
+test('only a saved model offers a return to the previous drawing, even after its photos expire', () => {
+  const saved = {restoreToken: 'v1', photos: false};
+  assert.equal(modelOf(saved).restoreToken, 'v1');
+  const kept = modelOf({...saved, state: 'failed', error: 'UNCONFIRMED'});
+  assert.equal(kept.error, 'UNCONFIRMED');
+  assert.deepEqual(kept.parts, lamp);
+  assert.equal(kept.restoreToken, 'v1');
+  for (const state of ['waiting', 'making']) assert.equal(modelOf({...saved, state}).restoreToken, null);
+  for (const restoreToken of [undefined, 1, ' ']) assert.equal(modelOf({restoreToken}).restoreToken, null);
+  assert.equal(modelOf({...saved, parts: null}).restoreToken, null);
+});
+
 test('the garden shows a model in the group it was made in, one made for a room under Leisure', () => {
   const grill = modelOf({place: 'garden', group: 'kitchen'});
   assert.ok(inGardenGroup(grill, 'kitchen'));

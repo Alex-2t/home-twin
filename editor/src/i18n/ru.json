@@ -2998,5 +2998,8 @@
   "Settings: {0}": "Настройки: {0}",
   "Buy it once, and all pro features are free for you for good.": "Купите его один раз, и все про-функции будут для вас бесплатны навсегда.",
   "All pro features free for good, also after the package ends": "Все про-функции бесплатны навсегда, даже когда пакет закончится",
-  "What a press on the dashboard does": "Что делает нажатие на дашборде"
+  "What a press on the dashboard does": "Что делает нажатие на дашборде",
+  "Restore previous version": "Вернуть предыдущую версию",
+  "The model has changed. Check it before trying again.": "Модель изменилась. Проверьте её перед повторной попыткой.",
+  "We could not verify the change. Your model stayed as it was.": "Не удалось проверить правку. Модель осталась без изменений."
 }

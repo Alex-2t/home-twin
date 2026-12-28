@@ -2998,5 +2998,8 @@
   "Settings: {0}": "Instellingen: {0}",
   "Buy it once, and all pro features are free for you for good.": "Koop het één keer en alle pro-functies zijn voor altijd gratis voor jou.",
   "All pro features free for good, also after the package ends": "Alle pro-functies voor altijd gratis, ook als het pakket afloopt",
-  "What a press on the dashboard does": "Wat een tik op het dashboard doet"
+  "What a press on the dashboard does": "Wat een tik op het dashboard doet",
+  "Restore previous version": "Vorige versie herstellen",
+  "The model has changed. Check it before trying again.": "Het model is gewijzigd. Controleer het voordat je het opnieuw probeert.",
+  "We could not verify the change. Your model stayed as it was.": "We konden de wijziging niet controleren. Je model is ongewijzigd."
 }

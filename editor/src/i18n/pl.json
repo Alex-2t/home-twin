@@ -2998,5 +2998,8 @@
   "Settings: {0}": "Ustawienia: {0}",
   "Buy it once, and all pro features are free for you for good.": "Kup go raz, a wszystkie funkcje pro będą dla ciebie darmowe na zawsze.",
   "All pro features free for good, also after the package ends": "Wszystkie funkcje pro za darmo na zawsze, także gdy pakiet się skończy",
-  "What a press on the dashboard does": "Co robi naciśnięcie na panelu"
+  "What a press on the dashboard does": "Co robi naciśnięcie na panelu",
+  "Restore previous version": "Przywróć poprzednią wersję",
+  "The model has changed. Check it before trying again.": "Model się zmienił. Sprawdź go przed kolejną próbą.",
+  "We could not verify the change. Your model stayed as it was.": "Nie udało się zweryfikować zmiany. Model pozostał bez zmian."
 }
