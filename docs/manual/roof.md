@@ -37,6 +37,10 @@ The moon button toggles **Night preview** without changing the dashboard setting
 2. For an irregular plot, choose **Edit outline**. Drag individual corners and sides, select a side and use
    **Add corner** to split it in the middle, or select a corner and choose **Remove corner**.
    Before adding gates, you can also use **Redraw**. Tap out the corners and press **Done**.
+   Redrawing gives every new side the fence style, height and stone post setting of the selected side.
+   The first side is selected when you start editing the outline. Tapping or dragging a corner selects the
+   side that starts there. To keep different settings on each side, move the existing corners or use
+   **Add corner** instead of redrawing.
    For a custom outline the two sizes measure its full span. Changing them keeps the extra corners.
    For a four-sided outline, **Make rectangular** straightens the sides to the full width and length.
 3. In **Fence**, choose **All sides** to set one style around the plot, or tap one side on the plan
