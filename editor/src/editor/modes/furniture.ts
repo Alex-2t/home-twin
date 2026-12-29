@@ -1470,6 +1470,17 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     }
     return box;
   };
+  // Kitchen materials flow continuously in catalogue order. Keep Auto with the last word even if the label wraps.
+  function kitchenMaterials(line: HTMLElement, auto: HTMLElement, swatches: HTMLElement[]): void {
+    const label = line.querySelector('small')!;
+    const text = label.textContent;
+    const split = text.lastIndexOf(' ') + 1;
+    const tail = document.createElement('span');
+    auto.setAttribute('aria-label', text + ' ' + auto.textContent);
+    tail.append(text.slice(split), auto);
+    label.replaceChildren(text.slice(0, split), tail);
+    line.append(...swatches);
+  }
   function materialLine(f: FurnitureItem, c: CatalogEntry): HTMLElement {
     const line = el(`<div class="line opts mats"><small>${t('Material')}</small></div>`);
     const own = isSurface(f.tex) ? f.tex : null;
@@ -1481,7 +1492,6 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       delete f.tex;
       ed.commit();
     };
-    line.append(auto);
     const tint = cssHex(hexOf(f.color || c.color));
     const swatchOf = (key: string): HTMLElement => {
       const swatch = materialSwatch(key, tint, key === own);
@@ -1493,7 +1503,9 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       };
       return swatch;
     };
-    line.append(swatchRows(materialRows(c), swatchOf));
+    const rows = materialRows(c);
+    if (c.fronts === 'kitchen') kitchenMaterials(line, auto, rows.flat(2).map(swatchOf));
+    else line.append(auto, swatchRows(rows, swatchOf));
     return line;
   }
   // the fronts' style: one for the group in this room, as a kitchen's worktop — every kitchen unit there gets it (every
@@ -1564,14 +1576,13 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     };
     const auto = el(`<button class="chip ${own ? '' : 'on'}">${t('Auto|material')}</button>`);
     auto.onclick = () => own && setTex(null);
-    line.append(auto);
     const tint = isHex(f.top) ? f.top : cssHex(TOPS[isWorktop(f.top) ? f.top : 'stone'][1]);
     const swatchOf = (key: string): HTMLElement => {
       const swatch = materialSwatch(key, own ? tint : surfaceOwnColor(key), key === own);
       swatch.onclick = () => key !== own && setTex(key);
       return swatch;
     };
-    line.append(swatchRows([[surfacesOfKind('stone')], [surfacesOfKind('wood')]], swatchOf));
+    kitchenMaterials(line, auto, [...surfacesOfKind('stone'), ...surfacesOfKind('wood')].map(swatchOf));
     return line;
   }
   // A pattern of the item's two colors (a rug's tiles, stripes, patches…) as chips, its own look first as "Plain"; a pattern the
@@ -1655,7 +1666,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
   // The panel's lines of choices under its first line share one column of labels ("Colour", "Material", "Worktop"…), each
   // label beside the first row of its choices; a line of choices without a label (variants, patterns) starts at the choices.
   // The exact size and a warning keep their own full lines.
-  function labelColumn(lines: HTMLElement[]): HTMLElement[] {
+  function labelColumn(lines: HTMLElement[], kitchen: boolean): HTMLElement[] {
     const [head, ...rest] = lines;
     const out: HTMLElement[] = [head];
     let props: HTMLElement | null = null;
@@ -1668,6 +1679,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       }
       if (!props) {
         props = el(`<div class="props"></div>`);
+        if (kitchen) props.classList.add('kitchen');
         out.push(props);
       }
       const first = line.firstElementChild;
@@ -1677,6 +1689,9 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       value.append(...[...line.childNodes].filter(n => n !== label));
       line.classList.add('prop');
       line.replaceChildren(label, value);
+      if (kitchen)
+        for (const button of line.querySelectorAll('button.sw, button.chip'))
+          button.setAttribute('aria-pressed', String(button.classList.contains('on')));
       props.append(line);
     }
     return out;
@@ -1771,7 +1786,6 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     // the item's colour on a line of its own, the material right under it: each swatch of the material is drawn in that colour
     if (c.kind === 'gen' && c.color) {
       const colour = el(`<div class="line opts"><small>${t('Color')}</small></div>`);
-      if (c.fronts === 'kitchen') colour.classList.add('wrap-swatches');
       colour.append(...swatches(f, c, 'color'));
       lines.push(colour);
     }
@@ -1977,7 +1991,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     const entity = entityOfItem(plan(), f);
     if (entity) line.append(pressGear(ed, {room: roomAt(plan(), [f.x, f.y])?.id ?? null, device: entity}));
     line.append(del);
-    ed.showCtx(labelColumn(lines));
+    ed.showCtx(labelColumn(lines, c.fronts === 'kitchen'));
   }
   m.anchor = () => {
     // A card in hand: the last item's panel goes away, the click that places the next one is the plan's (the walks of 12.12:

@@ -38,35 +38,65 @@ try {
   })()`,
   );
   await waitFor(browser, sessionId, "document.querySelector('#ctx .sw[title=Olive]')", loadTimeoutMs);
-  for (const width of [320, 360, 390, 1440]) {
+  for (const width of [1440, 641, 640, 390, 360, 320]) {
     await browser.call(
       'Emulation.setDeviceMetricsOverride',
       {width, height, deviceScaleFactor: 1, mobile: false},
       sessionId,
     );
-    const hidden: string[] = await evaluate<string[]>(
-      browser,
-      sessionId,
-      `(async () => {
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const panel = document.querySelector('#ctx');
-      const bounds = panel.getBoundingClientRect();
-      const row = panel.querySelector('.sw[title=Olive]').parentElement;
-      return ['Olive', 'Terracotta', 'Custom color'].filter(title => {
-        const button = [...row.querySelectorAll('.sw')].find(element => element.title === title);
-        if (!button) return true;
-        const box = button.getBoundingClientRect();
-        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-        return box.left < bounds.left || box.right > bounds.right || !button.contains(hit);
-      });
-    })()`,
-    );
-    console.log(width, 'hidden swatches', hidden);
-    assert.deepEqual(
-      hidden,
-      [],
-      'All kitchen colours should be visible and reachable without scrolling at ' + width,
-    );
+    for (const open of [false, true]) {
+      const problems = await evaluate<string[]>(
+        browser,
+        sessionId,
+        `(async () => {
+        const panel = document.querySelector('#ctx');
+        const catalog = document.querySelector('#side');
+        if (catalog.classList.contains('closed') === ${open}) document.querySelector('#side-head').click();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        // Software rendering may show a one-time picture warning after the first draw.
+        document.querySelector('#banner.pop button.primary')?.click();
+        await new Promise(resolve => setTimeout(resolve, 180));
+        const problems = [];
+        const bounds = panel.getBoundingClientRect();
+        const side = catalog.getBoundingClientRect();
+        if (side.right > bounds.left && side.bottom > bounds.top) problems.push('Catalog overlap');
+        if (panel.scrollWidth > panel.clientWidth) problems.push('horizontal scroll');
+        const rows = [...panel.querySelectorAll('.prop-v')].filter(row => row.querySelector('.sw'));
+        const counts = rows.map(row => row.querySelectorAll('.sw').length);
+        if (counts.join() !== '10,23,6,19') problems.push('missing choices: ' + counts);
+        const colors = [...rows[0].querySelectorAll('.sw')].map(s => s.title);
+        if (colors.slice(-4).join() !== 'Navy,Olive,Terracotta,Custom color') problems.push('colour order');
+        const start = rows[0].firstElementChild.getBoundingClientRect().x;
+        for (const row of rows) {
+          const capacity = Math.floor(row.getBoundingClientRect().width / 26);
+          if ((innerWidth === 1440 && capacity !== 14) || (innerWidth === 320 && capacity !== 10))
+            problems.push('unexpected column count: ' + capacity);
+          const top = row.firstElementChild.getBoundingClientRect().y;
+          for (const [i, button] of [...row.querySelectorAll('.sw')].entries()) {
+            const r = button.getBoundingClientRect();
+            const name = button.title || button.ariaLabel;
+            if (r.width !== 18 || r.height !== 18 || r.x !== start + i % capacity * 26 ||
+                r.y !== top + Math.floor(i / capacity) * 26) problems.push('misaligned ' + name);
+            for (const dx of [-12, 0, 12]) {
+              if (!button.contains(document.elementFromPoint(r.x + 9 + dx, r.y + 9)))
+                problems.push('unreachable ' + name);
+            }
+          }
+        }
+        const buttons = [...panel.querySelectorAll('.mats small button')];
+        if (buttons.map(b => b.ariaLabel).join() !== 'Material Auto,Worktop material Auto') problems.push('Auto names');
+        for (const auto of buttons) {
+          const text = document.createRange();
+          text.selectNodeContents(auto.previousSibling);
+          const gap = auto.getBoundingClientRect().left - text.getBoundingClientRect().right;
+          if (Math.round(gap) !== 6) problems.push('Auto gap: ' + gap);
+        }
+        return problems;
+      })()`,
+      );
+      console.log(width, open ? 'Catalog open' : 'Catalog closed', problems);
+      assert.deepEqual(problems, []);
+    }
   }
   browser.close();
 } finally {

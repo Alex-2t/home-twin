@@ -1519,19 +1519,25 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ctxHold = null;
       return;
     }
+    const kitchen = c.querySelector('.props.kitchen');
     if (innerWidth <= 640) {
-      // The material rows share the colour column. Wrap them too so the last swatches stay in reach.
-      if (c.querySelector('.wrap-swatches')) c.classList.add('tight');
       const cr = ed.v.cv.getBoundingClientRect();
       const bn = $('banner');
       // in the AI build's review its own sheet is at the bottom (bareBottom), the editor's bars are hidden
-      const bottom = bare
+      const bar = bare
         ? cr.bottom - bareBottom
         : bn.hidden
           ? $('dock').getBoundingClientRect().top
           : bn.getBoundingClientRect().top;
-      c.style.maxHeight = Math.max(120, bottom - cr.top - 118) + 'px';
-      putCtx(ed.v.w / 2, Math.max(112, bottom - cr.top - c.offsetHeight - 10), true);
+      const pill = $('pill');
+      const bottom = kitchen && !pill.hidden ? Math.min(bar, pill.getBoundingClientRect().top) : bar;
+      // Leave a scrollable strip of Catalog above the kitchen panel, including when the island has extra rows.
+      const sideTop = side.getBoundingClientRect().top - cr.top;
+      const reserve = kitchen ? sideTop + (side.classList.contains('closed') ? 64 : 104) : 118;
+      c.style.maxHeight = Math.max(120, bottom - cr.top - reserve) + 'px';
+      const y = Math.max(112, bottom - cr.top - c.offsetHeight - 10);
+      if (kitchen) side.style.setProperty('--kitchen-space', y - sideTop - 8 + 'px');
+      putCtx(ed.v.w / 2, y, true);
       return;
     }
     c.style.maxHeight = '';
@@ -1635,7 +1641,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     if (!ctxOff && ctxHold) {
       const hx = Math.max(sr + w / 2, Math.min(sl - w / 2, X + ctxHold.dx));
       const [mt, mb] = bounds(hx);
-      const hy = ctxHold.below ? Math.max(mt, Math.min(mb - h, Y + ctxHold.dy)) : Y + ctxHold.dy;
+      const held = Y + ctxHold.dy;
+      const hy = ctxHold.below
+        ? Math.max(mt, Math.min(mb - h, held))
+        : kitchen
+          ? Math.min(mb, Math.max(mt + h, held))
+          : held;
       putCtx(hx, hy, ctxHold.below);
       return;
     }
