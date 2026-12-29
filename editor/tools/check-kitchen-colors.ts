@@ -176,7 +176,7 @@ try {
     await viewport(width, height);
     const initialZoom = await zoom();
     const [x, y] = await reachable('#ctx .sw[title=Graphite]', false);
-    const travel = await evaluate<number>(
+    const travel: number = await evaluate<number>(
       browser,
       sessionId,
       `${panel}.scrollHeight - ${panel}.clientHeight`,
