@@ -44,6 +44,7 @@ import type {DoorLeafState} from './door-leaf.ts';
 import {createRoomGlow} from './room-glow.ts';
 import {yardModel} from './yard-3d.ts';
 import type {YardModel} from './yard-3d.ts';
+import {GROUND_Y, STAGE_Y, yardBackdrop, yardGround, type YardGround} from './yard-ground.ts';
 import {plotWay} from './yard-move.ts';
 import type {Yard} from './types.ts';
 import {isMountedLight, outerSide} from './facade.ts';
@@ -1064,7 +1065,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   renderer.setClearColor(0xe9edf1, 1);
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-9, 9, 6, -6, 0.1, 100);
+  const STUDIO_FAR_METRES = 100;
+  const camera = new THREE.OrthographicCamera(-9, 9, 6, -6, 0.1, STUDIO_FAR_METRES);
   // Realistic quality (D-143, with the real materials): the home drawn to the screen as before, then ambient occlusion
   // multiplied over it (GTAO: the shade things cast on each other close up, under a sofa, in a cabinet's corner, where a chair
   // meets the floor). Over the finished picture, not inside a post-processing chain: such a chain tone-maps everything at its
@@ -1367,7 +1369,6 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   scene.environmentIntensity = DAY.e;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), groundShade(0.22));
   ground.rotation.x = -Math.PI / 2;
-  const GROUND_Y = -0.235;
   ground.position.y = GROUND_Y;
   ground.receiveShadow = true;
   scene.add(ground);
@@ -1424,7 +1425,6 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     }),
   );
   stage.rotation.x = -Math.PI / 2;
-  const STAGE_Y = -0.238;
   stage.position.y = STAGE_Y;
   stage.renderOrder = -1;
   stage.raycast = () => {};
@@ -1454,6 +1454,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // the home seen from outside (its facades whole, its roof on) and its roof
   let outsideView = false;
   let lot: YardModel | undefined;
+  const plotBackground = yardBackdrop(backdrop.material);
+  let plotGround: YardGround | undefined;
+  function showGround(): void {
+    const atPlot = outsideView && !!plotGround && !landscape && !inside.drawn;
+    if (plotGround) plotGround.group.visible = atPlot;
+    stage.visible = ground.visible = !landscape && !atPlot;
+  }
   let lotKey = '';
   let lotShown: Yard | undefined;
   function setYard(yard: Yard | undefined, level: number, positions: (number | null)[]): void {
@@ -1475,6 +1482,15 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (rebuild) {
       const way = yard && lotShown && plotWay(lotShown, yard);
       if (way) moveWithPlot(way);
+      if (JSON.stringify(lotShown?.boundary) !== JSON.stringify(yard?.boundary)) {
+        plotGround?.dispose();
+        plotGround = yard
+          ? yardGround(yard.boundary, STUDIO_FAR_METRES, plotBackground, stage.material, ground.material)
+          : undefined;
+        if (plotGround) scene.add(plotGround.group);
+      }
+      if (plotGround) plotGround.group.position.y = level;
+      showGround();
       lotShown = yard && structuredClone(yard);
       lot?.dispose();
       lot = yard ? yardModel(yard) : undefined;
@@ -1588,7 +1604,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     finishRoof();
     if (model) bakeWalls(roomsNow);
     camera.near = layer ? -250 : 0.1;
-    camera.far = layer ? 350 : 100;
+    camera.far = layer ? 350 : STUDIO_FAR_METRES;
     camera.updateProjectionMatrix();
     tween = null;
     if (model) {
@@ -1606,7 +1622,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const eyeLevel = inside.drawn;
     const effects = landscape?.effects;
     backdrop.visible = !landscape && !eyeLevel;
-    stage.visible = ground.visible = !landscape;
+    showGround();
     stage.material.uniforms.fade.value = 1;
     if (effects) effects.visible = !eyeLevel;
     // the air conditioners' airflow is drawn with the landscape's moving things, or with the home
@@ -1825,7 +1841,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     for (const lights of windowLights.values()) for (const light of lights) light.intensity = strength;
   }
   // The floors under the one shown (D-145): quiet blocks, lit but casting and taking no shadow (the sun's shadow
-  // camera covers the floor shown). The ground goes down under the lowest.
+  // camera covers the floor shown). Away from the plot, the ground goes down under the lowest.
   // The facade tool works on every level. Other tools must still see through the floors below.
   const facadeRay = new THREE.Raycaster();
   function lowerSurface(
@@ -5917,6 +5933,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     furnitureModels.clearIdle();
     for (const light of pool.SpotLight) if (isSpotLight(light)) light.shadow.dispose();
     lot?.dispose();
+    plotGround?.dispose();
+    plotBackground.dispose();
     inside.dispose();
     insideLight.dispose();
     for (const paint of facadePaint.values()) paint.dispose();
@@ -6634,6 +6652,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const changed = on !== outsideView;
     if (on) inside.leave(false);
     outsideView = on;
+    showGround();
     roofLifted = false;
     if (lot) lot.group.visible = on;
     if (homeRoof) homeRoof.visible = on;
