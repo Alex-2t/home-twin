@@ -2,6 +2,7 @@ import * as T from 'three';
 import {area} from './geometry.ts';
 import {gardenFinish} from './garden-finishes.ts';
 import {gardenRandom} from './garden-sprays.ts';
+import {LAWN_Y} from './yard-ground.ts';
 import {fenceHeight, gateTravel, rampHeight, sideLength, stonePosts} from './yard.ts';
 import type {GateTravel} from './yard.ts';
 import type {Point, Yard, YardBed, YardGate} from './types.ts';
@@ -258,7 +259,7 @@ export function yardModel(yard: Yard): YardModel {
   patch(
     yard.boundary,
     yard.surface,
-    -0.026,
+    LAWN_Y,
     ramps.map(bed => bed.polygon),
   );
   yard.beds.forEach((bed, i) => {

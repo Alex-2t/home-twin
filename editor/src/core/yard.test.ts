@@ -1,11 +1,12 @@
 import {bounds, draggedBox, rectangular, resizeYard, sizedBox, straightenYard} from './yard-size.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Box3, InstancedMesh, Raycaster, Vector3} from 'three';
+import {Box3, InstancedMesh, Mesh, Raycaster, ShaderMaterial, ShadowMaterial, Vector3} from 'three';
 import {readPlan} from './plan-file.ts';
 import {emptyPlan, migrate, hasOwnerWork} from './plan.ts';
 import {landscaping} from './accessories.ts';
 import {yardModel} from './yard-3d.ts';
+import {GROUND_Y, yardBackdrop, yardGround} from './yard-ground.ts';
 import {
   thingFits,
   nearestPlace,
@@ -130,6 +131,65 @@ test('a ramp bed slopes from the yard down to its low edge and is checked', () =
   ])
     assert.equal(validYard({...yard, beds: [{...bed, ramp: bad as never}]}), false, JSON.stringify(bad));
 });
+test('a low view stops at the plot edge but a view down the ramp reaches the garage', () => {
+  const yard = plot();
+  yard.beds[0].ramp = {edge: 2, drop: 2.8};
+  const lot = yardModel(yard);
+  const background = yardBackdrop(new ShaderMaterial());
+  const grid = new ShaderMaterial();
+  const ground = yardGround(yard.boundary, 100, background, grid, new ShadowMaterial());
+  ground.group.updateMatrixWorld(true);
+  lot.group.updateMatrixWorld(true);
+  const cover = ground.group.children.find(child => child instanceof Mesh && child.material === background);
+  const lines = ground.group.children.find(child => child instanceof Mesh && child.material === grid);
+  assert.ok(cover instanceof Mesh && lines instanceof Mesh);
+  assert.ok(cover.material.depthWrite && cover.renderOrder < lines.renderOrder);
+  assert.equal(cover.geometry, lines.geometry);
+  // The backdrop has picking turned off in the view. Cast against its actual triangles here.
+  const surface = new Mesh(cover.geometry, background);
+  surface.position.copy(cover.position);
+  surface.updateMatrixWorld(true);
+  const low = new Raycaster(new Vector3(1, 1, 20), new Vector3(0, -0.2, -1).normalize());
+  assert.ok(low.intersectObject(surface).length, 'the basement is hidden below the fence');
+  const edge = new Raycaster(new Vector3(1, 0.1, 6), new Vector3(0, -0.25, -1).normalize());
+  assert.equal(edge.intersectObject(ground.group)[0].point.z, 5, 'the rim closes the gap above the grid');
+  const down = new Raycaster(new Vector3(1, 5, 3), new Vector3(0, -1, 0));
+  assert.equal(down.intersectObject(surface).length, 0);
+  assert.equal(down.intersectObject(ground.group).length, 0);
+  assert.ok(Math.abs(down.intersectObject(lot.group)[0].point.y + 1.42) < 1e-5, 'halfway down the drive');
+  ground.dispose();
+  lot.dispose();
+});
+
+test('the ground follows a concave boundary in either direction, at the level of the yard', () => {
+  const outline: Point[] = [
+    [30, 5],
+    [40, 5],
+    [40, 9],
+    [34, 9],
+    [34, 15],
+    [30, 15],
+  ];
+  for (const ring of [outline, [...outline].reverse()]) {
+    const ground = yardGround(
+      ring,
+      100,
+      yardBackdrop(new ShaderMaterial()),
+      new ShaderMaterial(),
+      new ShadowMaterial(),
+    );
+    ground.group.position.y = -2.82;
+    ground.group.updateMatrixWorld(true);
+    const heightAt = (x: number, y: number): number | undefined =>
+      new Raycaster(new Vector3(x, 0, -y), new Vector3(0, -1, 0)).intersectObject(ground.group)[0]?.point.y;
+    assert.equal(heightAt(32, 12), undefined);
+    assert.equal(heightAt(38, 7), undefined);
+    const outside = heightAt(38, 12);
+    assert.ok(outside !== undefined && Math.abs(outside - (-2.82 + GROUND_Y)) < 1e-6);
+    ground.dispose();
+  }
+});
+
 test('a cover reports travel, a contact reports endpoints and a missing entity has no position', () => {
   const gate: YardGate = {...plot().gates[0], open: 30};
   assert.equal(

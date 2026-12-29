@@ -17,6 +17,10 @@ Open **Environment** and choose **Create plot**. A rectangle starts around the h
 one metre across. The side lengths are in metres and the total area is in square metres. The plot is shared
 by every floor and dashboard. Use **Edit plot** to come back to it.
 
+In **Standard view**, the grid meets the edge of the plot at ground level. In **Outside**, you can see
+the garage door at the foot of a ramp, even though the plot hides the rest of the basement. Select the
+basement floor to see its rooms.
+
 On a wide screen, **Side by side** shows the plan and the house in 3D together. Drag the divider to give
 either view more room or double-click it to split the space evenly. Choose 2D or 3D to use the full width.
 On a phone, switch between these two views. The settings and your selection stay in place.
