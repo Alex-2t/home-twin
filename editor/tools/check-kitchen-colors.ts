@@ -45,7 +45,7 @@ try {
       sessionId,
     );
     for (const open of [false, true]) {
-      const problems = await evaluate<string[]>(
+      const problems: string[] = await evaluate<string[]>(
         browser,
         sessionId,
         `(async () => {
