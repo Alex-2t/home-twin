@@ -4907,6 +4907,10 @@ a.gcard:focus-visible {
 .ctx:has(.props.kitchen) {
   container-type: inline-size;
   transition: none;
+  overflow: auto;
+}
+.ctx:has(.props.kitchen) > * {
+  flex-shrink: 0;
 }
 @media (min-width: 641px) {
   .ctx:has(.props.kitchen) {
@@ -4963,6 +4967,16 @@ a.gcard:focus-visible {
   }
   .ctx .props.kitchen .prop-l:empty {
     display: none;
+  }
+  @media (max-height: 640px) {
+    .ctx .props.kitchen {
+      row-gap: 1px;
+      padding-bottom: 2px;
+    }
+    .ctx .props.kitchen .prop-l:not(:has(button)) {
+      min-height: 0;
+      line-height: 15px;
+    }
   }
 }
 .mat-rows {
@@ -6133,10 +6147,16 @@ body:not([data-look='on']) #board-btn {
     min-height: 32px;
   }
 }
-@media (max-width: 640px) {
-  .work:has(.ctx:not([hidden]) .props.kitchen) .side:not(.closed) {
-    max-height: var(--kitchen-space);
+@media (max-width: 760px) {
+  .work:has(.ctx:not([hidden]) .props.kitchen) .side {
+    max-height: var(--kitchen-space, calc(100% - 198px));
   }
+  /* Let the search and filters scroll away with the cards in the small catalog. */
+  .work:has(.ctx:not([hidden]) .props.kitchen) .cat-top {
+    position: relative;
+  }
+}
+@media (max-width: 640px) {
   .ctx {
     width: calc(100vw - 24px);
     max-width: calc(100vw - 24px);

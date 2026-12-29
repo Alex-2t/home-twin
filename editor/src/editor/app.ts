@@ -1520,6 +1520,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       return;
     }
     const kitchen = c.querySelector('.props.kitchen');
+    if (kitchen && innerWidth > 640) side.style.removeProperty('--kitchen-space');
     if (innerWidth <= 640) {
       const cr = ed.v.cv.getBoundingClientRect();
       const bn = $('banner');
@@ -1531,12 +1532,34 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
           : bn.getBoundingClientRect().top;
       const pill = $('pill');
       const bottom = kitchen && !pill.hidden ? Math.min(bar, pill.getBoundingClientRect().top) : bar;
-      // Leave a scrollable strip of Catalog above the kitchen panel, including when the island has extra rows.
-      const sideTop = side.getBoundingClientRect().top - cr.top;
-      const reserve = kitchen ? sideTop + (side.classList.contains('closed') ? 64 : 104) : 118;
-      c.style.maxHeight = Math.max(120, bottom - cr.top - reserve) + 'px';
+      if (kitchen) {
+        // On a short landscape screen put the panels next to each other. Otherwise keep enough
+        // of the catalog above the swatches to scroll the cards, even with the search field open.
+        const PANEL_HEIGHT_PX = 160;
+        const MIN_SWATCH_WIDTH_PX = 240;
+        const GAP_PX = 8;
+        const catalog = side.getBoundingClientRect();
+        const top = catalog.top - cr.top;
+        const available = Math.max(0, bottom - cr.top - top - 10);
+        const left = catalog.right - cr.left + GAP_PX;
+        const width = ed.v.w - left - 12;
+        const catalogHeight = side.classList.contains('closed') ? catalog.height : PANEL_HEIGHT_PX;
+        if (available < catalogHeight + PANEL_HEIGHT_PX && width >= MIN_SWATCH_WIDTH_PX) {
+          c.style.width = width + 'px';
+          c.style.maxHeight = available + 'px';
+          side.style.setProperty('--kitchen-space', available + 'px');
+          putCtx(left + width / 2, top, true);
+          return;
+        }
+        const reserve = Math.min(catalogHeight, available / 2);
+        c.style.maxHeight = Math.max(0, available - reserve - GAP_PX) + 'px';
+        const y = top + available - c.offsetHeight;
+        side.style.setProperty('--kitchen-space', Math.max(0, y - top - GAP_PX) + 'px');
+        putCtx(ed.v.w / 2, y, true);
+        return;
+      }
+      c.style.maxHeight = Math.max(120, bottom - cr.top - 118) + 'px';
       const y = Math.max(112, bottom - cr.top - c.offsetHeight - 10);
-      if (kitchen) side.style.setProperty('--kitchen-space', y - sideTop - 8 + 'px');
       putCtx(ed.v.w / 2, y, true);
       return;
     }
@@ -1556,7 +1579,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     // Only panels that are horizontally under the panel get in the way.
     // an open left panel (not pinned) lies over the plan — the panel above an object does not go under it
     const cr = ed.v.cv.getBoundingClientRect();
-    let sr = floatingOpen() ? side.getBoundingClientRect().right - cr.left + 8 : 6;
+    const besideCatalog = floatingOpen() || (kitchen && innerWidth <= 760 && ed.sideOpen());
+    let sr = besideCatalog ? side.getBoundingClientRect().right - cr.left + 8 : 6;
     // the panel's right limit: the canvas's edge, or the AI build's review panel over the plan's right side (bareRight; the
     // owner, 2026-12-01: the "Which room is this" panel went under it on the rooms check)
     let sl = ed.v.w - 6 - (bare ? bareRight : 0);
@@ -1619,8 +1643,6 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         ),
       ];
     };
-    let x = Math.max(sr + w / 2, Math.min(sl - w / 2, X));
-    const [minTop, maxBot] = bounds(x);
     if (ctxOff && ctxOff.key !== ctxKey()) ctxOff = null;
     if (ctxHold && (ctxHold.key !== selKey() || ctxHold.sc !== ed.v.sc)) ctxHold = null;
     // Kept steady (ctxSteady: the “Lights” step, going from room to room): the panel has a place of its own, the top corner across
@@ -1639,16 +1661,28 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     if (keep && !ctxOff)
       ctxHold = {key: selKey(), sc: ed.v.sc, dx: keep.x - X, dy: keep.y - Y, below: keep.below};
+    // A panel held across a resize may be at a different horizontal position from its item.
+    // Limit its height there, where the available space above the dock and warnings is known.
+    const center = kitchen && ctxOff ? ctxOff.l + w / 2 : ctxHold && !ctxOff ? X + ctxHold.dx : X;
+    let x = Math.max(sr + w / 2, Math.min(sl - w / 2, center));
+    const [minTop, maxBot] = bounds(x);
+    if (kitchen && h > maxBot - minTop) {
+      c.style.maxHeight = Math.max(0, maxBot - minTop) + 'px';
+      putCtx(x, minTop, true);
+      return;
+    }
+    if (kitchen && ctxOff) {
+      putCtx(x, Math.max(minTop, Math.min(maxBot - h, ctxOff.t)), true);
+      return;
+    }
     if (!ctxOff && ctxHold) {
-      const hx = Math.max(sr + w / 2, Math.min(sl - w / 2, X + ctxHold.dx));
-      const [mt, mb] = bounds(hx);
       const held = Y + ctxHold.dy;
       const hy = ctxHold.below
-        ? Math.max(mt, Math.min(mb - h, held))
+        ? Math.max(minTop, Math.min(maxBot - h, held))
         : kitchen
-          ? Math.min(mb, Math.max(mt + h, held))
+          ? Math.min(maxBot, Math.max(minTop + h, held))
           : held;
-      putCtx(hx, hy, ctxHold.below);
+      putCtx(x, hy, ctxHold.below);
       return;
     }
     // The panel is always right against its object — beside it, below or above it, sharing a border (the owner: otherwise it looks like

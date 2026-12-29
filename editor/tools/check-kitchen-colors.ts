@@ -26,6 +26,10 @@ try {
     "document.querySelector('#side .foot .row') && !document.querySelector('#loading')?.offsetWidth",
     loadTimeoutMs,
   );
+  // The software renderer can post a one-time graphics notice shortly after the home opens.
+  // Finish that initial layout before measuring the space beside the catalog.
+  await pause(2000);
+  await evaluate(browser, sessionId, "document.querySelector('#banner.pop button.primary')?.click()");
   // Placed follows the plan's furniture order. Pick the base cabinet under the fruit bowl.
   await evaluate(
     browser,
@@ -106,8 +110,6 @@ try {
       assert.deepEqual(problems, []);
     }
   }
-  // HT-6-UI-02: pan with a wall warning after narrowing the plan. The warning used to take the
-  // last seven worktop swatches' clicks. Use real pointer events so the warning cannot be bypassed.
   const mouse = async (type: string, x: number, y: number, buttons: number): Promise<void> => {
     await browser.call(
       'Input.dispatchMouseEvent',
@@ -120,6 +122,52 @@ try {
     await mouse('mousePressed', x, y, 1);
     await mouse('mouseReleased', x, y, 0);
   };
+  // On short screens both the catalog and the swatches must remain reachable. Check actual
+  // hit targets: a button can be inside the viewport and still be covered by search or zoom.
+  const reachable = async (selector: string, scroll: boolean): Promise<[number, number]> => {
+    const [x, y, hit] = await evaluate<[number, number, boolean]>(
+      browser,
+      sessionId,
+      `(() => {
+        const button = document.querySelector('${selector}');
+        if (${scroll}) button.scrollIntoView({block: 'center', inline: 'nearest'});
+        const box = button.getBoundingClientRect();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        return [x, y, button.contains(document.elementFromPoint(x, y))];
+      })()`,
+    );
+    assert.ok(hit, selector + ' covered at ' + x + ', ' + y);
+    return [x, y];
+  };
+  const frontOak = '#ctx .sw[title=Oak]';
+  const whiteOak = '#ctx .mats:last-child [aria-label="White oak"]';
+  for (const [width, height, selector] of [
+    [640, 320, frontOak],
+    [641, 568, whiteOak],
+  ] as const) {
+    await viewport(width, height);
+    await click(...(await reachable(selector, false)));
+    await waitFor(
+      browser,
+      sessionId,
+      `document.querySelector('${selector}').ariaPressed === 'true'`,
+      loadTimeoutMs,
+    );
+    console.log(width, height, selector, 'selected');
+  }
+  await viewport(320, 568);
+  await reachable('#side .item[data-id=nightstand]', true);
+  await evaluate(browser, sessionId, `document.querySelector('#side-body').scrollTop = 0`);
+  await reachable('#side input[type=search]', false);
+  await evaluate(browser, sessionId, `document.querySelector('#side-head').click()`);
+  await viewport(740, 360);
+  await reachable(whiteOak, true);
+  await reachable(frontOak, true);
+  await evaluate(browser, sessionId, `document.querySelector('#side-head').click()`);
+
+  // HT-6-UI-02: pan with a wall warning after narrowing the plan. The warning used to take the
+  // last seven worktop swatches' clicks. Use real pointer events so the warning cannot be bypassed.
   await viewport(1440, 900);
   const card = await evaluate<[number, number]>(
     browser,
@@ -146,18 +194,9 @@ try {
   await browser.call('Input.dispatchKeyEvent', {...space, type: 'keyUp'}, sessionId);
   await pause(500);
   assert.ok(await evaluate<boolean>(browser, sessionId, warning));
-  const oak = '#ctx .mats:last-child [aria-label="White oak"]';
-  const point = await evaluate<[number, number]>(
-    browser,
-    sessionId,
-    `(() => {
-      const box = document.querySelector('${oak}').getBoundingClientRect();
-      return [box.x + box.width / 2, box.y + box.height / 2];
-    })()`,
-  );
-  await click(...point);
+  await click(...(await reachable(whiteOak, false)));
   assert.equal(
-    await evaluate(browser, sessionId, `document.querySelector('${oak}').ariaPressed`),
+    await evaluate(browser, sessionId, `document.querySelector('${whiteOak}').ariaPressed`),
     'true',
     'White oak under wall warning',
   );
