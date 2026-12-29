@@ -160,11 +160,50 @@ try {
   await reachable('#side .item[data-id=nightstand]', true);
   await evaluate(browser, sessionId, `document.querySelector('#side-body').scrollTop = 0`);
   await reachable('#side input[type=search]', false);
-  await evaluate(browser, sessionId, `document.querySelector('#side-head').click()`);
-  await viewport(740, 360);
-  await reachable(whiteOak, true);
-  await reachable(frontOak, true);
-  await evaluate(browser, sessionId, `document.querySelector('#side-head').click()`);
+
+  // HT-6-R07: scrollIntoView would bypass the plan's wheel handler. Keep the pointer at
+  // Graphite's initial position even as the rows move under it, including at the bottom.
+  const zoom = (): Promise<string> =>
+    evaluate(browser, sessionId, "document.querySelector('#zoom').textContent");
+  const panel = "document.querySelector('#ctx')";
+  for (const [width, height] of [
+    [740, 360],
+    [640, 320],
+  ]) {
+    await viewport(1440, 900);
+    await evaluate(browser, sessionId, `document.querySelector('#ctx .mats:last-child button.chip').click()`);
+    await evaluate(browser, sessionId, `document.querySelector('#side-head').click()`);
+    await viewport(width, height);
+    const initialZoom = await zoom();
+    const [x, y] = await reachable('#ctx .sw[title=Graphite]', false);
+    const travel = await evaluate<number>(
+      browser,
+      sessionId,
+      `${panel}.scrollHeight - ${panel}.clientHeight`,
+    );
+    assert.ok(travel > 0);
+    const step = 100;
+    await mouse('mouseMoved', x, y, 0);
+    for (let distance = 0; distance < travel + step; distance += step) {
+      await browser.call(
+        'Input.dispatchMouseEvent',
+        {type: 'mouseWheel', x, y, deltaX: 0, deltaY: step},
+        sessionId,
+      );
+      await pause(600);
+      assert.equal(await zoom(), initialZoom, 'wheel over kitchen panel changed plan zoom');
+    }
+    assert.equal(await evaluate(browser, sessionId, `${panel}.scrollTop`), travel);
+    await click(...(await reachable(whiteOak, false)));
+    await waitFor(
+      browser,
+      sessionId,
+      `document.querySelector('${whiteOak}').ariaPressed === 'true' &&
+       document.querySelector('#ctx .mats:last-child button.chip').ariaPressed === 'false'`,
+      loadTimeoutMs,
+    );
+    console.log(width, height, 'wheel reached White oak', travel, initialZoom);
+  }
 
   // HT-6-UI-02: pan with a wall warning after narrowing the plan. The warning used to take the
   // last seven worktop swatches' clicks. Use real pointer events so the warning cannot be bypassed.

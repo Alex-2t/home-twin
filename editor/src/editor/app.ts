@@ -3296,7 +3296,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   cv.addEventListener('contextmenu', e => e.preventDefault());
   let lastPinch = 0;
   // The room panel, the banner and the hints lie over the plan: the wheel and gestures over them keep moving the plan instead of being cut off
-  const overPlan = [cv, ...['ctx', 'banner', 'ask'].map(id => $(id))];
+  const panel = $('ctx');
+  const overPlan = [cv, panel, $('banner'), $('ask')];
   const onPlan = <PlanEvent extends Event>(type: string, fn: (e: PlanEvent) => void): void =>
     overPlan.forEach(x => x.addEventListener(type, fn as EventListener, {passive: false}));
   const at = (e: {clientX: number; clientY: number}): CanvasPoint => {
@@ -3305,6 +3306,15 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   };
   onPlan<WheelEvent>('wheel', e => {
     if (e.defaultPrevented) return;
+    // Let the kitchen panel scroll natively, even at its limits so the plan doesn't jump.
+    // Ctrl+wheel is a pinch and still belongs to the plan.
+    if (
+      e.currentTarget === panel &&
+      !e.ctrlKey &&
+      panel.querySelector('.props.kitchen') &&
+      panel.scrollHeight > panel.clientHeight
+    )
+      return;
     e.preventDefault();
     if (ed.drag || pan) return;
     const [x, y] = at(e);
