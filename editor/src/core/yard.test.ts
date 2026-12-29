@@ -31,10 +31,11 @@ import {
   gateTravel,
   fences,
   surfaces,
+  rampHeight,
 } from './yard.ts';
 import {makeObject} from './furniture3d.ts';
 import {furnitureKey} from './furniture-models.ts';
-import type {PartsItem, Yard, YardGate, YardPlant} from './types.ts';
+import type {PartsItem, Point, Yard, YardGate, YardPlant} from './types.ts';
 
 function plot(): Yard {
   return {
@@ -101,6 +102,33 @@ test('reject crossed boundaries, gates too close, misplaced beds and unsafe link
     assert.throws(() => readPlan(JSON.stringify({...emptyPlan(), yard})));
     assert.equal(migrate({...emptyPlan(), yard}).yard, undefined);
   }
+});
+test('a ramp bed slopes from the yard down to its low edge and is checked', () => {
+  const polygon: Point[] = [
+    [0, 0],
+    [10, 0],
+    [10, 3],
+    [0, 3],
+  ];
+  const bed = {
+    polygon,
+    surface: 'paving',
+    ramp: {edge: 1, drop: 2.8},
+  };
+  const yard = plot();
+  yard.beds = [bed];
+  assert.ok(validYard(yard));
+  assert.ok(Math.abs(rampHeight(bed.polygon, bed.ramp, [10, 1.5]) + 2.8) < 1e-6, 'low edge at -drop');
+  assert.ok(Math.abs(rampHeight(bed.polygon, bed.ramp, [0, 0])) < 1e-6, 'high side at the yard');
+  assert.ok(Math.abs(rampHeight(bed.polygon, bed.ramp, [5, 1.5]) + 1.4) < 1e-6, 'half way down');
+  for (const bad of [
+    {edge: 4, drop: 2},
+    {edge: -1, drop: 2},
+    {edge: 1, drop: 9},
+    {edge: 1.5, drop: 2},
+    {edge: 1},
+  ])
+    assert.equal(validYard({...yard, beds: [{...bed, ramp: bad as never}]}), false, JSON.stringify(bad));
 });
 test('a cover reports travel, a contact reports endpoints and a missing entity has no position', () => {
   const gate: YardGate = {...plot().gates[0], open: 30};

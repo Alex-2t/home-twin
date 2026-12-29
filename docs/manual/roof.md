@@ -75,6 +75,9 @@ The moon button toggles **Night preview** without changing the dashboard setting
    and **Draw patch**. Tap out a path, a patio or a planting bed and press **Done**. Drag a patch to move it, in 3D
    too. Select it to see its area, change its finish, drag a corner or delete it.
    Later patches cover earlier ones.
+   A patch can also be a ramp (plan field `ramp`: its low `edge` and its `drop` in metres, 0.2–6): it slopes
+   from the yard down to that edge, the ground is cut under it and the sides of the cut close the trench.
+   Use it for a garage driveway going down to a basement; the floor below stands at its foot.
 6. In **Garden**, choose a category and drag a model onto the plot, on the plan or in 3D. Or tap the model,
    then its place. With a finger, drag the model sideways, or hold it a moment and then drag it any way.
    **Leisure** includes pools, benches, swings and loungers. **Planting** includes trees, hedges and

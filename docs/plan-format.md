@@ -263,7 +263,9 @@ Additions within version 1, no step needed (an older plan reads as it did):
     other. Optional `reverse` defaults to false; a sliding gate with no room for its leaf that way opens the other way.
     Optional `open` defaults to 0 percent. An optional `entity`
     (cover or binary sensor) takes precedence over this preview value.
-  - `beds` (up to 64) each have a `polygon` inside the plot and a `surface`, in drawing order.
+  - `beds` (up to 64) each have a `polygon` inside the plot and a `surface`, in drawing order. Optional
+    `ramp` makes the patch slope down: `edge` (zero-based) is its low side and `drop` (0.2–6 m) is how far
+    below the yard it falls; the ground is cut under it and the sides close the trench. Older readers ignore it.
   - `plants` (up to 300) includes vegetation, outdoor furniture, pools and structures placed on the plot.
     Entries have a unique `id`, catalog `model`, centre `point` in plan metres, `scale` as
     a factor (0.3–3), `rotation` in degrees and an optional `entity` (switch for a fountain). Unknown models

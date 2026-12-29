@@ -2,9 +2,9 @@ import * as T from 'three';
 import {area} from './geometry.ts';
 import {gardenFinish} from './garden-finishes.ts';
 import {gardenRandom} from './garden-sprays.ts';
-import {fenceHeight, gateTravel, sideLength, stonePosts} from './yard.ts';
+import {fenceHeight, gateTravel, rampHeight, sideLength, stonePosts} from './yard.ts';
 import type {GateTravel} from './yard.ts';
-import type {Point, Yard, YardGate} from './types.ts';
+import type {Point, Yard, YardBed, YardGate} from './types.ts';
 
 const finishes = new Map<string, T.MeshStandardMaterial>();
 const colours: Record<string, number> = {
@@ -196,21 +196,92 @@ export interface YardModel {
   step(time: number, reduced: boolean): boolean;
   dispose(): void;
 }
+const rampSide = new T.MeshStandardMaterial({color: 0x938c82, roughness: 0.95, side: T.DoubleSide});
+/** The sides of a ramp's cut, from the yard down to the sloped surface; the low edge is left open for the wall below. */
+function rampWalls(bed: YardBed, group: T.Group): void {
+  const ramp = bed.ramp;
+  if (!ramp) return;
+  const pts = bed.polygon;
+  const n = pts.length;
+  const verts: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (i === ramp.edge) continue;
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const ha = rampHeight(pts, ramp, a);
+    const hb = rampHeight(pts, ramp, b);
+    if (ha > -0.005 && hb > -0.005) continue;
+    verts.push(
+      a[0],
+      0,
+      -a[1],
+      b[0],
+      0,
+      -b[1],
+      b[0],
+      hb,
+      -b[1],
+      a[0],
+      0,
+      -a[1],
+      b[0],
+      hb,
+      -b[1],
+      a[0],
+      ha,
+      -a[1],
+    );
+  }
+  if (!verts.length) return;
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
+  geo.computeVertexNormals();
+  const mesh = new T.Mesh(geo, rampSide);
+  mesh.receiveShadow = true;
+  group.add(mesh);
+}
 export function yardModel(yard: Yard): YardModel {
   const group = new T.Group();
   const blocks = new Blocks();
   const drives: Drive[] = [];
   const sign = Math.sign(area(yard.boundary));
-  function patch(points: Point[], surface: string, level: number): void {
+  function patch(points: Point[], surface: string, level: number, holes: Point[][] = []): void {
     const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)));
+    for (const hole of holes) shape.holes.push(new T.Path(hole.map(([x, y]) => new T.Vector2(x, y))));
     const mesh = new T.Mesh(new T.ShapeGeometry(shape), finish(surface));
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = level;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  patch(yard.boundary, yard.surface, -0.026);
-  yard.beds.forEach((bed, i) => patch(bed.polygon, bed.surface, -0.02 + i * 0.00025));
+  const ramps = yard.beds.filter(bed => bed.ramp);
+  patch(
+    yard.boundary,
+    yard.surface,
+    -0.026,
+    ramps.map(bed => bed.polygon),
+  );
+  yard.beds.forEach((bed, i) => {
+    if (!bed.ramp) patch(bed.polygon, bed.surface, -0.02 + i * 0.00025);
+  });
+  // A ramp bed descends from the yard level along the high side to -drop at its low edge; the ground is cut under
+  // it, the sides close the trench down to the sloped surface and the floor below (a garage) stands at its foot.
+  for (const bed of ramps) {
+    const ramp = bed.ramp!;
+    const shape = new T.Shape(bed.polygon.map(([x, y]) => new T.Vector2(x, y)));
+    const geo = new T.ShapeGeometry(shape);
+    const pos = geo.attributes.position as T.BufferAttribute;
+    for (let i = 0; i < pos.count; i++)
+      pos.setZ(i, rampHeight(bed.polygon, ramp, [pos.getX(i), pos.getY(i)]));
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    const mesh = new T.Mesh(geo, finish(bed.surface));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = -0.02;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    rampWalls(bed, group);
+  }
   // A shared post reaches the taller panel. One masonry side is enough for a masonry corner.
   const size = (stone: boolean): number => (stone ? 0.28 : 0.092);
   const corners = yard.fences.map((_, edge) => {
