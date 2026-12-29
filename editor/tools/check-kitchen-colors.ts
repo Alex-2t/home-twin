@@ -44,7 +44,7 @@ try {
       {width, height, deviceScaleFactor: 1, mobile: false},
       sessionId,
     );
-    const hidden = await evaluate<string[]>(
+    const hidden: string[] = await evaluate<string[]>(
       browser,
       sessionId,
       `(async () => {
