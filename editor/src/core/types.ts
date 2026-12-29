@@ -127,7 +127,7 @@ export interface Room {
   wp?: Array<WallPiece[] | null>;
   /** Pieces of the floor (pieces.ts). */
   fp?: FloorPiece[];
-  /** Per edge: a railing in place of the wall, its height in metres (geometry.ts RAIL); null or 0: a wall. */
+  /** Per edge: a railing in place of the wall, its height in metres (geometry.ts RAIL); null: a wall; 0 on an outer edge: no wall. */
   rail?: Array<number | null>;
   /** Every railing of this room is glass (D-075). */
   railGlass?: boolean;

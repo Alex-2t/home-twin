@@ -57,6 +57,16 @@ test('a railing: the wall at that edge becomes a parapet as high as the railing;
   assert.ok(inMP([2.5, -0.1], wallsAt(g)));
 });
 
+test('a railing of height 0 leaves no wall at that edge and no parapet', () => {
+  const p = home();
+  p.rooms[1].rail = [null, 0, 0, 0];
+  const g = buildPlan2d(p.rooms, []);
+  assert.equal(g.rails?.length ?? 0, 0);
+  assert.ok(!inMP([2.5, 8.1], wallsAt(g)), 'far edge: no wall');
+  assert.ok(!inMP([5.1, 7], wallsAt(g)), 'side edge: no wall');
+  assert.ok(inMP([2.5, 6.15], wallsAt(g)), 'the wall towards the kitchen stays');
+});
+
 test("the balcony's outer corner is all railing; where a railing meets a wall that goes on, the wall keeps its corner", () => {
   const g = buildPlan2d(home().rooms, []);
   assert.ok(inMP([5.1, 8.1], g.rails[0].mp), 'outer corner: parapet, not a pillar');
