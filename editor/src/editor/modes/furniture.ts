@@ -1771,6 +1771,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     // the item's colour on a line of its own, the material right under it: each swatch of the material is drawn in that colour
     if (c.kind === 'gen' && c.color) {
       const colour = el(`<div class="line opts"><small>${t('Color')}</small></div>`);
+      if (c.fronts === 'kitchen') colour.classList.add('wrap-swatches');
       colour.append(...swatches(f, c, 'color'));
       lines.push(colour);
     }

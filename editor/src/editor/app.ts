@@ -1520,6 +1520,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       return;
     }
     if (innerWidth <= 640) {
+      // The material rows share the colour column. Wrap them too so the last swatches stay in reach.
+      if (c.querySelector('.wrap-swatches')) c.classList.add('tight');
       const cr = ed.v.cv.getBoundingClientRect();
       const bn = $('banner');
       // in the AI build's review its own sheet is at the bottom (bareBottom), the editor's bars are hidden
