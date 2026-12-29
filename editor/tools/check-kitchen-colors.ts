@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {connect, evaluate, startChrome, waitFor} from './headless-chrome.ts';
+import {connect, evaluate, pause, startChrome, waitFor} from './headless-chrome.ts';
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'kitchen-colors-'));
 const height = 844;
@@ -38,12 +38,20 @@ try {
   })()`,
   );
   await waitFor(browser, sessionId, "document.querySelector('#ctx .sw[title=Olive]')", loadTimeoutMs);
-  for (const width of [1440, 641, 640, 390, 360, 320]) {
+  const viewport = async (width: number, height: number): Promise<void> => {
     await browser.call(
       'Emulation.setDeviceMetricsOverride',
       {width, height, deviceScaleFactor: 1, mobile: false},
       sessionId,
     );
+    await evaluate(
+      browser,
+      sessionId,
+      'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))',
+    );
+  };
+  for (const width of [1440, 641, 640, 390, 360, 320]) {
+    await viewport(width, height);
     for (const open of [false, true]) {
       const problems: string[] = await evaluate<string[]>(
         browser,
@@ -98,6 +106,62 @@ try {
       assert.deepEqual(problems, []);
     }
   }
+  // HT-6-UI-02: pan with a wall warning after narrowing the plan. The warning used to take the
+  // last seven worktop swatches' clicks. Use real pointer events so the warning cannot be bypassed.
+  const mouse = async (type: string, x: number, y: number, buttons: number): Promise<void> => {
+    await browser.call(
+      'Input.dispatchMouseEvent',
+      {type, x, y, buttons, button: 'left', clickCount: 1},
+      sessionId,
+    );
+  };
+  const click = async (x: number, y: number): Promise<void> => {
+    await mouse('mouseMoved', x, y, 0);
+    await mouse('mousePressed', x, y, 1);
+    await mouse('mouseReleased', x, y, 0);
+  };
+  await viewport(1440, 900);
+  const card = await evaluate<[number, number]>(
+    browser,
+    sessionId,
+    `(() => {
+      const search = document.querySelector('#side input[type=search]');
+      search.value = 'Corner cabinet';
+      search.dispatchEvent(new Event('input', {bubbles: true}));
+      const box = document.querySelector('#side .item[data-id=kitchenCorner]').getBoundingClientRect();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    })()`,
+  );
+  await click(...card);
+  await click(968, 550);
+  const warning = "document.querySelector('#pill:not([hidden])')?.textContent.includes('wall')";
+  await waitFor(browser, sessionId, warning, loadTimeoutMs);
+  await viewport(641, height);
+  const space = {key: ' ', code: 'Space', windowsVirtualKeyCode: 32};
+  await browser.call('Input.dispatchKeyEvent', {...space, type: 'keyDown'}, sessionId);
+  await mouse('mousePressed', 185, 500, 1);
+  await mouse('mouseMoved', 185, 640, 1);
+  await mouse('mouseMoved', 185, 780, 1);
+  await mouse('mouseReleased', 185, 780, 0);
+  await browser.call('Input.dispatchKeyEvent', {...space, type: 'keyUp'}, sessionId);
+  await pause(500);
+  assert.ok(await evaluate<boolean>(browser, sessionId, warning));
+  const oak = '#ctx .mats:last-child [aria-label="White oak"]';
+  const point = await evaluate<[number, number]>(
+    browser,
+    sessionId,
+    `(() => {
+      const box = document.querySelector('${oak}').getBoundingClientRect();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    })()`,
+  );
+  await click(...point);
+  assert.equal(
+    await evaluate(browser, sessionId, `document.querySelector('${oak}').ariaPressed`),
+    'true',
+    'White oak under wall warning',
+  );
+  console.log('641 Catalog open, wall warning, White oak selected');
   browser.close();
 } finally {
   await chrome.stop();

@@ -1611,7 +1611,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         ),
         Math.min(
           ed.v.h - 6 - (bare ? bareBottom : 0),
-          ...['dock', ...(coach.bottom() ? ['banner'] : [])]
+          // A held kitchen panel follows the plan on pan. Keep its last row above the clickable conflict warning.
+          ...['dock', ...(coach.bottom() ? ['banner'] : []), ...(kitchen ? ['pill'] : [])]
             .map(across)
             .filter((r): r is DOMRect => Boolean(r))
             .map(r => r.top - cr.top - 6),
