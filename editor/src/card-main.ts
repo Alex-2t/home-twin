@@ -69,7 +69,7 @@ import {stopTapThrough} from './look/tap-through.ts';
 import {t} from './i18n/i18n.ts';
 import {readMode, saveMode, nextMode, isNight, onModeChange} from './core/daynight.ts';
 import type {SceneView, SkyLight} from './core/scene.ts';
-import type {RoomView} from './core/sensors.ts';
+import {sensorContext, type RoomView} from './core/sensors.ts';
 import type {Hass, HassMessage, Plan, PlanInput} from './core/types.ts';
 import type {LookEditor} from './editor/editor-types.ts';
 
@@ -253,7 +253,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     ha,
     view,
     areaName: id => ha.areas().find(a => a.area_id === id)?.name || id,
-    sensorCtx: () => ({sensors: ha.sensors?.() || [], areas: ha.areas(), state: e => ha.state?.(e) ?? null}),
+    sensorCtx: () => sensorContext(ha),
     history: {save: p => save(p)},
     mayEditPlan: () => !!hass.user?.is_admin,
     openEditor,

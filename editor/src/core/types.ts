@@ -1779,8 +1779,6 @@ export interface HaSensor {
   /** device_class: 'temperature', 'humidity', 'carbon_dioxide', 'pm25', 'battery'… */
   cls: string | null;
   unit: string | null;
-  /** Home Assistant's preferred display unit. The reading itself is always in unit. */
-  displayUnit?: '°C' | '°F';
   /** entity_category: 'config' or 'diagnostic' for service sensors. */
   cat?: string | null;
   hidden?: boolean;
@@ -1893,6 +1891,8 @@ export interface HaBoard {
 
 /** The HA layer (editor/ha.ts describes each member). */
 export interface HaLayer {
+  /** The home's display unit exists even when no sensors are registered. */
+  readonly temperatureUnit?: '°C' | '°F';
   /** Demo data: Preview shows "Demo". */
   demo: boolean;
   /** Live only: the registries are loaded (before that an empty area list does not mean the areas were deleted). */
@@ -2028,6 +2028,7 @@ export interface ExampleHome {
 
 /** What room climate and the sensor suggestions read (app.ts sensorCtx): HA's sensors, areas and current readings. */
 export interface SensorContext {
+  temperatureUnit?: HaLayer['temperatureUnit'];
   sensors: HaSensor[];
   areas: HaArea[];
   state(entity: string): number | null;

@@ -15,6 +15,7 @@ import {openSpans, walledSpans} from './open-plan.ts';
 import {isRun, runGeo} from './runs.ts';
 import type {
   FurnitureItem,
+  HaLayer,
   HaSensor,
   Metric,
   Plan,
@@ -25,6 +26,16 @@ import type {
   SensorContext,
   Vector,
 } from './types.ts';
+
+/** The editor and dashboard card take the same snapshot after each Home Assistant update. */
+export function sensorContext(ha: HaLayer): SensorContext {
+  return {
+    temperatureUnit: ha.temperatureUnit,
+    sensors: ha.sensors?.() || [],
+    areas: ha.areas(),
+    state: entity => ha.state?.(entity) ?? null,
+  };
+}
 
 /** What a sensor's label says (sensorItem): its caption, the number as written, its level, the digits' size and colour. */
 export interface SensorItem {

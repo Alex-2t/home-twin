@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assistantSunLocation} from './solar.ts';
 import {floorLayers, defaultComfort} from '../core/room-map.ts';
+import {sensorContext} from '../core/sensors.ts';
+import {roomClimate} from '../core/overview.ts';
 import {emptyPlan} from '../core/plan.ts';
 import {liveHA, hassPlans, hassPhotos, hassPrevious} from './ha-live.ts';
 import type {LocalPhotos, PhotoTodo, PlanUnsent, UnsentMark} from './ha-live.ts';
@@ -101,7 +103,7 @@ test('the map follows the home unit for Celsius, Fahrenheit and mixed sensors ac
     const ha = liveHA(h);
     for (const unit of ['°C', '°F']) {
       ha.update({...h, config: {unit_system: {temperature: unit}}});
-      const ctx = {areas: ha.areas(), sensors: ha.sensors(), state: ha.state};
+      const ctx = sensorContext(ha);
       const rooms = ctx.sensors.map(({entity}) => ({
         id: entity,
         sens: {t: {entity, v: ha.state(entity)!, text: '', lvl: 0}},
@@ -123,6 +125,40 @@ test('the map follows the home unit for Celsius, Fahrenheit and mixed sensors ac
     }
     ha.close();
   }
+});
+
+test('the configured scale and saved limits survive missing, unavailable and returning temperature sensors', () => {
+  const humidity = st('49', {device_class: 'humidity', unit_of_measurement: '%'});
+  const attributes = {device_class: 'temperature', unit_of_measurement: '°C'};
+  const limits = {...defaultComfort, low: 19.8, high: 22.8};
+  const snapshots: Hass['states'][] = [
+    {},
+    {'sensor.diag': humidity},
+    {'sensor.t': st('unavailable', attributes)},
+    {'sensor.t': st('22.8', attributes)},
+    {},
+  ];
+  const {h} = fakeHass({hass: {states: {}}});
+  const ha = liveHA(h);
+  for (const temperature of ['°F', '°C']) {
+    const isF = temperature === '°F';
+    for (const states of snapshots) {
+      ha.update({...h, states, config: {unit_system: {temperature}}});
+      const ctx = sensorContext(ha);
+      const sens = roomClimate({sensors: []}, {id: 'bed', area: 'bed', polygon: []}, ctx);
+      const rooms = [{id: 'bed', sens}];
+      const data = floorLayers(rooms, ctx).get('t')!;
+      assert.equal(data.fromHome, true);
+      assert.deepEqual([data.low, data.high], isF ? ['68°F', '75.2°F'] : ['20°C', '24°C']);
+      const saved = floorLayers(rooms, ctx, limits).get('t')!;
+      assert.deepEqual([saved.low, saved.high], isF ? ['67.64°F', '73.04°F'] : ['19.8°C', '22.8°C']);
+      const available = states['sensor.t']?.state === '22.8';
+      assert.equal(saved.rooms.size, available ? 1 : 0);
+      assert.equal(saved.average, available ? (isF ? '73.0°F' : '22.8°C') : '—');
+      assert.equal(saved.rooms.get('bed')?.deviation, undefined);
+    }
+  }
+  ha.close();
 });
 
 test("areas, lamps, sensors: the area is its own or the device's; no hidden or service ones", () => {

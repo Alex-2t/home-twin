@@ -94,7 +94,7 @@ export function floorLayers(
   const layers = new Map<MapMetric, FloorReadings>();
   const units = new Map(ctx.sensors.map(s => [s.entity, s.unit]));
   // Decide once for the whole house. Changing floors or losing a reading must not change units.
-  const configured = ctx.sensors.find(sensor => sensor.displayUnit)?.displayUnit;
+  const configured = ctx.temperatureUnit;
   const temperatures = ctx.sensors.filter(sensor => sensor.cls === 'temperature' && sensor.unit);
   const fahrenheit = configured
     ? configured === '°F'

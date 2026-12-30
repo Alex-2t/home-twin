@@ -165,7 +165,11 @@ Use **Layers** to find a cold room, high humidity or a high CO₂ reading at a g
    other rooms and see the room's readings. Use **Close** to return to the map.
 5. To change the scale, open **Comfort ranges** (sliders), enter the limits and choose **Apply**. The lower value
    must be smaller than the upper value. CO₂ has only an upper limit. **Reset** then **Apply** restores the defaults.
-   Check the source and unit above the fields. Press Esc to cancel edits and return to the settings button.
+   Check the source and unit above the fields. Even before you add a temperature sensor, the editor and
+   dashboard card use the home's unit. For example, in a Fahrenheit home with only a humidity sensor,
+   **Temperature** shows a dash for the average and **Comfort ranges** starts at 68–75.2 °F. You can set
+   limits now. When readings arrive, the map compares them with your saved limits in the same unit.
+   Press Esc to cancel edits and return to the settings button.
    Changing only humidity keeps the exact temperature limits. For example, set 19.8–22.8 °C (67.64–73.04 °F)
    and change the lower humidity limit to 41%. A kitchen at 22.8 °C stays in range after you reload.
    These settings and the filter stay in this browser for this plan. They never change thermostat targets.

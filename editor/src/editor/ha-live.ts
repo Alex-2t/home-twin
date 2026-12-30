@@ -363,13 +363,12 @@ export function liveHA(initial: Hass): LiveHaLayer {
     };
   };
 
-  const homeDegrees = (): '°C' | '°F' | undefined => {
-    const unit = hass.config?.unit_system?.temperature;
-    return unit === '°C' || unit === '°F' ? unit : undefined;
-  };
-
   const ha: LiveHaLayer = {
     demo: false,
+    get temperatureUnit() {
+      const unit = hass.config?.unit_system?.temperature;
+      return unit === '°C' || unit === '°F' ? unit : undefined;
+    },
     // registries are loaded: before that an empty area list does not mean “areas were deleted” (app.ts: syncAreas)
     ready: () => !!hass.areas && !!hass.entities,
     update(next) {
@@ -460,7 +459,6 @@ export function liveHA(initial: Hass): LiveHaLayer {
             device: entry?.device_id || null,
             cls: attributes.device_class || null,
             unit: attributes.unit_of_measurement || null,
-            displayUnit: attributes.device_class === 'temperature' ? homeDegrees() : undefined,
             cat: entry?.entity_category || null,
             hidden: !!entry?.hidden,
           };
