@@ -53,7 +53,7 @@ import {facadeSources} from './facade-3d.ts';
 import {gardenSources} from './garden-light-3d.ts';
 import {gardenRoom, GARDEN_WARM} from './garden-lights.ts';
 import {gardenLightIds} from './accessories.ts';
-import {WallSlides, markWallBand} from './wall-slide.ts';
+import {WallSlides, markWallBand, normalsAtCut} from './wall-slide.ts';
 import {MaterialOrder, drawInOrder} from './depth-order.ts';
 import {sendTablesOnce} from './sent-tables.ts';
 import {drawByProgram} from './program-order.ts';
@@ -904,7 +904,7 @@ function dressForOcclusion(occlusion: GTAOPass, scene: THREE.Scene): void {
       const seenAs = (material: THREE.Material): THREE.Material =>
         !material.visible || drawnLate(object, material) || !material.depthWrite
           ? nothing
-          : normals.get(material.side)!; // every side has one
+          : normalsAtCut(material, normals.get(material.side)!); // every side has one
       dressed.push({object: drawn, material: drawn.material});
       drawn.material = Array.isArray(drawn.material) ? drawn.material.map(seenAs) : seenAs(drawn.material);
     });

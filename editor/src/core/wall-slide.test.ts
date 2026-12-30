@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {drawInOrder} from './depth-order.ts';
-import {WallSlides, markWallBand, slideStep} from './wall-slide.ts';
+import {WallSlides, markWallBand, slideStep, normalsAtCut} from './wall-slide.ts';
 
 const WALL_HEIGHT = 2.7;
 const FRAME_SECONDS = 1 / 60;
@@ -300,4 +300,24 @@ test('a one-metre section leaves the sill intact, hides the lintel and restores 
   assert.equal(low.material, sill);
   assert.equal(high.material, lintel);
   assert.equal(slides.busy, false);
+});
+
+test('the contact shadows stop at the one-metre wall cut and return with the full wall', () => {
+  const {slides} = slidesWithShadows();
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), new THREE.MeshStandardMaterial());
+  wall.position.y = 1;
+  const original = new THREE.MeshNormalMaterial();
+  const restore = slides.dress({roots: [wall], height: 1});
+  const normal = normalsAtCut(wall.material, original);
+  assert.notEqual(normal, original);
+  assert.equal(normal.allowOverride, false);
+  assert.equal(normalsAtCut(wall.material, original), normal);
+  const {vertexShader, fragmentShader} = THREE.ShaderLib.normal;
+  const shader = {uniforms: {}, vertexShader, fragmentShader} as THREE.WebGLProgramParametersWithUniforms;
+  normal.onBeforeCompile(shader, null as never);
+  assert.equal(shader.uniforms.htCut.value, 1);
+  assert.ok(shader.vertexShader.includes('htSpot.y > htCut'));
+  restore();
+  assert.equal(normalsAtCut(wall.material, original), original);
+  slides.dispose();
 });

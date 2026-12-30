@@ -106,11 +106,37 @@ const canBeCut = (material: THREE.Material): boolean =>
   !(material as THREE.ShaderMaterial).isShaderMaterial &&
   !(material as THREE.SpriteMaterial).isSpriteMaterial;
 
+// The depth pass replaces a material, which would otherwise bring back
+// outlines above a cut in the form of faint shadows. Share its height
+// with the normal shader and release the companion with the cut copy.
+const cutSurfaces = new WeakMap<THREE.Material, CutCopy>();
+const cutNormals = new WeakMap<THREE.Material, CutCopy>();
+
+export function normalsAtCut(surface: THREE.Material, normal: THREE.MeshNormalMaterial): THREE.Material {
+  const surfaceCut = cutSurfaces.get(surface);
+  if (!surfaceCut) return normal;
+  let companion = cutNormals.get(surface);
+  if (!companion) {
+    companion = cutCopyOf(normal);
+    companion.material.allowOverride = false;
+    cutNormals.set(surface, companion);
+    const dispose = (): void => {
+      surface.removeEventListener('dispose', dispose);
+      cutNormals.get(surface)?.material.dispose();
+      cutNormals.delete(surface);
+    };
+    surface.addEventListener('dispose', dispose);
+  }
+  companion.cut.value = surfaceCut.cut.value;
+  return companion.material;
+}
+
 function cutCopyOf(source: THREE.Material): CutCopy {
   const material = source.clone();
   const cut = {value: 0};
   const copy: CutCopy = {material, cut, sourceVersion: source.version};
   if (!canBeCut(source)) return copy;
+  cutSurfaces.set(material, copy);
   // The source's own surface, without the rooms' light mask it is covered with: the mask covers whatever is drawn in the scene,
   // the copy too, as the copy's first frame is drawn.
   copySurfaceHooks(source, material);
