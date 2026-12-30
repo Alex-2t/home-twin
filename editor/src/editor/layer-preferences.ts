@@ -68,7 +68,7 @@ export function comfortDialog(
     dialog.close();
   }
   function open(comfort: Comfort, fahrenheit: boolean, layers: MapMetric[]): void {
-    const degrees = (v: number): number => (fahrenheit ? Math.round((v * 1.8 + 32) * 10) / 10 : v);
+    const degrees = (v: number): number => (fahrenheit ? Math.round((v * 1.8 + 32) * 100) / 100 : v);
     const celsius = (v: number): number => (fahrenheit ? (v - 32) / 1.8 : v);
     form.innerHTML = `
       ${layers.includes('t') ? pair(t('Temperature'), fahrenheit ? '°F' : '°C', 'low', 'high', degrees(-40), degrees(60)) : ''}
@@ -78,7 +78,9 @@ export function comfortDialog(
       <footer><button type="button">${esc(t('Reset'))}</button><button type="submit">${esc(t('Apply'))}</button></footer>`;
     const fields = [...form.querySelectorAll('input')];
     const error = find(form, '[role=alert]');
+    let baseline = comfort;
     const fill = (limits: Comfort): void => {
+      baseline = limits;
       for (const field of fields) {
         // Only these five named inputs are created above.
         const key = field.name as keyof Comfort;
@@ -96,7 +98,11 @@ export function comfortDialog(
       const next = {...comfort};
       for (const field of fields) {
         const key = field.name as keyof Comfort;
-        next[key] = key === 'low' || key === 'high' ? celsius(field.valueAsNumber) : field.valueAsNumber;
+        const value = field.valueAsNumber;
+        // Keep the exact Celsius limit behind a rounded display value, including after Reset.
+        if (key === 'low' || key === 'high') {
+          next[key] = value === degrees(baseline[key]) ? baseline[key] : celsius(value);
+        } else next[key] = value;
       }
       if (!validComfort(next)) {
         error.textContent = t('The lower value must be below the upper value.');

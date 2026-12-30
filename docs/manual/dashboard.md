@@ -160,6 +160,9 @@ Use **Layers** to find a cold room, high humidity or a high CO₂ reading at a g
    other rooms and see the room's readings. Use **Close** to return to the map.
 5. To change the scale, open **Comfort ranges** (sliders), enter the limits and choose **Apply**. The lower value
    must be smaller than the upper value. CO₂ has only an upper limit. **Reset** then **Apply** restores the defaults.
+   A floor with a Fahrenheit sensor shows temperature limits in °F. Changing only humidity keeps the exact
+   temperature limits. For example, set 19.8–22.8 °C on one floor, then change the lower humidity limit to 41%
+   on a floor showing °F. A kitchen at 22.8 °C stays in range when you return.
    These settings and the filter stay in this browser for this plan. They never change thermostat targets.
 6. Use **Close** in the panel to return to the dashboard. The map cuts walls at one metre for visibility.
    Closing it restores the full model, ordinary lighting and markers. Your saved view and wall heights stay intact.
