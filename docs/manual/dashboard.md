@@ -144,6 +144,41 @@ of the 3D; point at them or tap to open the list. Their gear turns **By hand**, 
 **Connection** on or off for this browser (Automations and Connection start off). **Alerts** (a leak, the water valve,
 smoke, a vacuum's error) always show.
 
+## Compare room climate on the 3D map
+
+Use **Layers** to find a cold room, high humidity or a high CO₂ reading at a glance.
+
+1. In **Preview** or the dashboard, open the overview for one floor. On a compact card, open the full view first.
+   Choose **Layers** (the stacked sheets beside the model). On a phone the panel opens below the model.
+2. Click the panel title to choose **Temperature**, **Humidity** or CO₂. Read the scale under the floor average.
+   Grey includes both limits. Blue means cold or humid. Orange means hot, dry or high CO₂. Up and down arrows show
+   which limit a room crosses. The colour comes from [room sensors](sensors.md), not the temperature of the floor.
+   The temperature map follows the Home Assistant temperature unit on every floor. For example, a sensor
+   reporting 68 °F appears as 20 °C in a Celsius home. Room labels, details, differences and the average use
+   that same unit. In a demo without a home setting, the map uses the common unit of the home's temperature
+   sensors, or °C if they differ. Look for the **Demo** label beside the metric name. For example,
+   **Demo · °F** means all demo temperature sensors use Fahrenheit.
+3. Turn on **Only deviations**. For example, with a 20–24 °C range the example house shows the study at 24.7 °C,
+   the hallway at 19.8 °C and the laundry at 19.3 °C. The average stays 21.3 °C across all seven reporting rooms.
+   When every reading is in range you see all values in grey rooms until a reading crosses a limit again.
+4. Turn the model or switch floors. A label that cannot fit points back into its room. Select a label or row to dim
+   other rooms and see the room's readings. Use **Close** to return to the map.
+5. To change the scale, open **Comfort ranges** (sliders), enter the limits and choose **Apply**. The lower value
+   must be smaller than the upper value. CO₂ has only an upper limit. **Reset** then **Apply** restores the defaults.
+   Check the source and unit above the fields. Even before you add a temperature sensor, the editor and
+   dashboard card use the home's unit. For example, in a Fahrenheit home with only a humidity sensor,
+   **Temperature** shows a dash for the average and **Comfort ranges** starts at 68–75.2 °F. You can set
+   limits now. When readings arrive, the map compares them with your saved limits in the same unit.
+   Press Esc to cancel edits and return to the settings button.
+   Changing only humidity keeps the exact temperature limits. For example, set 19.8–22.8 °C (67.64–73.04 °F)
+   and change the lower humidity limit to 41%. A kitchen at 22.8 °C stays in range after you reload.
+   These settings and the filter stay in this browser for this plan. They never change thermostat targets.
+6. Use **Close** in the panel to return to the dashboard. The map cuts walls at one metre for visibility.
+   Closing it restores the full model, ordinary lighting and markers. Your saved view and wall heights stay intact.
+
+Missing readings do not count towards the average. For example, 1240 and 720 ppm give 980 ppm even when the other
+rooms have no CO₂ sensors. With no readings for the selected metric the average is a dash and the filter is disabled.
+
 ## Open a room
 
 1. Tap the room in the 3D, its row in **Rooms**, its name in **Lights & climate**, or its chip in the strip under the

@@ -106,11 +106,37 @@ const canBeCut = (material: THREE.Material): boolean =>
   !(material as THREE.ShaderMaterial).isShaderMaterial &&
   !(material as THREE.SpriteMaterial).isSpriteMaterial;
 
+// The depth pass replaces a material, which would otherwise bring back
+// outlines above a cut in the form of faint shadows. Share its height
+// with the normal shader and release the companion with the cut copy.
+const cutSurfaces = new WeakMap<THREE.Material, CutCopy>();
+const cutNormals = new WeakMap<THREE.Material, CutCopy>();
+
+export function normalsAtCut(surface: THREE.Material, normal: THREE.MeshNormalMaterial): THREE.Material {
+  const surfaceCut = cutSurfaces.get(surface);
+  if (!surfaceCut) return normal;
+  let companion = cutNormals.get(surface);
+  if (!companion) {
+    companion = cutCopyOf(normal);
+    companion.material.allowOverride = false;
+    cutNormals.set(surface, companion);
+    const dispose = (): void => {
+      surface.removeEventListener('dispose', dispose);
+      cutNormals.get(surface)?.material.dispose();
+      cutNormals.delete(surface);
+    };
+    surface.addEventListener('dispose', dispose);
+  }
+  companion.cut.value = surfaceCut.cut.value;
+  return companion.material;
+}
+
 function cutCopyOf(source: THREE.Material): CutCopy {
   const material = source.clone();
   const cut = {value: 0};
   const copy: CutCopy = {material, cut, sourceVersion: source.version};
   if (!canBeCut(source)) return copy;
+  cutSurfaces.set(material, copy);
   // The source's own surface, without the rooms' light mask it is covered with: the mask covers whatever is drawn in the scene,
   // the copy too, as the copy's first frame is drawn.
   copySurfaceHooks(source, material);
@@ -327,20 +353,28 @@ export class WallSlides {
   }
 
   /** The things on their way made ready for one frame. → puts them back as they were. */
-  dress(): () => void {
-    if (!this.moving.size) return () => {};
+  dress(section?: {roots: THREE.Object3D[]; height: number}): () => void {
+    if (!this.moving.size && !section) return () => {};
     const undo: Array<() => void> = [];
     this.copies.free();
+    if (section) {
+      this.dressPart({floor: 0, shown: true, spans: new Map()}, section.roots, section.height, undo);
+    }
     for (const part of this.moving) {
       const cut = part.floor + part.share * (part.top - part.floor);
-      this.dressPart(part, cut, undo);
+      this.dressPart(part, [part.object, ...part.hanging()], cut, undo);
     }
     return () => {
       for (const back of undo) back();
     };
   }
 
-  private dressPart(part: SlidingPart, cut: number, undo: Array<() => void>): void {
+  private dressPart(
+    part: Pick<SlidingPart, 'floor' | 'shown' | 'spans'>,
+    roots: THREE.Object3D[],
+    cut: number,
+    undo: Array<() => void>,
+  ): void {
     const taken = new Map<THREE.Material, CutCopy>();
     const copyOf = (source: THREE.Material): THREE.Material => {
       const copy = taken.get(source) ?? this.copies.take(source);
@@ -371,7 +405,7 @@ export class WallSlides {
       if (thing.userData.wallBand) materials[0] = edge();
       return materials;
     };
-    for (const root of [part.object, ...part.hanging()]) {
+    for (const root of roots) {
       eachDrawn(root, thing => {
         const material = thing.material!; // eachDrawn gives things with one only
         const {castShadow} = thing;
@@ -507,7 +541,7 @@ function measure(part: SlidingPart): void {
 }
 
 /** The lowest and highest points of one thing (a sprite's: about its middle), measured once a slide. */
-function spanOf(part: SlidingPart, thing: Drawn): Span {
+function spanOf(part: Pick<SlidingPart, 'spans'>, thing: Drawn): Span {
   const known = part.spans.get(thing);
   if (known) return known;
   thing.updateWorldMatrix(true, false);

@@ -800,11 +800,12 @@ export default async function (): Promise<DemoHomeSource> {
   add('living', 'living_thermostat', 'Living room thermostat Humidity', 'humidity', '%', 46);
   add('dining', 'dining_thermostat', 'Dining room thermostat Temperature', 'temperature', '°C', 20.8);
   add('dining', 'dining_thermostat', 'Dining room thermostat Humidity', 'humidity', '%', 47);
-  add('kitchen', 'kitchen_thermostat', 'Kitchen thermostat Temperature', 'temperature', '°C', 21.9);
+  add('kitchen', 'kitchen_thermostat', 'Kitchen thermostat Temperature', 'temperature', '°C', 22.8);
   add('kitchen', 'kitchen_thermostat', 'Kitchen thermostat Humidity', 'humidity', '%', 51);
-  add('study', 'study_air', 'Study air monitor Temperature', 'temperature', '°C', 22.4);
+  add('study', 'study_air', 'Study air monitor Temperature', 'temperature', '°C', 24.7);
   add('study', 'study_air', 'Study air monitor Humidity', 'humidity', '%', 43);
   add('study', 'study_air', 'Study air monitor CO2', 'carbon_dioxide', 'ppm', 1240);
+  add('living', 'living_air', 'Air monitor CO2', 'carbon_dioxide', 'ppm', 720);
   add('utility', 'boiler', 'Boiler Flow temperature', 'temperature', '°C', 38.5);
   add('utility', 'boiler', 'Boiler Modulation', 'power_factor', '%', 22);
   add(null, 'outdoor', 'Outdoor sensor Temperature', 'temperature', '°C', 6.8);
@@ -850,8 +851,8 @@ export default async function (): Promise<DemoHomeSource> {
   const K = deviceKit();
   K.thermostat('living_heating', 'Living room heating', 'living', 21.5, 21.3);
   K.thermostat('dining_heating', 'Dining room heating', 'dining', 21, 20.8);
-  K.thermostat('kitchen_heating', 'Kitchen heating', 'kitchen', 21, 21.9);
-  K.thermostat('study_heating', 'Study heating', 'study', 21, 22.4);
+  K.thermostat('kitchen_heating', 'Kitchen heating', 'kitchen', 21, 22.8);
+  K.thermostat('study_heating', 'Study heating', 'study', 21, 24.7);
   K.cover('living_shutter_south', 'Living room shutter south', 'living', 'blind', 100);
   K.cover('living_shutter_west', 'Living room shutter west', 'living', 'blind', 100);
   K.cover('dining_shutter_east', 'Dining room shutter east', 'dining', 'blind', 100);

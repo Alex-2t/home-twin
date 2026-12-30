@@ -149,6 +149,8 @@ import {leftIn, roundOrder, worthALook} from '../look/home-round.ts';
 import type {RoundRoom} from '../look/home-round.ts';
 import {cardSpot, entityOfThing, tallestCard} from '../look/thing-card.ts';
 import type {Box} from '../look/thing-card.ts';
+import {roomMap} from './room-map.ts';
+import type {MapTemperature} from '../core/room-map.ts';
 import {roomAt} from './ai-pins.ts';
 import {powerReading} from './solar-output.ts';
 import type {SolarUse} from '../core/solar-kinds.ts';
@@ -434,7 +436,7 @@ const OWN = `:host{position:absolute;inset:0;z-index:5;display:block;pointer-eve
 .layout-tab span{display:none}.floor-float .layout-tab span{display:inline}
 .floor-tab .floor-glyph{display:none;flex:none}.floor-float .floor-tab .floor-glyph{display:block;opacity:.9}.floor-tab span{flex:1}.floor-float .floor-lit{margin-left:2px}.floor-row:not(.floor-float) .floor-tab{position:relative}.floor-row:not(.floor-float) .floor-lit{position:absolute;top:4px;right:4px;width:5px;height:5px;box-shadow:none}
 @container twin (height<600px) or (aspect-ratio<=1/1) or (width<540px){.floor-float{display:none!important}}
-@container twin (height>=600px) and (aspect-ratio>1/1) and (width>=540px){.sidebar .floor-row{display:none!important}}
+@container twin (height>=600px) and (aspect-ratio>1/1) and (width>=540px){.sidebar .overview-heading .floor-row{display:none!important}}
 .floor-switch{flex:1;min-width:0;display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fill);overflow-x:auto;scrollbar-width:none}.floor-switch::-webkit-scrollbar{display:none}
 .whole-layout{flex:none;display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--fill)}
 .layout-tab{all:unset;display:grid;place-items:center;width:28px;border-radius:8px;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
@@ -701,6 +703,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // the reading of a thing under the mouse or tapped, large over it
   const placeMarkers = sceneMarkers(ed, $('.canvas-wrap'), coveredRight);
   const statuses = statusPanel(ed, $('.canvas-wrap'));
+  const layers = roomMap(ed, $('.canvas-wrap'), $('.sidebar'), render, coveredRight);
   const vehicles = vehiclePanel(
     ed,
     $('.canvas-wrap'),
@@ -2969,17 +2972,20 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // ---------- room screen — as in 3d_floor/card.js (renderMetrics, renderAC, renderCoverTile, renderLightTile, renderExtras) ----------
   // the digits as is (num treats undefined as it did null: d == null)
   const num = (v: number): string => fmtNum(Math.round(v * 10) / 10, undefined, {grouping: 'auto'});
-  function metrics(r: LookRoom, M: LookModel): string {
+  function metrics(r: LookRoom, M: LookModel, mapTemperature?: MapTemperature): string {
     const c = M.climate[r.id];
     const ent = {temperature: r.sens.t?.entity, humidity: r.sens.h?.entity, co2: r.sens.co2?.entity};
     const card = (key: keyof RoomReadings): string => {
       const measurement = c[key];
       if (measurement == null) return '';
       const spec = METRICS[key];
-      const value = key === 'temperature' ? num(measurement) : String(measurement);
+      // The map label already includes the home's unit and its precise reading.
+      const mapped = key === 'temperature' ? mapTemperature : undefined;
+      const value = mapped ? mapped.text : key === 'temperature' ? num(measurement) : String(measurement);
       const colour = metricColor(key, measurement);
-      const unit =
-        key === 'temperature'
+      const unit = mapped
+        ? mapped.unit
+        : key === 'temperature'
           ? ed.sensorCtx().sensors.find(s => s.entity === ent.temperature)?.unit || spec.unit
           : spec.unit;
       const path = sparkline(hist(ent[key]), {width: 160, height: 46, pad: 4, span: spec.span});
@@ -3547,7 +3553,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
         : '';
     $('.view-controls').innerHTML =
       `${floors}<button class="icon-btn" data-action="home" title="${escape(t('Whole home'))}" aria-label="${escape(t('Whole home'))}">${icon('home')}</button>
-      ${manButton()}${mode === null ? '' : `<div class="divider"></div><button class="icon-btn${auto ? ' dn-auto' : ''}" data-action="night"${tipWanted() ? '' : ` title="${escape(dn)}"`} aria-label="${escape(dn)}">${icon(n ? 'moon' : 'sun')}</button>`}${pictureButton()}`;
+      ${layers.button()}${manButton()}${mode === null ? '' : `<div class="divider"></div><button class="icon-btn${auto ? ' dn-auto' : ''}" data-action="night"${tipWanted() ? '' : ` title="${escape(dn)}"`} aria-label="${escape(dn)}">${icon(n ? 'moon' : 'sun')}</button>`}${pictureButton()}`;
     if (mode === null) return;
     const nb = $('.view-controls [data-action=night]');
     dayNightTip(nb, nb.closest('.canvas-wrap') || nb.closest('.map-card'), 'right', () => mode ?? 'auto');
@@ -3780,8 +3786,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const y = sb.scrollTop;
     const active = root.activeElement as HTMLElement | null; // the panel's controls are HTML elements
     const refocus = active
-      ? ['action', 'id', 'room', 'step', 'key', 'command']
-          .map(k => (active.dataset?.[k] ? `[data-${k}="${CSS.escape(active.dataset[k])}"]` : ''))
+      ? ['action', 'id', 'room', 'step', 'key', 'command', 'layer-room', 'layer-row']
+          .map(k => {
+            const value = active.getAttribute('data-' + k);
+            return value ? `[data-${k}="${CSS.escape(value)}"]` : '';
+          })
           .join('')
       : null;
     if (active?.matches?.('input[type=range],input[type=color],select:not(.press-window select)')) return; // a slider is being dragged or a list is open — do not redraw under the user's hand
@@ -3828,7 +3837,33 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       );
     else gardenPanel.remove();
     pins(M);
+    layers.sync(
+      lv === 'overview' &&
+        !editing &&
+        !lay &&
+        !insideShown &&
+        !presses.isOpen() &&
+        !ed.wholeHome?.() &&
+        !ed.outsideLook?.() &&
+        !ed.view.outsideViewOn() &&
+        !host.classList.contains('compact') &&
+        !!ed.plan.rooms.length,
+      () => {
+        const byId = new Map(M.rooms.map(room => [room.id, room]));
+        return ed.plan.rooms
+          .filter(room => !room.solid)
+          .map(({id, name}) => {
+            const room = byId.get(id);
+            return {id, short: room?.short || name || t('Room'), sens: room?.sens ?? {}};
+          });
+      },
+      (id, temperature) => {
+        const room = M.rooms.find(item => item.id === id);
+        return room ? metrics(room, M, temperature) : '';
+      },
+    );
     const pinsVisible =
+      !layers.active() &&
       !insideShown &&
       !editing &&
       !lay &&
@@ -3907,6 +3942,11 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (!on || host.classList.contains('compact')) return;
     if (editing || lay || dnd || presses.isOpen()) return;
     if (insideShown) return tapInside(x, y);
+    if (layers.active()) {
+      const room = roomAt(ed.plan, ed.view.pointAt(x, y, 0));
+      if (room) layers.openRoom(room.id);
+      return;
+    }
     const hit = ed.view.pick(x, y);
     if (hit?.item && vehicles.open(hit.item)) return;
     if (hit?.item?.startsWith('gate:') && ed.view.outsideViewOn()) {
@@ -4634,7 +4674,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   /** Whether the 3D tells of what is under the mouse or tapped: not in the whole home of several floors, on a compact card, or while the panel is being changed. */
   function takesTips(): boolean {
     if (!on || ed.wholeHome?.()) return false;
-    return !host.classList.contains('compact') && !editing && !lay && !dnd;
+    return !layers.active() && !host.classList.contains('compact') && !editing && !lay && !dnd;
   }
   // The lamps of the room opened, each with its fitting on the page. None outside a room, in the whole home of several floors
   // (its floors are drawn stacked), on a compact card, or while the panel is being changed.
@@ -4833,7 +4873,8 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     if (!b || b.disabled) return;
     // each action's button carries the id or the room its action reads
     const {action: a, id, room} = b.dataset as DOMStringMap & {id: string; room: string};
-    if (a === 'room') selectRoom(room);
+    if (a === 'room-map') layers.toggle();
+    else if (a === 'room') selectRoom(room);
     else if (a?.startsWith('press-')) presses.act(a, b);
     else if (a === 'card-gear') {
       // the gear stands on a card of “Customize panel”
@@ -5085,6 +5126,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
     const button = (e.target as Element).closest<HTMLButtonElement>('[data-action]');
     if (!button || button.disabled) return;
     const {action = '', id, command} = button.dataset;
+    // The controls inside a layer dialog never invoke a saved device camera.
+    if (e.composedPath().some(node => node instanceof Element && node.classList.contains('layer-dialog')))
+      return;
     const isPower = (action === 'ac' || action === 'air') && command === 'power';
     if (!id || command === 'stop' || !(isPower || DEVICE_PRESSES.has(action))) return;
     if (action !== 'ltile-lamp') flyToDevice(id);
@@ -5373,6 +5417,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       unsub?.();
       unsub = null;
       notes.close();
+      layers.close();
       placeMarkers([]);
       vehicles.close();
       statuses.close();
@@ -5405,6 +5450,10 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       lay = null;
     },
     esc() {
+      if (layers.active() && !pictureOpen) {
+        layers.toggle();
+        return true;
+      }
       if (pictureOpen) {
         showPicture(false);
         return true;
@@ -5449,7 +5498,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       return false;
     },
     escOnCard() {
-      return (insideShown || pictureOpen) && this.esc();
+      return (insideShown || pictureOpen || layers.active()) && this.esc();
     },
     // what covers the 3D: the glass panel on the right (landscape screen) or the panel below the model (narrow, portrait)
     insets() {
@@ -5460,7 +5509,7 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
       const right = coveredRight();
       if (right) return {right, bottom: 0};
       const mr = map.getBoundingClientRect();
-      return {right: 0, bottom: Math.max(0, hr.bottom - mr.bottom)};
+      return {right: 0, bottom: Math.max(0, hr.bottom - mr.bottom), belowToolbar: layers.active()};
     },
     width: () => (on ? coveredRight() : 0),
     // where the buttons at the top right of the 3D begin (the notifications' dots and gear), from the screen's left edge; hidden — null

@@ -3039,5 +3039,16 @@
   "The fence can be at most {0} m long.": "De omheining mag maximaal {0} m lang zijn.",
   "Gate {0} needs more space on side {1}.": "Poort {0} heeft meer ruimte nodig aan zijde {1}.",
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Houd grondvlak {0} binnen het perceel en laat de randen elkaar niet kruisen.",
-  "Move {0} inside the plot.": "Verplaats ‘{0}’ naar een plek binnen het perceel."
+  "Move {0} inside the plot.": "Verplaats ‘{0}’ naar een plek binnen het perceel.",
+  "Layers": "Lagen",
+  "The same unit applies to all floors.": "Op alle verdiepingen geldt dezelfde eenheid.",
+  "Comfort ranges": "Comfortbereik",
+  "Only deviations": "Alleen afwijkingen",
+  "Out of range": "Buiten bereik",
+  "In range": "Binnen bereik",
+  "No reading": "Geen meting",
+  "{0} above": "{0} erboven",
+  "{0} below": "{0} eronder",
+  "The lower value must be below the upper value.": "De ondergrens moet lager zijn dan de bovengrens.",
+  "All readings are in range. Showing every reading.": "Alle metingen vallen binnen het bereik. Alle waarden worden getoond."
 }

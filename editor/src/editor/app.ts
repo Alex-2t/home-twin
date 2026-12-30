@@ -133,7 +133,7 @@ import {LANGS, getLang} from '../i18n/i18n.ts';
 import {readMode, saveMode, nextMode, isNight, tipWanted, onModeChange} from '../core/daynight.ts';
 import {controlPicture} from '../core/picture.ts';
 import type {PictureStart} from '../core/picture.ts';
-import type {RoomView} from '../core/sensors.ts';
+import {sensorContext, type RoomView} from '../core/sensors.ts';
 import {noteAutoStep, setUpPictureButton} from './picture-panel.ts';
 import {dayNightTip} from './daynight-tip.ts';
 import {settleStairs} from './stairs-ui.ts';
@@ -944,11 +944,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     );
   };
   // Readings on the walls (D-033): what to write — from the sensors of the room's area, where — the free space of a visible wall.
-  ed.sensorCtx = () => ({
-    sensors: ha.sensors?.() || [],
-    areas: ha.areas(),
-    state: e => ha.state?.(e) ?? null,
-  });
+  ed.sensorCtx = () => sensorContext(ha);
   let roomView: RoomView | null = null;
   ed.setRoomView = view => {
     roomView = view;
@@ -2830,7 +2826,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     if (look) {
       const i = lookUI.insets();
-      ed.view.setInsets(0, i.right, i.bottom);
+      const top = i.belowToolbar
+        ? $('modes').getBoundingClientRect().bottom - work.getBoundingClientRect().top
+        : 0;
+      ed.view.setInsets(0, i.right, i.bottom, top);
       return;
     }
     const main = mainPane() === '3d';

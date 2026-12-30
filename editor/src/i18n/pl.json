@@ -3039,5 +3039,16 @@
   "The fence can be at most {0} m long.": "Maksymalna długość ogrodzenia to {0} m.",
   "Gate {0} needs more space on side {1}.": "Brama nr {0} wymaga więcej miejsca na boku nr {1}.",
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Obszar nawierzchni nr {0} musi leżeć wewnątrz działki, a jego krawędzie nie mogą się przecinać.",
-  "Move {0} inside the plot.": "Przenieś obiekt „{0}” w obręb działki."
+  "Move {0} inside the plot.": "Przenieś obiekt „{0}” w obręb działki.",
+  "Layers": "Warstwy",
+  "The same unit applies to all floors.": "Na wszystkich piętrach obowiązuje ta sama jednostka.",
+  "Comfort ranges": "Zakresy komfortu",
+  "Only deviations": "Tylko odchylenia",
+  "Out of range": "Poza zakresem",
+  "In range": "W zakresie",
+  "No reading": "Brak odczytu",
+  "{0} above": "O {0} powyżej",
+  "{0} below": "O {0} poniżej",
+  "The lower value must be below the upper value.": "Dolna granica musi być mniejsza od górnej.",
+  "All readings are in range. Showing every reading.": "Wszystkie odczyty są w normie. Wyświetlono wszystkie wartości."
 }

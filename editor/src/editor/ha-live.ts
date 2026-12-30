@@ -365,6 +365,10 @@ export function liveHA(initial: Hass): LiveHaLayer {
 
   const ha: LiveHaLayer = {
     demo: false,
+    get temperatureUnit() {
+      const unit = hass.config?.unit_system?.temperature;
+      return unit === '°C' || unit === '°F' ? unit : undefined;
+    },
     // registries are loaded: before that an empty area list does not mean “areas were deleted” (app.ts: syncAreas)
     ready: () => !!hass.areas && !!hass.entities,
     update(next) {

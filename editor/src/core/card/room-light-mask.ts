@@ -24,6 +24,8 @@ import {
 import {MIRROR_GLSL, MIRROR_PARS_GLSL} from '../mirrors.ts';
 import type {IUniform} from 'three';
 import type {Outline} from '../types.ts';
+import type {AoUniforms} from '../surfaces.ts';
+import {CLIMATE_GLSL} from '../room-tint.ts';
 
 /**
  * A room and its lamps' lights: they light only inside its outline, or, with no wall to the next rooms (open-plan.ts), inside the
@@ -345,11 +347,12 @@ export function installRoomLightMask(
   sharedFloorProgram = false,
   inside: InsideLight | null = null,
   outside: OutsideLights[] | null = null,
+  climate?: Pick<AoUniforms, 'htClimate' | 'htAoB' | 'htAoBox'>,
 ): number {
   removeMask(model);
   const active = groups.filter(g => g.lights.length);
   const lights = active.flatMap(g => g.lights);
-  if (!lights.length && !outside && !inside) return NO_MASK;
+  if (!lights.length && !outside && !inside && !climate) return NO_MASK;
   const hasOutside = outside !== null;
   const sideByLight = new Map(
     (outside ?? []).flatMap(g => g.lights.map((l): [Light, number[]] => [l, g.side])),
@@ -446,6 +449,7 @@ export function installRoomLightMask(
     ${roomFunctions}
     ${hasOutside ? OUTSIDE_SHARE : ''}
     ${inside ? INSIDE_PARS_GLSL : ''}
+    ${climate ? 'uniform int htClimate;' : ''}
   `;
   const worldPosition = '((vec4(geometryPosition,1.0)-viewMatrix[3])*viewMatrix).xz';
   let chunk = ShaderChunk.lights_fragment_begin.replace(
@@ -546,6 +550,16 @@ export function installRoomLightMask(
           .replace('#include <lights_fragment_end>', INSIDE_SHEER_LIGHT_GLSL);
       if (inside && material.userData.mirror)
         fragment = MIRROR_PARS_GLSL + fragment.replace('#include <colorspace_fragment>', MIRROR_GLSL);
+      if (climate) {
+        // Walls and floors already declare these two uniforms for their shadows.
+        if (!shader.uniforms.htAoB) fragment = 'uniform sampler2D htAoB; uniform vec4 htAoBox;\n' + fragment;
+        const {htClimate, htAoBox, htAoB} = climate;
+        Object.assign(shader.uniforms, {htClimate, htAoBox, htAoB});
+        fragment = fragment.replace(
+          '#include <colorspace_fragment>',
+          '#include <colorspace_fragment>\n' + CLIMATE_GLSL,
+        );
+      }
       shader.fragmentShader = declarations + fragment;
     };
     // what is drawn in its own way at eye level (inside-glsl.ts, mirrors.ts)

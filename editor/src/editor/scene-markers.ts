@@ -120,7 +120,7 @@ function groupContent(members: Anchor[]): {label: string; html: string} {
   };
 }
 
-function positionMarker(
+export function positionMarker(
   node: Pick<MarkerNode, 'button' | 'line' | 'slot'>,
   at: Point,
   spot: MarkerPosition,
@@ -138,10 +138,10 @@ function positionMarker(
   line.style.transform = 'translate(' + at[0] + 'px,' + at[1] + 'px) rotate(' + Math.atan2(dy, dx) + 'rad)';
 }
 
-function protectControls(wrap: HTMLElement, box: DOMRect): MarkerRect[] {
+export function protectControls(wrap: HTMLElement, box: DOMRect): MarkerRect[] {
   const controls =
     wrap.parentElement?.querySelectorAll<HTMLElement>(
-      '.floor-float,.view-controls,.room-strip,.note-gear,.floor-row .floor-switch',
+      '.floor-float,.view-controls,.room-strip,.note-gear,.floor-row .floor-switch,.climate-switch',
     ) ?? [];
   const protectedRects: MarkerRect[] = [];
   for (const control of controls) {

@@ -18,6 +18,7 @@ import {isHex, hexNum, shadeHex} from './color.ts';
 import {setDetail} from './model-detail.ts';
 import {CallWatch} from './call-news.ts';
 import {Highlight} from './highlight.ts';
+import {wallBounce, type RoomLight} from './room-tint.ts';
 import {MovingLayer} from './moving-layer.ts';
 import {ClimateDetail, climateLevel, hasClimateDetail} from './climate-detail.ts';
 import {makeObject} from './furniture3d.ts';
@@ -52,7 +53,7 @@ import {facadeSources} from './facade-3d.ts';
 import {gardenSources} from './garden-light-3d.ts';
 import {gardenRoom, GARDEN_WARM} from './garden-lights.ts';
 import {gardenLightIds} from './accessories.ts';
-import {WallSlides, markWallBand} from './wall-slide.ts';
+import {WallSlides, markWallBand, normalsAtCut} from './wall-slide.ts';
 import {MaterialOrder, drawInOrder} from './depth-order.ts';
 import {sendTablesOnce} from './sent-tables.ts';
 import {drawByProgram} from './program-order.ts';
@@ -281,7 +282,7 @@ export interface SceneView {
   /** Draws the next frames. */
   redraw(): void;
   /** Panels cover l pixels on the left, r on the right and b at the bottom: the model fits into the rest. */
-  setInsets(l: number, r?: number, b?: number): void;
+  setInsets(l: number, r?: number, b?: number, t?: number): void;
   setTheme(dark: boolean): void;
   setSensors(list: SensorSpot[]): void;
   /** Frames the reading picked in the editor; null: none. */
@@ -366,6 +367,8 @@ export interface SceneView {
   setBelowLit(rooms: string[]): void;
   /** The windows with a window sensor on the floors drawn whole under the one shown: framed and opening as its own are. */
   setBelowOpenings(list: StoreyOpenings[]): void;
+  /** A single floor's climate. An empty map has no readings. Null restores the ordinary view. */
+  setRoomMap(readings: ReadonlyMap<string, RoomLight> | null, detail?: boolean): void;
   /** The rooms someone is in now (core/presence.ts): their floors glow softly; []: none. */
   setPresence(rooms: string[], heated?: string[]): void;
   /** The walls, the floors and the glass; null: an empty scene. */
@@ -650,8 +653,6 @@ const glowShareOf = (material: THREE.Material | THREE.Material[]): number | null
   return typeof share === 'number' ? share : null;
 };
 
-// Shading near walls and in corners: one map per scene (surfaces.ts); walls and floor read it in the shader.
-const AOU = aoUniforms();
 // The 3D frame is this much larger than what it fits: a margin round the model.
 const FRAME_MARGIN = 1.08;
 // How far a view zooms out: the home stands small in its middle. From a room it goes on until the whole home is seen (allowZoomOut).
@@ -903,7 +904,7 @@ function dressForOcclusion(occlusion: GTAOPass, scene: THREE.Scene): void {
       const seenAs = (material: THREE.Material): THREE.Material =>
         !material.visible || drawnLate(object, material) || !material.depthWrite
           ? nothing
-          : normals.get(material.side)!; // every side has one
+          : normalsAtCut(material, normals.get(material.side)!); // every side has one
       dressed.push({object: drawn, material: drawn.material});
       drawn.material = Array.isArray(drawn.material) ? drawn.material.map(seenAs) : seenAs(drawn.material);
     });
@@ -1013,6 +1014,12 @@ export interface ViewOptions {
 }
 
 export function createView(host: HTMLElement, options: ViewOptions = {}): SceneView {
+  // Maps and the active climate layer belong to this view, even when two
+  // dashboard cards share a page.
+  const AOU = aoUniforms();
+  let layerLights: ReadonlyMap<string, RoomLight> | null = null;
+  let wallParts: THREE.Object3D[] = [];
+  const mapWallHeightMetres = 1;
   let dirty = 2;
   let drawn: (() => void) | undefined;
   let pendingFrame: Promise<void> | undefined;
@@ -1659,6 +1666,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       AOU.htAoA.value = ao.A;
       AOU.htAoB.value = ao.B;
       AOU.htAoBox.value.copy(ao.box);
+      wallBounce(AOU, roomsNow, layerLights);
     }
     aoMs = performance.now() - t0;
     if (rush)
@@ -2311,6 +2319,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     selected?: string | null,
     looks: Array<ShownDoorLook | null> = [],
   ): void {
+    wallParts = [];
     roomsNow = rooms || [];
     selectedFloor = selected ?? null;
     // another home may be lighter: the next move tries the full resolution again
@@ -2393,6 +2402,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     }
     glowFloors();
     add(prism(cutWells(plan2d.footprint, wellsUp), -STOREY_SLAB, 0), [slabMat, slabMat], model);
+    const wallStart = model.children.length;
     // the walls under a staircase go up to its underside, not through its steps
     for (const b of underStairs(plan2d.interior, plan2d.stairs ?? [])) {
       const m = add(prism(b.mp, b.bottom, b.top), [b.last ? capMat : wallMat, wallMat], model);
@@ -2514,6 +2524,9 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     leaves.rebuild(surroundings);
     sashes.rebuild(surroundings);
     garages.rebuild(surroundings, point => ceilingAt(plan2d, point));
+    // Only this storey's walls, trim and openings. Keep the original
+    // sun shell for indoor shadows and leave the furniture intact.
+    wallParts = model.children.slice(wallStart).filter(part => part !== sunShell);
     scene.add(model);
     bakeShade(plan2d);
     bakeWalls(roomList);
@@ -2627,6 +2640,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     }
     o.userData.id = it.id; // pick() names the item under the pointer
     o.userData.model = it.model;
+    o.userData.onWall = !!byId(it.model)?.lift || !!o.userData.setOpen;
     const stands = [key, it.x, it.y, it.rot, it.open, it.passLength].join('|');
     if (o.userData.stands !== stands) {
       o.userData.stands = stands;
@@ -3859,6 +3873,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
       !!reserve && renderer.capabilities.maxFragmentUniforms >= 512,
       realMaterials() ? insideLight : null,
       outside.length || options.addsLamps ? outside : null,
+      AOU,
     );
     return performance.now() - t;
   }
@@ -4197,6 +4212,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   );
   let dark = false;
   function bg() {
+    // Keep the contact shadow but drop the long cast shadow and grid.
+    ground.material.opacity = AOU.htClimate.value ? 0 : dark ? 0.4 : 0.22;
     const a = BG[night ? 'night' : dark ? 'dark' : 'light'];
     const b = BG.focus;
     const t = 1 - amb;
@@ -4208,7 +4225,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     S.cG.value.lerpColors(a.g, b.g, t);
     S.cL.value.lerpColors(a.l, b.l, t);
     S.aG.value = a.ag + (b.ag - a.ag) * t;
-    S.aL.value = a.al + (b.al - a.al) * t;
+    S.aL.value = AOU.htClimate.value ? 0 : a.al + (b.al - a.al) * t;
     S.aC.value = a.ac + (b.ac - a.ac) * t;
   }
   bg();
@@ -4475,7 +4492,6 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     dark = d;
     bg();
     paintGroundLabels();
-    ground.material.opacity = d ? 0.4 : 0.22;
   }
   function select(id: string | null | undefined): void {
     selectedFloor = id ?? null;
@@ -4501,7 +4517,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         // floors and their pieces have standard materials
         const material = part.material as THREE.MeshStandardMaterial;
         if (glow) material.emissive.setHex(glow.color);
-        material.emissiveIntensity = glow ? glow.intensity : 0;
+        material.emissiveIntensity = glow && !layerLights ? glow.intensity : 0;
       });
     }
   }
@@ -4509,6 +4525,8 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   // angle (32° around, 58° tilt), whole model. Their own is {t (look-at target), theta, phi, fit (frame size)}, stored in the plan.
   const HOME0 = {theta: DEG0(32), phi: DEG0(58)};
   let home = HOME0;
+  const climateAngle = {theta: DEG0(13), phi: DEG0(31)};
+  const overviewAngle = (): typeof HOME0 => (AOU.htClimate.value && !saved ? climateAngle : home);
   let saved: HomeView | null = null;
   const r3 = (v: number): number => +v.toFixed(3);
   function getView(): HomeView {
@@ -4584,8 +4602,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     }
     const c = box.getCenter(new THREE.Vector3());
     c.y = 0.8;
-    const tilt = home.phi;
-    const spin = home.theta;
+    const {phi: tilt, theta: spin} = overviewAngle();
     controls.target.copy(c);
     camera.position
       .set(Math.sin(tilt) * Math.sin(spin), Math.cos(tilt), Math.sin(tilt) * Math.cos(spin))
@@ -4879,7 +4896,7 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
         ? bestView(poly, readings)
         : landscapeInterior && landscapeView
           ? {theta: floorsApart ? 0.1 : landscapeView.theta, phi: 0.68, score: 1}
-          : {theta: home.theta, phi: home.phi, score: 1};
+          : {...overviewAngle(), score: 1};
     const height = bounds ? (bounds[0] + bounds[1]) / 2 : 0.6;
     startFlight(aimedAt(box, view, poly ? {pad, height} : {height: 0.8}));
     if (poly)
@@ -5793,12 +5810,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   let insetL = 0;
   let insetR = 0;
   let insetB = 0;
+  let insetT = 0;
   /** From one corner of the home to the farthest one, metres: wherever in it the camera looks, all of it is within that. 0: no home. */
   let homeSpan = 0;
   /** What the panels leave of a view this large: never less than a part of it, however large they are. */
   function coveredParts(width: number, height: number): ViewFrame {
     // In portrait Preview the toolbar occupies the top of the small map above the panel.
-    const top = landscape && insetB ? Math.min(116, height * 0.15) : 0;
+    const top = Math.min(Math.max(insetT, landscape && insetB ? 116 : 0), height * 0.15);
     return {
       width,
       height,
@@ -5858,11 +5876,18 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
   }
   // Panels cover L pixels on the left, R on the right and B at the bottom (the bottom one is Preview's on a narrow screen): the model fits into
   // the middle of the free part.
-  const setInsets = (l: number, r = 0, b = 0): void => {
-    if (Math.abs(l - insetL) < 1 && Math.abs(r - insetR) < 1 && Math.abs(b - insetB) < 1) return;
+  const setInsets = (l: number, r = 0, b = 0, t = 0): void => {
+    if (
+      Math.abs(l - insetL) < 1 &&
+      Math.abs(r - insetR) < 1 &&
+      Math.abs(b - insetB) < 1 &&
+      Math.abs(t - insetT) < 1
+    )
+      return;
     insetL = l;
     insetR = r;
     insetB = b;
+    insetT = t;
     resize();
   };
   const sizes = new ResizeObserver(resize);
@@ -6116,14 +6141,14 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     const eyeLevel = inside.drawn;
     const showAll = eyeLevel && inside.inHome;
     const whole = outsideView || showAll;
-    const instant = whole !== wholeBefore || reducedMotion();
+    const instant = !!AOU.htClimate.value || whole !== wholeBefore || reducedMotion();
     wholeBefore = whole;
     slides.startSync();
     const along = eyeLevel ? inside.camera.getWorldDirection(eyeAlong).setY(0).normalize() : dir;
     if (outline) outline.visible = !eyeLevel;
     for (const {glow} of glows.values()) glow.group.visible = !eyeLevel;
     for (const s of sides) {
-      const share = slides.show(s.grp, whole || s.out.dot(along) > -0.25, {
+      const share = slides.show(s.grp, !!AOU.htClimate.value || whole || s.out.dot(along) > -0.25, {
         instant,
         hanging: () => hangingOn(s.id),
       });
@@ -6448,7 +6473,13 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     if (driving || swinging) sceneVersion += 1;
     const viewMoving = slides.busy || now - lastVisibleMoveAt < OCCLUSION_SETTLE_MS;
     const settled = unchanged && !viewMoving && !resized && !roofChanged && !renderer.shadowMap.needsUpdate;
-    const undress = slides.dress();
+    const undress =
+      AOU.htClimate.value && !eyeLevel && !outsideView
+        ? slides.dress({
+            roots: [...wallParts, fixtures, doorGrp, ...furn.children.filter(item => item.userData.onWall)],
+            height: mapWallHeightMetres,
+          })
+        : slides.dress();
     sendTablesOnce(renderer);
     noteProgramsNow();
     if (eyeLevel) drawInside(viewMoving);
@@ -6789,6 +6820,24 @@ export function createView(host: HTMLElement, options: ViewOptions = {}): SceneV
     spin,
     setClimate,
     setSwitchMarks,
+    setRoomMap(readings: ReadonlyMap<string, RoomLight> | null, detail = false): void {
+      const changed = !!layerLights !== !!readings;
+      layerLights = readings;
+      sensGrp.visible = !readings;
+      markGrp.visible = !readings;
+      airGrp.visible = !readings;
+      AOU.htClimate.value = readings ? (detail ? 2 : 1) : 0;
+      wallBounce(AOU, roomsNow, readings);
+      glowFloors();
+      if (changed) {
+        shadows.markChanged();
+        bg();
+        if (!saved && !userMoved && !landscape && !outsideView && !wholeBelow && !closeUp && !inside.drawn)
+          focus(null);
+      }
+      sceneVersion++;
+      dirty = Math.max(dirty, 2);
+    },
     setPresence,
     setContacts,
     setGarageDoors,
