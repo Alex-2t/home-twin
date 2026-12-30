@@ -146,7 +146,7 @@ interface Row {
 }
 
 const dec = (v: number, d: number): string => num(v, d); // per language: 23,1 or 23.1
-const toC = (v: number, u: string | null | undefined): number =>
+export const toC = (v: number, u: string | null | undefined): number =>
   u === '°F' ? (v - 32) / 1.8 : u === 'K' ? v - 273.15 : v;
 // lvl: 0 is normal, 1 is attention, 2 is bad. CO₂: Umweltbundesamt: up to 1000 ppm is normal, 1000–2000 means ventilate, above is bad.
 // Humidity: ASHRAE: 30–60%. PM2.5: WHO, 24 h: 15 µg/m³; above 35 (EPA, 24 h) is bad. Temperature is not rated.

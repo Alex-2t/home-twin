@@ -3039,5 +3039,15 @@
   "The fence can be at most {0} m long.": "Der Zaun darf höchstens {0} m lang sein.",
   "Gate {0} needs more space on side {1}.": "Tor {0} braucht mehr Platz auf Seite {1}.",
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Fläche {0} muss innerhalb des Grundstücks liegen. Ihre Kanten dürfen sich nicht kreuzen.",
-  "Move {0} inside the plot.": "Verschiebe „{0}“ auf das Grundstück."
+  "Move {0} inside the plot.": "Verschiebe „{0}“ auf das Grundstück.",
+  "Layers": "Ebenen",
+  "Comfort ranges": "Komfortbereiche",
+  "Only deviations": "Nur Abweichungen",
+  "Out of range": "Außerhalb des Bereichs",
+  "In range": "Im Bereich",
+  "No reading": "Kein Messwert",
+  "{0} above": "{0} darüber",
+  "{0} below": "{0} darunter",
+  "The lower value must be below the upper value.": "Der untere Wert muss kleiner als der obere sein.",
+  "All readings are in range. Showing every reading.": "Alle Messwerte liegen im Bereich. Alle Werte werden angezeigt."
 }

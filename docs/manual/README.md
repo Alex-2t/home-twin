@@ -34,7 +34,7 @@ This manual tells what each part of the editor does and how to use it. Each page
 
 ## Every day
 
-- [The dashboard and the card](dashboard.md): the Home Twin panel, the card for any dashboard, rooms, scenes, cameras.
+- [The dashboard and the card](dashboard.md): the Home Twin panel, the card for any dashboard, rooms, scenes, cameras and the [3D climate map](dashboard.md#compare-room-climate-on-the-3d-map).
 - [The 3D view](3d-view.md): picture quality, day and night, the house from outside.
 - [Versions and backups](versions.md): where the plan is kept, version history, bringing back an earlier plan.
 

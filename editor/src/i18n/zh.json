@@ -3039,5 +3039,15 @@
   "The fence can be at most {0} m long.": "围栏总长不能超过 {0} 米。",
   "Gate {0} needs more space on side {1}.": "第 {1} 条边上没有足够的空间放置 {0} 号大门。",
   "Keep ground patch {0} inside the plot without crossing its own edges.": "请将 {0} 号地面区域保持在地块内，并确保其边缘不相交。",
-  "Move {0} inside the plot.": "请将“{0}”移到地块内。"
+  "Move {0} inside the plot.": "请将“{0}”移到地块内。",
+  "Layers": "图层",
+  "Comfort ranges": "舒适范围",
+  "Only deviations": "仅显示异常",
+  "Out of range": "超出范围",
+  "In range": "在范围内",
+  "No reading": "暂无读数",
+  "{0} above": "高出 {0}",
+  "{0} below": "低于下限 {0}",
+  "The lower value must be below the upper value.": "下限必须小于上限。",
+  "All readings are in range. Showing every reading.": "所有读数均在范围内。显示全部读数。"
 }

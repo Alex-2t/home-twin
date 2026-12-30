@@ -2830,7 +2830,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     if (look) {
       const i = lookUI.insets();
-      ed.view.setInsets(0, i.right, i.bottom);
+      const top = i.belowToolbar
+        ? $('modes').getBoundingClientRect().bottom - work.getBoundingClientRect().top
+        : 0;
+      ed.view.setInsets(0, i.right, i.bottom, top);
       return;
     }
     const main = mainPane() === '3d';

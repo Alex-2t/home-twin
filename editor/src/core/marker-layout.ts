@@ -1,4 +1,5 @@
 // Layout in screen pixels, shared by all the devices drawn over the model.
+import {pointIn, segX} from './geometry.ts';
 import type {Point} from './types.ts';
 
 export interface MarkerRect {
@@ -123,5 +124,111 @@ export function markerNames(names: string[], fallback: (index: number, name: str
     while (used.has(label) || reserved.has(label)) label = fallback(++number, name);
     used.add(label);
     return label;
+  });
+}
+
+// Test the measured text and its padding against the projected room. Four
+// corners alone miss a notch in a concave wall.
+export function fitsReading({x, y, width, height}: MarkerRect, polygon: Point[], margin = 0): boolean {
+  const w = width / 2 + margin;
+  const h = height / 2 + margin;
+  const corners: Point[] = [
+    [x - w, y - h],
+    [x + w, y - h],
+    [x + w, y + h],
+    [x - w, y + h],
+  ];
+  return corners.every(
+    (p, i) =>
+      pointIn(p, polygon) &&
+      !polygon.some((q, j) => segX(p, corners[(i + 1) % 4], q, polygon[(j + 1) % polygon.length])),
+  );
+}
+
+// A room reading may be wider than an icon, and several rooms may project to a
+// single fingertip. Try nearby positions in distance order, leaving each other
+// room's anchor clear so a displaced label can still point to it.
+const READING_STEP_PX = 12;
+const READING_REACH_PX = 112;
+function readingOffsets(): Point[] {
+  const offsets: Point[] = [];
+  const steps = Math.floor(READING_REACH_PX / READING_STEP_PX);
+  for (let i = -steps; i <= steps; i++)
+    for (let j = -steps; j <= steps; j++) {
+      const dx = i * READING_STEP_PX;
+      const dy = j * READING_STEP_PX;
+      if (Math.hypot(dx, dy) <= READING_REACH_PX) offsets.push([dx, dy]);
+    }
+  return offsets.sort(([ax, ay], [bx, by]) => ax * ax + ay * ay - bx * bx - by * by);
+}
+const offsetsByDistance = readingOffsets();
+
+export function placeReadings(
+  readings: (MarkerRect & {leader?: boolean})[],
+  bounds: Point,
+  controls: MarkerRect[],
+): (MarkerPosition | undefined)[] {
+  const first = fitReadings(readings, bounds, controls);
+  const distance = (spot: MarkerPosition, index: number): number =>
+    (spot.x - readings[index].x) ** 2 + (spot.y - readings[index].y) ** 2;
+  if (first.every((spot, index) => spot && distance(spot, index) <= TARGET_PX ** 2)) return first;
+
+  // On a narrow screen the outside rooms can box in the centre. Try giving the
+  // tightest cluster first choice, then keep the layout with fewer long lines.
+  const order = readings
+    .map(({x, y}, index) => ({
+      index,
+      weight: readings.reduce((sum, other) => sum + 1 / (1 + (other.x - x) ** 2 + (other.y - y) ** 2), 0),
+    }))
+    .sort((a, b) => b.weight - a.weight);
+  const packed = fitReadings(
+    order.map(({index}) => readings[index]),
+    bounds,
+    controls,
+  );
+  const second = first.slice();
+  order.forEach(({index}, i) => {
+    second[index] = packed[i];
+  });
+  const score = (spots: typeof first): number =>
+    spots.reduce(
+      (sum, spot, i) => sum + (spot ? distance(spot, i) : readings.length * READING_REACH_PX ** 2),
+      0,
+    );
+  return score(second) < score(first) ? second : first;
+}
+
+function fitReadings(
+  readings: (MarkerRect & {leader?: boolean})[],
+  bounds: Point,
+  controls: MarkerRect[],
+): (MarkerPosition | undefined)[] {
+  const occupied = [...controls];
+  const anchors = readings.map(({x, y}) => ({x, y, width: 6, height: 6}));
+  return readings.map(({x, y, width, height}, index) => {
+    for (const [slot, [dx, dy]] of offsetsByDistance.entries()) {
+      // Keep a visible line even when a control forced a label aside.
+      if (
+        (slot || readings[index].leader) &&
+        Math.abs(dx) < width / 2 + GAP_PX &&
+        Math.abs(dy) < height / 2 + GAP_PX
+      )
+        continue;
+      const box = {x: Math.round(x + dx), y: Math.round(y + dy), width, height, slot};
+      if (
+        box.x < width / 2 + EDGE_PX ||
+        box.x > bounds[0] - width / 2 - EDGE_PX ||
+        box.y < height / 2 + EDGE_PX ||
+        box.y > bounds[1] - height / 2 - EDGE_PX
+      )
+        continue;
+      if (
+        anchors.some((other, i) => i !== index && intersects(box, other)) ||
+        occupied.some(other => intersects(box, other))
+      )
+        continue;
+      occupied.push(box);
+      return box;
+    }
   });
 }

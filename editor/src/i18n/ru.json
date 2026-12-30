@@ -3039,5 +3039,15 @@
   "The fence can be at most {0} m long.": "Максимальная длина забора — {0} м.",
   "Gate {0} needs more space on side {1}.": "Для ворот № {0} недостаточно места на стороне {1}.",
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Контур покрытия № {0} должен быть внутри участка и не пересекать сам себя.",
-  "Move {0} inside the plot.": "Переместите объект «{0}» внутрь участка."
+  "Move {0} inside the plot.": "Переместите объект «{0}» внутрь участка.",
+  "Layers": "Слои",
+  "Comfort ranges": "Диапазоны комфорта",
+  "Only deviations": "Только отклонения",
+  "Out of range": "Вне диапазона",
+  "In range": "В диапазоне",
+  "No reading": "Нет данных",
+  "{0} above": "Выше на {0}",
+  "{0} below": "Ниже на {0}",
+  "The lower value must be below the upper value.": "Нижняя граница должна быть меньше верхней.",
+  "All readings are in range. Showing every reading.": "Все показания в норме. Показаны все значения."
 }

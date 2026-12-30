@@ -287,3 +287,17 @@ test('making the shaders ready leaves a wall where it stands, with a place in th
   assert.deepEqual(paintsAskedFor, [paint, paint]);
   assert.deepEqual([...low.matrixWorld.elements], stands);
 });
+
+test('a one-metre section leaves the sill intact, hides the lintel and restores both on exit', () => {
+  const {slides} = slidesWithShadows();
+  const {group, low, high} = wall();
+  const sill = low.material;
+  const lintel = high.material;
+  const restore = slides.dress({roots: [group], height: 1});
+  assert.equal(low.material, sill);
+  assert.notEqual(high.material, lintel);
+  restore();
+  assert.equal(low.material, sill);
+  assert.equal(high.material, lintel);
+  assert.equal(slides.busy, false);
+});

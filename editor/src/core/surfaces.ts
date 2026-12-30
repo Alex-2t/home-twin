@@ -125,7 +125,7 @@ export interface FinishMaps {
   box: [number, number, number, number];
   count: number;
 }
-/** The shading maps of a home (bakeAO): A = (interior, S, E, N), B = (W, floor present, —, —), and their box. */
+/** The shading maps of a home (bakeAO): A = (interior, S, E, N), B = (W, floor present, room light in two bytes), and their box. */
 export interface AoMaps {
   A: THREE.DataTexture;
   B: THREE.DataTexture;
@@ -135,6 +135,8 @@ export interface AoMaps {
 export interface AoUniforms {
   htAoA: {value: THREE.DataTexture};
   htAoB: {value: THREE.DataTexture};
+  /** 0 for normal lighting, 1 for a climate map, 2 for a single room. */
+  htClimate: {value: number};
   htAoBox: {value: THREE.Vector4};
   htAoVis: {value: THREE.Vector4};
   htFin: {value: THREE.DataTexture};
@@ -2305,7 +2307,7 @@ function occlusion({mask, win}: Raster, W: number, H: number, px: number, R: num
     }
   return occ;
 }
-// plan2d comes from buildPlan2d. Returns two textures: A = (interior, S, E, N), B = (W, floor present, —, —) and the bounding box in plan meters.
+// plan2d comes from buildPlan2d. Returns two textures: A = (interior, S, E, N), B = (W, floor present, room light in two bytes) and the bounding box in plan meters.
 export function bakeAO(
   plan2d: WallPlan,
   {R = AO.R, px = AO.px}: {R?: number; px?: number} = {},
@@ -2346,7 +2348,6 @@ export function bakeAO(
     A[i * 4 + 3] = v(occ[3], i);
     B[i * 4] = v(occ[4], i);
     B[i * 4 + 1] = floor[i] * 255;
-    B[i * 4 + 3] = 255;
   }
   const tex = (d: Uint8Array): THREE.DataTexture => {
     const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat);
@@ -2364,6 +2365,7 @@ export function aoUniforms(): AoUniforms {
   return {
     htAoA: {value: blank},
     htAoB: {value: blank},
+    htClimate: {value: 0},
     htAoBox: {value: new THREE.Vector4(0, 0, 1, 1)},
     htAoVis: {value: new THREE.Vector4(1, 1, 1, 1)},
     htFin: {value: blank},

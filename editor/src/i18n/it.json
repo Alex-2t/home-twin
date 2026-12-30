@@ -3039,5 +3039,15 @@
   "The fence can be at most {0} m long.": "La recinzione può essere lunga al massimo {0} m.",
   "Gate {0} needs more space on side {1}.": "Il cancello {0} richiede più spazio sul lato {1}.",
   "Keep ground patch {0} inside the plot without crossing its own edges.": "La zona di terreno {0} deve rimanere all’interno del lotto senza incroci tra i bordi.",
-  "Move {0} inside the plot.": "Sposta «{0}» all’interno del terreno."
+  "Move {0} inside the plot.": "Sposta «{0}» all’interno del terreno.",
+  "Layers": "Livelli",
+  "Comfort ranges": "Intervalli di comfort",
+  "Only deviations": "Solo scostamenti",
+  "Out of range": "Fuori intervallo",
+  "In range": "Nell’intervallo",
+  "No reading": "Nessuna lettura",
+  "{0} above": "{0} sopra il limite",
+  "{0} below": "{0} sotto il limite",
+  "The lower value must be below the upper value.": "Il limite inferiore deve essere minore di quello superiore.",
+  "All readings are in range. Showing every reading.": "Tutti i valori rientrano nei limiti e sono visibili."
 }

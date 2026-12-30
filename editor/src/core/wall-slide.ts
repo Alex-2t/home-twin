@@ -327,20 +327,28 @@ export class WallSlides {
   }
 
   /** The things on their way made ready for one frame. → puts them back as they were. */
-  dress(): () => void {
-    if (!this.moving.size) return () => {};
+  dress(section?: {roots: THREE.Object3D[]; height: number}): () => void {
+    if (!this.moving.size && !section) return () => {};
     const undo: Array<() => void> = [];
     this.copies.free();
+    if (section) {
+      this.dressPart({floor: 0, shown: true, spans: new Map()}, section.roots, section.height, undo);
+    }
     for (const part of this.moving) {
       const cut = part.floor + part.share * (part.top - part.floor);
-      this.dressPart(part, cut, undo);
+      this.dressPart(part, [part.object, ...part.hanging()], cut, undo);
     }
     return () => {
       for (const back of undo) back();
     };
   }
 
-  private dressPart(part: SlidingPart, cut: number, undo: Array<() => void>): void {
+  private dressPart(
+    part: Pick<SlidingPart, 'floor' | 'shown' | 'spans'>,
+    roots: THREE.Object3D[],
+    cut: number,
+    undo: Array<() => void>,
+  ): void {
     const taken = new Map<THREE.Material, CutCopy>();
     const copyOf = (source: THREE.Material): THREE.Material => {
       const copy = taken.get(source) ?? this.copies.take(source);
@@ -371,7 +379,7 @@ export class WallSlides {
       if (thing.userData.wallBand) materials[0] = edge();
       return materials;
     };
-    for (const root of [part.object, ...part.hanging()]) {
+    for (const root of roots) {
       eachDrawn(root, thing => {
         const material = thing.material!; // eachDrawn gives things with one only
         const {castShadow} = thing;
@@ -507,7 +515,7 @@ function measure(part: SlidingPart): void {
 }
 
 /** The lowest and highest points of one thing (a sprite's: about its middle), measured once a slide. */
-function spanOf(part: SlidingPart, thing: Drawn): Span {
+function spanOf(part: Pick<SlidingPart, 'spans'>, thing: Drawn): Span {
   const known = part.spans.get(thing);
   if (known) return known;
   thing.updateWorldMatrix(true, false);

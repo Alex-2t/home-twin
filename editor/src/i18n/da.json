@@ -2961,5 +2961,15 @@
   "The fence can be at most {0} m long.": "Hegnet må højst være {0} m langt.",
   "Gate {0} needs more space on side {1}.": "Låge {0} skal have mere plads på side {1}.",
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Hold felt {0} inden for grunden, og undgå at kanterne krydser hinanden.",
-  "Move {0} inside the plot.": "Flyt »{0}« ind på grunden."
+  "Move {0} inside the plot.": "Flyt »{0}« ind på grunden.",
+  "Layers": "Lag",
+  "Comfort ranges": "Komfortområder",
+  "Only deviations": "Kun afvigelser",
+  "Out of range": "Uden for intervallet",
+  "In range": "Inden for intervallet",
+  "No reading": "Ingen måling",
+  "{0} above": "{0} over",
+  "{0} below": "{0} under",
+  "The lower value must be below the upper value.": "Den nedre grænse skal være lavere end den øvre.",
+  "All readings are in range. Showing every reading.": "Alle målinger er inden for intervallet. Alle værdier vises."
 }
