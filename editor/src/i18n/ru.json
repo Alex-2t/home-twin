@@ -3041,6 +3041,7 @@
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Контур покрытия № {0} должен быть внутри участка и не пересекать сам себя.",
   "Move {0} inside the plot.": "Переместите объект «{0}» внутрь участка.",
   "Layers": "Слои",
+  "The same unit applies to all floors.": "На всех этажах действует одна единица измерения.",
   "Comfort ranges": "Диапазоны комфорта",
   "Only deviations": "Только отклонения",
   "Out of range": "Вне диапазона",

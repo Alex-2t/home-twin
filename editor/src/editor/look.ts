@@ -150,6 +150,7 @@ import type {RoundRoom} from '../look/home-round.ts';
 import {cardSpot, entityOfThing, tallestCard} from '../look/thing-card.ts';
 import type {Box} from '../look/thing-card.ts';
 import {roomMap} from './room-map.ts';
+import type {MapTemperature} from '../core/room-map.ts';
 import {roomAt} from './ai-pins.ts';
 import {powerReading} from './solar-output.ts';
 import type {SolarUse} from '../core/solar-kinds.ts';
@@ -2971,17 +2972,20 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
   // ---------- room screen — as in 3d_floor/card.js (renderMetrics, renderAC, renderCoverTile, renderLightTile, renderExtras) ----------
   // the digits as is (num treats undefined as it did null: d == null)
   const num = (v: number): string => fmtNum(Math.round(v * 10) / 10, undefined, {grouping: 'auto'});
-  function metrics(r: LookRoom, M: LookModel): string {
+  function metrics(r: LookRoom, M: LookModel, mapTemperature?: MapTemperature): string {
     const c = M.climate[r.id];
     const ent = {temperature: r.sens.t?.entity, humidity: r.sens.h?.entity, co2: r.sens.co2?.entity};
     const card = (key: keyof RoomReadings): string => {
       const measurement = c[key];
       if (measurement == null) return '';
       const spec = METRICS[key];
-      const value = key === 'temperature' ? num(measurement) : String(measurement);
+      // The map label already includes the home's unit and its precise reading.
+      const mapped = key === 'temperature' ? mapTemperature : undefined;
+      const value = mapped ? mapped.text : key === 'temperature' ? num(measurement) : String(measurement);
       const colour = metricColor(key, measurement);
-      const unit =
-        key === 'temperature'
+      const unit = mapped
+        ? mapped.unit
+        : key === 'temperature'
           ? ed.sensorCtx().sensors.find(s => s.entity === ent.temperature)?.unit || spec.unit
           : spec.unit;
       const path = sparkline(hist(ent[key]), {width: 160, height: 46, pad: 4, span: spec.span});
@@ -3853,9 +3857,9 @@ export function createLook(ed: LookEditor, host0: HTMLElement): LookPanel {
             return {id, short: room?.short || name || t('Room'), sens: room?.sens ?? {}};
           });
       },
-      id => {
+      (id, temperature) => {
         const room = M.rooms.find(item => item.id === id);
-        return room ? metrics(room, M) : '';
+        return room ? metrics(room, M, temperature) : '';
       },
     );
     const pinsVisible =

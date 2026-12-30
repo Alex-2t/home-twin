@@ -3041,6 +3041,7 @@
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Obszar nawierzchni nr {0} musi leżeć wewnątrz działki, a jego krawędzie nie mogą się przecinać.",
   "Move {0} inside the plot.": "Przenieś obiekt „{0}” w obręb działki.",
   "Layers": "Warstwy",
+  "The same unit applies to all floors.": "Na wszystkich piętrach obowiązuje ta sama jednostka.",
   "Comfort ranges": "Zakresy komfortu",
   "Only deviations": "Tylko odchylenia",
   "Out of range": "Poza zakresem",

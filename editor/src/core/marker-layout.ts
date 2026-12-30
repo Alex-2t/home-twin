@@ -150,18 +150,19 @@ export function fitsReading({x, y, width, height}: MarkerRect, polygon: Point[],
 // room's anchor clear so a displaced label can still point to it.
 const READING_STEP_PX = 12;
 const READING_REACH_PX = 112;
-function readingOffsets(): Point[] {
+function readingOffsets(step: number): Point[] {
   const offsets: Point[] = [];
-  const steps = Math.floor(READING_REACH_PX / READING_STEP_PX);
+  const steps = Math.floor(READING_REACH_PX / step);
   for (let i = -steps; i <= steps; i++)
     for (let j = -steps; j <= steps; j++) {
-      const dx = i * READING_STEP_PX;
-      const dy = j * READING_STEP_PX;
+      const dx = i * step;
+      const dy = j * step;
       if (Math.hypot(dx, dy) <= READING_REACH_PX) offsets.push([dx, dy]);
     }
   return offsets.sort(([ax, ay], [bx, by]) => ax * ax + ay * ay - bx * bx - by * by);
 }
-const offsetsByDistance = readingOffsets();
+const offsetsByDistance = readingOffsets(READING_STEP_PX);
+const fineOffsets = readingOffsets(READING_STEP_PX / 2);
 
 export function placeReadings(
   readings: (MarkerRect & {leader?: boolean})[],
@@ -185,6 +186,9 @@ export function placeReadings(
     order.map(({index}) => readings[index]),
     bounds,
     controls,
+    // A full unit can leave less than one step of space on a small screen.
+    // Search more closely only when the first pass could not place every reading.
+    first.includes(undefined) ? fineOffsets : offsetsByDistance,
   );
   const second = first.slice();
   order.forEach(({index}, i) => {
@@ -202,11 +206,12 @@ function fitReadings(
   readings: (MarkerRect & {leader?: boolean})[],
   bounds: Point,
   controls: MarkerRect[],
+  offsets = offsetsByDistance,
 ): (MarkerPosition | undefined)[] {
   const occupied = [...controls];
   const anchors = readings.map(({x, y}) => ({x, y, width: 6, height: 6}));
   return readings.map(({x, y, width, height}, index) => {
-    for (const [slot, [dx, dy]] of offsetsByDistance.entries()) {
+    for (const [slot, [dx, dy]] of offsets.entries()) {
       // Keep a visible line even when a control forced a label aside.
       if (
         (slot || readings[index].leader) &&

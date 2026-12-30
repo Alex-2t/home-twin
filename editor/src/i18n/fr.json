@@ -3041,6 +3041,7 @@
   "Keep ground patch {0} inside the plot without crossing its own edges.": "La zone de sol {0} doit rester dans le terrain, sans croisement de ses bords.",
   "Move {0} inside the plot.": "Déplacez « {0} » à l’intérieur du terrain.",
   "Layers": "Calques",
+  "The same unit applies to all floors.": "La même unité est utilisée à tous les étages.",
   "Comfort ranges": "Plages de confort",
   "Only deviations": "Écarts uniquement",
   "Out of range": "Hors plage",

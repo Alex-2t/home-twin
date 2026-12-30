@@ -1779,6 +1779,8 @@ export interface HaSensor {
   /** device_class: 'temperature', 'humidity', 'carbon_dioxide', 'pm25', 'battery'… */
   cls: string | null;
   unit: string | null;
+  /** Home Assistant's preferred display unit. The reading itself is always in unit. */
+  displayUnit?: '°C' | '°F';
   /** entity_category: 'config' or 'diagnostic' for service sensors. */
   cat?: string | null;
   hidden?: boolean;

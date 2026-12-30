@@ -2963,6 +2963,7 @@
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Hold felt {0} inden for grunden, og undgå at kanterne krydser hinanden.",
   "Move {0} inside the plot.": "Flyt »{0}« ind på grunden.",
   "Layers": "Lag",
+  "The same unit applies to all floors.": "Den samme enhed gælder på alle etager.",
   "Comfort ranges": "Komfortområder",
   "Only deviations": "Kun afvigelser",
   "Out of range": "Uden for intervallet",

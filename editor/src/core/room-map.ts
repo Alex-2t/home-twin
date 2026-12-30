@@ -40,7 +40,13 @@ export function validComfort(value: unknown): value is Comfort {
   );
 }
 
+export interface MapTemperature {
+  text: string;
+  unit: '°C' | '°F';
+}
+
 export interface LayerReading {
+  temperature?: MapTemperature;
   label: string;
   color: string;
   deviation?: {direction: 'above' | 'below'; amount: string};
@@ -51,7 +57,7 @@ export interface LayerReading {
 export interface FloorReadings {
   rooms: Map<string, LayerReading>;
   fahrenheit: boolean;
-  commonDegrees: boolean;
+  fromHome: boolean;
   average: string;
   low?: string;
   high: string;
@@ -87,9 +93,15 @@ export function floorLayers(
 ): Map<MapMetric, FloorReadings> {
   const layers = new Map<MapMetric, FloorReadings>();
   const units = new Map(ctx.sensors.map(s => [s.entity, s.unit]));
-  const fahrenheit = items.some(room => room.sens.t && units.get(room.sens.t.entity) === '°F');
-  const degrees = (value: number, digits?: number): string =>
-    fahrenheit ? num(value * 1.8 + 32, digits) + '°F' : num(value, digits) + '°C';
+  // Decide once for the whole house. Changing floors or losing a reading must not change units.
+  const configured = ctx.sensors.find(sensor => sensor.displayUnit)?.displayUnit;
+  const temperatures = ctx.sensors.filter(sensor => sensor.cls === 'temperature' && sensor.unit);
+  const fahrenheit = configured
+    ? configured === '°F'
+    : temperatures.length > 0 && temperatures.every(sensor => sensor.unit === '°F');
+  const unit = fahrenheit ? '°F' : '°C';
+  const display = (celsius: number): number => (fahrenheit ? celsius * 1.8 + 32 : celsius);
+  const degrees = (value: number, digits?: number): string => num(display(value), digits) + unit;
   const percent = (value: number): string => num(value) + '%';
   const ppm = (value: number): string => num(value) + ' ppm';
   const continuous = (
@@ -106,27 +118,28 @@ export function floorLayers(
       const sensor = room.sens[metric];
       if (!sensor || !Number.isFinite(sensor.v)) continue;
       const value = sensor.v;
-      const unit = units.get(sensor.entity);
-      const normalized = metric === 't' ? toC(value, unit) : value;
+      const normalized = metric === 't' ? toC(value, units.get(sensor.entity)) : value;
       // Keep fractions near a limit so a reading of 60.2% does not look
       // exactly on the 60% boundary while its arrow says it is above.
-      const label =
-        metric === 't' ? num(value, undefined, {minimumFractionDigits: 1}) + (unit || '°') : format(value);
+      const temperature: MapTemperature | undefined =
+        metric === 't'
+          ? {text: num(display(normalized), undefined, {minimumFractionDigits: 1}), unit}
+          : undefined;
+      const label = temperature ? temperature.text + temperature.unit : format(value);
       sum += normalized;
 
-      const suffix = metric === 't' ? unit || '°' : metric === 'h' ? '%' : ' ppm';
+      const suffix = metric === 't' ? unit : metric === 'h' ? '%' : ' ppm';
       const offset = deviation(normalized, band, suffix);
       const fraction = Math.max(0, Math.min(1, (normalized - min) / (max - min)));
       // Even a slight deviation must be distinct from the muted comfort band.
       const color = !offset ? '#999999' : tint(scale, fraction);
-      rooms.set(room.id, {label, value: normalized, color, deviation: offset});
+      rooms.set(room.id, {label, temperature, value: normalized, color, deviation: offset});
     }
     const mean = rooms.size ? sum / rooms.size : undefined;
     layers.set(metric, {
       rooms,
       fahrenheit,
-      commonDegrees:
-        metric === 't' && [...rooms.values()].every(r => r.label.endsWith(fahrenheit ? '°F' : '°C')),
+      fromHome: configured !== undefined,
       average: mean === undefined ? '—' : metric === 't' ? degrees(mean, 1) : format(Math.round(mean)),
       low: metric === 'co2' ? undefined : format(band[0]),
       high: format(band[1]),

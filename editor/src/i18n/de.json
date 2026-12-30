@@ -3041,6 +3041,7 @@
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Fläche {0} muss innerhalb des Grundstücks liegen. Ihre Kanten dürfen sich nicht kreuzen.",
   "Move {0} inside the plot.": "Verschiebe „{0}“ auf das Grundstück.",
   "Layers": "Ebenen",
+  "The same unit applies to all floors.": "Auf allen Etagen gilt dieselbe Einheit.",
   "Comfort ranges": "Komfortbereiche",
   "Only deviations": "Nur Abweichungen",
   "Out of range": "Außerhalb des Bereichs",

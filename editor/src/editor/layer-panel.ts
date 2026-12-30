@@ -14,6 +14,7 @@ import {el, esc, find} from './ui.ts';
 export type NamedRoom = MapRoom & {short: string};
 
 type LayerActions = {
+  demo: boolean;
   choose(metric: MapMetric): void;
   openRoom(id: string): void;
   settings(): void;
@@ -33,7 +34,6 @@ type LayerPanel = {
   dismissMenu(): boolean;
 };
 
-// A reading keeps its original unit, including on floors with a mix of Celsius and Fahrenheit.
 function readingText(label: string): string {
   const unit = label.match(/\s*(°[CF]?|%|ppm)$/);
   if (!unit) return esc(label);
@@ -45,9 +45,9 @@ function arrow({deviation}: LayerReading): string {
   return `<span class="map-arrow" aria-hidden="true">${deviation.direction === 'above' ? '↑' : '↓'}</span>`;
 }
 
-export function climateReading(reading: LayerReading, commonDegrees = false, name?: string): string {
+export function climateReading(reading: LayerReading, name?: string): string {
   const title = name ? `<span class="map-room-name">${esc(name)}</span>` : '';
-  const value = commonDegrees ? esc(reading.label.slice(0, -1)) : readingText(reading.label);
+  const value = readingText(reading.label);
   return title + '<b>' + arrow(reading) + value + '</b>';
 }
 
@@ -101,6 +101,7 @@ export function layerPanel(sidebar: HTMLElement, pins: HTMLElement, actions: Lay
   const settings = esc(t('Comfort ranges'));
   const panel = el(`<section class="layer-panel" hidden aria-label="${title}">
     <header><button class="layer-switch" aria-expanded="false" aria-controls="layer-menu"></button>
+      <small class="map-demo" hidden></small>
       <button class="map-settings" title="${settings}" aria-label="${settings}">${icon('sliders')}</button>
       <button class="map-close" aria-label="${esc(t('Close'))}">${icon('close')}</button>
     </header>
@@ -128,6 +129,7 @@ export function layerPanel(sidebar: HTMLElement, pins: HTMLElement, actions: Lay
   const key = find(panel, '.map-key');
   const scroll = find(panel, '.layer-scroll');
   const controls = find(panel, '.map-settings');
+  const demo = find(panel, '.map-demo');
   const filter = find<HTMLButtonElement>(panel, '.map-filter');
   filter.onclick = actions.filter;
   let lastList = '';
@@ -182,7 +184,10 @@ export function layerPanel(sidebar: HTMLElement, pins: HTMLElement, actions: Lay
   panel.addEventListener('focusout', event => {
     if (event.relatedTarget && !panel.contains(event.relatedTarget as Node)) setMenu(false);
   });
-  controls.onclick = actions.settings;
+  controls.onclick = () => {
+    controls.focus({preventScroll: true});
+    actions.settings();
+  };
   find(panel, '.map-close').onclick = actions.close;
   list.onclick = e => {
     const row = (e.target as Element).closest<HTMLElement>('[data-layer-row]');
@@ -232,6 +237,8 @@ export function layerPanel(sidebar: HTMLElement, pins: HTMLElement, actions: Lay
       button.hidden = !layers.has(id);
       button.setAttribute('aria-pressed', String(id === metric));
     }
+    demo.hidden = metric !== 't' || !actions.demo || data.fromHome;
+    if (!demo.hidden) demo.textContent = t('Demo') + ' · ' + (data.fahrenheit ? '°F' : '°C');
     filter.disabled = !data.rooms.size;
     filter.setAttribute('aria-checked', String(deviationsOnly));
     const nextSummary = summary(metric, data);

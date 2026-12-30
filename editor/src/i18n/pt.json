@@ -3041,6 +3041,7 @@
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Mantenha a área de piso {0} dentro do terreno sem cruzar as bordas.",
   "Move {0} inside the plot.": "Mova “{0}” para dentro do terreno.",
   "Layers": "Camadas",
+  "The same unit applies to all floors.": "A mesma unidade é usada em todos os andares.",
   "Comfort ranges": "Intervalos de conforto",
   "Only deviations": "Apenas desvios",
   "Out of range": "Fora da faixa",

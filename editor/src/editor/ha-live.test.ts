@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assistantSunLocation} from './solar.ts';
+import {floorLayers, defaultComfort} from '../core/room-map.ts';
 import {emptyPlan} from '../core/plan.ts';
 import {liveHA, hassPlans, hassPhotos, hassPrevious} from './ha-live.ts';
 import type {LocalPhotos, PhotoTodo, PlanUnsent, UnsentMark} from './ha-live.ts';
@@ -10,6 +11,7 @@ import type {RemoteSaveState} from './editor-types.ts';
 import type {UnderlaySave} from './underlay.ts';
 
 globalThis.requestAnimationFrame ??= (callback: FrameRequestCallback) => setTimeout(callback, 0);
+globalThis.cancelAnimationFrame ??= id => clearTimeout(id);
 const st = (state: string, attributes: HassAttributes = {}): HassEntityState => ({
   state,
   attributes,
@@ -88,6 +90,40 @@ function fakeHass(over: FakeHassOptions = {}): FakeHass {
   } as Hass;
   return {h, calls, ws};
 }
+
+test('the map follows the home unit for Celsius, Fahrenheit and mixed sensors across updates', () => {
+  const temperature = (value: string, unit: string): HassEntityState =>
+    st(value, {device_class: 'temperature', unit_of_measurement: unit});
+  const cold = {'sensor.cold': temperature('19.8', '°C')};
+  const warm = {'sensor.warm': temperature('73.04', '°F')};
+  for (const states of [cold, warm, {...cold, ...warm}]) {
+    const {h} = fakeHass({hass: {states}});
+    const ha = liveHA(h);
+    for (const unit of ['°C', '°F']) {
+      ha.update({...h, config: {unit_system: {temperature: unit}}});
+      const ctx = {areas: ha.areas(), sensors: ha.sensors(), state: ha.state};
+      const rooms = ctx.sensors.map(({entity}) => ({
+        id: entity,
+        sens: {t: {entity, v: ha.state(entity)!, text: '', lvl: 0}},
+      }));
+      const layer = floorLayers(rooms, ctx).get('t')!;
+      const isF = unit === '°F';
+      assert.equal(layer.fromHome, true);
+      assert.deepEqual([layer.low, layer.high], isF ? ['68°F', '75.2°F'] : ['20°C', '24°C']);
+      assert.equal(layer.rooms.size, Object.keys(states).length);
+      if ('sensor.cold' in states) {
+        assert.equal(layer.rooms.get('sensor.cold')?.label, isF ? '67.64°F' : '19.8°C');
+        assert.equal(layer.rooms.get('sensor.cold')?.deviation?.amount, isF ? '0.36°F' : '0.2°C');
+      }
+      if ('sensor.warm' in states)
+        assert.equal(layer.rooms.get('sensor.warm')?.label, isF ? '73.04°F' : '22.8°C');
+      if (rooms.length === 2) assert.equal(layer.average, isF ? '70.3°F' : '21.3°C');
+      const inclusive = floorLayers(rooms, ctx, {...defaultComfort, low: 19.8, high: 22.8}).get('t')!;
+      for (const reading of inclusive.rooms.values()) assert.equal(reading.deviation, undefined);
+    }
+    ha.close();
+  }
+});
 
 test("areas, lamps, sensors: the area is its own or the device's; no hidden or service ones", () => {
   const {h} = fakeHass();

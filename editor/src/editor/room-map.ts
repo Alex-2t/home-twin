@@ -3,6 +3,7 @@ import {
   floorLayers,
   mapMetrics,
   type MapMetric,
+  type MapTemperature,
   type FloorReadings,
 } from '../core/room-map.ts';
 import {ceilingOf, labelPoint} from '../core/geometry.ts';
@@ -29,9 +30,11 @@ interface ReadingPin {
   fitsSince?: number;
 }
 
+type RoomDetails = (id: string, temperature?: MapTemperature) => string;
+
 interface MapPanel {
   button(): string;
-  sync(available: boolean, rooms: () => NamedRoom[], details: (id: string) => string): void;
+  sync(available: boolean, rooms: () => NamedRoom[], details: RoomDetails): void;
   toggle(): void;
   active(): boolean;
   openRoom(id: string): void;
@@ -68,6 +71,7 @@ export function roomMap(
     refresh();
   });
   const controls = layerPanel(sidebar, values, {
+    demo: !!ed.ha?.demo,
     openRoom,
     choose,
     close: toggle,
@@ -76,7 +80,16 @@ export function roomMap(
       saveLayers(storage, prefs);
       refresh();
     },
-    settings: () => ranges.open(prefs.comfort, !!layers.get('t')?.fahrenheit, [...layers.keys()]),
+    settings: () => {
+      const data = layers.get('t');
+      if (data)
+        ranges.open(
+          prefs.comfort,
+          data.fahrenheit,
+          [...layers.keys()],
+          data.fromHome ? 'Home Assistant' : ed.ha?.demo ? t('Demo') : t('Sensors'),
+        );
+    },
     history: entity => ed.ha?.history?.(entity) ?? [],
   });
   let storage = 'home-twin:layers:' + (ed.plan.id ?? 'default');
@@ -85,7 +98,7 @@ export function roomMap(
   let offered = false;
   let shown: MapMetric | undefined;
   let current: NamedRoom[] = [];
-  let details: (id: string) => string = () => '';
+  let details: RoomDetails = () => '';
   let selected: string | undefined;
   let pins = new Map<string, ReadingPin>();
   let restoreTimer = 0;
@@ -107,7 +120,7 @@ export function roomMap(
     const room = current.find(r => r.id === selected);
     if (!room) return closeRoom();
     find(dialog, 'h2').textContent = room.short;
-    const html = details(room.id);
+    const html = details(room.id, layers.get('t')?.rooms.get(room.id)?.temperature);
     if (!html) return closeRoom();
     if (html === previousDetails) return;
     previousDetails = html;
@@ -152,7 +165,7 @@ export function roomMap(
     refresh();
   }
   // A layer absent on this floor does not replace the viewer's saved choice.
-  function sync(available: boolean, rooms: () => NamedRoom[], renderDetails: (id: string) => string): void {
+  function sync(available: boolean, rooms: () => NamedRoom[], renderDetails: RoomDetails): void {
     const storageKey = 'home-twin:layers:' + (ed.plan.id ?? 'default');
     if (storageKey !== storage) {
       close();
@@ -186,7 +199,6 @@ export function roomMap(
     if (!data) return;
     const signature = JSON.stringify([
       metric,
-      data.commonDegrees,
       prefs.deviationsOnly,
       selected,
       [...data.rooms],
@@ -234,11 +246,7 @@ export function roomMap(
       const ceiling = heights?.get(room.id) ?? standard;
       lights.set(room.id, {color: reading.color, ceiling});
       if (filtered && !reading.deviation && !detail) continue;
-      const label = climateReading(
-        reading,
-        data.commonDegrees,
-        filtered || detail || metric === 'co2' ? room.short : undefined,
-      );
+      const label = climateReading(reading, filtered || detail || metric === 'co2' ? room.short : undefined);
       const old = existing.get(room.id);
       existing.delete(room.id);
       const {button, line} = old ?? createPin(room.id);

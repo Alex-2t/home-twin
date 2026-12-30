@@ -46,11 +46,15 @@ export function comfortDialog(
   wrap: HTMLElement,
   save: (comfort: Comfort) => void,
 ): {
-  open(comfort: Comfort, fahrenheit: boolean, layers: MapMetric[]): void;
+  open(comfort: Comfort, fahrenheit: boolean, layers: MapMetric[], source?: string): void;
   close(): void;
 } {
   const dialog = markerDialog(wrap, 'comfort-title', '<form class="comfort-form"></form>', close);
   dialog.classList.add('comfort-dialog');
+  // The native dialog handles Escape and restores focus. Keep the dashboard from also closing the map.
+  dialog.onkeydown = event => {
+    if (event.key === 'Escape') event.stopPropagation();
+  };
   find(dialog, 'h2').textContent = t('Comfort ranges');
   const form = find<HTMLFormElement>(dialog, 'form');
   const input = (key: keyof Comfort, label: string, min: number, max: number): string =>
@@ -63,15 +67,17 @@ export function comfortDialog(
     min: number,
     max: number,
   ): string =>
-    `<div><span>${esc(label)} · ${unit}</span>${input(low, label + ' · ' + t('Lower target'), min, max)} – ${input(high, label + ' · ' + t('Upper target'), min, max)}</div>`;
+    `<div><span>${esc(label)} · ${unit}</span>${input(low, label + ' · ' + unit + ' · ' + t('Lower target'), min, max)} – ${input(high, label + ' · ' + unit + ' · ' + t('Upper target'), min, max)}</div>`;
   function close(): void {
     dialog.close();
   }
-  function open(comfort: Comfort, fahrenheit: boolean, layers: MapMetric[]): void {
-    const degrees = (v: number): number => (fahrenheit ? Math.round((v * 1.8 + 32) * 100) / 100 : v);
+  function open(comfort: Comfort, fahrenheit: boolean, layers: MapMetric[], source = 'Home Assistant'): void {
+    const degrees = (v: number): number => Math.round((fahrenheit ? v * 1.8 + 32 : v) * 100) / 100;
     const celsius = (v: number): number => (fahrenheit ? (v - 32) / 1.8 : v);
+    const unit = fahrenheit ? '°F' : '°C';
     form.innerHTML = `
-      ${layers.includes('t') ? pair(t('Temperature'), fahrenheit ? '°F' : '°C', 'low', 'high', degrees(-40), degrees(60)) : ''}
+      ${layers.includes('t') ? `<p class="map-source"><b>${esc(source)} · ${unit}</b><br>${esc(t('The same unit applies to all floors.'))}</p>` : ''}
+      ${layers.includes('t') ? pair(t('Temperature'), unit, 'low', 'high', degrees(-40), degrees(60)) : ''}
       ${layers.includes('h') ? pair(t('Humidity'), '%', 'dry', 'wet', 0, 100) : ''}
       ${layers.includes('co2') ? `<div><span>CO₂ · ppm</span> ≤ ${input('co2', 'CO₂ · ' + t('Upper target'), 1, 100000)}</div>` : ''}
       <p role="alert"></p>

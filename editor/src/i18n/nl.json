@@ -3041,6 +3041,7 @@
   "Keep ground patch {0} inside the plot without crossing its own edges.": "Houd grondvlak {0} binnen het perceel en laat de randen elkaar niet kruisen.",
   "Move {0} inside the plot.": "Verplaats ‘{0}’ naar een plek binnen het perceel.",
   "Layers": "Lagen",
+  "The same unit applies to all floors.": "Op alle verdiepingen geldt dezelfde eenheid.",
   "Comfort ranges": "Comfortbereik",
   "Only deviations": "Alleen afwijkingen",
   "Out of range": "Buiten bereik",

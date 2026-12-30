@@ -17,7 +17,7 @@ const meter = (entity: string, unit: string, area = 'kitchen'): HaSensor => ({
   device: null,
 });
 const sensors: SensorContext = {areas: [], sensors: [], state: () => null};
-test('climate maps compare each reading with its nearest limit and show differences in the sensor unit', () => {
+test('climate maps compare each reading with its nearest limit and show differences in the house unit', () => {
   const ctx = {...sensors, sensors: [meter('cold', '°C'), meter('warm', '°F')]};
   const room = (id: string, temperature: number, humidity: number, co2: number) => {
     const sensor = (v: number) => ({entity: id, v, lvl: 0, text: ''});
@@ -30,7 +30,7 @@ test('climate maps compare each reading with its nearest limit and show differen
   const humidity = layers.get('h')!;
   const air = layers.get('co2')!;
   assert.deepEqual(temperature.rooms.get('cold')?.deviation, {direction: 'below', amount: '0.7°C'});
-  assert.deepEqual(temperature.rooms.get('warm')?.deviation, {direction: 'above', amount: '3.4°F'});
+  assert.deepEqual(temperature.rooms.get('warm')?.deviation, {direction: 'above', amount: '1.89°C'});
   assert.deepEqual(humidity.rooms.get('cold')?.deviation, {direction: 'below', amount: '1%'});
   assert.deepEqual(humidity.rooms.get('warm')?.deviation, {direction: 'above', amount: '2%'});
   assert.equal(air.rooms.get('cold')?.deviation, undefined);
@@ -39,7 +39,12 @@ test('climate maps compare each reading with its nearest limit and show differen
   const adjusted = floorLayers([cold, room('warm', 75.2, 62, 1240)], ctx, limits);
   for (const metric of ['t', 'h', 'co2'] as const)
     for (const reading of adjusted.get(metric)!.rooms.values()) assert.equal(reading.deviation, undefined);
-  assert.equal(floorLayers([cold], ctx).get('t')?.commonDegrees, true);
+  // An upstairs floor containing only a Fahrenheit sensor still follows the whole demo home.
+  assert.equal(floorLayers([warm], ctx).get('t')?.rooms.get('warm')?.label, '25.89°C');
+  const allF = floorLayers([warm], {...sensors, sensors: [meter('warm', '°F')]}).get('t')!;
+  assert.equal(allF.average, '78.6°F');
+  assert.equal(allF.rooms.get('warm')?.deviation?.amount, '3.4°F');
+  assert.equal(allF.fromHome, false);
   const near = floorLayers([room('cold', 19.98, 60.2, 1000)], ctx);
   assert.equal(near.get('t')?.rooms.get('cold')?.label, '19.98°C');
   assert.equal(near.get('h')?.rooms.get('cold')?.label, '60.2%');
@@ -201,4 +206,27 @@ test('labels stay in a roomy polygon and point back from a free spot around notc
     [{x: 90, y: 36, width: 180, height: 72}],
   );
   assert.ok(beside && beside.y > label.y + label.height / 2);
+});
+
+test('a compact plan fits seven full Fahrenheit readings clear of the toolbar and each other', () => {
+  const pins = [
+    [90, 193, 49],
+    [160, 207, 49],
+    [80, 133, 60],
+    [111, 122, 49],
+    [116, 151, 60],
+    [158, 148, 49],
+    [190, 155, 60],
+  ].map(([x, y, width], index) => ({x, y, width, height: 44, leader: index !== 0}));
+  const spots = placeReadings(pins, [294, 259], [{x: 147, y: 58, width: 294, height: 116}]);
+  for (const [i, spot] of spots.entries()) {
+    assert.ok(spot && spot.y - spot.height / 2 >= 116);
+    for (const other of spots.slice(0, i)) {
+      assert.ok(
+        other &&
+          (Math.abs(spot.x - other.x) >= (spot.width + other.width) / 2 ||
+            Math.abs(spot.y - other.y) >= (spot.height + other.height) / 2),
+      );
+    }
+  }
 });

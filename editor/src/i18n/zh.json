@@ -3041,6 +3041,7 @@
   "Keep ground patch {0} inside the plot without crossing its own edges.": "请将 {0} 号地面区域保持在地块内，并确保其边缘不相交。",
   "Move {0} inside the plot.": "请将“{0}”移到地块内。",
   "Layers": "图层",
+  "The same unit applies to all floors.": "所有楼层使用相同的单位。",
   "Comfort ranges": "舒适范围",
   "Only deviations": "仅显示异常",
   "Out of range": "超出范围",

@@ -7653,11 +7653,32 @@ button.mini-tile:hover:not(:disabled) {
   font-size: 18px;
   letter-spacing: -0.025em;
 }
+.map-demo {
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--layer-accent);
+  white-space: nowrap;
+  font-size: 12px;
+}
 .layer-switch span {
+  overflow-wrap: anywhere;
   line-height: 1.15;
   text-align: left;
   text-wrap: balance;
   font-size: clamp(15px, 1.3cqw, 18px);
+}
+@container twin (width<365px) {
+  .layer-panel .layer-switch {
+    padding-inline: 0;
+    gap: 2px;
+  }
+  .layer-panel .layer-switch svg:first-child {
+    display: none;
+  }
+  .map-demo {
+    padding-inline: 4px;
+  }
 }
 .layer-switch svg:first-child {
   color: var(--layer-accent);
@@ -8015,6 +8036,13 @@ button.mini-tile:hover:not(:disabled) {
 .layer-dialog .metric-card:only-child {
   grid-column: 1 / -1;
 }
+.comfort-form .map-source {
+  margin: 0 0 6px;
+  line-height: 1.5;
+}
+.map-source b {
+  color: var(--ink);
+}
 .comfort-form > div,
 .comfort-form footer {
   display: flex;
@@ -8028,6 +8056,7 @@ button.mini-tile:hover:not(:disabled) {
 }
 .comfort-form span {
   flex: 1;
+  overflow-wrap: anywhere;
 }
 .comfort-form input,
 .comfort-form button {
@@ -8041,6 +8070,15 @@ button.mini-tile:hover:not(:disabled) {
 .comfort-form input {
   width: 68px;
   text-align: center;
+}
+@container twin (width<365px) {
+  .comfort-form > div {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .comfort-form span {
+    flex-basis: 100%;
+  }
 }
 .comfort-form footer {
   margin-top: 10px;
