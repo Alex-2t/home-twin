@@ -321,6 +321,11 @@ Select a piece. Its panel has a line for each choice it has:
 
 - **Color:** the piece's swatches (most wooden pieces: oak, walnut, white, graphite; sofas: linen, sand, grey and more),
   and **Custom color** for any colour. A custom colour very close to a swatch becomes that swatch.
+  For kitchen fronts, **Olive** and **Terracotta** follow **Navy**. Choosing a colour leaves the worktop and the
+  neighbouring units unchanged. Kitchen material swatches fill each row before wrapping. **Auto** sits next
+  to the label for the fronts or the worktop, above the swatches on narrow screens. If the kitchen panel is
+  too tall to fit, use the mouse wheel over it to scroll through the choices. Move the pointer back over
+  the plan to zoom.
 - **Material:** what the colour is drawn in; **Auto** picks it from the kind of piece and its colour. Pieces in fabric
   colours (sofas, armchairs, beds, curtains, rugs) offer fabrics (linen, bouclé, velvet, knit, teddy…) and leathers;
   others offer woods (oak, walnut, teak, rattan…), brushed metal, leathers and stones (marbles, granites, travertine,

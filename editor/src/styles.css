@@ -4903,6 +4903,82 @@ a.gcard:focus-visible {
   flex-wrap: nowrap;
   align-items: flex-start;
 }
+/* Kitchen: one 26px target per 18px swatch. Only the available width determines where each row ends. */
+.ctx:has(.props.kitchen) {
+  container-type: inline-size;
+  transition: none;
+  overflow: auto;
+}
+.ctx:has(.props.kitchen) > * {
+  flex-shrink: 0;
+}
+@media (min-width: 641px) {
+  .ctx:has(.props.kitchen) {
+    width: 532px;
+  }
+}
+.ctx:has(.props.kitchen) .stack {
+  flex-wrap: wrap;
+}
+.ctx .props.kitchen {
+  column-gap: 8px;
+  grid-template-columns: fit-content(140px) minmax(0, 1fr);
+}
+.ctx .props.kitchen .prop-l {
+  display: block;
+  padding: 0;
+  white-space: normal;
+  line-height: 26px;
+}
+.ctx .props.kitchen .prop-l span {
+  white-space: nowrap;
+}
+.ctx .props.kitchen .prop-l button {
+  padding: 0 8px;
+  margin-inline-start: 6px;
+  vertical-align: middle;
+}
+.ctx .props.kitchen .prop-v:has(> .sw) {
+  flex-wrap: wrap;
+  gap: 0;
+  align-content: start;
+}
+.ctx .props.kitchen .sw {
+  position: relative;
+  margin: 4px;
+}
+.ctx .props.kitchen .sw::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.ctx .props.kitchen :is(.sw:focus-visible, .sw:has(input:focus-visible)) {
+  outline: 2px solid var(--tx);
+  outline-offset: 2px;
+}
+@container (max-width: 440px) {
+  .ctx .props.kitchen {
+    padding-bottom: 6px;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .ctx .props.kitchen .prop-l {
+    padding-inline-end: 6px;
+  }
+  .ctx .props.kitchen .prop-l:empty {
+    display: none;
+  }
+  @media (max-height: 640px) {
+    .ctx .props.kitchen {
+      row-gap: 1px;
+      padding-bottom: 2px;
+    }
+    .ctx .props.kitchen .prop-l:not(:has(button)) {
+      min-height: 0;
+      line-height: 15px;
+    }
+  }
+}
 .mat-rows {
   display: grid;
   gap: 7px;
@@ -6069,6 +6145,15 @@ body:not([data-look='on']) #board-btn {
   .banner.wizard-card button {
     font-size: 12px;
     min-height: 32px;
+  }
+}
+@media (max-width: 760px) {
+  .work:has(.ctx:not([hidden]) .props.kitchen) .side {
+    max-height: var(--kitchen-space, calc(100% - 198px));
+  }
+  /* Let the search and filters scroll away with the cards in the small catalog. */
+  .work:has(.ctx:not([hidden]) .props.kitchen) .cat-top {
+    position: relative;
   }
 }
 @media (max-width: 640px) {

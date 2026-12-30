@@ -98,6 +98,7 @@ export const hexOf = (k: string | null | undefined, fallback: number = COLORS.wh
   isHex(k) ? hexNum(k) : (COLORS[String(k)]?.[1] ?? fallback);
 const WOOD = ['oak', 'walnut', 'white', 'graphite'];
 const FACADE = [...WOOD, 'beige', 'sage', 'navy'];
+const KITCHEN_FRONTS = [...FACADE, 'olive', 'terracotta'];
 const FABRIC = ['linen', 'sand', 'grey', 'graphite', 'olive', 'sage', 'navy', 'terracotta'];
 // Garden furniture: its frame's or its rattan's colour; 'oak' is teak (an anthracite frame under teak, natural rattan)
 const GARDEN_COLORS = ['graphite', 'white', 'oak', 'sage', 'sand', 'terracotta', 'navy', 'black'];
@@ -1380,7 +1381,7 @@ export const CATALOG: CatalogEntry[] = [
     fronts: 'kitchen',
     tops: true,
     run: true,
-    colors: FACADE,
+    colors: KITCHEN_FRONTS,
     cat: N('Kitchen & dining'),
     name: N('Base cabinets'),
     kind: 'gen',
@@ -1395,7 +1396,7 @@ export const CATALOG: CatalogEntry[] = [
     id: 'kitchenWall',
     fronts: 'kitchen',
     run: true,
-    colors: FACADE,
+    colors: KITCHEN_FRONTS,
     cat: N('Kitchen & dining'),
     name: N('Wall cabinets'),
     kind: 'gen',
@@ -1411,7 +1412,7 @@ export const CATALOG: CatalogEntry[] = [
     id: 'kitchenSink',
     fronts: 'kitchen',
     tops: true,
-    colors: FACADE,
+    colors: KITCHEN_FRONTS,
     cat: N('Kitchen & dining'),
     name: N('Sink'),
     kind: 'gen',
@@ -1431,7 +1432,7 @@ export const CATALOG: CatalogEntry[] = [
     id: 'kitchenHob',
     fronts: 'kitchen',
     tops: true,
-    colors: FACADE,
+    colors: KITCHEN_FRONTS,
     cat: N('Kitchen & dining'),
     name: N('Cooktop'),
     kind: 'gen',
@@ -1451,7 +1452,7 @@ export const CATALOG: CatalogEntry[] = [
     id: 'dishwasher',
     fronts: 'kitchen',
     tops: true,
-    colors: FACADE,
+    colors: KITCHEN_FRONTS,
     cat: N('Kitchen & dining'),
     name: N('Dish­washer'),
     kind: 'gen',
@@ -1467,7 +1468,7 @@ export const CATALOG: CatalogEntry[] = [
     id: 'kitchenCorner',
     fronts: 'kitchen',
     tops: true,
-    colors: FACADE,
+    colors: KITCHEN_FRONTS,
     cat: N('Kitchen & dining'),
     name: N('Corner cabinet'),
     kind: 'gen',
@@ -1484,7 +1485,7 @@ export const CATALOG: CatalogEntry[] = [
   {
     id: 'kitchenTall',
     fronts: 'kitchen',
-    colors: FACADE,
+    colors: KITCHEN_FRONTS,
     cat: N('Kitchen & dining'),
     name: N('Tall cabinet'),
     kind: 'gen',
@@ -1523,7 +1524,7 @@ export const CATALOG: CatalogEntry[] = [
     fronts: 'kitchen',
     tops: true,
     table: 0.9,
-    colors: FACADE,
+    colors: KITCHEN_FRONTS,
     cat: N('Kitchen & dining'),
     name: N('Kitchen island'),
     kind: 'gen',
