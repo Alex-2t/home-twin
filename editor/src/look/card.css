@@ -7656,8 +7656,8 @@ button.mini-tile:hover:not(:disabled) {
 .map-demo {
   padding: 4px 7px;
   border-radius: 8px;
-  background: var(--fill);
-  color: var(--layer-accent);
+  background: var(--card);
+  color: var(--ink);
   white-space: nowrap;
   font-size: 12px;
 }

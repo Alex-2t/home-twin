@@ -156,7 +156,8 @@ Use **Layers** to find a cold room, high humidity or a high CO₂ reading at a g
    The temperature map follows the Home Assistant temperature unit on every floor. For example, a sensor
    reporting 68 °F appears as 20 °C in a Celsius home. Room labels, details, differences and the average use
    that same unit. In a demo without a home setting, the map uses the common unit of the home's temperature
-   sensors, or °C if they differ. The **Demo** label shows which unit is in use.
+   sensors, or °C if they differ. Look for the **Demo** label beside the metric name. For example,
+   **Demo · °F** means all demo temperature sensors use Fahrenheit.
 3. Turn on **Only deviations**. For example, with a 20–24 °C range the example house shows the study at 24.7 °C,
    the hallway at 19.8 °C and the laundry at 19.3 °C. The average stays 21.3 °C across all seven reporting rooms.
    When every reading is in range you see all values in grey rooms until a reading crosses a limit again.
