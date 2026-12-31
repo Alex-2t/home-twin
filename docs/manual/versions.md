@@ -133,6 +133,8 @@ Restoring is a change like any other:
 - If the same plan photo is still on the floor, it goes back to where it lay in that version.
   For example, restoring a Ground version from Basement opens Ground and restores its background.
   Even if both floors use the same drawing, moving it now changes only Ground.
+  Choose **Undo** to return to Basement with the position it had just before the restore.
+  **Redo** returns to Ground.
 - The Preview scenes and the dashboard's layout stay as they are now.
 
 ## Restore previous plan

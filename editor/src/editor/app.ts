@@ -681,6 +681,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     p.lights = mergeLights(p.lights, p);
     const floor = shownStorey(p).id;
     const switched = floor !== shownStorey(ed.plan).id;
+    // Moving just the drawing does not make a plan edit. Undo must bring back
+    // its last position, even if it changed since the last history step.
+    if (ed.underlay.ready) ed.history.captureExtra();
     ed.plan = p;
     ed.sel = {};
     ed.syncAreas();
@@ -728,7 +731,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.photosOf(plan);
     ed.underlay.forget();
     ed.underlay.load().then(loaded => {
-      if (loaded && placed && placed.floor === photoFloor) ed.underlay.restore(placed);
+      if (loaded && placed && placed.floor === photoFloor) {
+        ed.underlay.restore(placed);
+        // A cross-floor restore commits before the image has finished loading.
+        if (ed.plan === plan) ed.history.captureExtra();
+      }
       ed.draw();
       ed.mode.refresh?.();
     });

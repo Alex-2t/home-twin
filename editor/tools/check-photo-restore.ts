@@ -47,7 +47,10 @@ try {
       u.b = [4,0];
       u.save();
       ed.showStorey('basement');
-      await put('${same ? 'red' : 'blue'}',9);
+      await put('${same ? 'red' : 'blue'}',5);
+      ed.commit();
+      u.b = [9,0];
+      u.save();
       ed.applyPlan(...window.groundVersion);
     `);
     await loaded();
@@ -55,6 +58,12 @@ try {
       await run('return [ed.plan.storey.id, u.b, u.snapshot().ph === window.groundVersion[1].ph]'),
       ['ground', [1, 0], true],
     );
+    await run('ed.undo();');
+    await loaded();
+    assert.deepEqual(await run('return [ed.plan.storey.id, u.b]'), ['basement', [9, 0]]);
+    await run('ed.redo();');
+    await loaded();
+    assert.deepEqual(await run('return [ed.plan.storey.id, u.b]'), ['ground', [1, 0]]);
     await run("u.b = [3,0]; u.save(); ed.showStorey('basement');");
     await loaded();
     assert.deepEqual(await run('return u.b'), [9, 0]);
@@ -62,7 +71,7 @@ try {
     await loaded();
     assert.deepEqual(await run('return u.b'), [3, 0]);
   }
-  console.log('Cross-floor restore and next move, distinct and shared drawings: OK');
+  console.log('Cross-floor restore, undo, redo and next move, distinct and shared drawings: OK');
   browser.close();
 } finally {
   await chrome.stop();
