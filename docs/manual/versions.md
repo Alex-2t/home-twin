@@ -30,21 +30,26 @@ If you switch floors during an upload, return to the original floor to see the n
 It can appear before Home Assistant has saved it. Check **Floor photos** before closing the tab.
 Use **Close** or Escape to return.
 
-- **Photo issue** means a photo operation failed. Check the floor and the operation in the details.
+- **Photo issue** means a photo operation failed. Under **Floor photos**, the affected floor's
+  name appears next to its ID. For example, in `Ground · ground`, `ground` is the ID in the plan file.
   **Floor ID rejected** means Home Assistant refused that floor. Automatic retries stop. Check the
   original file and the installed integration before trying again.
-  **Could not upload the photo.** means the image did not reach Home Assistant. If a replacement
+- **Photo unavailable** means Home Twin could not read the photo. A drawing may still be saved
+  even if the background looks empty. Check the home and floor, then resolve any **Floor ID rejected**
+  warning. Reopen the plan and check **Floor photos** again before replacing the drawing.
+  For example, if Ground now shows **Saved**, select Ground in **Plan** to check the original drawing.
+- **Could not upload the photo.** means the image did not reach Home Assistant. If a replacement
   fails, moving it on screen leaves the saved image in its original position. In **Plan**, select
   the floor, open **Rooms** and use **Background** → **⋯** → **Replace…** to try a smaller image.
   Wait for **Saved** before relying on the new position.
-  **Could not save the photo position.** means the image alone is not enough to show the background
+- **Could not save the photo position.** means the image alone is not enough to show the background
   where you placed it. For example, after reopening the plan, Ground may have no background or
   show the last confirmed position. Open **Plan**, choose the affected floor and expand **Rooms**.
   Use **Plan photo as background** to add the image again if it is missing. If the old position
   is still visible, use **Rotate and move photo** to adjust it. Check **Floor photos** for **Saved**
   after Home Assistant confirms the position. Reloading alone does not retry a rejected change.
-  A stopped removal for **Previous plan**
-  must not remove a newer photo. Closing the details leaves the warning visible.
+- If removal stops for **Previous plan**, a newer photo stays in place. Closing the details leaves
+  the warning visible.
 - **Offline** means the connection was lost. **Saved on this device** refers to the local plan copy.
   Keep this browser open and reconnect. Pending changes are sent again. A plan already confirmed by
   Home Assistant still shows as saved in the details. If you reopen the editor after moving
@@ -165,7 +170,9 @@ to the affected floors, or choose another file. The editor has kept the open pla
 For example, if two floors use `ground`, open a corrected copy with `ground` and `basement`.
 If the next file also fails, check the new warning.
 In Home Assistant, check **Saved** separately to confirm the plan and its photos reached the server.
-If the previous home cannot be backed up in Home Assistant, reconnect and try again.
+If you see **Could not keep the previous plan. Try again.**, the current plan stays open.
+Check the connection and the save status. Once the plan and its photos are saved, use
+**Open from file…** again.
 
 In the standalone editor, the browser remembers photos by home ID and floor ID. For example,
 open a second home with a `Ground` floor. It starts without a background unless this browser
