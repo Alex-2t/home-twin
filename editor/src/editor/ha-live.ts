@@ -1050,6 +1050,7 @@ export interface HassPhotos extends PhotoStore {
   flush(): Promise<void> | undefined;
   state(): PhotoState;
   detail(): PhotoDetail;
+  discard(): void;
   inspect(): void;
 }
 
@@ -1153,6 +1154,8 @@ export function hassPhotos(
   let timer: ReturnType<typeof setTimeout> | 0 = 0;
   let busy = false;
   let uploading = false;
+  let replacing = false;
+  let waitingForPlan = false;
   let fails = 0;
   let issue: PhotoDetail['issue'];
   let known = false;
@@ -1160,7 +1163,13 @@ export function hassPhotos(
   let active: Promise<void> | undefined;
   const pending = (): boolean => !!(todo.clear || todo.src || todo.place);
   const state = (): PhotoState =>
-    issue ? 'issue' : fails ? 'offline' : busy || pending() || (!known && reading) ? 'saving' : 'saved';
+    issue
+      ? 'issue'
+      : fails
+        ? 'offline'
+        : waitingForPlan || busy || pending() || (!known && reading)
+          ? 'saving'
+          : 'saved';
   // HA's answers to home_twin/photo/get, place and delete; not checked
   const ws = (message: HassMessage): Promise<HassPhotoAnswer> =>
     getHass().callWS(message) as Promise<HassPhotoAnswer>;
@@ -1206,7 +1215,7 @@ export function hassPhotos(
     busy = true;
     timer = 0;
     const sending: PhotoTodo = {...todo};
-    uploading = !!sending.src;
+    replacing = uploading = !!sending.src;
     const sendingGen = gen;
     todo = {};
     try {
@@ -1262,7 +1271,9 @@ export function hassPhotos(
         onStatus?.('saved');
       }
     } catch (e) {
-      if (sendingGen === gen && permanent(e)) {
+      if (sendingGen === gen && errorCode(e) === 'plan_pending') {
+        waitingForPlan = true;
+      } else if (sendingGen === gen && permanent(e)) {
         issue = {
           operation: sending.clear ? 'delete' : sending.src ? 'upload' : 'place',
           code: String(errorCode(e)),
@@ -1272,7 +1283,7 @@ export function hassPhotos(
       } else if (sendingGen === gen && !fails++) onStatus?.('offline');
     } finally {
       busy = false;
-      uploading = false;
+      replacing = uploading = false;
       const left: PhotoTodo = sendingGen === gen && !issue ? sending : {};
       todo = {
         clear: !!(left.clear || todo.clear),
@@ -1294,7 +1305,7 @@ export function hassPhotos(
         mark.set(todo);
       } else if (todo.clear || todo.src || todo.place) {
         mark.set(todo);
-        if (!timer) schedule(fails ? Math.min(3e5, 1e4 * 2 ** (fails - 1)) : 400);
+        if (!timer && !waitingForPlan) schedule(fails ? Math.min(3e5, 1e4 * 2 ** (fails - 1)) : 400);
       } else {
         todo = {};
         mark.clear();
@@ -1305,12 +1316,22 @@ export function hassPhotos(
   }
   async function loadPhoto(metadataOnly: boolean): Promise<{src: string; place: unknown} | null> {
     const generation = gen;
+    // The old HA image (or a POST still awaiting its position) cannot tell
+    // us what to draw on a quick return to this floor. Use this floor's draft.
+    if (replacing) {
+      if (metadataOnly) return null;
+      const draft = await local.load();
+      if (generation !== gen) return null;
+      if (draft) return draft;
+    }
     const read = async (): Promise<HassPhotoAnswer> => {
       await beforeWrite?.();
       return ws({type: 'home_twin/photo/get', ...onStorey});
     };
     const answer = await (queueRead ? queueRead(read) : read());
-    if (generation !== gen || uploading) return null;
+    if (generation !== gen) return null;
+    if (replacing) return metadataOnly ? null : local.load();
+    waitingForPlan = false;
     known = true;
     if (issue?.operation === 'load') issue = undefined;
     if (!pending()) fails = 0;
@@ -1384,19 +1405,23 @@ export function hassPhotos(
   let inspecting = false;
   return {
     inspect() {
-      if (inspecting || known || busy || issue) return;
+      if (inspecting || known || busy || issue || waitingForPlan) return;
       inspecting = true;
       void this.load(true).finally(() => {
         inspecting = false;
       });
     },
     async load(metadataOnly = false) {
+      const generation = gen;
       reading++;
       if (!known) changed?.();
       try {
         return await loadPhoto(metadataOnly);
       } catch (error) {
-        if (permanent(error)) {
+        if (generation !== gen) return null;
+        if (errorCode(error) === 'plan_pending') {
+          waitingForPlan = true;
+        } else if (permanent(error)) {
           issue = {operation: 'load', code: String(errorCode(error))};
           mark.clear();
           todo = {};
@@ -1440,8 +1465,19 @@ export function hassPhotos(
       todo = {};
       need({clear: true, target});
     },
+    discard() {
+      ++gen;
+      clearTimeout(timer);
+      timer = 0;
+      if (pending() || busy) mark.clear();
+      todo = {};
+    },
     async flush() {
       if (active) await active;
+      if (waitingForPlan) {
+        await this.load(true);
+        if (waitingForPlan || issue) return;
+      }
       if (fails && !pending() && !issue) await this.load(true);
       if (timer) {
         clearTimeout(timer);
@@ -1450,7 +1486,12 @@ export function hassPhotos(
       }
     },
     state,
-    detail: () => ({state: state(), issue, hasPhoto: known ? !!id : undefined}),
+    detail: () => ({
+      state: state(),
+      ...(waitingForPlan ? {waitingForPlan} : {}),
+      issue,
+      hasPhoto: known ? !!id : undefined,
+    }),
   };
 }
 

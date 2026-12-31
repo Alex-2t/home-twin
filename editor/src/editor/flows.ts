@@ -847,7 +847,7 @@ export function createFlows(
     await keepPrev();
     hideStart();
     ed.setMain('plan');
-    await ed.underlay.clear();
+    ed.underlay.forget();
     ed.setPlan(emptyPlan(), {fit: false});
     ed.v.fit([
       [0, 0],
@@ -1251,6 +1251,8 @@ export function createFlows(
       localStorage.removeItem(PREV);
       await idb('del', 'prev-underlay').catch(() => {});
     }
+    // Write the slot to its own home, even if both homes show the same floor.
+    ed.photosOf(migrate(prev.plan));
     // src is read only for a slot with a photo
     const photo = prev.photo as UnderlayPlace;
     if (src)
@@ -2368,14 +2370,12 @@ export function createFlows(
       syncPrev();
     }
     await ed.versions.mark('before', why);
-    if (replacing && !previous) {
-      await keepPrev();
-      await ed.underlay.clear();
-    } else if (replacing || switchingFloor) ed.underlay.forget();
+    if (replacing && !previous) await keepPrev();
+    if (replacing || switchingFloor) ed.underlay.forget();
     ed.setPlan(plan);
     dismissKeepError?.();
     dismissKeepError = undefined;
-    if (switchingFloor || (replacing && previous)) {
+    if (switchingFloor || replacing) {
       await ed.underlay.load();
       ed.draw();
       ed.mode.refresh?.();

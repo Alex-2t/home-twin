@@ -94,10 +94,13 @@ export interface Underlay {
 
 // A photo store: load() → {src, place} | null; put(src) — a new image; place({a, b, opacity, visible}) — where it sits
 // (often: while dragging); clear() — no photo. In this browser: the image in IndexedDB (it is large), its placement in localStorage (where()).
-export function browserPhotosFor(storey: string | null): PhotoStore & {where(): unknown} {
-  // the home's first floor keeps the keys of a home of one floor; another floor (D-145) has its own
-  const placeKey = storey ? `${KEY}:${storey}` : KEY;
-  const imageKey = storey ? `underlay:${storey}` : 'underlay';
+export function browserPhotosFor(storey: string | null, home?: string): PhotoStore & {where(): unknown} {
+  // Keep the old keys only for photos already on the saved plan at upgrade.
+  // Separate the new namespace even from arbitrary legacy floor IDs.
+  const scoped = home !== undefined && !legacyFloor(home, storey);
+  const suffix = scoped ? '-home:' + JSON.stringify([home, storey]) : storey ? ':' + storey : '';
+  const placeKey = KEY + suffix;
+  const imageKey = 'underlay' + suffix;
   const store: PhotoStore & {where(): unknown} = {
     // unknown: whatever this browser's storage holds; load() checks it
     where() {
@@ -135,6 +138,33 @@ export function browserPhotosFor(storey: string | null): PhotoStore & {where(): 
 }
 export const browserPhotos = browserPhotosFor(null);
 
+// Bind legacy keys once before opening any files. Leave the large images in
+// place so an upgrade works even when the browser has no room for a copy.
+const OWNER = KEY + '-owner';
+export function bindLegacyPhotos(home: string | undefined, floors: (string | null)[]): void {
+  try {
+    if (localStorage.getItem(OWNER) !== null) return;
+    const owned = floors.filter(floor => browserPhotosFor(floor).where());
+    localStorage.setItem(OWNER, JSON.stringify({home, floors: owned}));
+  } catch {}
+}
+function legacyFloor(home: string, floor: string | null): boolean {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(OWNER) ?? 'null');
+    return (
+      !!saved &&
+      typeof saved === 'object' &&
+      'home' in saved &&
+      saved.home === home &&
+      'floors' in saved &&
+      Array.isArray(saved.floors) &&
+      saved.floors.includes(floor)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The plan photos of a home of several floors (D-145): one store per floor (made by `make`, the first floor's with null),
  * the one in use switched with the floor shown. flush and state speak for all of them.
@@ -143,11 +173,13 @@ export type PhotoState = 'saved' | 'saving' | 'offline' | 'issue';
 export interface PhotoDetail {
   state: PhotoState;
   hasPhoto?: boolean;
+  waitingForPlan?: boolean;
   issue?: {operation: 'delete' | 'load' | 'place' | 'upload'; code: string};
 }
 export interface StoreyPhotos extends PhotoStore {
   details(): Map<string | null, PhotoDetail>;
   reset(): void;
+  discard(): void;
   inspect(storey: string | null): void;
   use(storey: string | null, home?: string): void;
   /** Retain the store until the removal has been acknowledged or reported. */
@@ -166,6 +198,7 @@ export function storeyPhotos(
     state?(): PhotoState;
     detail?(): PhotoDetail;
     inspect?(): void;
+    discard?(): void;
   },
   pendingClears?: (home: string) => (string | null)[],
 ): StoreyPhotos {
@@ -181,6 +214,10 @@ export function storeyPhotos(
     return found;
   };
   return {
+    discard() {
+      for (const entry of stores.values()) entry.discard?.();
+      stores.clear();
+    },
     reset() {
       stores.clear();
     },

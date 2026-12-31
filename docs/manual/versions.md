@@ -26,6 +26,8 @@ In the Home Assistant editor, click or tap the status at the top right, or focus
 The house menu shows the same result. Open the details to check **Floor photos** for each floor.
 For example, after adding a basement photo, the plan may already say **Plan saved** while the photo
 still says **Saving…**. Wait for **Saved** before closing the editor. A floor with no image says **No photo**.
+If you switch floors during an upload, return to the original floor to see the new drawing.
+It can appear before Home Assistant has saved it. Check **Floor photos** before closing the tab.
 Use **Close** or Escape to return.
 
 - **Photo issue** means a photo operation failed. Check the floor and the operation in the details.
@@ -165,6 +167,13 @@ If the next file also fails, check the new warning.
 In Home Assistant, check **Saved** separately to confirm the plan and its photos reached the server.
 If the previous home cannot be backed up in Home Assistant, reconnect and try again.
 
+In the standalone editor, the browser remembers photos by home ID and floor ID. For example,
+open a second home with a `Ground` floor. It starts without a background unless this browser
+already has one for that home and floor. Add a drawing with **Rooms** → **Plan photo as background**,
+then use **Open from file…** to reopen the first home. Its Ground drawing stays in place.
+Renaming a copy of a file keeps the same IDs, so both files still use the same photos.
+Older photos without a home ID stay with matching floors of the plan saved in this browser at upgrade.
+
 - **Save to file** downloads the plan as `plan.json`. The plan photo is not in it.
 - **Open from file…** opens a `plan.json`. The plan open now is kept as **Before opening a file**, and when the file is
   another home's, your plan goes aside for **Restore previous plan**.
@@ -196,7 +205,11 @@ In Home Assistant, Home Twin sees when the plan was changed elsewhere: in anothe
 At its next save the editor says **The plan was changed in another window.**:
 
 - **Load from HA**: reloads the editor with the plan Home Assistant has. What you changed here since is dropped.
-- **Keep mine**: writes this editor's plan over the one in Home Assistant.
+- **Keep mine** writes this editor's plan over the one in Home Assistant. The editor then retries
+  pending floor photo changes. For example, if you renamed the plan and moved the Ground photo
+  offline, choose **Keep mine**, wait for **Saved**, then reopen **Plan** and check `Ground`.
+  The name and position should both return. A move cannot overwrite a different image that
+  someone uploaded in the meantime. Check **Photo issue** if the drawing has changed.
 
 The question stays until you answer it. A window that only showed another floor changed nothing and does not bring it up.
 

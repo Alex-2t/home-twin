@@ -1334,3 +1334,95 @@ test('reopening offline keeps the original placement target until reconnect', as
   assert.equal(ha.photo.place?.opacity, 0.2);
   assert.equal(mark.v, null);
 });
+
+test('a pending plan defers the photo decision and rechecks the image before a move', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  for (const choice of ['keep', 'discard', 'replaced']) {
+    const ha = photoHA();
+    ha.photo = {id: 'first', type: 'image/png', place: AT};
+    const mark = memMark<PhotoTodo>();
+    const local = memPhotos();
+    local.place({...AT, opacity: 0.2});
+    mark.set({place: true, target: 'first'});
+    let waiting = true;
+    const options = {
+      home: 'house',
+      storey: 'ground',
+      local,
+      mark,
+      async beforeWrite() {
+        if (waiting) throw {code: 'plan_pending'};
+      },
+    };
+    const photos = hassPhotos(() => ha.hass, options);
+    await photos.load(true);
+    await photos.flush();
+    assert.equal(photos.state(), 'saving');
+    assert.equal(mark.v?.target, 'first');
+    assert.deepEqual(ha.calls, []);
+    if (choice === 'discard') photos.discard();
+    if (choice === 'replaced') ha.photo.id = 'second';
+    waiting = false;
+    await photos.flush();
+    assert.equal(photos.state(), choice === 'replaced' ? 'issue' : 'saved');
+    assert.equal(mark.v, null);
+    assert.equal(ha.photo.place?.opacity, choice === 'keep' ? 0.2 : AT.opacity);
+  }
+});
+
+test('an upload waiting for a plan save survives a temporary delay', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  let waiting = true;
+  const photos = hassPhotos(() => ha.hass, {
+    local: memPhotos(),
+    mark: memMark(),
+    home: 'house',
+    async beforeWrite() {
+      if (waiting) throw {code: 'plan_pending'};
+    },
+  });
+  await photos.put(SRC);
+  photos.place(AT);
+  await photos.flush();
+  assert.equal(photos.state(), 'saving');
+  assert.deepEqual(ha.calls, []);
+  waiting = false;
+  await photos.flush();
+  assert.deepEqual(ha.photo?.place, AT);
+  assert.equal(photos.state(), 'saved');
+});
+
+test('returning to a floor during POST displays its replacement with the latest placement', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  const post = ha.hass.fetchWithAuth;
+  let notify!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>(resolve => {
+    notify = resolve;
+  });
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  ha.hass.fetchWithAuth = async (path, init) => {
+    if (init?.method === 'POST') {
+      notify();
+      await gate;
+    }
+    return post(path, init);
+  };
+  const photos = hassPhotos(() => ha.hass, {local: memPhotos(), mark: memMark(), home: 'house'});
+  await photos.put(SRC);
+  photos.place(AT);
+  const writing = photos.flush();
+  await started;
+  const moved = {...AT, opacity: 0.2};
+  photos.place(moved);
+  assert.deepEqual(await photos.load(), {src: SRC, place: moved});
+  release();
+  await writing;
+  await photos.flush();
+  assert.deepEqual(ha.photo?.place, moved);
+  assert.equal(photos.state(), 'saved');
+});

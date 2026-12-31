@@ -72,6 +72,37 @@ try {
     assert.deepEqual(await run('return u.b'), [3, 0]);
   }
   console.log('Cross-floor restore, undo, redo and next move, distinct and shared drawings: OK');
+  assert.deepEqual(
+    await run(`
+    const file = async id => {
+      const input = document.getElementById('file-json');
+      const plan = {id, name:id, rooms:[], storey:{id:'ground',name:'Ground',level:0},
+        storeys:[{id:'basement',name:'Basement',rooms:[],level:-1}]};
+      const data = new DataTransfer();
+      data.items.add(new File([JSON.stringify(plan)],id+'.json'));
+      input.files = data.files;
+      await input.onchange({target:input});
+    };
+    await file('house-a');
+    await put('red',1);
+    const original = u.src;
+    ed.showStorey('basement');
+    await put('blue',9);
+    await file('house-b');
+    const empty = !u.ready;
+    await put('green',4);
+    await file('house-a');
+    const restored = u.src === original;
+    const down = await ed.photoOf('basement');
+    await file('house-b');
+    const position = u.b;
+    await u.clear();
+    await file('house-a');
+    return [empty, restored, down.place.b, position, u.src === original, u.b];
+  `),
+    [true, true, [9, 0], [4, 0], true, [1, 0]],
+  );
+  console.log('Same floor IDs across two homes, replacement, removal and reopen: OK');
   browser.close();
 } finally {
   await chrome.stop();

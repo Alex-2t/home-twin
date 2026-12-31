@@ -53,6 +53,7 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
       [
         t('Load from HA'),
         () => {
+          photos.discard();
           plans.discard();
           window.top!.location.reload(); // the panel's iframe has a top window
         },
@@ -77,7 +78,10 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
   const status = (): void => ed?.syncSave?.();
   const plans = hassPlans(hass, {
     onConflict: ask,
-    onStatus: status,
+    onStatus(next) {
+      status();
+      if (next === 'saved' && ed) void resumePhotos();
+    },
     onOutdated: showUpdated,
     same: sameHome,
   });
@@ -113,7 +117,7 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
           await Promise.resolve();
           if (plans.state() === 'saving' || (plans.state() === 'offline' && hass().connected))
             await plans.flush();
-          if (plans.state() !== 'saved') throw {code: plans.state() === 'offline' ? 'retry' : 'wrong_home'};
+          if (plans.state() !== 'saved') throw {code: plans.state() === 'offline' ? 'retry' : 'plan_pending'};
         },
       }),
     home => {
@@ -165,19 +169,22 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
   });
   // A failed floor read can outlive the disconnect. Wait for the plan before
   // resuming photo requests, then redisplay a missing underlay on the same floor.
-  const reconnect = async (): Promise<void> => {
-    await plans.flush();
-    if (plans.state() !== 'saved') return;
+  async function resumePhotos(reconnected = false): Promise<void> {
+    if (!ed || plans.state() !== 'saved') return;
+    const waiting = [...photos.details().values()].some(photo => photo.waitingForPlan);
+    if (!waiting && !reconnected) return;
     const current = ed.plan;
-    const retry = photos.state() === 'offline' && !ed.underlay.src;
+    const retry = (waiting || photos.state() === 'offline') && !ed.underlay.src;
     await photos.flush();
-    if (retry && ed.plan === current && !ed.underlay.src && photos.state() === 'saved') {
+    if (retry && ed.plan === current && !ed.underlay.src && plans.state() === 'saved') {
       await ed.underlay.load();
       ed.draw();
       ed.mode.refresh?.();
     }
     status();
-  };
+  }
+  // A plan retry may already have succeeded while the editor was starting.
+  void resumePhotos();
   let online = panel.hass?.connected;
   return {
     route: router.route,
@@ -186,7 +193,7 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
       setFormats(h.locale);
       if (h.connected !== online) {
         online = h.connected;
-        if (online) void reconnect();
+        if (online) void plans.flush().then(() => resumePhotos(true));
         status();
       }
       const dark = !!h.themes?.darkMode;

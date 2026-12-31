@@ -47,7 +47,7 @@ import {
   storeysOf,
   withStoreyShown,
 } from '../core/storeys.ts';
-import {browserPhotos, browserPhotosFor, storeyPhotos, type StoreyPhotos} from './underlay.ts';
+import {browserPhotosFor, storeyPhotos, type StoreyPhotos} from './underlay.ts';
 import {createUnderlay} from './underlay.ts';
 import {dimNeighbours, drawPlan, drawGuides, readPalette} from './draw.ts';
 import {icon, fillIcons} from './icons.ts';
@@ -561,7 +561,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   const photoStore: StoreyPhotos =
     photos && 'use' in photos
       ? (photos as StoreyPhotos)
-      : storeyPhotos(storey => (storey ? browserPhotosFor(storey) : (photos ?? browserPhotos)));
+      : storeyPhotos((storey, home) => (!storey && photos ? photos : browserPhotosFor(storey, home)));
   ed.photosOf = plan => {
     photoFloor = shownStorey(plan).id;
     photoStore.use(photoKeyOf(plan), plan.id);
