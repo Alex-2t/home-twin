@@ -519,10 +519,10 @@ export interface CoachEnv {
 // ---------- the editor ----------
 
 /**
- * How the plan is saved in Home Assistant (ha-app.ts ed.remote). 'outdated': HA has the plan in a newer format than this
+ * How the plan is saved in Home Assistant (ha-app.ts ed.remoteStatus). 'outdated': HA has the plan in a newer format than this
  * editor writes (another window has a newer Home Twin, D-121): this one no longer saves.
  */
-export type RemoteSaveState = 'saved' | 'offline' | 'conflict' | 'outdated';
+export type RemoteSaveState = 'saving' | 'issue' | 'saved' | 'offline' | 'conflict' | 'outdated';
 
 /** The fit of the plan into the free part of the screen (ed.fit). */
 export interface FitOptions {
@@ -686,7 +686,7 @@ export interface Editor {
   /** Where a room's readings would be with its view seen from cam (plan-scene.ts roomReadings). */
   roomReadings?(room: string, cam: Vector): PlacedSensor[];
   /** ha-app.ts: how the plan is saved in HA; none: in this browser. */
-  remote?(): RemoteSaveState;
+  remoteStatus?(draft: boolean): void;
   /** The open plan is of a newer format than this editor writes (boot.ts, D-121): it is shown and never saved. */
   newerPlan?: boolean;
   /** Our site, signed in: the plan is kept on the account as well (account-plan.ts, D-134). */

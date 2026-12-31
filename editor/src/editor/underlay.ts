@@ -113,7 +113,11 @@ export function browserPhotosFor(storey: string | null): PhotoStore & {where(): 
       // put() below keeps the image's data URL under this key.
       return src ? {src: src as string, place} : null;
     },
-    put: src => idb('put', imageKey, src).catch(() => {}),
+    put: src =>
+      idb('put', imageKey, src).then(
+        () => true,
+        () => false,
+      ),
     place(s) {
       try {
         localStorage.setItem(placeKey, JSON.stringify(s));
@@ -135,44 +139,67 @@ export const browserPhotos = browserPhotosFor(null);
  * The plan photos of a home of several floors (D-145): one store per floor (made by `make`, the first floor's with null),
  * the one in use switched with the floor shown. flush and state speak for all of them.
  */
+export type PhotoState = 'saved' | 'saving' | 'offline' | 'issue';
+export interface PhotoDetail {
+  state: PhotoState;
+  hasPhoto?: boolean;
+  issue?: {operation: 'delete' | 'load' | 'place' | 'upload'; code: string};
+}
 export interface StoreyPhotos extends PhotoStore {
-  use(storey: string | null): void;
-  /** A floor taken away: its photo goes too. */
+  details(): Map<string | null, PhotoDetail>;
+  reset(): void;
+  inspect(storey: string | null): void;
+  use(storey: string | null, home?: string): void;
+  /** Retain the store until the removal has been acknowledged or reported. */
   drop(storey: string | null): Promise<unknown>;
   /** Another floor's photo read, the floor in use left as it is. */
   peek(storey: string | null): Promise<{src: string; place: unknown} | null>;
   flush(): Promise<void> | undefined;
-  state(): 'offline' | 'saved';
+  state(): PhotoState;
 }
 export function storeyPhotos(
   make: (
     storey: string | null,
-  ) => PhotoStore & {flush?(): Promise<void> | undefined; state?(): 'offline' | 'saved'},
+    home?: string,
+  ) => PhotoStore & {
+    flush?(): Promise<void> | undefined;
+    state?(): PhotoState;
+    detail?(): PhotoDetail;
+    inspect?(): void;
+  },
 ): StoreyPhotos {
   const stores = new Map<string | null, ReturnType<typeof make>>();
   let current: string | null = null;
-  const store = (): ReturnType<typeof make> => {
-    let found = stores.get(current);
+  let project: string | undefined;
+  const store = (key = current): ReturnType<typeof make> => {
+    let found = stores.get(key);
     if (!found) {
-      found = make(current);
-      stores.set(current, found);
+      found = make(key, project);
+      stores.set(key, found);
     }
     return found;
   };
   return {
-    use(storey) {
+    reset() {
+      stores.clear();
+    },
+    inspect(key) {
+      store(key).inspect?.();
+    },
+    details() {
+      const results = new Map<string | null, PhotoDetail>();
+      for (const [key, entry] of stores) if (entry.detail) results.set(key, entry.detail());
+      return results;
+    },
+    use(storey, home) {
+      if (project !== home) {
+        stores.clear();
+        project = home;
+      }
       current = storey;
     },
-    drop(storey) {
-      const found = stores.get(storey) ?? make(storey);
-      stores.delete(storey);
-      return Promise.resolve(found.clear());
-    },
-    peek(storey) {
-      const found = stores.get(storey) ?? make(storey);
-      stores.set(storey, found);
-      return found.load();
-    },
+    drop: storey => Promise.resolve(store(storey).clear()),
+    peek: storey => store(storey).load(),
     load: () => store().load(),
     put: src => store().put(src),
     place: place => store().place(place),
@@ -181,7 +208,16 @@ export function storeyPhotos(
       const waits = [...stores.values()].map(each => each.flush?.()).filter(wait => wait !== undefined);
       return waits.length ? Promise.all(waits).then(() => {}) : undefined;
     },
-    state: () => ([...stores.values()].some(each => each.state?.() === 'offline') ? 'offline' : 'saved'),
+    state() {
+      const states = new Set([...stores.values()].map(each => each.state?.()));
+      return states.has('issue')
+        ? 'issue'
+        : states.has('offline')
+          ? 'offline'
+          : states.has('saving')
+            ? 'saving'
+            : 'saved';
+    },
   };
 }
 
@@ -374,7 +410,7 @@ export function tiltOf(img: HTMLImageElement): number | null {
 const photoId = (src: string | null): string => (src ? src.length + ':' + src.slice(-32) : '');
 
 // The stored placement comes from outside (this browser's storage, HA): the same checks load() always made.
-function isPlace(s: unknown): s is StoredPlace {
+export function isPlace(s: unknown): s is StoredPlace {
   if (!s) return false;
   const {a, b} = s as {a?: unknown; b?: unknown};
   return (
@@ -385,6 +421,7 @@ function isPlace(s: unknown): s is StoredPlace {
 
 export function createUnderlay(onChange?: (() => void) | null, store: PhotoStore = browserPhotos): Underlay {
   // Below, a!, b! and img!: those methods are called only while a photo is set and placed (the callers check ready first).
+  let loadGeneration = 0;
   const u: Underlay = {
     img: null,
     src: null,
@@ -495,9 +532,11 @@ export function createUnderlay(onChange?: (() => void) | null, store: PhotoStore
       return th;
     },
     async set(src, {place, save = true} = {}) {
+      const generation = ++loadGeneration;
       const img = new Image();
       img.src = src;
       await img.decode();
+      if (generation !== loadGeneration) return;
       u.img = img;
       u.src = src;
       u.ink = {};
@@ -510,6 +549,7 @@ export function createUnderlay(onChange?: (() => void) | null, store: PhotoStore
       onChange?.();
     },
     async clear() {
+      loadGeneration++;
       u.img = null;
       u.src = null;
       u.a = null;
@@ -518,6 +558,7 @@ export function createUnderlay(onChange?: (() => void) | null, store: PhotoStore
       onChange?.();
     },
     forget() {
+      loadGeneration++;
       u.img = null;
       u.src = null;
       u.a = null;
@@ -530,6 +571,7 @@ export function createUnderlay(onChange?: (() => void) | null, store: PhotoStore
       return store.place({a: u.a, b: u.b, opacity: u.opacity, visible: u.visible});
     },
     async load() {
+      const generation = ++loadGeneration;
       const r = await store.load().catch(() => null);
       const s = r?.place;
       // r is there when s is: !r adds no case of its own.
@@ -541,6 +583,7 @@ export function createUnderlay(onChange?: (() => void) | null, store: PhotoStore
       } catch {
         return false;
       }
+      if (generation !== loadGeneration) return false;
       Object.assign(u, {a: s.a, b: s.b, opacity: s.opacity ?? u.opacity, visible: s.visible ?? true});
       u.img = img;
       u.src = r.src;

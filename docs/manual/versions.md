@@ -10,7 +10,7 @@ plan is kept, what is kept when, and how to bring an earlier plan back.
 ## Where your plan is kept
 
 **In Home Assistant** (the Home Twin panel), the plan is kept by Home Assistant, in its storage, with the plan photo
-beside it. Every change goes there within a second. The dashboard cards show it at once, on every device. Home
+beside it. Changes go there automatically when connected. The dashboard cards show it at once, on every device. Home
 Assistant's backups take the plan and its photo with them, because they are in Home Assistant's configuration folder.
 The browser keeps a copy too, so changes made while Home Assistant cannot be reached are not lost.
 
@@ -20,7 +20,31 @@ account a few seconds after each change; the plan photo stays in the browser. An
 Home Assistant, signed in with the same account, that plan shows in **Version history** under **In your account** (see
 below).
 
-The **Saved** mark at the top right says how saving goes. Rest the pointer on it for more:
+## Check the plan and floor photos
+
+In the Home Assistant editor, click or tap the status at the top right, or focus it and press Enter.
+The house menu shows the same result. Open the details to check **Floor photos** for each floor.
+For example, after adding a basement photo, the plan may already say **Plan saved** while the photo
+still says **Saving…**. Wait for **Saved** before closing the editor. A floor with no image says **No photo**.
+Use **Close** or Escape to return.
+
+- **Photo issue** means a photo operation failed. Check the floor and the operation in the details.
+  **Floor ID rejected** means Home Assistant refused that floor. Automatic retries stop. Check the
+  original file and the installed integration before trying again.
+  **Could not upload the photo.** means the image did not reach Home Assistant.
+  **Could not save the photo position.** means the image alone is not enough to show the background
+  where you placed it. For example, after reopening the plan, Ground may have no background or
+  show the last confirmed position. Open **Plan**, choose the affected floor and expand **Rooms**.
+  Use **Plan photo as background** to add the image again if it is missing. If the old position
+  is still visible, use **Rotate and move photo** to adjust it. Check **Floor photos** for **Saved**
+  after Home Assistant confirms the position. Reloading alone does not retry a rejected change.
+  A stopped removal for **Previous plan**
+  must not remove a newer photo. Closing the details leaves the warning visible.
+- **Offline** means the connection was lost. **Saved on this device** refers to the local plan copy.
+  Keep this browser open and reconnect. Pending changes are sent again. A plan already confirmed by
+  Home Assistant still shows as saved in the details.
+
+In the browser editor outside Home Assistant, rest the pointer on the mark to see where the plan is kept.
 
 | It shows        | What it means                                                                                                      |
 | --------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -30,8 +54,6 @@ The **Saved** mark at the top right says how saving goes. Rest the pointer on it
 
 When it says **Not saved**:
 
-- **No connection to Home Assistant. Your changes are kept in this browser and will be sent when it is back.** Keep
-  working; the editor tries again every 5 seconds.
 - **The plan was changed in another window.** See [Two windows at once](#two-windows-at-once).
 - **Home Twin was updated**: Home Twin in Home Assistant is newer than this open editor. Click **Reload**. Until then
   this editor saves nothing, so that it does not spoil a plan the newer version wrote.
@@ -83,6 +105,12 @@ A version is kept:
 - **Autosave**: after every third change, or after the first change once the latest version is 10 minutes old. When the
   editor opens, the plan as you left it last time is kept as one as well.
 
+Moving a background counts as a change even if all rooms stay the same. For example, on Ground use
+**Rotate and move photo** to line up a wall, finish the move and open another file for the same home.
+In **Version history**, choose **Before opening a file** and **Restore this version** to return to
+the position just before the import. This works while Ground still uses the same image. Versions
+store its position, scale and rotation and do not keep a copy of the image.
+
 A version the same as the one before it is not kept again. Versions are kept only once the plan has a room. Each plan
 keeps up to 100; past that, the autosaves that are closest together go first, so the last hour stays complete and older
 work thins out. Versions are kept in this browser, as the undo steps are. With no versions yet the window says **No
@@ -94,7 +122,7 @@ Restoring is a change like any other:
 
 - The plan as it was just before is kept as **Before restoring a version**.
 - A note says **Version restored.** Click **Undo** in it, or press ⌘Z / Ctrl+Z, to go back.
-- The plan photo goes back to where it lay in that version.
+- If the same plan photo is still on the floor, it goes back to where it lay in that version.
 - The Preview scenes and the dashboard's layout stay as they are now.
 
 ## Restore previous plan
@@ -113,6 +141,17 @@ In Home Assistant the plan put aside is kept by Home Assistant, so any browser b
 room yet, the dashboard keeps showing the home from before.
 
 ## Save and open a plan file
+
+Open the house menu and choose **Open from file…**. A home can use its own floor IDs, for example
+`ground` and `basement`. These codes link each floor to its rooms and photos. Names shown in the
+editor can be in any language. Each ID must be unique within the plan and contain 1–64 English
+letters, digits, underscores or hyphens. Capitalization matters. Old single-floor plans can omit the floor.
+If you see **Check the floor IDs. The current plan is unchanged.**, correct the file and all references
+to the affected floors, or choose another file. The editor has kept the open plan, photos and versions.
+For example, if two floors use `ground`, open a corrected copy with `ground` and `basement`.
+If the next file also fails, check the new warning.
+In Home Assistant, check **Saved** separately to confirm the plan and its photos reached the server.
+If the previous home cannot be backed up in Home Assistant, reconnect and try again.
 
 - **Save to file** downloads the plan as `plan.json`. The plan photo is not in it.
 - **Open from file…** opens a `plan.json`. The plan open now is kept as **Before opening a file**, and when the file is

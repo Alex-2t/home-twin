@@ -563,7 +563,9 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       : storeyPhotos(storey => (storey ? browserPhotosFor(storey) : (photos ?? browserPhotos)));
   ed.photosOf = plan => {
     photoFloor = shownStorey(plan).id;
-    photoStore.use(photoKeyOf(plan));
+    photoStore.use(photoKeyOf(plan), plan.id);
+    for (const floor of storeysOf(plan))
+      if (floor.id !== photoFloor) photoStore.inspect(floor.id === 'main' ? null : floor.id);
   };
   ed.photoOf = storey => photoStore.peek(storey === 'main' ? null : storey);
   ed.underlay = createUnderlay(() => {
@@ -3821,38 +3823,24 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     demo.run(ask && !viewMoved && !ed.reducedMotion() && ed.role('3d') !== 'off');
     syncFinishHint();
-    // in the HA panel the plan is saved in HA (ed.remote: 'saved' | 'offline' | 'conflict' | 'outdated'), otherwise — in this
-    // browser; a plan of a newer format is not saved anywhere (boot.ts, D-121)
-    const saved = document.querySelector<HTMLElement>('.saved');
     const draft = ed.plan.lights.some(l => l.draft);
-    const remote = ed.newerPlan ? 'outdated' : ed.remote?.();
-    const off = remote === 'offline' || remote === 'conflict' || remote === 'outdated';
-    const failed = off || (!remote && !!ed.history.error);
+    if (ed.remoteStatus) return ed.remoteStatus(draft);
+    const saved = document.querySelector<HTMLElement>('.saved');
+    const failed = !!ed.newerPlan || !!ed.history.error;
     if (saved) {
       saved.replaceChildren(
         el(icon(failed ? 'alert' : 'check', 14)),
         document.createTextNode(failed ? t('Not saved') : draft ? t('Draft saved') : t('Saved')),
       );
-      saved.title =
-        remote === 'offline'
-          ? t(
-              'No connection to Home Assistant. Your changes are kept in this browser and will be sent when it is back.',
-            )
-          : remote === 'conflict'
-            ? t('The plan was changed in another window.')
-            : remote === 'outdated'
-              ? t('Home Twin was updated')
-              : failed
-                ? t('Could not save the plan in this browser. Download the plan file.')
-                : remote
-                  ? draft
-                    ? t('Light placement still needs confirmation. The draft is saved in Home Assistant.')
-                    : t('The plan is saved in Home Assistant')
-                  : draft
-                    ? t('Light placement still needs confirmation. The draft is saved in this browser.')
-                    : ed.keptOnAccount
-                      ? t('The plan saves automatically in this browser and in your account')
-                      : t('The plan saves automatically in this browser');
+      saved.title = ed.newerPlan
+        ? t('Home Twin was updated')
+        : failed
+          ? t('Could not save the plan in this browser. Download the plan file.')
+          : draft
+            ? t('Light placement still needs confirmation. The draft is saved in this browser.')
+            : ed.keptOnAccount
+              ? t('The plan saves automatically in this browser and in your account')
+              : t('The plan saves automatically in this browser');
       const plotSave = document.querySelector<HTMLElement>('#yard-editor .yard-save');
       if (plotSave) {
         plotSave.textContent = failed ? t('Not saved') : t('Saved');

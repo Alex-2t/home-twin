@@ -52,12 +52,26 @@ function ceilingInRange(height: unknown): void {
   );
 }
 
+export class FloorIdError extends Error {}
+
+function checkFloors(p: JsonObject): void {
+  if (p.storeys != null) check(isList(p.storeys));
+  const ids = new Set<string>();
+  for (const floor of [p.storey ?? {id: 'main'}, ...(p.storeys ?? [])]) {
+    // Match the integration before migration, version capture or any photo operation.
+    if (!obj(floor) || !str(floor.id) || !/^[a-zA-Z0-9_-]{1,64}$/.test(floor.id) || ids.has(floor.id))
+      throw new FloorIdError();
+    ids.add(floor.id);
+  }
+}
+
 export function readPlan(text: string): Plan {
   const p: unknown = JSON.parse(text);
   check(obj(p) && isList(p.rooms));
   optional(p, 'version', x => typeof x === 'number' && Number.isInteger(x) && x >= 0);
   // a file of a newer format: not opened, so it is not spoilt by an editor that does not know it; the user is told to update
   if (typeof p.version === 'number' && p.version > PLAN_VERSION) throw new NewerPlanError(p.version);
+  checkFloors(p);
   optional(p, 'facadeLights', validFacadeLights);
   optional(p, 'yard', validYard);
   if (p.buildings !== undefined) {

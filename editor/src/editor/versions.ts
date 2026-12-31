@@ -120,8 +120,14 @@ export function createVersions({
       return ready.then(async () => {
         if (!id || pid !== id) return null;
         editsSince = 0;
-        // same as the latest: it was a plain autosave, and now there is a reason (a step, “before an edit”) — label it with that
-        if (list[0] && (list[0].plan === json || sig(list[0].plan) === sig(json))) {
+        // Moving the background leaves the plan JSON unchanged. Relabel an autosave
+        // only if restoring it would also restore the same image and placement.
+        const latest = list[0];
+        if (
+          latest &&
+          JSON.stringify(latest.photo ?? null) === JSON.stringify(photo) &&
+          (latest.plan === json || sig(latest.plan) === sig(json))
+        ) {
           if (list[0].kind !== 'auto' || kind === 'auto') return null;
           list[0] = {...list[0], kind, what};
           await save();

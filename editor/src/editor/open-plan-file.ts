@@ -1,4 +1,4 @@
-import {readPlan} from '../core/plan-file.ts';
+import {FloorIdError, readPlan} from '../core/plan-file.ts';
 import {NewerPlanError, newerPlanText} from '../core/plan-format.ts';
 import type {Plan} from '../core/types.ts';
 import {t} from '../i18n/i18n.ts';
@@ -17,7 +17,12 @@ export function planFileOpener(
     try {
       plan = readPlan(await file.text());
     } catch (error) {
-      const text = error instanceof NewerPlanError ? newerPlanText() : t("This isn't a plan file.");
+      const text =
+        error instanceof FloorIdError
+          ? t('Check the floor IDs. The current plan is unchanged.')
+          : error instanceof NewerPlanError
+            ? newerPlanText()
+            : t("This isn't a plan file.");
       dismissError = banner(text, [[t('Got it'), () => banner()]], null, {look: true});
       return;
     }

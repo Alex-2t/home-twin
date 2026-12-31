@@ -1,7 +1,8 @@
-// Version history: snapshots at meaningful moments, no duplicates, at most 40, old autosaves go first.
+// Version history: snapshots at meaningful moments, no duplicates, at most 100, old autosaves go first.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createVersions, VER_MAX, AUTO_MS, EDITS_PER_AUTO} from './versions.ts';
+import type {UnderlaySnapshot} from './underlay.ts';
 import type {Plan} from '../core/types.ts';
 import type {StoreOp} from './idb.ts';
 
@@ -122,4 +123,47 @@ test('an autosave every third edit, or the first edit after 10 minutes', async (
   assert.equal(V.due(), false, '10 minutes without an edit — nothing to keep');
   V.edited();
   assert.equal(V.due(), true, 'an edit after 10 minutes');
+});
+
+test('a photo-only edit before opening a file survives the version list being reopened', async () => {
+  for (const kind of ['auto', 'before'] as const) {
+    const store = mem();
+    const versions = createVersions({store});
+    const home = plan({id: 'one', rooms: [1]});
+    await versions.open(home.id);
+    const photo: UnderlaySnapshot = {ph: 'ground', a: [0.1, 0], b: [0, 9]};
+    await versions.add(home, {kind, what: kind === 'before' ? 'file' : null, photo, at: 10});
+    const moved: UnderlaySnapshot = {...photo, b: [-4, 4.7]};
+    await versions.add(home, {kind: 'before', what: 'file', photo: moved, at: 11});
+    const reopened = createVersions({store});
+    await reopened.open(home.id);
+    assert.deepEqual(
+      reopened.list().map(v => [v.kind, v.what, v.photo?.b]),
+      [
+        ['before', 'file', moved.b],
+        [kind, kind === 'before' ? 'file' : null, photo.b],
+      ],
+    );
+  }
+});
+
+test('version equality includes the image, floor and transform but ignores copies and wizard progress', async () => {
+  const versions = createVersions();
+  await versions.open('one');
+  const home = plan({id: 'one', rooms: [1]});
+  const photo: UnderlaySnapshot = {ph: 'png', a: [1, 0], b: [0, 0]};
+  const changes: (UnderlaySnapshot | null)[] = [
+    null,
+    photo,
+    {...photo, a: [0, 1]},
+    {...photo, a: [0, 1], ph: 'other'},
+    {...photo, a: [0, 1], ph: 'other', floor: 'basement'},
+    null,
+  ];
+  for (const snapshot of changes) {
+    assert.ok(await versions.add(home, {photo: snapshot}));
+    const copy = plan({...home, onboarding: {step: 'outline'}});
+    assert.equal(await versions.add(copy, {photo: structuredClone(snapshot)}), null);
+  }
+  assert.equal(versions.list().length, changes.length);
 });

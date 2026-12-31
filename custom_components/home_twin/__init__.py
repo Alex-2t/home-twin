@@ -33,6 +33,7 @@ needs a restart, as with any integration.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 from datetime import datetime, timedelta
 import hashlib
@@ -123,6 +124,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # data is what goes to disk: plan, rev and, once a photo has been sent, photo (null — it was removed)
     hass.data[DOMAIN] = d = {"store": store, "data": {**data, "plan": data.get("plan"), "rev": int(data.get("rev", 0))}}
     # the home kept before the plan was started over or replaced: {plan, photo, storey_photos}, or None
+    d["photo_lock"] = asyncio.Lock()
     d["previous_store"] = Store(hass, STORE_VERSION, PREVIOUS_KEY)
     d["previous"] = await d["previous_store"].async_load()
     files: FrontendFiles = hass.data[DATA_FILES]
@@ -332,6 +334,14 @@ def ws_plan_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection
             return
         if after > before:
             _keep_before_format(hass, stored, data["rev"])
+    # A file contains no photos. Detach all floors together only after the new home passes
+    # the revision and format checks. Previous/keep owns an independent copy of the old files.
+    if isinstance(stored, dict) and stored.get("id") and stored["id"] != msg["plan"].get("id"):
+        if d["photo_lock"].locked():
+            connection.send_error(msg["id"], "busy", "photo operation in progress")
+            return
+        data["photo"] = None
+        data["storey_photos"] = {}
     data["plan"], data["rev"] = msg["plan"], data["rev"] + 1
     _save(d)
     connection.send_result(msg["id"], {"rev": data["rev"]})
@@ -389,7 +399,17 @@ def _photo_path(hass: HomeAssistant, storey: str | None = None) -> Path:
 
 
 # A floor's id as the editor makes them (core/storeys.ts): "s" and a few letters or digits. The home's first floor has none.
-STOREY_ID = re.compile(r"^s[a-z0-9]{1,12}$")
+STOREY_ID = re.compile(r"s[a-z0-9]{1,12}")
+CUSTOM_ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+PHOTO_SUFFIX = re.compile(r"s[a-z0-9]{1,12}|x(?:[0-9a-f]{2}){1,64}")
+
+
+def _same_home(data: dict[str, Any], home: str | None) -> bool:
+    """Older panels omit home. A delayed write from a different project must fail closed."""
+    if home is None:
+        return True
+    plan = data.get("plan")
+    return isinstance(plan, dict) and plan.get("id") in (None, home)
 
 
 def _storey_of(value: Any) -> str | None:
@@ -397,8 +417,10 @@ def _storey_of(value: Any) -> str | None:
     Any other shape raises ValueError: a request for a floor never reaches the first floor's photo by mistake."""
     if value is None or value == "main":
         return None
-    if isinstance(value, str) and STOREY_ID.match(value):
-        return value
+    if isinstance(value, str) and CUSTOM_ID.fullmatch(value):
+        # Preserve existing files. Hex is reversible, case independent on disk and disjoint
+        # from native ids, even when the imported id itself looks like an encoded key.
+        return value if STOREY_ID.fullmatch(value) else "x" + value.encode("ascii").hex()
     raise ValueError(f"not a floor: {value!r}")
 
 
@@ -451,11 +473,14 @@ class PhotoView(HomeAssistantView):
             storey = _storey_of(request.query.get("storey"))
         except ValueError:
             return web.Response(status=HTTPStatus.NOT_FOUND)
-        photo = d and _photo_of(d["data"], storey)
-        path = _photo_path(self.hass, storey)
-        if not photo or not await self.hass.async_add_executor_job(path.is_file):
-            return web.Response(status=HTTPStatus.NOT_FOUND)
-        body = await self.hass.async_add_executor_job(path.read_bytes)
+        async with d["photo_lock"]:
+            if not d or not _same_home(d["data"], request.query.get("home")):
+                return web.Response(status=HTTPStatus.NOT_FOUND)
+            photo = _photo_of(d["data"], storey)
+            path = _photo_path(self.hass, storey)
+            if not photo or not await self.hass.async_add_executor_job(path.is_file):
+                return web.Response(status=HTTPStatus.NOT_FOUND)
+            body = await self.hass.async_add_executor_job(path.read_bytes)
         # the editor asks for ?v=<photo id>: a new photo is a new address, so the browser may keep this one
         return web.Response(
             body=body, content_type=photo["type"], headers={"Cache-Control": "private, max-age=31536000, immutable"}
@@ -475,17 +500,20 @@ class PhotoView(HomeAssistantView):
             storey = _storey_of(request.query.get("storey"))
         except ValueError:
             return self.json_message("no such floor", HTTPStatus.BAD_REQUEST)
-        photo_id = hashlib.sha256(body).hexdigest()[:16]
-        await self.hass.async_add_executor_job(_write, _photo_path(self.hass, storey), body)
-        # placement comes next, from home_twin/photo/place: until then the photo is not shown
-        photo = {"id": photo_id, "type": request.content_type, "size": len(body), "place": None}
-        _keep_photo(d["data"], storey, photo)
-        _save(d)
-        return self.json({"id": photo_id})
+        async with d["photo_lock"]:
+            if not _same_home(d["data"], request.query.get("home")):
+                return self.json_message("the home changed", HTTPStatus.CONFLICT)
+            photo_id = hashlib.sha256(body).hexdigest()[:16]
+            await self.hass.async_add_executor_job(_write, _photo_path(self.hass, storey), body)
+            # placement comes next, from home_twin/photo/place: until then the photo is not shown
+            photo = {"id": photo_id, "type": request.content_type, "size": len(body), "place": None}
+            _keep_photo(d["data"], storey, photo)
+            _save(d)
+            return self.json({"id": photo_id})
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): "home_twin/photo/get", vol.Optional("storey"): vol.Any(str, None)}
+    {vol.Required("type"): "home_twin/photo/get", vol.Optional("home"): str, vol.Optional("storey"): vol.Any(str, None)}
 )
 @callback
 def ws_photo_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
@@ -493,6 +521,9 @@ def ws_photo_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection
     never — HA has never had a photo: the editor may bring over the one it kept in the browser before (D-058).
     storey — another floor's photo, of a home of several (D-145)."""
     if (d := _loaded(hass, connection, msg)) is None:
+        return
+    if not _same_home(d["data"], msg.get("home")):
+        connection.send_error(msg["id"], "wrong_home", "the home changed")
         return
     ok, storey = _storey_or_error(connection, msg)
     if ok:
@@ -506,6 +537,7 @@ def ws_photo_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection
         vol.Required("type"): "home_twin/photo/place",
         vol.Required("photo"): str,
         vol.Required("place"): dict,
+        vol.Optional("home"): str,
         vol.Optional("storey"): vol.Any(str, None),
     }
 )
@@ -513,6 +545,9 @@ def ws_photo_get(hass: HomeAssistant, connection: websocket_api.ActiveConnection
 def ws_photo_place(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Where the photo (its id) sits on the plan: {a, b, opacity, visible} — the editor's image-to-metres transform. Another photo by now — not written."""
     if (d := _loaded(hass, connection, msg)) is None:
+        return
+    if not _same_home(d["data"], msg.get("home")):
+        connection.send_error(msg["id"], "wrong_home", "the home changed")
         return
     ok, storey = _storey_or_error(connection, msg)
     if not ok:
@@ -531,20 +566,37 @@ def ws_photo_place(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
 
 @websocket_api.require_admin
 @websocket_api.websocket_command(
-    {vol.Required("type"): "home_twin/photo/delete", vol.Optional("storey"): vol.Any(str, None)}
+    {
+        vol.Required("type"): "home_twin/photo/delete",
+        vol.Optional("photo"): vol.Any(str, None),
+        vol.Optional("home"): str,
+        vol.Optional("storey"): vol.Any(str, None),
+    }
 )
 @websocket_api.async_response
 async def ws_photo_delete(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Remove the plan photo (of a floor, with storey)."""
     if (d := _loaded(hass, connection, msg)) is None:
         return
-    ok, storey = _storey_or_error(connection, msg)
-    if not ok:
-        return
-    _keep_photo(d["data"], storey, None)
-    _save(d)
-    await hass.async_add_executor_job(lambda: _photo_path(hass, storey).unlink(missing_ok=True))
-    connection.send_result(msg["id"], {})
+    async with d["photo_lock"]:
+        if not _same_home(d["data"], msg.get("home")):
+            connection.send_error(msg["id"], "wrong_home", "the home changed")
+            return
+        ok, storey = _storey_or_error(connection, msg)
+        if not ok:
+            return
+        current = _photo_of(d["data"], storey)
+        if storey and storey.startswith("x") and ("photo" not in msg or "home" not in msg):
+            connection.send_error(msg["id"], "bad_storey", "unscoped floor deletion")
+            return
+        if "photo" in msg and msg["photo"] != (current and current["id"]):
+            connection.send_error(msg["id"], "no_photo", "the photo changed")
+            return
+        if current:
+            await hass.async_add_executor_job(lambda: _photo_path(hass, storey).unlink(missing_ok=True))
+        _keep_photo(d["data"], storey, None)
+        _save(d)
+        connection.send_result(msg["id"], {})
 
 
 # ---------- the home before (the editor's “Restore previous plan”) ----------
@@ -561,7 +613,7 @@ def _photo_files(hass: HomeAssistant, base: str) -> dict[str | None, Path]:
         rest = path.name[len(base) :]
         if rest == "":
             found[None] = path
-        elif rest.startswith(".") and STOREY_ID.match(rest[1:]):
+        elif rest.startswith(".") and PHOTO_SUFFIX.fullmatch(rest[1:]):
             found[rest[1:]] = path
     return found
 
@@ -576,11 +628,12 @@ def _remove_photos(hass: HomeAssistant, base: str) -> None:
         path.unlink(missing_ok=True)
 
 
-def _copy_photos(hass: HomeAssistant, source: str, target: str) -> None:
+def _copy_photos(hass: HomeAssistant, source: str, target: str, home: dict[str, Any]) -> None:
     """The photo files under the source name copied to the target name; the target's others removed."""
     _remove_photos(hass, target)
     for storey, path in _photo_files(hass, source).items():
-        _write(_photo_file(hass, target, storey), path.read_bytes())
+        if _photo_of(home, storey):
+            _write(_photo_file(hass, target, storey), path.read_bytes())
 
 
 def _swap_photos(hass: HomeAssistant) -> None:
@@ -643,9 +696,10 @@ async def ws_previous_keep(hass: HomeAssistant, connection: websocket_api.Active
     if _rooms_of(data["plan"]) == 0 and previous and _rooms_of(previous.get("plan")) > 0:
         connection.send_result(msg["id"], {"kept": True})
         return
-    home = _home_of(data)
-    await hass.async_add_executor_job(_copy_photos, hass, PHOTO_FILE, PREVIOUS_PHOTO_FILE)
-    await _async_keep_previous(hass, d, home)
+    async with d["photo_lock"]:
+        home = _home_of(data)
+        await hass.async_add_executor_job(_copy_photos, hass, PHOTO_FILE, PREVIOUS_PHOTO_FILE, home)
+        await _async_keep_previous(hass, d, home)
     connection.send_result(msg["id"], {"kept": True})
 
 
@@ -659,23 +713,24 @@ async def ws_previous_swap(hass: HomeAssistant, connection: websocket_api.Active
     an empty plan or an example: nothing is kept). Answers {rev}: the plan's new revision."""
     if (d := _loaded(hass, connection, msg)) is None:
         return
-    previous = d.get("previous")
-    if not previous or not isinstance(previous.get("plan"), dict):
-        connection.send_error(msg["id"], "no_previous", "no home is kept before this one")
-        return
-    data = d["data"]
-    current = _home_of(data)
-    await hass.async_add_executor_job(_swap_photos, hass)
-    data["plan"] = previous["plan"]
-    # photo kept as None rather than left out: HA has had one, so an editor does not bring one kept in the browser (D-058)
-    data["photo"] = previous.get("photo")
-    data["storey_photos"] = previous.get("storey_photos") or {}
-    data["rev"] += 1
-    _save(d)
-    if msg["keep_current"] and isinstance(current["plan"], dict):
-        await _async_keep_previous(hass, d, current)
-    else:
-        await hass.async_add_executor_job(_remove_photos, hass, PREVIOUS_PHOTO_FILE)
-        await _async_keep_previous(hass, d, None)
+    async with d["photo_lock"]:
+        previous = d.get("previous")
+        if not previous or not isinstance(previous.get("plan"), dict):
+            connection.send_error(msg["id"], "no_previous", "no home is kept before this one")
+            return
+        data = d["data"]
+        current = _home_of(data)
+        await hass.async_add_executor_job(_swap_photos, hass)
+        data["plan"] = previous["plan"]
+        # photo kept as None rather than left out: HA has had one, so an editor does not bring one kept in the browser (D-058)
+        data["photo"] = previous.get("photo")
+        data["storey_photos"] = previous.get("storey_photos") or {}
+        data["rev"] += 1
+        _save(d)
+        if msg["keep_current"] and isinstance(current["plan"], dict):
+            await _async_keep_previous(hass, d, current)
+        else:
+            await hass.async_add_executor_job(_remove_photos, hass, PREVIOUS_PHOTO_FILE)
+            await _async_keep_previous(hass, d, None)
     connection.send_result(msg["id"], {"rev": data["rev"]})
     async_dispatcher_send(hass, SIGNAL_PLAN)

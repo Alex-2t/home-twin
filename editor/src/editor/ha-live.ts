@@ -20,7 +20,8 @@ import type {
 } from '../core/types.ts';
 import {dashboardPath, isDashboardId} from '../core/dashboards.ts';
 import {isSwitchBacklight} from '../core/switch-light.ts';
-import type {PhotoStore} from './underlay.ts';
+import type {PhotoStore, PhotoState, PhotoDetail, UnderlaySave} from './underlay.ts';
+import {isPlace} from './underlay.ts';
 import type {PreviousHome, PreviousStore, RemoteSaveState} from './editor-types.ts';
 import {rememberOwnCall, holdOwnLamp} from './own-changes.ts';
 
@@ -825,6 +826,7 @@ export function hassPlans(
   let timer: ReturnType<typeof setTimeout> | 0 = 0;
   let want: unknown = null;
   let sending = false;
+  let active: Promise<void> | undefined;
   let stop = false;
   let state: RemoteSaveState = 'saved';
   const status = (next: RemoteSaveState): void => {
@@ -863,7 +865,14 @@ export function hassPlans(
     last = json(answer.plan);
     return isOurs ? 'ours' : 'unchanged';
   }
-  async function send(force = false): Promise<void> {
+  function send(force = false): Promise<void> {
+    if (active) return active;
+    active = writePlan(force).finally(() => {
+      active = undefined;
+    });
+    return active;
+  }
+  async function writePlan(force = false): Promise<void> {
     if (sending || !want || (stop && !force) || state === 'outdated') return;
     sending = true;
     const plan = want;
@@ -887,7 +896,7 @@ export function hassPlans(
       stop = false;
       if (want) mark.set({rev});
       else mark.clear();
-      status('saved');
+      status(want ? 'saving' : 'saved');
     } catch (e) {
       if (errorCode(e) === 'conflict') {
         // not read (no connection): asked for again with the next try
@@ -895,7 +904,7 @@ export function hassPlans(
         if (theirs === 'ours') {
           if (want) mark.set({rev});
           else mark.clear();
-          status('saved');
+          status(want ? 'saving' : 'saved');
         } else want ??= plan;
         if (theirs === 'changed') conflict();
         if (theirs === 'unchanged') wait = 0;
@@ -906,7 +915,13 @@ export function hassPlans(
       } else {
         want ??= plan;
         if (errorCode(e) === 'newer_plan') outdated();
-        else {
+        else if (permanent(e)) {
+          stop = true;
+          status('issue');
+        } else if (errorCode(e) === 'busy') {
+          status('saving');
+          wait = 500;
+        } else {
           status('offline');
           wait = 5000;
         }
@@ -933,8 +948,10 @@ export function hassPlans(
       }
       // the last edits did not reach HA (no connection, the tab was closed): HA unchanged since — send them, changed — ask
       want = local;
-      if (unsent.rev === answer.rev) schedule();
-      else conflict();
+      if (unsent.rev === answer.rev) {
+        status('saving');
+        schedule();
+      } else conflict();
       return {...answer, plan: local};
     },
     // the same plan HA already has (the start, an edit undone) is not written: a write would make other windows see a conflict
@@ -942,7 +959,14 @@ export function hassPlans(
       if (!want && !sending && json(plan) === last) return;
       want = plan;
       mark.set({rev});
-      if (!stop) schedule();
+      if (state === 'issue') {
+        stop = false;
+        status('saving');
+      }
+      if (!stop) {
+        if (state === 'saved') status('saving');
+        schedule();
+      }
     },
     keepMine: () => {
       stop = false;
@@ -953,9 +977,10 @@ export function hassPlans(
       want = null;
       mark.clear();
     },
-    flush: () => {
+    flush: async () => {
+      if (active) await active;
       clearTimeout(timer);
-      return send();
+      await send();
     },
     state: () => state,
   };
@@ -964,8 +989,11 @@ export function hassPlans(
 /** What the photo still has to send to HA: remove it, the image, its placement. */
 export interface PhotoTodo {
   clear?: boolean;
+  target?: string | null;
   src?: boolean;
   place?: boolean;
+  /** A warning only. Never send a rejected move again on reload. */
+  rejectedPlace?: {id: string; previous: string; code: string};
 }
 
 /** The photo kept in this browser (underlay.ts browserPhotos): the store, and its placement read at once. */
@@ -981,6 +1009,10 @@ interface HassPhotoAnswer {
 }
 
 export interface HassPhotosOptions {
+  home?: string;
+  beforeWrite?: () => Promise<void>;
+  legacyLocal?: LocalPhotos;
+  changed?: () => void;
   local: LocalPhotos;
   onStatus?: (state: RemoteSaveState) => void;
   mark?: UnsentMark<PhotoTodo>;
@@ -990,12 +1022,14 @@ export interface HassPhotosOptions {
 
 /** The plan photo kept in HA (hassPhotos): a photo store that sends what changed. */
 export interface HassPhotos extends PhotoStore {
-  load(): Promise<{src: string; place: unknown} | null>;
+  load(metadataOnly?: boolean): Promise<{src: string; place: unknown} | null>;
   put(src: string): Promise<void>;
   clear(): Promise<void>;
   /** Sends what waits now; nothing waits: undefined. */
   flush(): Promise<void> | undefined;
-  state(): 'offline' | 'saved';
+  state(): PhotoState;
+  detail(): PhotoDetail;
+  inspect(): void;
 }
 
 // The plan photo in HA (D-058): the image goes to /api/home_twin/photo over HTTP, its placement — home_twin/photo/place.
@@ -1004,25 +1038,86 @@ export interface HassPhotos extends PhotoStore {
 // so a closed tab does not lose them. HA has never had a photo, but this browser kept one (before D-058) — it is sent once.
 const PHOTO_UNSENT = 'home-twin-editor:photo-unsent';
 const PHOTO = '/api/home_twin/photo';
+// A validation error cannot be fixed by reconnecting. Keep transient failures retryable.
+function permanent(error: unknown): boolean {
+  const code = errorCode(error);
+  return (
+    typeof code === 'string' &&
+    [
+      'bad_storey',
+      'wrong_home',
+      'no_photo',
+      'invalid_format',
+      'too_large',
+      'unauthorized',
+      'rejected',
+    ].includes(code)
+  );
+}
+
+function checkPhoto(response: Response): void {
+  if (response.ok) return;
+  const error = new Error('plan photo: HTTP ' + response.status);
+  throw Object.assign(error, {
+    code: [400, 401, 403, 404, 409, 413, 415, 422].includes(response.status) ? 'rejected' : 'retry',
+  });
+}
+
+// Old delete requests lack both the home and an expected photo. Never replay them
+// against whichever home happens to be open now, even on a floor never visited again.
+export function retirePhotoClears(storage: Storage): string[] {
+  const stopped: string[] = [];
+  for (const key of Object.keys(storage)) {
+    if (key !== PHOTO_UNSENT && !key.startsWith(PHOTO_UNSENT + ':')) continue;
+    try {
+      const old: unknown = JSON.parse(storage.getItem(key) ?? 'null');
+      if (old && typeof old === 'object' && 'clear' in old && old.clear === true && !('target' in old)) {
+        storage.removeItem(key);
+        stopped.push(key.slice(PHOTO_UNSENT.length + 1) || 'main');
+      }
+    } catch {}
+  }
+  return stopped;
+}
+
 export function hassPhotos(
   getHass: () => Pick<Hass, 'callWS' | 'fetchWithAuth'>,
   {
     local,
     onStatus,
     storey = null,
-    mark = keep<PhotoTodo>(storey ? `${PHOTO_UNSENT}:${storey}` : PHOTO_UNSENT),
+    home,
+    beforeWrite,
+    legacyLocal,
+    changed,
+    mark = keep<PhotoTodo>(
+      home
+        ? 'home-twin-editor:pending-photo:' + JSON.stringify([home, storey])
+        : storey
+          ? `${PHOTO_UNSENT}:${storey}`
+          : PHOTO_UNSENT,
+    ),
   }: HassPhotosOptions,
 ): HassPhotos {
   // another floor's photo is asked for by its floor (D-145); the first floor's as before floors
-  const onStorey = storey ? {storey} : {};
-  const storeyQuery = storey ? `storey=${encodeURIComponent(storey)}` : '';
+  const onStorey = {...(storey ? {storey} : {}), ...(home ? {home} : {})};
+  const storeyQuery = new URLSearchParams(onStorey).toString();
   // todo: {clear, src, place} — what HA does not have yet; gen grows with “Remove”: what was not sent before it is dropped
   let id: string | null = null;
   let todo: PhotoTodo = mark.get() || {};
+  let confirmedPlace = json(null);
+  const oldMark = keep<PhotoTodo>(storey ? PHOTO_UNSENT + ':' + storey : PHOTO_UNSENT);
   let gen = 0;
   let timer: ReturnType<typeof setTimeout> | 0 = 0;
   let busy = false;
   let fails = 0;
+  let issue: PhotoDetail['issue'];
+  let known = false;
+  let reading = 0;
+  let active: Promise<void> | undefined;
+  const pending = (): boolean => !!(todo.clear || todo.src || todo.place);
+  const state = (): PhotoState =>
+    issue ? 'issue' : fails ? 'offline' : busy || pending() || (!known && reading) ? 'saving' : 'saved';
   // HA's answers to home_twin/photo/get, place and delete; not checked
   const ws = (message: HassMessage): Promise<HassPhotoAnswer> =>
     getHass().callWS(message) as Promise<HassPhotoAnswer>;
@@ -1031,7 +1126,9 @@ export function hassPhotos(
     timer = setTimeout(sync, ms);
   };
   const need = (more: PhotoTodo): void => {
-    todo = {...todo, ...more};
+    issue = undefined;
+    todo = {...todo, ...more, rejectedPlace: undefined};
+    changed?.();
     mark.set(todo);
     schedule();
   };
@@ -1040,7 +1137,7 @@ export function hassPhotos(
     const response = await getHass().fetchWithAuth(
       PHOTO + '?v=' + photoId + (storeyQuery ? '&' + storeyQuery : ''),
     );
-    if (!response.ok) throw new Error('plan photo: HTTP ' + response.status);
+    checkPhoto(response);
     const blob = await response.blob();
     return await new Promise((ok, err) => {
       const reader = new FileReader();
@@ -1050,44 +1147,58 @@ export function hassPhotos(
       reader.readAsDataURL(blob);
     });
   }
-  async function sync(): Promise<void> {
-    if (busy) return schedule();
+  function sync(): Promise<void> {
+    if (active) {
+      schedule();
+      return active;
+    }
+    active = writePhoto().finally(() => {
+      active = undefined;
+    });
+    return active;
+  }
+  async function writePhoto(): Promise<void> {
     busy = true;
     timer = 0;
     const sending: PhotoTodo = {...todo};
     const sendingGen = gen;
     todo = {};
     try {
+      await beforeWrite?.();
+      if (sendingGen !== gen) return;
       if (sending.clear) {
-        await ws({type: 'home_twin/photo/delete', ...onStorey});
+        await ws({type: 'home_twin/photo/delete', ...onStorey, photo: sending.target ?? null});
         id = null;
         sending.clear = false;
       }
       if (sending.src) {
         const stored = await local.load();
-        if (stored) {
-          const blob = await (await fetch(stored.src)).blob();
-          const response = await getHass().fetchWithAuth(PHOTO + (storeyQuery ? '?' + storeyQuery : ''), {
-            method: 'POST',
-            headers: {'Content-Type': blob.type || 'image/jpeg'},
-            body: blob,
-          });
-          if (!response.ok) throw new Error('plan photo: HTTP ' + response.status);
-          const answer: unknown = await response.json();
-          // HA answers with the new photo's id; not checked
-          id = (answer as {id: string}).id;
+        if (!stored) throw {code: 'rejected'};
+        if (sendingGen !== gen) return;
+        const blob = await (await fetch(stored.src)).blob();
+        const response = await getHass().fetchWithAuth(PHOTO + (storeyQuery ? '?' + storeyQuery : ''), {
+          method: 'POST',
+          headers: {'Content-Type': blob.type || 'image/jpeg'},
+          body: blob,
+        });
+        checkPhoto(response);
+        const answer: unknown = await response.json();
+        // HA answers with the new photo's id; not checked
+        id = (answer as {id: string}).id;
+        confirmedPlace = json(null);
+        known = true;
+        if (sendingGen !== gen) {
+          if (todo.clear) todo.target = id;
+          return;
         }
         sending.src = false;
-        sending.place = !!stored;
+        sending.place = true;
       }
       if (sending.place) {
         const place = local.where();
-        if (place && id)
-          try {
-            await ws({type: 'home_twin/photo/place', photo: id, place, ...onStorey});
-          } catch (e) {
-            if (errorCode(e) !== 'no_photo') throw e;
-          } // another window replaced the photo
+        if (!isPlace(place) || !id) throw {code: 'no_photo'};
+        await ws({type: 'home_twin/photo/place', photo: id, place, ...onStorey});
+        confirmedPlace = json(place);
         sending.place = false;
       }
       if (fails) {
@@ -1095,76 +1206,174 @@ export function hassPhotos(
         onStatus?.('saved');
       }
     } catch (e) {
-      console.warn('Home Twin:', e);
-      if (!fails++) onStatus?.('offline');
+      if (sendingGen === gen && permanent(e)) {
+        issue = {
+          operation: sending.clear ? 'delete' : sending.src ? 'upload' : 'place',
+          code: String(errorCode(e)),
+        };
+        fails = 0;
+        onStatus?.('issue');
+      } else if (sendingGen === gen && !fails++) onStatus?.('offline');
     } finally {
       busy = false;
-      const left: PhotoTodo = sendingGen === gen ? sending : {};
+      const left: PhotoTodo = sendingGen === gen && !issue ? sending : {};
       todo = {
         clear: !!(left.clear || todo.clear),
+        target: todo.clear ? todo.target : left.target,
         src: !!(left.src || todo.src),
         place: !!(left.place || todo.place),
       };
-      if (todo.clear || todo.src || todo.place) {
+      if (issue?.operation === 'place' && id && sendingGen === gen) {
+        // Dragging can queue another position while HA is rejecting this one.
+        clearTimeout(timer);
+        timer = 0;
+        todo = {rejectedPlace: {id, previous: confirmedPlace, code: issue.code}};
+        mark.set(todo);
+      } else if (todo.clear || todo.src || todo.place) {
         mark.set(todo);
         if (!timer) schedule(fails ? Math.min(3e5, 1e4 * 2 ** (fails - 1)) : 400);
       } else {
         todo = {};
         mark.clear();
-        if (sendingGen === gen) await local.clear();
+        if (sendingGen === gen && !issue) await local.clear();
       }
+      changed?.();
     }
   }
+  async function loadPhoto(metadataOnly: boolean): Promise<{src: string; place: unknown} | null> {
+    const generation = gen;
+    await beforeWrite?.();
+    const answer = await ws({type: 'home_twin/photo/get', ...onStorey});
+    if (generation !== gen) return null;
+    known = true;
+    if (issue?.operation === 'load') issue = undefined;
+    if (!pending()) fails = 0;
+    id = answer.photo?.id || null;
+    confirmedPlace = json(answer.photo?.place);
+    // The upload and the position are separate writes. A new browser can detect
+    // an incomplete upload from HA alone. A refused move leaves the old position
+    // usable, so remember that warning only while the same photo is unchanged.
+    if (!busy && !pending()) {
+      const rejected = todo.rejectedPlace;
+      if (rejected && rejected.id === id && rejected.previous === confirmedPlace) {
+        issue = {operation: 'place', code: rejected.code};
+      } else {
+        if (rejected) {
+          todo = {};
+          if (json(mark.get()?.rejectedPlace) === json(rejected)) mark.clear();
+        }
+        if (issue?.operation === 'place') issue = undefined;
+        if (id && !isPlace(answer.photo?.place) && !issue)
+          issue = {operation: 'place', code: 'missing_position'};
+      }
+    }
+    changed?.();
+    // Only migrate drafts belonging to the home last saved in this browser.
+    // Never move an unscoped deletion or infer ownership from a matching floor name alone.
+    if (legacyLocal && !pending() && !busy) {
+      const old = oldMark.get();
+      const source = old?.src || (!old && answer.never) ? await legacyLocal.load() : null;
+      if (generation !== gen) return null;
+      if (source || old?.place) {
+        const placement = source?.place ?? legacyLocal.where();
+        if (source && (await local.put(source.src)) === false) throw {code: 'rejected'};
+        if (!placement || !local.place(placement as UnderlaySave)) throw {code: 'rejected'};
+        need({src: !!source, place: true});
+        await legacyLocal.clear();
+        legacyLocal = undefined;
+        oldMark.clear();
+      }
+    }
+    const waiting = todo;
+    if (waiting.clear) {
+      schedule(0);
+      return null;
+    }
+    // Scoped drafts have explicit pending marks. A failed validation must not
+    // resurrect the same draft as a legacy browser photo on the next load.
+    const stored = waiting.src || (!home && answer.never) ? await local.load() : null;
+    if (stored) {
+      need({src: true, place: true});
+      return stored;
+    }
+    const place = waiting.place && id ? local.where() : null;
+    if (place) {
+      need({place: true});
+      if (metadataOnly) return null;
+      return {src: await image(id), place};
+    }
+    if (waiting.src || waiting.place) throw {code: 'no_photo'};
+    if (metadataOnly) return null;
+    return isPlace(answer.photo?.place) ? {src: await image(id), place: answer.photo.place} : null;
+  }
+  let inspecting = false;
   return {
-    async load() {
-      const answer = await ws({type: 'home_twin/photo/get', ...onStorey});
-      id = answer.photo?.id || null;
-      const waiting = todo;
-      if (waiting.clear) {
-        schedule(0);
+    inspect() {
+      if (inspecting || known || busy || issue) return;
+      inspecting = true;
+      void this.load(true).finally(() => {
+        inspecting = false;
+      });
+    },
+    async load(metadataOnly = false) {
+      reading++;
+      if (!known) changed?.();
+      try {
+        return await loadPhoto(metadataOnly);
+      } catch (error) {
+        if (permanent(error)) {
+          issue = {operation: 'load', code: String(errorCode(error))};
+          mark.clear();
+          todo = {};
+        } else {
+          fails++;
+          if (pending()) schedule();
+        }
         return null;
+      } finally {
+        reading--;
+        changed?.();
       }
-      // not sent last time (or kept in this browser before D-058) — the browser's copy, sent now
-      const stored = waiting.src || answer.never ? await local.load() : null;
-      if (stored) {
-        need({src: true, place: true});
-        return stored;
-      }
-      const place = waiting.place && id ? local.where() : null;
-      if (place) {
-        need({place: true});
-        return {src: await image(id), place};
-      }
-      if (waiting.src || waiting.place) {
-        todo = {};
-        mark.clear();
-      }
-      return answer.photo?.place ? {src: await image(id), place: answer.photo.place} : null;
     },
     async put(src) {
-      await local.put(src);
+      gen++;
+      if ((await local.put(src)) === false) {
+        issue = {operation: 'upload', code: 'local'};
+        changed?.();
+        return;
+      }
       need({src: true, place: true, clear: false});
     },
     place(place) {
-      local.place(place);
+      if (issue?.code === 'local' && issue.operation === 'upload') return false;
+      if (!local.place(place)) {
+        issue = {operation: 'place', code: 'local'};
+        changed?.();
+        return false;
+      }
       need({place: true});
       return true;
     },
     async clear() {
       gen++;
+      const target = id;
       id = null;
+      known = true;
       await local.clear();
       todo = {};
-      need({clear: true});
+      need({clear: true, target});
     },
-    flush() {
+    async flush() {
+      if (active) await active;
+      if (fails && !pending() && !issue) await this.load(true);
       if (timer) {
         clearTimeout(timer);
         timer = 0;
         return sync();
       }
     },
-    state: () => (fails ? 'offline' : 'saved'),
+    state,
+    detail: () => ({state: state(), issue, hasPhoto: known ? !!id : undefined}),
   };
 }
 

@@ -12822,3 +12822,101 @@ button.cm-signal-now[aria-expanded='true'] {
     max-height: 33vh;
   }
 }
+
+/* Home Assistant save summary. Keep the disclosure reachable without hover. */
+.saved[role='button'],
+.menu-head small[role='button'] {
+  cursor: pointer;
+  color: var(--tx);
+  touch-action: manipulation;
+}
+.saved[role='button'].warning,
+.menu-head small.warning {
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-radius: 10px;
+}
+.saved[role='button']:focus-visible,
+.menu-head small[role='button']:focus-visible,
+#save-details button:focus-visible {
+  outline: 2px solid var(--acc);
+}
+#save-details {
+  position: fixed;
+  z-index: 140;
+  right: 12px;
+  top: 68px;
+  width: min(360px, calc(100vw - 24px));
+  box-sizing: border-box;
+  background: var(--panel-solid);
+  color: var(--tx);
+  box-shadow: var(--sh-lg);
+  padding: 18px;
+  border-radius: 16px;
+  overflow: auto;
+  max-height: calc(100dvh - 84px);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#save-details button {
+  float: right;
+  margin: -12px -12px 0 0;
+  width: 44px;
+  height: 44px;
+  color: var(--tx);
+  font-size: 22px;
+}
+#save-details strong {
+  font-size: 17px;
+}
+#save-details p {
+  margin: 6px 0 12px;
+  border-bottom: 1px solid var(--line2);
+  padding-bottom: 12px;
+}
+#save-details div div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+#save-details div span {
+  max-width: 67%;
+  text-align: right;
+}
+@media (max-width: 1100px), (pointer: coarse) {
+  body .topr .saved[role='button'],
+  body.has-buildings .topr .saved[role='button'] {
+    display: inline-flex;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 10px);
+    width: max-content;
+    min-height: 44px;
+    padding: 0 12px;
+    background: var(--panel-solid);
+    border-radius: 13px;
+    box-shadow: var(--sh);
+    font-size: 13px;
+  }
+  #save-details {
+    top: 124px;
+    max-height: calc(100dvh - 140px);
+  }
+  .menu-head small[role='button'] {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+}
+@media (max-width: 800px) {
+  body .topr .saved[role='button'],
+  body.has-buildings .topr .saved[role='button'] {
+    top: calc(100% + 66px);
+  }
+  #save-details {
+    top: 176px;
+    max-height: calc(100dvh - 188px);
+  }
+}
