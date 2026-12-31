@@ -8,7 +8,15 @@ import {roomClimate} from '../core/overview.ts';
 import {emptyPlan} from '../core/plan.ts';
 import {storeyPhotos} from './underlay.ts';
 import {readPlan} from '../core/plan-file.ts';
-import {retirePhotoClears, liveHA, hassPlans, hassPhotos, hassPrevious} from './ha-live.ts';
+import {
+  pendingPhotoClears,
+  photoReadQueue,
+  retirePhotoClears,
+  liveHA,
+  hassPlans,
+  hassPhotos,
+  hassPrevious,
+} from './ha-live.ts';
 import type {LocalPhotos, PhotoTodo, PlanUnsent, UnsentMark} from './ha-live.ts';
 import type {Hass, HassAttributes, HassEntityState, HassMessage, UnderlayPlace} from '../core/types.ts';
 import type {RemoteSaveState} from './editor-types.ts';
@@ -1171,4 +1179,158 @@ test('a permanent rejection stops queued drag events but allows a new manual pos
   await photos.flush();
   assert.deepEqual(ha.photo?.place, AT);
   assert.equal(photos.state(), 'saved');
+});
+
+test('an offline move follows its original image only, including on an unvisited floor', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  for (const metadataOnly of [true, false])
+    for (const replaced of [false, true]) {
+      const ha = photoHA();
+      const mark = memMark<PhotoTodo>();
+      const options = {local: memPhotos(), home: 'house', storey: 'ground', mark};
+      const first = hassPhotos(() => ha.hass, options);
+      await first.put(SRC);
+      first.place(AT);
+      await first.flush();
+      const saved = ha.photo!;
+      ha.down = true;
+      first.place({...AT, opacity: 0.3});
+      await first.flush();
+      assert.equal(mark.v?.target, saved.id);
+      if (replaced) ha.photo = {...saved, id: 'replacement'};
+      ha.down = false;
+      ha.calls = [];
+      const next = hassPhotos(() => ha.hass, options);
+      const result = await next.load(metadataOnly);
+      await next.flush();
+      assert.equal(ha.photo?.place?.opacity, replaced ? AT.opacity : 0.3);
+      if (!metadataOnly) assert.deepEqual(result?.place, ha.photo?.place);
+      assert.equal(ha.calls.filter(c => c.endsWith('/place')).length, replaced ? 0 : 1);
+      assert.equal(mark.v, null);
+    }
+});
+
+test('a drag during or after a refused replacement cannot move its predecessor', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  const mark = memMark<PhotoTodo>();
+  const photos = hassPhotos(() => ha.hass, {local: memPhotos(), mark, home: 'house'});
+  await photos.put(SRC);
+  photos.place(AT);
+  await photos.flush();
+  const upload = ha.hass.fetchWithAuth;
+  ha.hass.fetchWithAuth = async () => {
+    photos.place({...AT, opacity: 0.1});
+    assert.equal(mark.v?.src, true);
+    return new Response(null, {status: 413});
+  };
+  const next = 'data:image/png;base64,AAAA';
+  await photos.put(next);
+  photos.place({...AT, opacity: 0.2});
+  await photos.flush();
+  assert.equal(photos.place({...AT, opacity: 0.4}), false);
+  await photos.flush();
+  assert.equal(photos.detail().issue?.operation, 'upload');
+  assert.deepEqual(ha.photo?.place, AT);
+  assert.equal(mark.v, null);
+  ha.hass.fetchWithAuth = upload;
+  await photos.put(next);
+  photos.place({...AT, opacity: 0.6});
+  await photos.flush();
+  assert.equal(photos.state(), 'saved');
+  assert.equal(ha.photo?.place?.opacity, 0.6);
+});
+
+test('a removed floor resumes its guarded delete only after this home is saved', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const key = (home: string, floor: string): string =>
+    'home-twin-editor:pending-photo:' + JSON.stringify([home, floor]);
+  const marker = JSON.stringify({clear: true, target: 'original'});
+  const values: Record<string, string> = {
+    [key('other', 'upper')]: marker,
+    [key('home', 'basement')]: marker,
+    [key('home', 'ground')]: '{"place":true}',
+    'home-twin-editor:pending-photo:broken': marker,
+  };
+  const storage = Object.assign(values, {getItem: (k: string) => values[k]}) as unknown as Storage;
+  const clears = (home: string): (string | null)[] => pendingPhotoClears(home, storage);
+  assert.deepEqual(clears('home'), ['basement']);
+  for (const replaced of [true, false]) {
+    const ha = photoHA();
+    const mark = memMark<PhotoTodo>();
+    mark.set({clear: true, target: 'original'});
+    let saved = false;
+    const requests: HassMessage[] = [];
+    ha.hass.callWS = async m => {
+      assert.ok(saved);
+      if (m.type.endsWith('/get')) return {photo: {id: replaced ? 'new' : 'original', place: AT}};
+      requests.push(m);
+      if (replaced) throw {code: 'no_photo'};
+      return {};
+    };
+    const photos = storeyPhotos(
+      (storey, home) =>
+        hassPhotos(() => ha.hass, {
+          home,
+          storey,
+          local: memPhotos(),
+          mark,
+          beforeWrite: async () => {
+            saved = true;
+          },
+        }),
+      clears,
+    );
+    photos.use('ground', 'home');
+    assert.equal(photos.state(), 'saving');
+    await new Promise<void>(resolve => setImmediate(resolve));
+    await photos.flush();
+    await photos.flush();
+    assert.deepEqual(requests, [
+      {type: 'home_twin/photo/delete', storey: 'basement', home: 'home', photo: 'original'},
+    ]);
+    assert.equal(photos.state(), replaced ? 'issue' : 'saved');
+    assert.equal(mark.v, null);
+  }
+});
+
+test('large imports bound parallel floor reads and release slots on failure', async () => {
+  for (const count of [6, 60]) {
+    const queue = photoReadQueue();
+    let active = 0;
+    let peak = 0;
+    const results = await Promise.allSettled(
+      Array.from({length: count}, (_, i) =>
+        queue(async () => {
+          peak = Math.max(peak, ++active);
+          await Promise.resolve();
+          active--;
+          if (!i) throw Error('missing');
+          return {photo: null};
+        }),
+      ),
+    );
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, count - 1);
+    assert.equal(peak, 4);
+  }
+});
+
+test('reopening offline keeps the original placement target until reconnect', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  ha.photo = {id: 'first', type: 'image/png', place: AT};
+  const mark = memMark<PhotoTodo>();
+  mark.set({place: true, target: 'first'});
+  const local = memPhotos();
+  local.place({...AT, opacity: 0.2});
+  const photos = hassPhotos(() => ha.hass, {home: 'one', local, mark});
+  ha.down = true;
+  await photos.load(true);
+  await photos.flush();
+  assert.equal(photos.state(), 'offline');
+  ha.down = false;
+  await photos.flush();
+  assert.equal(photos.state(), 'saved');
+  assert.equal(ha.photo.place?.opacity, 0.2);
+  assert.equal(mark.v, null);
 });

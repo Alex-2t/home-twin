@@ -469,12 +469,14 @@ class PhotoView(HomeAssistantView):
 
     async def get(self, request: web.Request) -> web.Response:
         d = self.hass.data.get(DOMAIN)
+        if not d:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
         try:
             storey = _storey_of(request.query.get("storey"))
         except ValueError:
             return web.Response(status=HTTPStatus.NOT_FOUND)
         async with d["photo_lock"]:
-            if not d or not _same_home(d["data"], request.query.get("home")):
+            if not _same_home(d["data"], request.query.get("home")):
                 return web.Response(status=HTTPStatus.NOT_FOUND)
             photo = _photo_of(d["data"], storey)
             path = _photo_path(self.hass, storey)

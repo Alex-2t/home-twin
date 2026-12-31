@@ -4,7 +4,15 @@ import './i18n/boot.ts';
 import {installIsland} from './editor/island.ts';
 import {boot, bootFailed} from './boot.ts';
 import {installSaveDetails} from './editor/save-details.ts';
-import {liveHA, hassPlans, hassPhotos, hassPrevious, retirePhotoClears} from './editor/ha-live.ts';
+import {
+  liveHA,
+  hassPlans,
+  hassPhotos,
+  hassPrevious,
+  photoReadQueue,
+  pendingPhotoClears,
+  retirePhotoClears,
+} from './editor/ha-live.ts';
 import {browserPhotosFor, storeyPhotos} from './editor/underlay.ts';
 import {t, setFormats} from './i18n/i18n.ts';
 import {haRouter, parsePanelAi} from './editor/route.ts';
@@ -81,21 +89,40 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
     const stored: unknown = JSON.parse(localStorage.getItem('home-twin-editor:plan') ?? 'null');
     if (stored && typeof stored === 'object' && 'id' in stored) lastHome = stored.id;
   } catch {}
-  const photos = storeyPhotos((storey, home) =>
-    hassPhotos(hass, {
-      local: browserPhotosFor(JSON.stringify([home, storey])),
-      legacyLocal: home && home === lastHome ? browserPhotosFor(storey) : undefined,
-      changed: status,
-      storey,
-      home,
-      async beforeWrite() {
-        // A newly opened home must be committed before its first photo request.
-        await Promise.resolve();
-        if (plans.state() === 'saving' || (plans.state() === 'offline' && hass().connected))
-          await plans.flush();
-        if (plans.state() !== 'saved') throw {code: plans.state() === 'offline' ? 'retry' : 'wrong_home'};
-      },
-    }),
+  // An import can finish reading many floor records together. Update the list once per frame.
+  let photoFrame = 0;
+  const photoChanged = (): void => {
+    if (photoFrame) return;
+    photoFrame = requestAnimationFrame(() => {
+      photoFrame = 0;
+      status();
+    });
+  };
+  const queueRead = photoReadQueue();
+  const photos = storeyPhotos(
+    (storey, home) =>
+      hassPhotos(hass, {
+        local: browserPhotosFor(JSON.stringify([home, storey])),
+        legacyLocal: home && home === lastHome ? browserPhotosFor(storey) : undefined,
+        changed: photoChanged,
+        queueRead,
+        storey,
+        home,
+        async beforeWrite() {
+          // A newly opened home must be committed before its first photo request.
+          await Promise.resolve();
+          if (plans.state() === 'saving' || (plans.state() === 'offline' && hass().connected))
+            await plans.flush();
+          if (plans.state() !== 'saved') throw {code: plans.state() === 'offline' ? 'retry' : 'wrong_home'};
+        },
+      }),
+    home => {
+      try {
+        return pendingPhotoClears(home, localStorage);
+      } catch {
+        return [];
+      }
+    },
   );
   // the home kept before a new plan, in HA: what waits to be sent goes first, and after a swap the plan is read again
   const previous = hassPrevious(hass, {

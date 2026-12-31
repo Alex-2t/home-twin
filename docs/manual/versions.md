@@ -31,7 +31,10 @@ Use **Close** or Escape to return.
 - **Photo issue** means a photo operation failed. Check the floor and the operation in the details.
   **Floor ID rejected** means Home Assistant refused that floor. Automatic retries stop. Check the
   original file and the installed integration before trying again.
-  **Could not upload the photo.** means the image did not reach Home Assistant.
+  **Could not upload the photo.** means the image did not reach Home Assistant. If a replacement
+  fails, moving it on screen leaves the saved image in its original position. In **Plan**, select
+  the floor, open **Rooms** and use **Background** → **⋯** → **Replace…** to try a smaller image.
+  Wait for **Saved** before relying on the new position.
   **Could not save the photo position.** means the image alone is not enough to show the background
   where you placed it. For example, after reopening the plan, Ground may have no background or
   show the last confirmed position. Open **Plan**, choose the affected floor and expand **Rooms**.
@@ -42,7 +45,12 @@ Use **Close** or Escape to return.
   must not remove a newer photo. Closing the details leaves the warning visible.
 - **Offline** means the connection was lost. **Saved on this device** refers to the local plan copy.
   Keep this browser open and reconnect. Pending changes are sent again. A plan already confirmed by
-  Home Assistant still shows as saved in the details.
+  Home Assistant still shows as saved in the details. If you reopen the editor after moving
+  a photo offline, it sends the move only if the same image is still on that floor. For example,
+  if someone replaced the Ground photo, check the new image before moving it again.
+  If you removed Basement while offline, reopen the same home in the same browser. After the
+  plan saves, the editor retries the removal for the original photo only. Check **Floor photos**
+  for **Could not remove the photo.** if the image changed.
 
 In the browser editor outside Home Assistant, rest the pointer on the mark to see where the plan is kept.
 
@@ -123,6 +131,8 @@ Restoring is a change like any other:
 - The plan as it was just before is kept as **Before restoring a version**.
 - A note says **Version restored.** Click **Undo** in it, or press ⌘Z / Ctrl+Z, to go back.
 - If the same plan photo is still on the floor, it goes back to where it lay in that version.
+  For example, restoring a Ground version from Basement opens Ground and restores its background.
+  Even if both floors use the same drawing, moving it now changes only Ground.
 - The Preview scenes and the dashboard's layout stay as they are now.
 
 ## Restore previous plan

@@ -535,7 +535,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // a large edit, 'auto'); tick — after an edit, every third one (or the first after 10 minutes). Written with a delay, and the undo steps — before the tab closes.
   {
     const V = createVersions({store: idbStore});
-    const photo = (): UnderlaySnapshot | null => ed.underlay?.snapshot() ?? null;
+    const photo = (): UnderlaySnapshot | null =>
+      photoFloor === shownStorey(ed.plan).id ? (ed.underlay?.snapshot() ?? null) : null;
     ed.versions = {
       list: V.list,
       ready: V.ready,
@@ -678,10 +679,15 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     p.id = ed.plan.id;
     for (const k of previewSettings) carryOver(k, ed.plan, p);
     p.lights = mergeLights(p.lights, p);
+    const floor = shownStorey(p).id;
+    const switched = floor !== shownStorey(ed.plan).id;
     ed.plan = p;
     ed.sel = {};
     ed.syncAreas();
-    if (photo) ed.underlay.restore(photo);
+    // Older versions have no explicit floor on the snapshot. They belong to the
+    // floor shown in that version, even if two floors use the same drawing.
+    if (switched) showStoreyPhoto(p, photo ? {floor, ...photo} : null);
+    else if (photo && (photo.floor ?? floor) === floor) ed.underlay.restore(photo);
     keys.walls = keys.lights = keys.mask = '';
     ed.commit();
   };
@@ -721,8 +727,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   const showStoreyPhoto = (plan: Plan, placed: UnderlaySnapshot | null = null): void => {
     ed.photosOf(plan);
     ed.underlay.forget();
-    ed.underlay.load().then(() => {
-      if (placed?.floor === shownStorey(plan).id) ed.underlay.restore(placed);
+    ed.underlay.load().then(loaded => {
+      if (loaded && placed && placed.floor === photoFloor) ed.underlay.restore(placed);
       ed.draw();
       ed.mode.refresh?.();
     });

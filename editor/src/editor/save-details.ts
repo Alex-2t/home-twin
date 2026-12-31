@@ -168,7 +168,7 @@ export function installSaveDetails(
       records.delete(key);
       return [photo?.issue ? floor.name + ' · ' + floor.id : floor.name, result(photo)];
     });
-    for (const [id, photo] of records) if (photo.issue) rows.push([id ?? 'main', result(photo)]);
+    for (const [id, photo] of records) if (photo.state !== 'saved') rows.push([id ?? 'main', result(photo)]);
     for (const id of legacy)
       rows.push([
         t('Previous plan') + ' · ' + id,

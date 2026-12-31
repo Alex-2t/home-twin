@@ -167,6 +167,7 @@ export function storeyPhotos(
     detail?(): PhotoDetail;
     inspect?(): void;
   },
+  pendingClears?: (home: string) => (string | null)[],
 ): StoreyPhotos {
   const stores = new Map<string | null, ReturnType<typeof make>>();
   let current: string | null = null;
@@ -195,6 +196,7 @@ export function storeyPhotos(
       if (project !== home) {
         stores.clear();
         project = home;
+        if (home && pendingClears) for (const key of pendingClears(home)) store(key).inspect?.();
       }
       current = storey;
     },
@@ -544,6 +546,7 @@ export function createUnderlay(onChange?: (() => void) | null, store: PhotoStore
       if (place) place(img);
       if (save) {
         await store.put(src);
+        if (generation !== loadGeneration) return;
         u.save();
       }
       onChange?.();
