@@ -62,7 +62,20 @@ import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from '../c
 import {reloadEditor} from '../frontend-build.ts';
 import {furnitureMode} from './modes/furniture.ts';
 import {lightsMode} from './modes/lights.ts';
-import {$, el, esc, ask, banner, find, popover, setHintMarkup, tip, tipsOnFocus, tipsOnHelp} from './ui.ts';
+import {
+  $,
+  el,
+  esc,
+  ask,
+  banner,
+  dismissibleBanner,
+  find,
+  popover,
+  setHintMarkup,
+  tip,
+  tipsOnFocus,
+  tipsOnHelp,
+} from './ui.ts';
 import {noteVisit} from './visits.ts';
 import type {DoorLeafState} from '../core/door-leaf.ts';
 import type {PopoverItem} from './ui.ts';
@@ -233,7 +246,6 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     hover: null,
     debug: new URLSearchParams(location.search).has('debug'),
     ask,
-    banner,
   } as Partial<Editor> as Editor;
   // A wizard step (“Split into rooms…”) stays until its “Done” is pressed. A temporary hint goes on top of it
   // and, once closed, brings the step back. A step lives in its own mode: gone to “Furniture” — hidden, back — visible again.
@@ -424,12 +436,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     question = text ? {text, buttons} : null;
     ed.banner();
   };
-  ed.banner = (text, buttons, aim, o) => {
+  ed.banner = dismissibleBanner((text, buttons, aim, o) => {
     if (text) show(text, buttons, aim, o);
     else if (question) show(question.text, question.buttons, null, {look: true});
     else if (step && step.mode === ed.mode) show(step.text, step.buttons, step.aim, step.o);
     else show();
-  };
+  });
   coach.onCalm = () => {};
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   ed.reducedMotion = () => motion.matches;
