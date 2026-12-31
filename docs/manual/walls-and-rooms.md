@@ -37,9 +37,13 @@ at the bottom of the left panel. Once it is there, that row reads **Background**
   to resize it; click to finish;
 - **⋯**: **Set scale from a wall**, **Replace…** and **Remove**.
 
-After a photo is added or replaced from this row, Home Twin asks you to set its scale from a wall. On the **Outline**
-and **Rooms** steps, until the first split, a round **Rotate photo** handle sits above the photo: drag it to turn the
-photo. It stops where the plan's lines are straight; hold Shift to turn it freely.
+After a photo is added or replaced from this row, Home Twin asks you to set its scale from a wall.
+On a phone the prompt stays above the bottom toolbar. For example, if you add a basement photo
+and do not know the wall length yet, tap **Cancel** once. The photo stays on that floor. Use
+**Background** → **⋯** → **Set scale from a wall** when you know the length.
+
+On the **Outline** and **Rooms** steps, until the first split, a round **Rotate photo** handle sits above the
+photo. Drag it to turn the photo. It stops where the plan's lines are straight; hold Shift to turn it freely.
 
 Set the scale from a wall, so the plan has real sizes:
 

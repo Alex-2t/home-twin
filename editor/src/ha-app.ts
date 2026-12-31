@@ -3,8 +3,17 @@
 import './i18n/boot.ts';
 import {installIsland} from './editor/island.ts';
 import {boot, bootFailed} from './boot.ts';
-import {liveHA, hassPlans, hassPhotos, hassPrevious} from './editor/ha-live.ts';
-import {browserPhotos, browserPhotosFor, storeyPhotos} from './editor/underlay.ts';
+import {installSaveDetails} from './editor/save-details.ts';
+import {
+  liveHA,
+  hassPlans,
+  hassPhotos,
+  hassPrevious,
+  photoReadQueue,
+  pendingPhotoClears,
+  retirePhotoClears,
+} from './editor/ha-live.ts';
+import {browserPhotosFor, storeyPhotos} from './editor/underlay.ts';
 import {t, setFormats} from './i18n/i18n.ts';
 import {haRouter, parsePanelAi} from './editor/route.ts';
 import {buildOf, reloadPanel, showEditorUpdateNotice, watchBuild} from './frontend-build.ts';
@@ -44,6 +53,7 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
       [
         t('Load from HA'),
         () => {
+          photos.discard();
           plans.discard();
           window.top!.location.reload(); // the panel's iframe has a top window
         },
@@ -68,18 +78,65 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
   const status = (): void => ed?.syncSave?.();
   const plans = hassPlans(hass, {
     onConflict: ask,
-    onStatus: status,
+    onStatus(next) {
+      status();
+      if (next === 'saved' && ed) void resumePhotos();
+    },
     onOutdated: showUpdated,
     same: sameHome,
   });
   // one photo store per floor of the home (D-145), the one in use switched with the floor shown
-  const photos = storeyPhotos(storey =>
-    hassPhotos(hass, {local: storey ? browserPhotosFor(storey) : browserPhotos, onStatus: status, storey}),
+  let legacy: string[] = [];
+  let lastHome: unknown;
+  try {
+    legacy = retirePhotoClears(localStorage);
+    const stored: unknown = JSON.parse(localStorage.getItem('home-twin-editor:plan') ?? 'null');
+    if (stored && typeof stored === 'object' && 'id' in stored) lastHome = stored.id;
+  } catch {}
+  // An import can finish reading many floor records together. Update the list once per frame.
+  let photoFrame = 0;
+  const photoChanged = (): void => {
+    if (photoFrame) return;
+    photoFrame = requestAnimationFrame(() => {
+      photoFrame = 0;
+      status();
+    });
+  };
+  const queueRead = photoReadQueue();
+  const photos = storeyPhotos(
+    (storey, home) =>
+      hassPhotos(hass, {
+        local: browserPhotosFor(JSON.stringify([home, storey])),
+        legacyLocal: home && home === lastHome ? browserPhotosFor(storey) : undefined,
+        changed: photoChanged,
+        queueRead,
+        storey,
+        home,
+        async beforeWrite() {
+          // A newly opened home must be committed before its first photo request.
+          await Promise.resolve();
+          if (plans.state() === 'saving' || (plans.state() === 'offline' && hass().connected))
+            await plans.flush();
+          if (plans.state() !== 'saved') throw {code: plans.state() === 'offline' ? 'retry' : 'plan_pending'};
+        },
+      }),
+    home => {
+      try {
+        return pendingPhotoClears(home, localStorage);
+      } catch {
+        return [];
+      }
+    },
   );
   // the home kept before a new plan, in HA: what waits to be sent goes first, and after a swap the plan is read again
   const previous = hassPrevious(hass, {
-    flush: () => Promise.all([plans.flush(), photos.flush()]),
+    flush: async () => {
+      await plans.flush();
+      await photos.flush();
+      if (plans.state() !== 'saved' || photos.state() !== 'saved') throw new Error('Home not saved');
+    },
     reload: async () => {
+      photos.reset();
       plans.discard();
       return (await plans.load(null)).plan ?? null;
     },
@@ -95,22 +152,7 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
     onApp: installIsland,
     onNewerPlan: showUpdated,
   }).catch(bootFailed);
-  // the “Saved” mark at the top: whether HA has everything. While HA is unreachable its frontend holds requests until it is back,
-  // so “no connection” comes from hass.connected
-  // the shell has it
-  document.querySelector('#file-menu .menu-head small')!.textContent = t(
-    'The plan is saved in Home Assistant',
-  );
-  ed.remote = () => {
-    const p = plans.state();
-    return p === 'conflict' || p === 'outdated'
-      ? p
-      : panel.hass?.connected === false
-        ? 'offline'
-        : p !== 'saved'
-          ? p
-          : photos.state();
-  };
+  ed.remoteStatus = installSaveDetails(ed, plans, photos, () => hass().connected !== false, legacy);
   status();
   if (asked) ask();
   // the subscription is made on HA's page's connection, which outlives this iframe: it is ended when the panel closes (below)
@@ -125,6 +167,24 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
     ed.history.flush();
     stopWatchingBuild();
   });
+  // A failed floor read can outlive the disconnect. Wait for the plan before
+  // resuming photo requests, then redisplay a missing underlay on the same floor.
+  async function resumePhotos(reconnected = false): Promise<void> {
+    if (!ed || plans.state() !== 'saved') return;
+    const waiting = [...photos.details().values()].some(photo => photo.waitingForPlan);
+    if (!waiting && !reconnected) return;
+    const current = ed.plan;
+    const retry = (waiting || photos.state() === 'offline') && !ed.underlay.src;
+    await photos.flush();
+    if (retry && ed.plan === current && !ed.underlay.src && plans.state() === 'saved') {
+      await ed.underlay.load();
+      ed.draw();
+      ed.mode.refresh?.();
+    }
+    status();
+  }
+  // A plan retry may already have succeeded while the editor was starting.
+  void resumePhotos();
   let online = panel.hass?.connected;
   return {
     route: router.route,
@@ -133,6 +193,7 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
       setFormats(h.locale);
       if (h.connected !== online) {
         online = h.connected;
+        if (online) void plans.flush().then(() => resumePhotos(true));
         status();
       }
       const dark = !!h.themes?.darkMode;

@@ -3050,5 +3050,21 @@
   "{0} above": "O {0} powyżej",
   "{0} below": "O {0} poniżej",
   "The lower value must be below the upper value.": "Dolna granica musi być mniejsza od górnej.",
-  "All readings are in range. Showing every reading.": "Wszystkie odczyty są w normie. Wyświetlono wszystkie wartości."
+  "All readings are in range. Showing every reading.": "Wszystkie odczyty są w normie. Wyświetlono wszystkie wartości.",
+  "Check the floor IDs. The current plan is unchanged.": "Sprawdź identyfikatory pięter. Bieżący plan pozostał bez zmian.",
+  "Could not keep the previous plan. Try again.": "Nie udało się zachować poprzedniego planu. Spróbuj ponownie.",
+  "Could not save the photo position.": "Nie udało się zapisać położenia zdjęcia.",
+  "Could not upload the photo.": "Nie udało się przesłać zdjęcia.",
+  "Could not remove the photo.": "Nie udało się usunąć zdjęcia.",
+  "Photo issue": "Błąd zdjęcia",
+  "Floor ID rejected": "Odrzucono identyfikator piętra",
+  "Automatic retries have stopped.": "Wstrzymano automatyczne próby.",
+  "Offline": "Brak połączenia",
+  "Saving…": "Zapisywanie…",
+  "No photo": "Brak zdjęcia",
+  "Saved on this device": "Zapisano na tym urządzeniu",
+  "Plan saved": "Plan zapisany",
+  "No photos pending": "Brak oczekujących zdjęć",
+  "Previous plan": "Poprzedni plan",
+  "Floor photos": "Zdjęcia pięter"
 }

@@ -847,7 +847,7 @@ export function createFlows(
     await keepPrev();
     hideStart();
     ed.setMain('plan');
-    await ed.underlay.clear();
+    ed.underlay.forget();
     ed.setPlan(emptyPlan(), {fit: false});
     ed.v.fit([
       [0, 0],
@@ -1251,6 +1251,8 @@ export function createFlows(
       localStorage.removeItem(PREV);
       await idb('del', 'prev-underlay').catch(() => {});
     }
+    // Write the slot to its own home, even if both homes show the same floor.
+    ed.photosOf(migrate(prev.plan));
     // src is read only for a slot with a photo
     const photo = prev.photo as UnderlayPlace;
     if (src)
@@ -1657,6 +1659,9 @@ export function createFlows(
         ],
       ],
       ed.aim.photo,
+      // On phones the prompt wraps beside the photo and can alternate between
+      // fitting above the preview and falling back to the toolbar on every frame.
+      {fixed: innerWidth <= 760},
     );
     ed.capture = {
       down(p, e) {
@@ -2347,15 +2352,34 @@ export function createFlows(
   $('grid').onchange = e => {
     ed.grid = (e.target as HTMLInputElement).checked; // the "Grid" checkbox
   };
+  let dismissKeepError: (() => void) | undefined;
   f.takePlan = async (plan, why) => {
-    // kept before the plan changes: a version of another project than the open one is not taken
-    await ed.versions.mark('before', why);
-    // Another project has no photo in its JSON. The previous plan photo must not end up under the new home.
-    if (plan.id !== ed.plan.id) {
-      await keepPrev();
-      await ed.underlay.clear();
+    const replacing = plan.id !== ed.plan.id;
+    const switchingFloor = shownStorey(plan).id !== shownStorey(ed.plan).id;
+    // HA keeps every floor. A browser-only fallback could preserve just the visible photo.
+    if (replacing && previous && worth()) {
+      if (!(await previous.keep())) {
+        dismissKeepError = ed.banner(
+          t('Could not keep the previous plan. Try again.'),
+          [[t('Got it'), () => ed.banner()]],
+          null,
+          {look: true},
+        );
+        return;
+      }
+      syncPrev();
     }
+    await ed.versions.mark('before', why);
+    if (replacing && !previous) await keepPrev();
+    if (replacing || switchingFloor) ed.underlay.forget();
     ed.setPlan(plan);
+    dismissKeepError?.();
+    dismissKeepError = undefined;
+    if (switchingFloor || replacing) {
+      await ed.underlay.load();
+      ed.draw();
+      ed.mode.refresh?.();
+    }
     hideStart();
   };
   const openFile = planFileOpener(ed.banner, f.takePlan);

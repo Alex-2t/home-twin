@@ -47,7 +47,7 @@ import {
   storeysOf,
   withStoreyShown,
 } from '../core/storeys.ts';
-import {browserPhotos, browserPhotosFor, storeyPhotos, type StoreyPhotos} from './underlay.ts';
+import {browserPhotosFor, storeyPhotos, type StoreyPhotos} from './underlay.ts';
 import {createUnderlay} from './underlay.ts';
 import {dimNeighbours, drawPlan, drawGuides, readPalette} from './draw.ts';
 import {icon, fillIcons} from './icons.ts';
@@ -535,7 +535,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // a large edit, 'auto'); tick — after an edit, every third one (or the first after 10 minutes). Written with a delay, and the undo steps — before the tab closes.
   {
     const V = createVersions({store: idbStore});
-    const photo = (): UnderlaySnapshot | null => ed.underlay?.snapshot() ?? null;
+    const photo = (): UnderlaySnapshot | null =>
+      photoFloor === shownStorey(ed.plan).id ? (ed.underlay?.snapshot() ?? null) : null;
     ed.versions = {
       list: V.list,
       ready: V.ready,
@@ -560,10 +561,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   const photoStore: StoreyPhotos =
     photos && 'use' in photos
       ? (photos as StoreyPhotos)
-      : storeyPhotos(storey => (storey ? browserPhotosFor(storey) : (photos ?? browserPhotos)));
+      : storeyPhotos((storey, home) => (!storey && photos ? photos : browserPhotosFor(storey, home)));
   ed.photosOf = plan => {
     photoFloor = shownStorey(plan).id;
-    photoStore.use(photoKeyOf(plan));
+    photoStore.use(photoKeyOf(plan), plan.id);
+    for (const floor of storeysOf(plan))
+      if (floor.id !== photoFloor) photoStore.inspect(floor.id === 'main' ? null : floor.id);
   };
   ed.photoOf = storey => photoStore.peek(storey === 'main' ? null : storey);
   ed.underlay = createUnderlay(() => {
@@ -676,10 +679,18 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     p.id = ed.plan.id;
     for (const k of previewSettings) carryOver(k, ed.plan, p);
     p.lights = mergeLights(p.lights, p);
+    const floor = shownStorey(p).id;
+    const switched = floor !== shownStorey(ed.plan).id;
+    // Moving just the drawing does not make a plan edit. Undo must bring back
+    // its last position, even if it changed since the last history step.
+    if (ed.underlay.ready) ed.history.captureExtra();
     ed.plan = p;
     ed.sel = {};
     ed.syncAreas();
-    if (photo) ed.underlay.restore(photo);
+    // Older versions have no explicit floor on the snapshot. They belong to the
+    // floor shown in that version, even if two floors use the same drawing.
+    if (switched) showStoreyPhoto(p, photo ? {floor, ...photo} : null);
+    else if (photo && (photo.floor ?? floor) === floor) ed.underlay.restore(photo);
     keys.walls = keys.lights = keys.mask = '';
     ed.commit();
   };
@@ -719,8 +730,12 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   const showStoreyPhoto = (plan: Plan, placed: UnderlaySnapshot | null = null): void => {
     ed.photosOf(plan);
     ed.underlay.forget();
-    ed.underlay.load().then(() => {
-      if (placed?.floor === shownStorey(plan).id) ed.underlay.restore(placed);
+    ed.underlay.load().then(loaded => {
+      if (loaded && placed && placed.floor === photoFloor) {
+        ed.underlay.restore(placed);
+        // A cross-floor restore commits before the image has finished loading.
+        if (ed.plan === plan) ed.history.captureExtra();
+      }
       ed.draw();
       ed.mode.refresh?.();
     });
@@ -3821,38 +3836,24 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     }
     demo.run(ask && !viewMoved && !ed.reducedMotion() && ed.role('3d') !== 'off');
     syncFinishHint();
-    // in the HA panel the plan is saved in HA (ed.remote: 'saved' | 'offline' | 'conflict' | 'outdated'), otherwise — in this
-    // browser; a plan of a newer format is not saved anywhere (boot.ts, D-121)
-    const saved = document.querySelector<HTMLElement>('.saved');
     const draft = ed.plan.lights.some(l => l.draft);
-    const remote = ed.newerPlan ? 'outdated' : ed.remote?.();
-    const off = remote === 'offline' || remote === 'conflict' || remote === 'outdated';
-    const failed = off || (!remote && !!ed.history.error);
+    if (ed.remoteStatus) return ed.remoteStatus(draft);
+    const saved = document.querySelector<HTMLElement>('.saved');
+    const failed = !!ed.newerPlan || !!ed.history.error;
     if (saved) {
       saved.replaceChildren(
         el(icon(failed ? 'alert' : 'check', 14)),
         document.createTextNode(failed ? t('Not saved') : draft ? t('Draft saved') : t('Saved')),
       );
-      saved.title =
-        remote === 'offline'
-          ? t(
-              'No connection to Home Assistant. Your changes are kept in this browser and will be sent when it is back.',
-            )
-          : remote === 'conflict'
-            ? t('The plan was changed in another window.')
-            : remote === 'outdated'
-              ? t('Home Twin was updated')
-              : failed
-                ? t('Could not save the plan in this browser. Download the plan file.')
-                : remote
-                  ? draft
-                    ? t('Light placement still needs confirmation. The draft is saved in Home Assistant.')
-                    : t('The plan is saved in Home Assistant')
-                  : draft
-                    ? t('Light placement still needs confirmation. The draft is saved in this browser.')
-                    : ed.keptOnAccount
-                      ? t('The plan saves automatically in this browser and in your account')
-                      : t('The plan saves automatically in this browser');
+      saved.title = ed.newerPlan
+        ? t('Home Twin was updated')
+        : failed
+          ? t('Could not save the plan in this browser. Download the plan file.')
+          : draft
+            ? t('Light placement still needs confirmation. The draft is saved in this browser.')
+            : ed.keptOnAccount
+              ? t('The plan saves automatically in this browser and in your account')
+              : t('The plan saves automatically in this browser');
       const plotSave = document.querySelector<HTMLElement>('#yard-editor .yard-save');
       if (plotSave) {
         plotSave.textContent = failed ? t('Not saved') : t('Saved');

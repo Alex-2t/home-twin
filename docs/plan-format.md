@@ -113,6 +113,9 @@ Additions within version 1, no step needed (an older plan reads as it did):
   (2026-12-10): its area no longer resizes it. Each floor has its own `source` too (2026-12-11): the AI build it was built by,
   and `source.shift` and `source.turn`, how far in metres it stands from where that build put it and how much it is turned (radians, counterclockwise round the build's origin, before the shift): lined up over the floor next to it. Scenes and the panel stay one for the whole home. An editor from before floors shows the floor whose
   lists are the plan's own and keeps the others as they are.
+  File import checks that floor IDs are unique across `storey` and `storeys`. IDs are case-sensitive
+  and match `[A-Za-z0-9_-]{1,64}` in full. An absent `storey` implies `main`. For example, `ground`
+  and `basement` are preserved as written, including in references. Photos are stored separately.
 - **Fronts in a style (2026-12-15).** A kitchen unit's, a built-in wardrobe's or a bathroom cabinet's (a vanity unit's, a
   tall bathroom cabinet's) `fronts` is the style of its fronts: `fluted`, `panel` (framed, with brass knobs) or `push`
   (handleless); a built-in wardrobe also `mirror`. A vanity unit's top, basin and tap go with its style. The editor sets it

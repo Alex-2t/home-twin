@@ -3050,5 +3050,21 @@
   "{0} above": "{0} por encima",
   "{0} below": "{0} por debajo",
   "The lower value must be below the upper value.": "El límite inferior debe ser menor que el superior.",
-  "All readings are in range. Showing every reading.": "Todas las lecturas están dentro del intervalo. Se muestran todos los valores."
+  "All readings are in range. Showing every reading.": "Todas las lecturas están dentro del intervalo. Se muestran todos los valores.",
+  "Check the floor IDs. The current plan is unchanged.": "Revisa los ID de las plantas. El plano actual no ha cambiado.",
+  "Could not keep the previous plan. Try again.": "No se pudo guardar el plano anterior. Inténtalo de nuevo.",
+  "Could not save the photo position.": "No se pudo guardar la posición de la foto.",
+  "Could not upload the photo.": "No se pudo subir la foto.",
+  "Could not remove the photo.": "No se pudo eliminar la foto.",
+  "Photo issue": "Error de foto",
+  "Floor ID rejected": "ID de planta rechazado",
+  "Automatic retries have stopped.": "Se detuvieron los reintentos automáticos.",
+  "Offline": "Sin conexión",
+  "Saving…": "Guardando…",
+  "No photo": "Sin foto",
+  "Saved on this device": "Guardado en este dispositivo",
+  "Plan saved": "Plano guardado",
+  "No photos pending": "Sin fotos pendientes",
+  "Previous plan": "Plano anterior",
+  "Floor photos": "Fotos de plantas"
 }

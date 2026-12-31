@@ -96,3 +96,23 @@ test('a failed replacement keeps the rejection and a late success leaves a newer
   ed.dismiss();
   assert.equal(ed.message(), '');
 });
+
+test('invalid and duplicate floor IDs preserve the home until a valid file replaces it', async () => {
+  const opened: string[] = [];
+  const ed = editor(async plan => {
+    assert.ok(plan.name);
+    opened.push(plan.name);
+  });
+  const file = (fields: object) =>
+    new File([JSON.stringify({name: 'Garden', rooms: [], ...fields})], 'plan.json');
+  await ed.open(file({storey: {id: 'bad id'}}));
+  const warning = 'Check the floor IDs. The current plan is unchanged.';
+  assert.equal(ed.message(), warning);
+  await ed.open(file({storeys: [{id: 'main', rooms: []}]}));
+  await ed.open();
+  assert.equal(ed.message(), warning);
+  assert.deepEqual(opened, []);
+  await ed.open(file({storey: {id: 'ground'}}));
+  assert.deepEqual(opened, ['Garden']);
+  assert.equal(ed.message(), '');
+});

@@ -197,7 +197,7 @@ Everything runs in your Home Assistant, and every computer and browser sees the 
 
 <details><summary>Where your data is</summary>
 
-- `.storage/home_twin.plan` and `home_twin.photo*`: the plan and the photos of its floors.
+- `.storage/home_twin.plan` and `home_twin.photo*`: the plan and the photos of its floors. [Check the save status for each floor](docs/manual/versions.md#check-the-plan-and-floor-photos).
 - `home_twin.previous*`: the home before you started over or opened another one. “Restore previous plan” brings it back, and the dashboard shows it while the new plan has no room.
 - `home_twin.plan.format<N>`: the plan as it was before an update changed its format.
 - `home_twin.ai`: the sign-in to your AI build account, for the whole home, once you have signed in from the panel. **Sign out** clears it, and removing the integration deletes it.

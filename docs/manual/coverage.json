@@ -342,7 +342,7 @@
     "step:rooms": "walls-and-rooms.md",
     "step:sensors": "sensors.md",
     "StoreyFacts.haFloor": "floors-and-stairs.md",
-    "StoreyFacts.id": "internal",
+    "StoreyFacts.id": "versions.md",
     "StoreyFacts.level": "floors-and-stairs.md",
     "StoreyFacts.name": "floors-and-stairs.md",
     "VariantSize.*": "internal",

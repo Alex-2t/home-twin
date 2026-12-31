@@ -3050,5 +3050,21 @@
   "{0} above": "高出 {0}",
   "{0} below": "低于下限 {0}",
   "The lower value must be below the upper value.": "下限必须小于上限。",
-  "All readings are in range. Showing every reading.": "所有读数均在范围内。显示全部读数。"
+  "All readings are in range. Showing every reading.": "所有读数均在范围内。显示全部读数。",
+  "Check the floor IDs. The current plan is unchanged.": "请检查楼层标识。当前平面图未更改。",
+  "Could not keep the previous plan. Try again.": "无法保留上一个平面图。请重试。",
+  "Could not save the photo position.": "无法保存照片位置。",
+  "Could not upload the photo.": "无法上传照片。",
+  "Could not remove the photo.": "无法删除照片。",
+  "Photo issue": "照片异常",
+  "Floor ID rejected": "楼层标识被拒绝",
+  "Automatic retries have stopped.": "已停止自动重试。",
+  "Offline": "离线",
+  "Saving…": "正在保存…",
+  "No photo": "无照片",
+  "Saved on this device": "已保存在此设备上",
+  "Plan saved": "平面图已保存",
+  "No photos pending": "无待处理照片",
+  "Previous plan": "上一个平面图",
+  "Floor photos": "楼层照片"
 }

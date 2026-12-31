@@ -2972,5 +2972,21 @@
   "{0} above": "{0} over",
   "{0} below": "{0} under",
   "The lower value must be below the upper value.": "Den nedre grænse skal være lavere end den øvre.",
-  "All readings are in range. Showing every reading.": "Alle målinger er inden for intervallet. Alle værdier vises."
+  "All readings are in range. Showing every reading.": "Alle målinger er inden for intervallet. Alle værdier vises.",
+  "Check the floor IDs. The current plan is unchanged.": "Kontrollér etagernes ID’er. Den aktuelle plan er uændret.",
+  "Could not keep the previous plan. Try again.": "Kunne ikke gemme den forrige plan. Prøv igen.",
+  "Could not save the photo position.": "Kunne ikke gemme billedets placering.",
+  "Could not upload the photo.": "Kunne ikke uploade billedet.",
+  "Could not remove the photo.": "Kunne ikke fjerne billedet.",
+  "Photo issue": "Fotofejl",
+  "Floor ID rejected": "Etage-ID afvist",
+  "Automatic retries have stopped.": "Automatiske forsøg er stoppet.",
+  "Offline": "Offline",
+  "Saving…": "Gemmer…",
+  "No photo": "Intet billede",
+  "Saved on this device": "Gemt på denne enhed",
+  "Plan saved": "Plan gemt",
+  "No photos pending": "Ingen ventende billeder",
+  "Previous plan": "Forrige plan",
+  "Floor photos": "Etagebilleder"
 }

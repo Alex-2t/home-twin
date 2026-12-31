@@ -6,7 +6,17 @@ import {floorLayers, defaultComfort} from '../core/room-map.ts';
 import {sensorContext} from '../core/sensors.ts';
 import {roomClimate} from '../core/overview.ts';
 import {emptyPlan} from '../core/plan.ts';
-import {liveHA, hassPlans, hassPhotos, hassPrevious} from './ha-live.ts';
+import {storeyPhotos} from './underlay.ts';
+import {readPlan} from '../core/plan-file.ts';
+import {
+  pendingPhotoClears,
+  photoReadQueue,
+  retirePhotoClears,
+  liveHA,
+  hassPlans,
+  hassPhotos,
+  hassPrevious,
+} from './ha-live.ts';
 import type {LocalPhotos, PhotoTodo, PlanUnsent, UnsentMark} from './ha-live.ts';
 import type {Hass, HassAttributes, HassEntityState, HassMessage, UnderlayPlace} from '../core/types.ts';
 import type {RemoteSaveState} from './editor-types.ts';
@@ -414,11 +424,11 @@ test('plan in HA: no connection — retried, the state is “offline”; the pla
   P.save({rooms: [1]});
   assert.deepEqual(mark.v, {rev: 1}, 'not sent yet — marked, from revision 1');
   await P.flush();
-  assert.deepEqual(states, ['offline']);
+  assert.deepEqual(states, ['saving', 'offline']);
   assert.equal(P.state(), 'offline');
   down = false;
   await P.flush();
-  assert.deepEqual(states, ['offline', 'saved']);
+  assert.deepEqual(states, ['saving', 'offline', 'saved']);
   assert.equal(mark.v, null, 'sent — the mark is gone');
   assert.deepEqual(sent.at(-1), {type: 'home_twin/plan/save', plan: {rooms: [1]}, rev: 1});
 });
@@ -902,4 +912,524 @@ test('climate readings use the HA temperature unit without changing the original
   assert.equal(ha.entity('climate.room')?.attributes.temperature_unit, '°F');
   assert.equal(h.states['climate.room'].attributes.temperature_unit, undefined);
   assert.equal(ha.entity('climate.other')?.attributes.temperature_unit, '°C');
+});
+
+test('a rejected floor deletion is terminal, even after reload', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  const mark = memMark<PhotoTodo>();
+  const local = memPhotos();
+  const sent: HassMessage[] = [];
+  ha.hass.callWS = async m => {
+    sent.push(m);
+    if (m.type === 'home_twin/photo/get') return {photo: {id: 'old'}};
+    throw {code: 'bad_storey'};
+  };
+  const options = {local, mark, storey: 'ground', home: 'one'};
+  const photos = hassPhotos(() => ha.hass, options);
+  await photos.load();
+  await photos.clear();
+  assert.equal(photos.state(), 'saving');
+  await photos.flush();
+  assert.equal(photos.state(), 'issue');
+  assert.equal(photos.detail().issue?.operation, 'delete');
+  assert.deepEqual(sent[1], {type: 'home_twin/photo/delete', home: 'one', photo: 'old', storey: 'ground'});
+  assert.equal(mark.v, null);
+  await hassPhotos(() => ha.hass, options).load();
+  t.mock.timers.tick(60000);
+  assert.equal(sent.filter(m => m.type === 'home_twin/photo/delete').length, 1);
+});
+
+test('legacy floor deletes without a target are retired without touching uploads or unrelated keys', () => {
+  const prefix = 'home-twin-editor:photo-unsent:';
+  const data: Record<string, string> = {
+    [prefix + 'ground']: '{"clear":true}',
+    [prefix + 'basement']: '{"src":true}',
+    unrelated: '{"clear":true}',
+  };
+  const storage = Object.assign(data, {
+    getItem: (key: string) => data[key],
+    removeItem: (key: string) => delete data[key],
+  });
+  assert.deepEqual(retirePhotoClears(storage as unknown as Storage), ['ground']);
+  assert.equal(data[prefix + 'ground'], undefined);
+  assert.ok(data[prefix + 'basement'] && data.unrelated);
+});
+
+test('R08 and native control: import, save two floors, switch homes, then restore the right photos', async () => {
+  for (const [ground, basement] of [
+    ['ground', 'basement'],
+    ['main', 's1'],
+  ]) {
+    const fixed = readPlan(JSON.stringify({id: 'fixed', rooms: []}));
+    const custom = readPlan(
+      JSON.stringify({
+        id: 'other',
+        rooms: [],
+        storey: {id: ground, name: 'Ground', level: 0},
+        storeys: [{id: basement, name: 'Basement', level: -1, rooms: []}],
+      }),
+    );
+    const files = new Map<string, FakePhotoHa>();
+    const photos = storeyPhotos((storey, home) => {
+      const key = JSON.stringify([home, storey]);
+      const ha = files.get(key) ?? photoHA();
+      files.set(key, ha);
+      return hassPhotos(() => ha.hass, {home, storey, local: memPhotos(), mark: memMark()});
+    });
+    photos.use(null, fixed.id);
+    assert.equal(await photos.load(), null);
+    for (const [key, opacity] of [
+      [custom.storey?.id, 0.2],
+      [custom.storeys?.[0].id, 0.8],
+    ] as const) {
+      assert.ok(key);
+      photos.use(key === 'main' ? null : key, custom.id);
+      await photos.put(SRC);
+      photos.place({...AT, opacity});
+      assert.equal(photos.state(), 'saving');
+      await photos.flush();
+      assert.equal(photos.state(), 'saved');
+    }
+    photos.use(null, fixed.id);
+    assert.equal(await photos.load(), null);
+    photos.use(ground === 'main' ? null : ground, custom.id);
+    assert.equal(((await photos.load())?.place as UnderlayPlace).opacity, 0.2);
+    assert.equal(((await photos.peek(basement))?.place as UnderlayPlace).opacity, 0.8);
+    assert.ok([...files.values()].every(h => !h.calls.includes('home_twin/photo/delete')));
+  }
+});
+
+test('a refused upload stops, including when HA has never had a photo', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  const local = memPhotos();
+  const mark = memMark<PhotoTodo>();
+  const options = {home: 'one', storey: 'ground', local, mark};
+  let attempts = 0;
+  ha.hass.fetchWithAuth = async () => {
+    attempts++;
+    return new Response(null, {status: 400});
+  };
+  const photo = hassPhotos(() => ha.hass, options);
+  await photo.put(SRC);
+  photo.place(AT);
+  await photo.flush();
+  assert.equal(photo.state(), 'issue');
+  assert.equal(mark.v, null);
+  const reload = hassPhotos(() => ha.hass, options);
+  await reload.load();
+  await reload.flush();
+  assert.equal(attempts, 1);
+});
+
+test('a connection loss retries a guarded deletion only for the original photo', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  const mark = memMark<PhotoTodo>();
+  const options = {local: memPhotos(), mark, home: 'a', storey: 'ground'};
+  let id = 'old';
+  const attempts: HassMessage[] = [];
+  ha.hass.callWS = async m => {
+    if (m.type === 'home_twin/photo/get') return {photo: {id}};
+    attempts.push(m);
+    if (ha.down) throw new Error('offline');
+    if (m.photo !== id) throw {code: 'no_photo'};
+    id = '';
+  };
+  const old = hassPhotos(() => ha.hass, options);
+  await old.load();
+  ha.down = true;
+  await old.clear();
+  await old.flush();
+  assert.equal(old.state(), 'offline');
+  assert.equal(mark.v?.target, 'old');
+  id = 'new';
+  ha.down = false;
+  const reload = hassPhotos(() => ha.hass, options);
+  await reload.load();
+  await reload.flush();
+  assert.equal(id, 'new');
+  assert.equal(reload.state(), 'issue');
+  assert.equal(mark.v, null);
+  assert.deepEqual(
+    attempts.map(m => m.photo),
+    ['old', 'old'],
+  );
+});
+
+test('a disconnected floor read is refreshed when the connection returns, without writes', async () => {
+  const ha = photoHA();
+  const photos = hassPhotos(() => ha.hass, {
+    storey: 'ground',
+    home: 'one',
+    mark: memMark(),
+    local: memPhotos(),
+  });
+  ha.down = true;
+  await photos.load();
+  assert.equal(photos.state(), 'offline');
+  ha.down = false;
+  await photos.flush();
+  assert.equal(photos.state(), 'saved');
+  assert.deepEqual(ha.calls, ['home_twin/photo/get']);
+});
+
+test('a rejected position is not a saved photo after reload or in a clean browser', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  const options = {home: 'one', storey: 'ground', local: memPhotos(), mark: memMark<PhotoTodo>()};
+  const call = ha.hass.callWS;
+  let attempts = 0;
+  ha.hass.callWS = async message => {
+    if (message.type === 'home_twin/photo/place') {
+      attempts++;
+      throw {code: 'bad_storey'};
+    }
+    return call(message);
+  };
+  const original = hassPhotos(() => ha.hass, options);
+  await original.put(SRC);
+  original.place(AT);
+  await original.flush();
+  assert.equal(ha.photo?.place, null);
+  assert.equal(original.state(), 'issue');
+  assert.deepEqual(original.detail().issue, {operation: 'place', code: 'bad_storey'});
+  const reload = hassPhotos(() => ha.hass, options);
+  const fresh = hassPhotos(() => ha.hass, {...options, local: memPhotos(), mark: memMark()});
+  for (const photos of [reload, fresh]) {
+    await photos.load(true);
+    assert.equal(photos.state(), 'issue');
+    assert.equal(photos.detail().issue?.operation, 'place');
+    assert.equal(await photos.load(), null);
+    await photos.flush();
+    t.mock.timers.tick(60000);
+    assert.equal(photos.state(), 'issue');
+  }
+  assert.equal(attempts, 1);
+  assert.equal(ha.calls.filter(c => c.startsWith('POST')).length, 1);
+  ha.hass.callWS = call;
+  await fresh.put(SRC);
+  fresh.place(AT);
+  await fresh.flush();
+  assert.equal(fresh.state(), 'saved');
+  assert.deepEqual((await reload.load())?.place, AT);
+  assert.equal(reload.state(), 'saved');
+  assert.equal(options.mark.v, null);
+});
+
+test('a rejected move keeps the previous position and the warning until a successful edit', async () => {
+  const ha = photoHA();
+  const options = {home: 'one', storey: 'ground', local: memPhotos(), mark: memMark<PhotoTodo>()};
+  const photos = hassPhotos(() => ha.hass, options);
+  await photos.put(SRC);
+  photos.place(AT);
+  await photos.flush();
+  const call = ha.hass.callWS;
+  ha.hass.callWS = async () => {
+    throw {code: 'bad_storey'};
+  };
+  const moved = {...AT, opacity: 0.2};
+  photos.place(moved);
+  await photos.flush();
+  ha.hass.callWS = call;
+  const reload = hassPhotos(() => ha.hass, options);
+  assert.deepEqual((await reload.load())?.place, AT);
+  assert.equal(reload.state(), 'issue');
+  assert.equal(reload.detail().issue?.operation, 'place');
+  reload.place(moved);
+  await reload.flush();
+  assert.equal(reload.state(), 'saved');
+  assert.deepEqual(ha.photo?.place, moved);
+  assert.equal(options.mark.v, null);
+});
+
+test('a file without a usable transform is never counted as a saved floor photo', async () => {
+  const ha = photoHA();
+  ha.hass.callWS = async () => ({photo: {id: 'file', place: {...AT, a: [0, 0]}}});
+  const photos = hassPhotos(() => ha.hass, {local: memPhotos(), mark: memMark()});
+  const read = photos.load(true);
+  assert.equal(photos.state(), 'saving');
+  await read;
+  assert.equal(photos.detail().issue?.operation, 'place');
+  assert.equal(await photos.load(), null);
+  assert.equal(photos.state(), 'issue');
+});
+
+test('a permanent rejection stops queued drag events but allows a new manual position', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  const photos = hassPhotos(() => ha.hass, {local: memPhotos(), mark: memMark()});
+  const call = ha.hass.callWS;
+  let attempts = 0;
+  ha.hass.callWS = async () => {
+    attempts++;
+    photos.place({...AT, opacity: 0.4});
+    throw {code: 'bad_storey'};
+  };
+  await photos.put(SRC);
+  photos.place(AT);
+  await photos.flush();
+  t.mock.timers.tick(60000);
+  await photos.flush();
+  assert.equal(attempts, 1);
+  assert.equal(photos.state(), 'issue');
+  ha.hass.callWS = call;
+  photos.place(AT);
+  await photos.flush();
+  assert.deepEqual(ha.photo?.place, AT);
+  assert.equal(photos.state(), 'saved');
+});
+
+test('an offline move follows its original image only, including on an unvisited floor', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  for (const metadataOnly of [true, false])
+    for (const replaced of [false, true]) {
+      const ha = photoHA();
+      const mark = memMark<PhotoTodo>();
+      const options = {local: memPhotos(), home: 'house', storey: 'ground', mark};
+      const first = hassPhotos(() => ha.hass, options);
+      await first.put(SRC);
+      first.place(AT);
+      await first.flush();
+      const saved = ha.photo!;
+      ha.down = true;
+      first.place({...AT, opacity: 0.3});
+      await first.flush();
+      assert.equal(mark.v?.target, saved.id);
+      if (replaced) ha.photo = {...saved, id: 'replacement'};
+      ha.down = false;
+      ha.calls = [];
+      const next = hassPhotos(() => ha.hass, options);
+      const result = await next.load(metadataOnly);
+      await next.flush();
+      assert.equal(ha.photo?.place?.opacity, replaced ? AT.opacity : 0.3);
+      if (!metadataOnly) assert.deepEqual(result?.place, ha.photo?.place);
+      assert.equal(ha.calls.filter(c => c.endsWith('/place')).length, replaced ? 0 : 1);
+      assert.equal(mark.v, null);
+    }
+});
+
+test('a drag during or after a refused replacement cannot move its predecessor', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  const mark = memMark<PhotoTodo>();
+  const photos = hassPhotos(() => ha.hass, {local: memPhotos(), mark, home: 'house'});
+  await photos.put(SRC);
+  photos.place(AT);
+  await photos.flush();
+  const upload = ha.hass.fetchWithAuth;
+  ha.hass.fetchWithAuth = async () => {
+    photos.place({...AT, opacity: 0.1});
+    assert.equal(mark.v?.src, true);
+    return new Response(null, {status: 413});
+  };
+  const next = 'data:image/png;base64,AAAA';
+  await photos.put(next);
+  photos.place({...AT, opacity: 0.2});
+  await photos.flush();
+  assert.equal(photos.place({...AT, opacity: 0.4}), false);
+  await photos.flush();
+  assert.equal(photos.detail().issue?.operation, 'upload');
+  assert.deepEqual(ha.photo?.place, AT);
+  assert.equal(mark.v, null);
+  ha.hass.fetchWithAuth = upload;
+  await photos.put(next);
+  photos.place({...AT, opacity: 0.6});
+  await photos.flush();
+  assert.equal(photos.state(), 'saved');
+  assert.equal(ha.photo?.place?.opacity, 0.6);
+});
+
+test('a removed floor resumes its guarded delete only after this home is saved', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const key = (home: string, floor: string): string =>
+    'home-twin-editor:pending-photo:' + JSON.stringify([home, floor]);
+  const marker = JSON.stringify({clear: true, target: 'original'});
+  const values: Record<string, string> = {
+    [key('other', 'upper')]: marker,
+    [key('home', 'basement')]: marker,
+    [key('home', 'ground')]: '{"place":true}',
+    'home-twin-editor:pending-photo:broken': marker,
+  };
+  const storage = Object.assign(values, {getItem: (k: string) => values[k]}) as unknown as Storage;
+  const clears = (home: string): (string | null)[] => pendingPhotoClears(home, storage);
+  assert.deepEqual(clears('home'), ['basement']);
+  for (const replaced of [true, false]) {
+    const ha = photoHA();
+    const mark = memMark<PhotoTodo>();
+    mark.set({clear: true, target: 'original'});
+    let saved = false;
+    const requests: HassMessage[] = [];
+    ha.hass.callWS = async m => {
+      assert.ok(saved);
+      if (m.type.endsWith('/get')) return {photo: {id: replaced ? 'new' : 'original', place: AT}};
+      requests.push(m);
+      if (replaced) throw {code: 'no_photo'};
+      return {};
+    };
+    const photos = storeyPhotos(
+      (storey, home) =>
+        hassPhotos(() => ha.hass, {
+          home,
+          storey,
+          local: memPhotos(),
+          mark,
+          beforeWrite: async () => {
+            saved = true;
+          },
+        }),
+      clears,
+    );
+    photos.use('ground', 'home');
+    assert.equal(photos.state(), 'saving');
+    await new Promise<void>(resolve => setImmediate(resolve));
+    await photos.flush();
+    await photos.flush();
+    assert.deepEqual(requests, [
+      {type: 'home_twin/photo/delete', storey: 'basement', home: 'home', photo: 'original'},
+    ]);
+    assert.equal(photos.state(), replaced ? 'issue' : 'saved');
+    assert.equal(mark.v, null);
+  }
+});
+
+test('large imports bound parallel floor reads and release slots on failure', async () => {
+  for (const count of [6, 60]) {
+    const queue = photoReadQueue();
+    let active = 0;
+    let peak = 0;
+    const results = await Promise.allSettled(
+      Array.from({length: count}, (_, i) =>
+        queue(async () => {
+          peak = Math.max(peak, ++active);
+          await Promise.resolve();
+          active--;
+          if (!i) throw Error('missing');
+          return {photo: null};
+        }),
+      ),
+    );
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, count - 1);
+    assert.equal(peak, 4);
+  }
+});
+
+test('reopening offline keeps the original placement target until reconnect', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  ha.photo = {id: 'first', type: 'image/png', place: AT};
+  const mark = memMark<PhotoTodo>();
+  mark.set({place: true, target: 'first'});
+  const local = memPhotos();
+  local.place({...AT, opacity: 0.2});
+  const photos = hassPhotos(() => ha.hass, {home: 'one', local, mark});
+  ha.down = true;
+  await photos.load(true);
+  await photos.flush();
+  assert.equal(photos.state(), 'offline');
+  ha.down = false;
+  await photos.flush();
+  assert.equal(photos.state(), 'saved');
+  assert.equal(ha.photo.place?.opacity, 0.2);
+  assert.equal(mark.v, null);
+});
+
+test('a pending plan defers the photo decision and rechecks the image before a move', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  for (const choice of ['keep', 'discard', 'replaced']) {
+    const ha = photoHA();
+    ha.photo = {id: 'first', type: 'image/png', place: AT};
+    const mark = memMark<PhotoTodo>();
+    const local = memPhotos();
+    local.place({...AT, opacity: 0.2});
+    mark.set({place: true, target: 'first'});
+    let waiting = true;
+    const options = {
+      home: 'house',
+      storey: 'ground',
+      local,
+      mark,
+      async beforeWrite() {
+        if (waiting) throw {code: 'plan_pending'};
+      },
+    };
+    const photos = hassPhotos(() => ha.hass, options);
+    await photos.load(true);
+    await photos.flush();
+    assert.equal(photos.state(), 'saving');
+    assert.equal(mark.v?.target, 'first');
+    assert.deepEqual(ha.calls, []);
+    if (choice === 'discard') photos.discard();
+    if (choice === 'replaced') ha.photo.id = 'second';
+    waiting = false;
+    await photos.flush();
+    // The panel reads metadata first, then the visible drawing after the decision.
+    if (choice === 'replaced') {
+      ha.file = new Uint8Array([1, 2]);
+      const drawing = await photos.load();
+      assert.deepEqual(drawing?.place, AT);
+      assert.equal(photos.detail().issue?.code, 'no_photo');
+    }
+    assert.equal(photos.state(), choice === 'replaced' ? 'issue' : 'saved');
+    assert.equal(mark.v, null);
+    assert.equal(ha.photo.place?.opacity, choice === 'keep' ? 0.2 : AT.opacity);
+  }
+});
+
+test('an upload waiting for a plan save survives a temporary delay', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  let waiting = true;
+  const photos = hassPhotos(() => ha.hass, {
+    local: memPhotos(),
+    mark: memMark(),
+    home: 'house',
+    async beforeWrite() {
+      if (waiting) throw {code: 'plan_pending'};
+    },
+  });
+  await photos.put(SRC);
+  photos.place(AT);
+  await photos.flush();
+  assert.equal(photos.state(), 'saving');
+  assert.deepEqual(ha.calls, []);
+  waiting = false;
+  await photos.flush();
+  assert.deepEqual(ha.photo?.place, AT);
+  assert.equal(photos.state(), 'saved');
+});
+
+test('returning to a floor during POST displays its replacement with the latest placement', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const ha = photoHA();
+  const post = ha.hass.fetchWithAuth;
+  let notify!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>(resolve => {
+    notify = resolve;
+  });
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  ha.hass.fetchWithAuth = async (path, init) => {
+    if (init?.method === 'POST') {
+      notify();
+      await gate;
+    }
+    return post(path, init);
+  };
+  const photos = hassPhotos(() => ha.hass, {local: memPhotos(), mark: memMark(), home: 'house'});
+  await photos.put(SRC);
+  photos.place(AT);
+  const writing = photos.flush();
+  await started;
+  const moved = {...AT, opacity: 0.2};
+  photos.place(moved);
+  assert.deepEqual(await photos.load(), {src: SRC, place: moved});
+  release();
+  await writing;
+  await photos.flush();
+  assert.deepEqual(ha.photo?.place, moved);
+  assert.equal(photos.state(), 'saved');
 });

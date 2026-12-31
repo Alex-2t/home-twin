@@ -3050,5 +3050,21 @@
   "{0} above": "Выше на {0}",
   "{0} below": "Ниже на {0}",
   "The lower value must be below the upper value.": "Нижняя граница должна быть меньше верхней.",
-  "All readings are in range. Showing every reading.": "Все показания в норме. Показаны все значения."
+  "All readings are in range. Showing every reading.": "Все показания в норме. Показаны все значения.",
+  "Check the floor IDs. The current plan is unchanged.": "Проверьте обозначения этажей. Текущий план не изменился.",
+  "Could not keep the previous plan. Try again.": "Не удалось сохранить предыдущий план. Попробуйте ещё раз.",
+  "Could not save the photo position.": "Не удалось сохранить положение фото.",
+  "Could not upload the photo.": "Не удалось загрузить фото.",
+  "Could not remove the photo.": "Не удалось удалить фото.",
+  "Photo issue": "Ошибка фото",
+  "Floor ID rejected": "Обозначение этажа отклонено",
+  "Automatic retries have stopped.": "Автоматические повторы остановлены.",
+  "Offline": "Нет связи",
+  "Saving…": "Сохранение…",
+  "No photo": "Нет фото",
+  "Saved on this device": "Сохранено на этом устройстве",
+  "Plan saved": "План сохранён",
+  "No photos pending": "Нет ожидающих фото",
+  "Previous plan": "Предыдущий план",
+  "Floor photos": "Фото этажей"
 }

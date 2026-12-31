@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {emptyPlan, migrate, PLAN_VERSION} from './plan.ts';
-import {readPlan} from './plan-file.ts';
+import {FloorIdError, readPlan} from './plan-file.ts';
 import type {Plan} from './types.ts';
 
 const plan = () =>
@@ -192,4 +192,17 @@ test('overlapping rooms can be opened and fixed; the file check does not replace
   const p = plan();
   p.rooms.push({...p.rooms[0], id: 'overlap'});
   assert.equal(readPlan(JSON.stringify(p)).rooms.length, 2);
+});
+
+test('floor IDs must identify exactly one floor before a file can replace the home', () => {
+  const file = (id: string) =>
+    JSON.stringify({rooms: [], storeys: [{id, name: 'Other', level: 1, rooms: []}]});
+  for (const id of ['main', '', 'a/b', '..', 'a\n', 'a'.repeat(65)])
+    assert.throws(() => readPlan(file(id)), FloorIdError);
+  for (const id of ['s1', 'ground', 'Upper_Floor-1', 'a'.repeat(64)])
+    assert.equal(readPlan(file(id)).storeys?.[0].id, id);
+  assert.throws(
+    () => readPlan(JSON.stringify({rooms: [], storey: {id: 'ground'}, storeys: [{id: 'ground'}]})),
+    FloorIdError,
+  );
 });

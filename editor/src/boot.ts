@@ -10,7 +10,7 @@
 //   onApp(ed) — right after the editor is created, before the first plan
 //   onNewerPlan — the plan opened is of a newer format than this editor writes (D-121): it is not saved; absent — a notice offers to reload
 //   dev    — the test panel (standalone app on localhost only)
-import {hasStoreys, shownStorey} from './core/storeys.ts';
+import {hasStoreys, shownStorey, storeysOf} from './core/storeys.ts';
 import {createApp} from './editor/app.ts';
 import {haPlanLights} from './editor/ha.ts';
 import {createFlows} from './editor/flows.ts';
@@ -26,7 +26,7 @@ import {startPicture} from './core/picture.ts';
 import {isNewerPlan} from './core/plan-format.ts';
 import {hasOwnerWork, migrate} from './core/plan.ts';
 import {showEditorUpdateNotice} from './frontend-build.ts';
-import type {PhotoStore} from './editor/underlay.ts';
+import {bindLegacyPhotos, type PhotoStore} from './editor/underlay.ts';
 import type {Router} from './editor/route.ts';
 import type {HaLayer, Plan, PlanInput, PlanLight} from './core/types.ts';
 import type {Editor, EditorFlows, PreviousStore} from './editor/editor-types.ts';
@@ -46,6 +46,7 @@ export interface StartExample {
 export interface PlanStore {
   load(local: unknown): Promise<{plan?: unknown} | null>;
   save(plan: Plan): void;
+  state?(): string;
 }
 
 /** What boot is given (the list at the top of this file). */
@@ -121,8 +122,18 @@ export async function boot({
   // the app saved by itself on an earlier visit (only the lights from HA) starts afresh, as on the first visit.
   const savedPlan = saved && Array.isArray(saved.rooms) ? saved : null;
   // the photo of the floor the saved plan shows (D-145)
-  if (savedPlan) ed.photosOf(migrate(savedPlan));
-  const canContinue = !!savedPlan && ((await ed.underlay.load()) || hasOwnerWork(savedPlan));
+  const restored = savedPlan && migrate(savedPlan);
+  if (!photos)
+    bindLegacyPhotos(
+      restored?.id,
+      restored ? storeysOf(restored).map(f => (f.id === 'main' ? null : f.id)) : [],
+    );
+  if (restored) ed.photosOf(restored);
+  // A photo-only plan can have its first read deferred by a save conflict.
+  // Keep that plan until the user chooses which copy to open.
+  const canContinue =
+    !!savedPlan &&
+    ((await ed.underlay.load()) || hasOwnerWork(savedPlan) || (plans?.state?.() ?? 'saved') !== 'saved');
   if (canContinue) {
     // canContinue: there is a saved plan the owner worked on
     if (!saved!.rooms?.length && !saved!.storeys?.length)

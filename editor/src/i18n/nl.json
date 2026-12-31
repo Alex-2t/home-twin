@@ -3050,5 +3050,21 @@
   "{0} above": "{0} erboven",
   "{0} below": "{0} eronder",
   "The lower value must be below the upper value.": "De ondergrens moet lager zijn dan de bovengrens.",
-  "All readings are in range. Showing every reading.": "Alle metingen vallen binnen het bereik. Alle waarden worden getoond."
+  "All readings are in range. Showing every reading.": "Alle metingen vallen binnen het bereik. Alle waarden worden getoond.",
+  "Check the floor IDs. The current plan is unchanged.": "Controleer de verdiepings-ID’s. Het huidige plan is ongewijzigd.",
+  "Could not keep the previous plan. Try again.": "Vorig plan kon niet worden bewaard. Probeer opnieuw.",
+  "Could not save the photo position.": "De positie van de foto kon niet worden opgeslagen.",
+  "Could not upload the photo.": "De foto kon niet worden geüpload.",
+  "Could not remove the photo.": "Foto kon niet worden verwijderd.",
+  "Photo issue": "Fotofout",
+  "Floor ID rejected": "Verdiepings-ID geweigerd",
+  "Automatic retries have stopped.": "Automatische pogingen zijn gestopt.",
+  "Offline": "Offline",
+  "Saving…": "Opslaan…",
+  "No photo": "Geen foto",
+  "Saved on this device": "Op dit apparaat opgeslagen",
+  "Plan saved": "Plan opgeslagen",
+  "No photos pending": "Geen foto’s in de wachtrij",
+  "Previous plan": "Vorig plan",
+  "Floor photos": "Verdiepingsfoto’s"
 }
