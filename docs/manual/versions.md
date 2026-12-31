@@ -209,7 +209,8 @@ At its next save the editor says **The plan was changed in another window.**:
   pending floor photo changes. For example, if you renamed the plan and moved the Ground photo
   offline, choose **Keep mine**, wait for **Saved**, then reopen **Plan** and check `Ground`.
   The name and position should both return. A move cannot overwrite a different image that
-  someone uploaded in the meantime. Check **Photo issue** if the drawing has changed.
+  someone uploaded in the meantime. In that case **Photo issue** stays visible when the
+  replacement appears. Check the new drawing before using **Rotate and move photo** again.
 
 The question stays until you answer it. A window that only showed another floor changed nothing and does not bring it up.
 

@@ -1364,6 +1364,13 @@ test('a pending plan defers the photo decision and rechecks the image before a m
     if (choice === 'replaced') ha.photo.id = 'second';
     waiting = false;
     await photos.flush();
+    // The panel reads metadata first, then the visible drawing after the decision.
+    if (choice === 'replaced') {
+      ha.file = new Uint8Array([1, 2]);
+      const drawing = await photos.load();
+      assert.deepEqual(drawing?.place, AT);
+      assert.equal(photos.detail().issue?.code, 'no_photo');
+    }
     assert.equal(photos.state(), choice === 'replaced' ? 'issue' : 'saved');
     assert.equal(mark.v, null);
     assert.equal(ha.photo.place?.opacity, choice === 'keep' ? 0.2 : AT.opacity);

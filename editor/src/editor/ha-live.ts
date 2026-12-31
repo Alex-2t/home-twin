@@ -1335,6 +1335,9 @@ export function hassPhotos(
     known = true;
     if (issue?.operation === 'load') issue = undefined;
     if (!pending()) fails = 0;
+    // After a plan conflict the panel first inspects metadata, then reads
+    // the visible image. That second read has not fixed a rejected move.
+    const sameDrawing = id === (answer.photo?.id || null) && confirmedPlace === json(answer.photo?.place);
     id = answer.photo?.id || null;
     confirmedPlace = json(answer.photo?.place);
     // The upload and the position are separate writes. A new browser can detect
@@ -1349,7 +1352,7 @@ export function hassPhotos(
           todo = {};
           if (json(mark.get()?.rejectedPlace) === json(rejected)) mark.clear();
         }
-        if (issue?.operation === 'place') issue = undefined;
+        if (issue?.operation === 'place' && !(sameDrawing && issue.code === 'no_photo')) issue = undefined;
         if (id && !isPlace(answer.photo?.place) && !issue)
           issue = {operation: 'place', code: 'missing_position'};
       }
