@@ -2,7 +2,7 @@
 import {t, num} from '../i18n/i18n.ts';
 import {icon} from './icons.ts';
 import {keyboardInUse, menuKeys, focusMenuStart} from './keyboard.ts';
-import type {AskNumberOptions, AskOptions, AskTextOptions, BannerItem} from './editor-types.ts';
+import type {AskNumberOptions, AskOptions, AskTextOptions, BannerItem, Editor} from './editor-types.ts';
 // Our own markup always has the ids the code asks for, so the element is typed as present; a missing one fails at its
 // first use, as it always did. Code that checks for a missing element (`$('x')?.…`) still works.
 export const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
@@ -207,6 +207,21 @@ export function ask(
     done(null);
   };
 }
+/** A delayed dismissal must leave a newer hint or question on the card. */
+export function dismissibleBanner(show: (...args: Parameters<Editor['banner']>) => void): Editor['banner'] {
+  let revision = 0;
+  return (text, buttons, aim, options) => {
+    const shown = ++revision;
+    show(text, buttons, aim, options);
+    return () => {
+      if (text && shown === revision) {
+        revision++;
+        show();
+      }
+    };
+  };
+}
+
 // The bar above the plan: a wizard step or a hint, with buttons.
 export function banner(text?: string | null, buttons: BannerItem[] = []): void {
   const b = $('banner');

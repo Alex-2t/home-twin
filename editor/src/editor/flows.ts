@@ -31,6 +31,7 @@ import {pal, dimLabel} from './draw.ts';
 import {drawRect} from './modes/rooms.ts';
 import {tiltOf, fitPhoto} from './underlay.ts';
 import {readPlan} from '../core/plan-file.ts';
+import {planFileOpener} from './open-plan-file.ts';
 import {NewerPlanError, newerPlanText} from '../core/plan-format.ts';
 import {autoPlace} from '../core/devices.ts';
 import {autoBindSwitches, deviceSwitches} from '../core/switches.ts';
@@ -2346,21 +2347,6 @@ export function createFlows(
   $('grid').onchange = e => {
     ed.grid = (e.target as HTMLInputElement).checked; // the "Grid" checkbox
   };
-  $('file-json').onchange = async e => {
-    const input = e.target as HTMLInputElement; // the file field this handler is on
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    let plan: Plan;
-    try {
-      plan = readPlan(await file.text());
-    } catch (error) {
-      const text = error instanceof NewerPlanError ? newerPlanText() : t("This isn't a plan file.");
-      ed.banner(text, [[t('Got it'), () => ed.banner()]], null, {look: true});
-      return;
-    }
-    await f.takePlan(plan, 'file');
-  };
   f.takePlan = async (plan, why) => {
     // kept before the plan changes: a version of another project than the open one is not taken
     await ed.versions.mark('before', why);
@@ -2371,6 +2357,13 @@ export function createFlows(
     }
     ed.setPlan(plan);
     hideStart();
+  };
+  const openFile = planFileOpener(ed.banner, f.takePlan);
+  $('file-json').onchange = e => {
+    const input = e.target as HTMLInputElement; // the file field this handler is on
+    const file = input.files?.[0];
+    input.value = '';
+    return openFile(file);
   };
   return f;
 }

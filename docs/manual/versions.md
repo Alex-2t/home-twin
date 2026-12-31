@@ -123,6 +123,11 @@ room yet, the dashboard keeps showing the home from before.
 A plan file moves a home between twin.sync.md and Home Assistant, or between two Home Assistants. Its format is in
 [Plan file format](../plan-format.md).
 
+If you pick the wrong file, your current plan stays open. You can try again without pressing **Got it**. Open the
+house menu, choose **Open from file…** and select a valid plan. For example, if you picked an unrelated JSON file,
+choose the `plan.json` you downloaded with **Save to file**. When the plan opens, the earlier file error disappears.
+Cancelling the file picker leaves your plan and the message as they were.
+
 ## In your account
 
 Where you are signed in with an account, **Version history** lists under **In your account**:
