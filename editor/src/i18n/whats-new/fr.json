@@ -1,4 +1,8 @@
 {
+ "0.12.0": [
+  "Dans « Aperçu », ouvrez « Calques » pour comparer la température, l’humidité et le CO₂ par pièce. Choisissez Olive ou Terracotta pour les façades de cuisine. La vue 3D affiche les rampes du fichier du plan. Les blocs superflus sous les bâtiments isolés et près des sous-sols partiels ont disparu.",
+  "Redémarrez Home Assistant après la mise à jour. Ouvrir un plan valide efface l’erreur du fichier précédent. Le plan conserve vos identifiants d’étage. Chaque photo reste liée à sa maison et à son étage. Touchez l’état de sauvegarde pour vérifier le plan et chaque photo séparément."
+ ],
  "0.11.0": [
   "Dans « Environnement », choisissez un bâtiment pour régler le toit, la couleur de façade ou la hauteur des murs du dernier étage. Liez les modèles du plan dans « Appareils ». Touchez un repère sur le tableau de bord pour voir l’état de la batterie domestique, par exemple.",
   "Garez la berline ou le SUV restylés ou le nouveau pick-up au garage ou dans l’allée. Les voitures gardent leur couleur et leurs dimensions. Liez capteur de batterie et interrupteur pour suivre et piloter la recharge au tableau de bord. Un traceur peut masquer la voiture en déplacement."

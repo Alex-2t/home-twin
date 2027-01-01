@@ -1,4 +1,8 @@
 {
+ "0.12.0": [
+  "W widoku „Podgląd” otwórz „Warstwy”, aby porównać temperaturę, wilgotność i CO₂ w pokojach. Fronty kuchenne mają nowe kolory „Oliwka” i „Terakota”. W 3D widać podjazdy z pliku planu. Zniknęły zbędne bryły pod osobnymi budynkami i obok piwnic zajmujących część domu.",
+  "Po aktualizacji uruchom ponownie Home Assistant. Gdy otworzysz poprawny plan, poprzedni błąd pliku zniknie. Import zachowuje własne identyfikatory pięter. Zdjęcia pozostają przypisane do domu i piętra. Dotknij stanu zapisu, aby sprawdzić osobno plan i każde zdjęcie."
+ ],
  "0.11.0": [
   "W sekcji „Otoczenie” wybierz budynek, aby ustawić dach, kolor elewacji lub wysokość ścian na ostatniej kondygnacji. Połącz modele na planie w sekcji „Urządzenia”. Dotknij znacznika na pulpicie, aby sprawdzić np. stan domowego magazynu energii.",
   "Zaparkuj odświeżone auto osobowe, SUV-a lub nowego pickupa w garażu albo na podjeździe. Auta na planie zachowują kolor i wymiary. Połącz czujnik baterii i przełącznik, aby sprawdzać poziom naładowania i sterować ładowaniem z pulpitu. Lokalizator może ukryć auto na czas wyjazdu."

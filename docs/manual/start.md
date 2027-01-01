@@ -156,8 +156,9 @@ home. In Home Assistant the dashboard that **Add to dashboard** makes takes the 
 ## Where your plan is saved
 
 - **In Home Assistant:** the plan and its photos are saved in Home Assistant, as you work. Every browser that opens the
-  Home Twin panel, and every dashboard card, sees the same plan. **Saved** at the top right says so. Without a
-  connection it reads **Not saved**; your changes are kept in this browser and sent when Home Assistant is back.
+  Home Twin panel, and every dashboard card, sees the same plan. **Saved** at the top right confirms the save.
+  If you lose the connection, look for **Offline**. Keep the editor open in the same browser while you reconnect.
+  Click or tap the [save status](versions.md#check-the-plan-and-floor-photos) to check the plan and each floor photo.
 - **On twin.sync.md:** in this browser, as you work (**The plan saves automatically in this browser**). Another browser
   or device does not see it. While you are signed in to the AI build's account, your own plan is also kept on that
   account; the plan photo stays in the browser.

@@ -1,4 +1,8 @@
 {
+ "0.12.0": [
+  "In Preview, open Layers to compare temperature, humidity and CO₂ by room. Choose Olive or Terracotta for kitchen fronts. The 3D view shows ramps defined in the plan file. Extra blocks under detached buildings and around partial basements are gone.",
+  "Restart Home Assistant after updating. Opening a valid plan clears the previous file error. Imports keep custom floor IDs. Photos stay with their home and floor. Tap the save status to check the plan and each floor photo separately."
+ ],
  "0.11.0": [
   "In Environment, select a building to change its roof, facade colour or top floor wall height. Link models on the plan in Devices. On the dashboard, tap a marker to read the status of a linked model such as a home battery.",
   "Park a redesigned sedan or SUV, or the new pickup, in a garage or on a driveway. Existing cars keep their colour and size. Link the battery sensor and charging switch to check the charge and control charging on the dashboard. A tracker can hide the car while it’s away."
