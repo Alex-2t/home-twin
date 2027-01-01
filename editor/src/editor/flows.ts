@@ -1,6 +1,6 @@
 // Start screen, the “upload plan → align → trace” wizard, the “⋯” menu.
 import {makeFloors, pickedFloorNames, storeySwitcher, suggestedFloors} from './storeys-ui.ts';
-import {units, areaUnitWord, areaInput, SQUARE_FOOT} from './units.ts';
+import {units, setUnits, parseAreaTyped, areaUnitWord, areaInput, SQUARE_FOOT} from './units.ts';
 import type {FloorPick} from './storeys-ui.ts';
 import {
   allRooms,
@@ -1354,12 +1354,37 @@ export function createFlows(
       : '';
     const box = el(`<div class="keys area-ask"><form class="keys-box glass area-box">
       ${floorsRow}<b class="area-title area-main">${esc(title())}</b><p class="area-lead">${esc(lead())}</p>
+      <div class="seg area-units" role="group" aria-label="${esc(t('Units'))}"><button type="button" class="${units() === 'm' ? 'on' : ''}" data-u="m" aria-pressed="${units() === 'm'}">m²</button><button type="button" class="${units() === 'ft' ? 'on' : ''}" data-u="ft" aria-pressed="${units() === 'ft'}">ft²</button></div>
       <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="62" aria-label="${esc(title())}" aria-describedby="area-error"><span>${esc(areaUnitWord())}</span></label>
       <p id="area-error" class="field-error" role="alert" hidden>${esc(t('Enter an area from 5 to 5000 m², for example 62.5.'))}</p>
       <label class="area-balc"><input type="checkbox">${esc(t('Balcony is included in the area'))}</label>
       <div class="area-btns"><button type="button" class="soft" data-a="wall">${esc(photo ? t("Don't know — use a wall") : t("Don't know — draw by eye"))}</button><button class="primary">${esc(t('Next'))}</button></div></form></div>`);
     document.body.append(box);
     const inp = find<HTMLInputElement>(box, '.area-in input');
+    // the units of this very step: before a first plan there is no settings menu visited yet, and
+    // the area should be typed in the units the person counts in; the choice is the editor's from here on
+    const applyUnits = (): void => {
+      find(box, '.area-in span').textContent = areaUnitWord();
+      inp.placeholder = units() === 'ft' ? '650' : '62';
+      find(box, '#area-error').textContent =
+        units() === 'ft'
+          ? t('Enter an area from 54 ft² to 53,820 ft², for example 650.')
+          : t('Enter an area from 5 to 5000 m², for example 62.5.');
+      for (const b of box.querySelectorAll<HTMLButtonElement>('.area-units [data-u]')) {
+        const on = b.dataset.u === units();
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      }
+    };
+    for (const b of box.querySelectorAll<HTMLButtonElement>('.area-units [data-u]')) {
+      b.onclick = () => {
+        const had = parseAreaTyped(inp.value);
+        setUnits(b.dataset.u as 'm' | 'ft');
+        if (had !== null) inp.value = areaInput(had);
+        applyUnits();
+        inp.focus();
+      };
+    }
     const bal = find<HTMLInputElement>(box, '.area-balc:not(.area-basement) input');
     // another count of floors: the area asked is the ground floor's from two floors on, and says so at once; the tiles drawn
     // again with the basement in every tile.
