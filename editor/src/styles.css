@@ -3549,9 +3549,9 @@ html[data-theme='dark'] .ul-thumb {
   gap: 4px;
 }
 .area-in .seg.area-units button {
-  height: 40px;
-  padding: 0 12px;
-  font-size: 15px;
+  height: 28px;
+  padding: 0 9px;
+  font-size: 13px;
 }
 .area-in {
   display: flex;
