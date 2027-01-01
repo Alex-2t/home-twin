@@ -3543,10 +3543,15 @@ html[data-theme='dark'] .ul-thumb {
   color: var(--mut);
   line-height: 1.45;
 }
-.area-units {
+// the units of the area field: two buttons on the field's own line, the lit one is the unit
+.area-in .seg.area-units {
   display: flex;
   gap: 4px;
-  margin: 10px 0 6px;
+}
+.area-in .seg.area-units button {
+  height: 40px;
+  padding: 0 12px;
+  font-size: 15px;
 }
 .area-in {
   display: flex;

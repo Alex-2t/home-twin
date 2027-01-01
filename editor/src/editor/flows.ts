@@ -1,6 +1,6 @@
 // Start screen, the “upload plan → align → trace” wizard, the “⋯” menu.
 import {makeFloors, pickedFloorNames, storeySwitcher, suggestedFloors} from './storeys-ui.ts';
-import {units, setUnits, parseAreaTyped, areaUnitWord, areaInput, SQUARE_FOOT} from './units.ts';
+import {units, setUnits, parseAreaTyped, areaInput, SQUARE_FOOT} from './units.ts';
 import type {FloorPick} from './storeys-ui.ts';
 import {
   allRooms,
@@ -1354,8 +1354,7 @@ export function createFlows(
       : '';
     const box = el(`<div class="keys area-ask"><form class="keys-box glass area-box">
       ${floorsRow}<b class="area-title area-main">${esc(title())}</b><p class="area-lead">${esc(lead())}</p>
-      <div class="seg area-units" role="group" aria-label="${esc(t('Units'))}"><button type="button" class="${units() === 'm' ? 'on' : ''}" data-u="m" aria-pressed="${units() === 'm'}">m²</button><button type="button" class="${units() === 'ft' ? 'on' : ''}" data-u="ft" aria-pressed="${units() === 'ft'}">ft²</button></div>
-      <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="62" aria-label="${esc(title())}" aria-describedby="area-error"><span>${esc(areaUnitWord())}</span></label>
+      <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="62" aria-label="${esc(title())}" aria-describedby="area-error"><span class="seg area-units" role="group" aria-label="${esc(t('Units'))}"><button type="button" class="${units() === 'm' ? 'on' : ''}" data-u="m" aria-pressed="${units() === 'm'}">m²</button><button type="button" class="${units() === 'ft' ? 'on' : ''}" data-u="ft" aria-pressed="${units() === 'ft'}">ft²</button></span></label>
       <p id="area-error" class="field-error" role="alert" hidden>${esc(t('Enter an area from 5 to 5000 m², for example 62.5.'))}</p>
       <label class="area-balc"><input type="checkbox">${esc(t('Balcony is included in the area'))}</label>
       <div class="area-btns"><button type="button" class="soft" data-a="wall">${esc(photo ? t("Don't know — use a wall") : t("Don't know — draw by eye"))}</button><button class="primary">${esc(t('Next'))}</button></div></form></div>`);
@@ -1364,7 +1363,6 @@ export function createFlows(
     // the units of this very step: before a first plan there is no settings menu visited yet, and
     // the area should be typed in the units the person counts in; the choice is the editor's from here on
     const applyUnits = (): void => {
-      find(box, '.area-in span').textContent = areaUnitWord();
       inp.placeholder = units() === 'ft' ? '650' : '62';
       find(box, '#area-error').textContent =
         units() === 'ft'
