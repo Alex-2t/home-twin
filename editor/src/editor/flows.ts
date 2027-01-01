@@ -1,5 +1,6 @@
 // Start screen, the “upload plan → align → trace” wizard, the “⋯” menu.
 import {makeFloors, pickedFloorNames, storeySwitcher, suggestedFloors} from './storeys-ui.ts';
+import {units, areaUnitWord, areaInput, SQUARE_FOOT} from './units.ts';
 import type {FloorPick} from './storeys-ui.ts';
 import {
   allRooms,
@@ -1353,7 +1354,7 @@ export function createFlows(
       : '';
     const box = el(`<div class="keys area-ask"><form class="keys-box glass area-box">
       ${floorsRow}<b class="area-title area-main">${esc(title())}</b><p class="area-lead">${esc(lead())}</p>
-      <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="62" aria-label="${esc(title())}" aria-describedby="area-error"><span>${esc(t(' m²').trim())}</span></label>
+      <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="62" aria-label="${esc(title())}" aria-describedby="area-error"><span>${esc(areaUnitWord())}</span></label>
       <p id="area-error" class="field-error" role="alert" hidden>${esc(t('Enter an area from 5 to 5000 m², for example 62.5.'))}</p>
       <label class="area-balc"><input type="checkbox">${esc(t('Balcony is included in the area'))}</label>
       <div class="area-btns"><button type="button" class="soft" data-a="wall">${esc(photo ? t("Don't know — use a wall") : t("Don't know — draw by eye"))}</button><button class="primary">${esc(t('Next'))}</button></div></form></div>`);
@@ -1388,7 +1389,7 @@ export function createFlows(
       };
     }
     const form = find<HTMLFormElement>(box, 'form');
-    if (ed.plan.docArea) inp.value = num(ed.plan.docArea);
+    if (ed.plan.docArea) inp.value = areaInput(ed.plan.docArea);
     // ticked unless the plan or the last choice says otherwise: most documented areas the users bring include the balcony
     let lastBalcony: string | null = null;
     try {
@@ -1448,7 +1449,8 @@ export function createFlows(
     form.onsubmit = e => {
       e.preventDefault();
       const raw = inp.value.trim().replace(',', '.');
-      const v = /^\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : NaN;
+      const typed = /^\d+(?:[.,]\d+)?$/.test(raw) ? Number(raw.replace(',', '.')) : NaN;
+      const v = Number.isNaN(typed) ? NaN : units() === 'ft' ? typed * SQUARE_FOOT : typed;
       if (!(v >= 5 && v <= 5000)) {
         inp.setAttribute('aria-invalid', 'true');
         find(box, '#area-error').hidden = false;

@@ -1,5 +1,6 @@
 // One selection for the plan, the 3D and the controls in Environment.
 import {buildingHeight, type Building} from '../core/buildings.ts';
+import {fmtLen} from './units.ts';
 import {floorAboveBuilding, setBuilding, setBuildingHeight, setBuildingRoof} from '../core/building-edits.ts';
 import {MOST_STOREYS, storeyAsPlan, storeysOf} from '../core/storeys.ts';
 import {num, t} from '../i18n/i18n.ts';
@@ -14,7 +15,7 @@ const FACADE_COLOURS = ['#ece8e0', '#ddc6ab', '#bc8267', '#9fa58b', '#8599aa', '
 export function fillCeilingList(select: HTMLSelectElement, now: number): void {
   const choices = [2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3, 3.2, 3.5, 4];
   const heights = [...new Set([...choices, now])].sort((a, b) => a - b);
-  select.replaceChildren(...heights.map(height => new Option(t('{0} m', num(height)), String(height))));
+  select.replaceChildren(...heights.map(height => new Option(fmtLen(height, 'm'), String(height))));
   select.value = String(now);
 }
 
@@ -30,7 +31,7 @@ export function buildingWalls(
   const box = el(`<div class="roof-panel building-walls"></div>`);
   section.replaceChildren(
     el(
-      `<summary>${icon('down', 15)}<b>${esc(t('Walls and floors'))}</b><span><i style="background:${colour}"></i>${esc(t('{0} m', num(height)))}</span></summary>`,
+      `<summary>${icon('down', 15)}<b>${esc(t('Walls and floors'))}</b><span><i style="background:${colour}"></i>${esc(fmtLen(height, 'm'))}</span></summary>`,
     ),
     box,
   );

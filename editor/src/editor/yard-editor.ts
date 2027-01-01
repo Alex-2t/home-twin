@@ -1,4 +1,5 @@
 import {num, t} from '../i18n/i18n.ts';
+import {fmtLen, units, FOOT} from './units.ts';
 import {el, esc, find} from './ui.ts';
 import {icon} from './icons.ts';
 import {historyKey, typingIn} from './keyboard.ts';
@@ -465,15 +466,20 @@ function editYard(ed: Editor): void {
     update: (n: number) => void,
     {unit = metre, factor = 1, limits, after}: NumberOptions,
   ): void {
+    // A metre-typed field shows feet when the units setting says so; the yard itself stays metres.
+    const feet = unit === metre && units() === 'ft';
+    const shown = (metres: number): number => (metres * factor) / (feet ? FOOT : 1);
+    const real = (typed: number): number => (typed / factor) * (feet ? FOOT : 1);
     controls.append(
-      measure(title, unit, value === null ? null : value * factor, n => {
+      measure(title, feet ? 'ft' : unit, value === null ? null : shown(value), n => {
         const before = structuredClone(yard);
-        if (limits && !(n / factor >= limits[0] && n / factor <= limits[1])) {
+        const got = real(n);
+        if (limits && !(got >= limits[0] && got <= limits[1])) {
           const [least, most] = limits;
-          refuse(before, limitsText(title, [least * factor, most * factor]));
+          refuse(before, limitsText(title, [shown(least), shown(most)]));
           return;
         }
-        update(n / factor);
+        update(got);
         const done = finish(before, false);
         if (done) after?.();
       }),
@@ -638,7 +644,7 @@ function editYard(ed: Editor): void {
     section(t('Fence'));
     const sides: Record<string, string> = {all: t('All sides')};
     yard.boundary.forEach(
-      (_, i) => (sides['side' + i] = t('Side {0}', i + 1) + ' · ' + t('{0} m', num(sideLength(yard, i)))),
+      (_, i) => (sides['side' + i] = t('Side {0}', i + 1) + ' · ' + fmtLen(sideLength(yard, i), 'm')),
     );
     select(t('Apply to'), sides, allSides ? 'all' : 'side' + edge, key => {
       allSides = key === 'all';
@@ -990,14 +996,14 @@ function editYard(ed: Editor): void {
       svg += `<path d="${path}" stroke="${stroke}" stroke-width="${unit * 5}" ${yard.fences[i] === 'none' ? 'stroke-dasharray="' + unit * 6 + '"' : ''}/><path data-edge="${i}" ${upright} d="${path}" stroke="transparent" stroke-width="${unit * 22}"/>`;
       const duplicate = simpleBox && (mid[1] === simpleBox.bottom || mid[0] === simpleBox.right);
       if (mode !== 'gate' && length > 50 * unit && !duplicate)
-        svg += `<text data-edge="${i}" ${upright} transform="translate(${mid[0]} ${-mid[1]}) rotate(${angle})" y="${unit * (outside > 0 ? 21 : -11)}" ${metresText}>${esc(t('{0} m', num(length)))}</text>`;
+        svg += `<text data-edge="${i}" ${upright} transform="translate(${mid[0]} ${-mid[1]}) rotate(${angle})" y="${unit * (outside > 0 ? 21 : -11)}" ${metresText}>${esc(fmtLen(length, 'm'))}</text>`;
     });
     if (houseHeld && house) {
       for (const {from, to, metres} of gapsAround(house, ring)) {
         const x = (from[0] + to[0]) / 2;
         const y = (from[1] + to[1]) / 2;
         svg += `<path d="M${from[0]},${-from[1]}L${to[0]},${-to[1]}" stroke="${active}" stroke-width="${unit * 2}" stroke-dasharray="${unit * 5}" pointer-events="none"/>`;
-        svg += `<text x="${x}" y="${-y + unit * 4}" ${metresText}>${esc(t('{0} m', num(metres)))}</text>`;
+        svg += `<text x="${x}" y="${-y + unit * 4}" ${metresText}>${esc(fmtLen(metres, 'm'))}</text>`;
       }
     }
     yard.gates.forEach((gate, i) => {

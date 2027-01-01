@@ -1,6 +1,7 @@
 // The plan drawing: dotted background, plan photo (underlay), rooms, walls in section with openings, windows, doors, furniture, lights.
 // Colors come from the theme (CSS variables) so the plan matches the light and dark look. Handles of the selection are drawn by the mode.
 import {isStairs, stairwell} from '../core/plan-scene.ts';
+import {fmtArea} from './ui.ts';
 import {
   hasStoreys,
   shownStorey,
@@ -856,7 +857,7 @@ export function drawPlan(ed: Editor): void {
     ctx.fillText(name, X, Y - 2);
     ctx.font = `500 11px ${FONT}`;
     ctx.fillStyle = pal.label2;
-    ctx.fillText(sub ?? num(Math.abs(area(poly)), 1) + t(' m²'), X, Y + 12);
+    ctx.fillText(sub ?? fmtArea(area(poly)), X, Y + 12);
   };
   // the “Outline” and “Rooms” steps, while only the whole apartment is outlined: it is not a room yet — “Whole home” and the area per
   // documents (the rectangle also includes walls and empty corners, its area is larger than the real one)

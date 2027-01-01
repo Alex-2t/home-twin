@@ -13,6 +13,7 @@
 // Roof", Home Designer's per-wall gables and Dutch gables, SketchUp's Instant Roof).
 
 import {buildingName} from '../building-picker.ts';
+import {fmtLen} from '../units.ts';
 import {buildingWalls, roofInheritance} from '../building-panel.ts';
 import {setBuildingRoof} from '../../core/building-edits.ts';
 import {buildingAt, siteRoof, type Building} from '../../core/buildings.ts';
@@ -1140,7 +1141,7 @@ export function outsideMode(ed: Editor): OutsideMode {
       slider.onchange = () => change({pitch: Number(slider.value)});
       box.append(slider);
       // the eaves, their reach shown as the slope's is: a shed's or a broken roof's usual reach is none of the steps
-      const reach = settings.overhang ? t('{0} cm', Math.round(settings.overhang * 100)) : t('None');
+      const reach = settings.overhang ? fmtLen(settings.overhang) : t('None');
       box.append(
         el(
           `<div class="roof-row"><span class="roof-label">${esc(t('Eaves'))}</span><b>${esc(reach)}</b></div>`,
@@ -1148,7 +1149,7 @@ export function outsideMode(ed: Editor): OutsideMode {
       );
       const eaves = el(`<div class="seg roof-seg"></div>`);
       for (const overhang of OVERHANGS) {
-        const label = overhang ? t('{0} cm', Math.round(overhang * 100)) : t('None');
+        const label = overhang ? fmtLen(overhang) : t('None');
         const button = el(
           `<button class="${Math.abs(settings.overhang - overhang) < 0.01 ? 'on' : ''}">${esc(label)}</button>`,
         );

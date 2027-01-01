@@ -1,4 +1,5 @@
 import {localWalls} from '../../core/buildings.ts';
+import {fmtLen} from '../units.ts';
 // The “Furniture” mode: the catalog in the panel, dragging onto the plan, snapping back-to-wall, rotation, sizes.
 import {modelLinks} from '../../core/model-links.ts';
 import {modelSettings} from '../model-settings.ts';
@@ -395,7 +396,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       v().dot(g.q, 2.5, pal.acc);
       const [X, Y] = v().S([(g.o[0] + g.q[0]) / 2, (g.o[1] + g.q[1]) / 2]);
       // dimLabel gives the label's box [x, y, w, h]
-      const r: LabelBox = dimLabel(v(), X, Y, t('{0} cm', Math.round(g.g * 100)));
+      const r: LabelBox = dimLabel(v(), X, Y, fmtLen(g.g));
       if (!live) {
         if (i === hoverGap) {
           ctx.strokeStyle = pal.dark ? '#fff' : '#0b0c10';

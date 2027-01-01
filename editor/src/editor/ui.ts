@@ -3,6 +3,7 @@ import {t, num} from '../i18n/i18n.ts';
 import {icon} from './icons.ts';
 import {keyboardInUse, menuKeys, focusMenuStart} from './keyboard.ts';
 import type {AskNumberOptions, AskOptions, AskTextOptions, BannerItem, Editor} from './editor-types.ts';
+import {parseLenTyped, fmtLen, units} from './units.ts';
 // Our own markup always has the ids the code asks for, so the element is typed as present; a missing one fails at its
 // first use, as it always did. Code that checks for a missing element (`$('x')?.…`) still works.
 export const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
@@ -133,10 +134,10 @@ export function find<ElementType extends Element = HTMLElement>(
 }
 
 // An input field right on the plan at point (x, y) relative to the canvas.
-// Length is entered in centimetres (a decimal comma is fine); ok for a field of type 'len' receives metres.
+// Length is entered in centimetres, or in feet and inches when the units setting says so (a decimal comma is
+// fine either way); ok for a field of type 'len' receives metres.
 export function parseLen(raw: unknown): number | null {
-  const v = parseFloat(String(raw).trim().replace(',', '.'));
-  return v > 0 ? v / 100 : null;
+  return parseLenTyped(String(raw));
 }
 export function ask(
   x: number,
@@ -618,4 +619,5 @@ export function section(
   parent.appendChild(d);
   return find(d, '.sec-body');
 }
-export const fmtArea = (a: number): string => num(Math.abs(a), 1) + t(' m²');
+export const fmtArea = (a: number): string =>
+  units() === 'ft' ? t('{0} ft²', num(Math.abs(a) * 10.76391, 1)) : num(Math.abs(a), 1) + t(' m²');

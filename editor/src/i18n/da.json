@@ -2988,5 +2988,12 @@
   "Plan saved": "Plan gemt",
   "No photos pending": "Ingen ventende billeder",
   "Previous plan": "Forrige plan",
-  "Floor photos": "Etagebilleder"
+  "Floor photos": "Etagebilleder",
+  "Units": "Enhed",
+  "Metres and centimetres": "Meter og centimeter",
+  "Feet and inches": "Fod og tommer",
+  "ft": "ft",
+  "{0} ft²": "{0} ft²",
+  "Aligned to the adjacent room: shifted {0}": "Justieret til nabohuset: forskudt {0}",
+  "{0}, feet (for example 12.5 or 12′6″)": "{0}, fod (for eksempel 12,5 eller 12′6″)"
 }

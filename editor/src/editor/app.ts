@@ -143,6 +143,7 @@ import {
 import type {ClipBox, CoachFit} from './wizard-clip-panel.ts';
 import {stepReadyToFinish, areaOnPlan, lampWaits} from './wizard-state.ts';
 import {LANGS, getLang} from '../i18n/i18n.ts';
+import {units as unitsSystem, setUnits} from './units.ts';
 import {readMode, saveMode, nextMode, isNight, tipWanted, onModeChange} from '../core/daynight.ts';
 import {controlPicture} from '../core/picture.ts';
 import type {PictureStart} from '../core/picture.ts';
@@ -2706,6 +2707,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     .querySelectorAll<HTMLElement>('#theme-seg [data-th]')
     // the theme buttons carry the themes
     .forEach(b => (b.onclick = () => ed.setTheme(b.dataset.th as NonNullable<UiState['theme']>)));
+  // Measure units: metric or feet & inches — like the language, the editor reloads so every field matches it.
+  document.querySelectorAll<HTMLElement>('#units-seg [data-u]').forEach(b => {
+    b.classList.toggle('on', b.dataset.u === unitsSystem());
+    b.onclick = () => {
+      setUnits(b.dataset.u as 'm' | 'ft');
+      reloadEditor();
+    };
+  });
   ed.applyTheme();
 
   // The left panel: each mode has its own “open / collapsed”. Until the user chooses — by meaning:

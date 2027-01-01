@@ -1,4 +1,5 @@
 import {localWalls, roomCeiling} from '../../core/buildings.ts';
+import {fmtLen, lenAsk, lenInput, lenUnitWord, parseLenTyped} from '../units.ts';
 // Windows and doors in the “Plan” mode. Placed by clicking a wall: its menu has “Door” and “Window” — the opening lands at the click point;
 // a garage's outside wall also has “Garage door” (D-148).
 // The selected opening moves along its wall and stretches by its edges (5 cm step, Shift — no step), never leaves the wall
@@ -391,7 +392,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
     const mid = (g.d0 + g.d1) / 2;
     for (const s of [0, g.L]) v().dot(at(g, s, mid), 5, '#fff', pal.acc, 2);
     const [X, Y] = v().S(at(g, g.L / 2, g.d1 + 16 / v().sc));
-    dimLabel(v(), X, Y, t('{0} cm', cm(g.L)));
+    dimLabel(v(), X, Y, fmtLen(g.L));
     // while dragging — distances to the wall corners
     if (drag?.moved) {
       const r = g.r;
@@ -410,7 +411,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
         if (x1 - x0 < 0.05) continue;
         const sm = (x0 + x1) / 2 - o.at.s0;
         const [gx, gy] = v().S(at(g, sm, g.d1 + 16 / v().sc));
-        dimLabel(v(), gx, gy, t('{0} cm', cm(x1 - x0)));
+        dimLabel(v(), gx, gy, fmtLen(x1 - x0));
       }
     }
   };
@@ -429,10 +430,10 @@ export function openingsTool(ed: Editor): OpeningsTool {
       `<div class="line"><b title="${t('Arrows move it: 1 cm, with Shift 10 cm')}">${door ? doorName : t('Window')}</b></div>`,
     );
     const lines = [line];
-    const w = el(`<button class="soft" title="${t('Enter width')}">${t('{0} cm', cm(g.L))}</button>`);
+    const w = el(`<button class="soft" title="${t('Enter width')}">${fmtLen(g.L)}</button>`);
     w.onclick = () => {
       const [X, Y] = v().S(at(g, g.L / 2, (g.d0 + g.d1) / 2));
-      ed.ask(X, Y, t('Width, cm'), cm(g.L), {
+      ed.ask(X, Y, lenAsk('Width, cm', 'Width'), lenInput(g.L), {
         type: 'len',
         ok: m => {
           setOpeningWidth(plan(), o, m);
@@ -538,7 +539,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
     }
     const num = (label: string, tip: string, val: number, set: (metres: number) => void): HTMLElement => {
       const lab = el(
-        `<label class="num" title="${tip}">${label}<input inputmode="decimal" value="${cm(val)}"><small>${t('cm')}</small></label>`,
+        `<label class="num" title="${tip}">${label}<input inputmode="decimal" value="${lenInput(val)}"><small>${lenUnitWord()}</small></label>`,
       );
       const inp = lab.querySelector('input')!; // in the markup above
       inp.onfocus = () => inp.select();
@@ -546,17 +547,18 @@ export function openingsTool(ed: Editor): OpeningsTool {
         e.stopPropagation();
         if (e.key === 'Enter') inp.blur();
         if (e.key === 'Escape') {
-          inp.value = String(cm(val));
+          inp.value = String(lenInput(val));
           inp.blur();
         }
       };
       inp.onchange = () => {
-        const v = parseFloat(inp.value.trim().replace(',', '.'));
-        if (!(v >= 0)) {
-          inp.value = String(cm(val));
+        const raw = inp.value.trim();
+        const v = /^0+(?:[.,]0+)?$/.test(raw) ? 0 : parseLenTyped(raw);
+        if (v === null) {
+          inp.value = String(lenInput(val));
           return;
         }
-        set(v / 100);
+        set(v);
         ed.commit();
       };
       return lab;

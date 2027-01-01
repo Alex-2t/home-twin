@@ -7,6 +7,7 @@
 // sign-in and the checkout open in a tab of their own, on our site as in Home Assistant. Closed, it keeps what was typed until
 // the model is asked for; a drawing goes on without it.
 import {t} from '../i18n/i18n.ts';
+import {fmtLen, parseLenTyped} from './units.ts';
 import {isBeingMade} from '../core/custom-models.ts';
 import {canShow, isLive, livePower} from '../core/live-places.ts';
 import {liveReading, valueText} from '../core/live-signal.ts';
@@ -98,13 +99,13 @@ let opened: {close(): void} | null = null;
 
 const isPicture = (file: File): boolean => file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name);
 
-/** A side typed in centimetres as metres; null: not a size a thing can have, undefined: not given. */
+/** A side typed in centimetres, or in feet when the units setting says so; null: not a size a thing can have, undefined: not given. */
 function metresOf(text: string): number | null | undefined {
-  const typed = text.trim().replace(',', '.');
+  const typed = text.trim();
   if (!typed) return undefined;
-  const centimetres = Number(typed);
-  if (!(centimetres >= LEAST_SIZE_CM && centimetres <= MOST_SIZE_CM)) return null;
-  return centimetres / 100;
+  const metres = parseLenTyped(typed);
+  if (metres === null || !(metres * 100 >= LEAST_SIZE_CM && metres * 100 <= MOST_SIZE_CM)) return null;
+  return metres;
 }
 
 /** What the model will show of the entity picked, in a line. */
@@ -624,7 +625,7 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
       const {w, d, h} = model.parts;
       const cm = (metres: number): number => Math.round(metres * 100);
       const nameField = el(
-        `<label class="cm-field"><span>${esc(t('Name'))}<small>${esc(t('{0} cm', `${cm(w)} × ${cm(d)} × ${cm(h)}`))}</small></span><input type="text" maxlength="${MOST_NAME_CHARS}" autocomplete="off"></label>`,
+        `<label class="cm-field"><span>${esc(t('Name'))}<small>${esc([fmtLen(w), fmtLen(d), fmtLen(h)].join(' × '))}</small></span><input type="text" maxlength="${MOST_NAME_CHARS}" autocomplete="off"></label>`,
       );
       const input = find<HTMLInputElement>(nameField, 'input');
       input.value = model.name;

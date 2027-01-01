@@ -3066,5 +3066,12 @@
   "Plan saved": "Plan zapisany",
   "No photos pending": "Brak oczekujących zdjęć",
   "Previous plan": "Poprzedni plan",
-  "Floor photos": "Zdjęcia pięter"
+  "Floor photos": "Zdjęcia pięter",
+  "Units": "Jednostki",
+  "Metres and centimetres": "Metry i centymetry",
+  "Feet and inches": "Stopy i cale",
+  "ft": "ft",
+  "{0} ft²": "{0} ft²",
+  "Aligned to the adjacent room: shifted {0}": "Wyrównano do sąsiedniego pomieszczenia: przesunięto {0}",
+  "{0}, feet (for example 12.5 or 12′6″)": "{0}, stopy (na przykład 12,5 lub 12′6″)"
 }

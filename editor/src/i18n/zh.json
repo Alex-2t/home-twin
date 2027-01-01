@@ -3066,5 +3066,12 @@
   "Plan saved": "平面图已保存",
   "No photos pending": "无待处理照片",
   "Previous plan": "上一个平面图",
-  "Floor photos": "楼层照片"
+  "Floor photos": "楼层照片",
+  "Units": "单位",
+  "Metres and centimetres": "米和厘米",
+  "Feet and inches": "英尺和英寸",
+  "ft": "ft",
+  "{0} ft²": "{0} ft²",
+  "Aligned to the adjacent room: shifted {0}": "已与相邻房间对齐：平移了 {0}",
+  "{0}, feet (for example 12.5 or 12′6″)": "{0}，英尺（例如 12.5 或 12′6″）"
 }

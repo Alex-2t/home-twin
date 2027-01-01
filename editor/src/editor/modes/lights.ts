@@ -1,4 +1,5 @@
 import {roomCeiling} from '../../core/buildings.ts';
+import {fmtLen} from '../units.ts';
 // The “Lights” mode: lamps from Home Assistant land on the plan. Which lamp it is — chandelier, pendant, spots, line, strip, wall light,
 // floor lamp — the user says with one click (the one guessed by name is highlighted); the default place comes from fixtures.ts,
 // then — drag on the plan. The “Lights” wizard step: room by room is highlighted and asked about its lamp without a place.
@@ -1049,7 +1050,7 @@ export function lightsMode(ed: Editor): LightsMode {
       ctx.setLineDash([]);
       v().dot(q, 2.5, pal.acc);
       const [X, Y] = v().S([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
-      dimLabel(v(), X, Y, t('{0} cm', Math.round(len * 100)));
+      dimLabel(v(), X, Y, fmtLen(len));
     }
   }
   m.draw = () => {
@@ -1127,7 +1128,7 @@ export function lightsMode(ed: Editor): LightsMode {
           const r = dn.runs[(drag!.strip as StripEnd).i];
           const q = shiftPoint(plan(), H, stripAt(K, r[(drag!.strip as StripEnd).end]));
           const [X, Y] = v().S(q);
-          dimLabel(v(), X, Y - 18, t('{0} m', num(r[1] - r[0], 2)));
+          dimLabel(v(), X, Y - 18, fmtLen(r[1] - r[0], 'm', 2));
         }
       }
     }

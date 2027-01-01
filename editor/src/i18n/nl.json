@@ -3066,5 +3066,12 @@
   "Plan saved": "Plan opgeslagen",
   "No photos pending": "Geen foto’s in de wachtrij",
   "Previous plan": "Vorig plan",
-  "Floor photos": "Verdiepingsfoto’s"
+  "Floor photos": "Verdiepingsfoto’s",
+  "Units": "Eenheden",
+  "Metres and centimetres": "Meter en centimeter",
+  "Feet and inches": "Voet en inch",
+  "ft": "ft",
+  "{0} ft²": "{0} ft²",
+  "Aligned to the adjacent room: shifted {0}": "Uitgelijnd op de aangrenzende kamer: verschoven {0}",
+  "{0}, feet (for example 12.5 or 12′6″)": "{0}, voet (bijvoorbeeld 12,5 of 12′6″)"
 }

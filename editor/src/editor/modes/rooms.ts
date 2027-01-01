@@ -1,6 +1,7 @@
 // The “Plan” mode: rooms. Selecting and dragging corners, walls and rooms; rectangle; “Split” — cutting a room with a line.
 // Wall: a click opens its menu (a window, a door, removing the wall; its length under “⋯”); a separate wall's thickness — only if enabled in the settings.
 import {t} from '../../i18n/i18n.ts';
+import {fmtLen, lenAsk, lenInput} from '../units.ts';
 import {axisCursor} from '../drag-gesture.ts';
 import {
   area,
@@ -1319,7 +1320,7 @@ export function roomsMode(ed: Editor): RoomsMode {
         if (r) {
           const a = r.polygon[d.i];
           const b = r.polygon[(d.i + 1) % r.polygon.length];
-          ed.ask(d.X, d.Y, t('Length, cm'), Math.round(len(a, b) * 100), {
+          ed.ask(d.X, d.Y, lenAsk('Length, cm', 'Length'), lenInput(len(a, b)), {
             type: 'len',
             ok: m => {
               resizeSide(r, d.i, m);
@@ -1742,13 +1743,19 @@ export function roomsMode(ed: Editor): RoomsMode {
       const pp = h.room.polygon;
       const a = pp[h.i];
       const b = pp[(h.i + 1) % pp.length];
-      ed.ask(e.offsetX, e.offsetY, t('Length, cm'), Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * 100), {
-        type: 'len',
-        ok: m => {
-          resizeSide(h.room, h.i, m);
-          ed.commit();
+      ed.ask(
+        e.offsetX,
+        e.offsetY,
+        lenAsk('Length, cm', 'Length'),
+        lenInput(Math.hypot(b[0] - a[0], b[1] - a[1])),
+        {
+          type: 'len',
+          ok: m => {
+            resizeSide(h.room, h.i, m);
+            ed.commit();
+          },
         },
-      });
+      );
     } else if (h.kind === 'room')
       ed.ask(e.offsetX, e.offsetY, t('Name'), h.room.name, {
         ok: val => {
@@ -1854,7 +1861,7 @@ export function roomsMode(ed: Editor): RoomsMode {
     const al = adj.filter(x => x.kind === 'align');
     if (al.length) {
       const cmx = Math.round(Math.max(...al.map(x => Math.abs(x.d))) * 100);
-      ed.banner(t('Aligned to the adjacent room: shifted {0} cm.', cmx), [
+      ed.banner(t('Aligned to the adjacent room: shifted {0}', fmtLen(cmx / 100)), [
         [
           t('Undo'),
           () => {
@@ -1915,11 +1922,11 @@ export function roomsMode(ed: Editor): RoomsMode {
     const Y = v().h / 2;
     const offered = typedOutlineSize(plan().docArea, {first});
     const centimetres = (metres: number): number => Math.round(metres * 100);
-    ed.ask(X, Y, t('Width, cm'), centimetres(offered.width), {
+    ed.ask(X, Y, lenAsk('Width, cm', 'Width'), lenInput(offered.width), {
       type: 'len',
       ok: width => {
         const depthOffered = typedOutlineSize(plan().docArea, {first, width}).depth;
-        ed.ask(X, Y, t('Depth, cm'), centimetres(depthOffered), {
+        ed.ask(X, Y, lenAsk('Depth, cm', 'Depth'), lenInput(depthOffered), {
           type: 'len',
           ok: depth => {
             const photo = ed.underlay.ready && ed.underlay.visible;
@@ -2050,7 +2057,7 @@ export function roomsMode(ed: Editor): RoomsMode {
           ? wallOf(hoverWall)
           : null;
     const wlabel = (w: SelectedWall): string =>
-      w.open ? t('No wall') : each() ? t('{0} cm', cm(w.t)) : t('{0} cm', cm(len(w.a, w.b)));
+      w.open ? t('No wall') : each() ? fmtLen(w.t) : fmtLen(len(w.a, w.b));
     if (H && !drag && (tool === 'select' || tool === 'split')) {
       ctx.fillStyle = pal.acc2;
       ctx.strokeStyle = 'transparent';
@@ -2473,12 +2480,12 @@ export function roomsMode(ed: Editor): RoomsMode {
       const whole = Math.abs(len(W.a, W.b) - len(W.ea, W.eb)) < 0.01;
       const L = whole
         ? el(
-            `<button class="soft ctx-ic" title="${t('Enter length')}">${icon('pencil', 13)}<span>${t('{0} cm', cm(len(W.a, W.b)))}</span></button>`,
+            `<button class="soft ctx-ic" title="${t('Enter length')}">${icon('pencil', 13)}<span>${fmtLen(len(W.a, W.b))}</span></button>`,
           )
-        : el(`<small title="${t('Segment length')}">${t('{0} cm', cm(len(W.a, W.b)))}</small>`);
+        : el(`<small title="${t('Segment length')}">${fmtLen(len(W.a, W.b))}</small>`);
       const askLength = (): void => {
         const [X, Y] = v().S([(W.a[0] + W.b[0]) / 2, (W.a[1] + W.b[1]) / 2]);
-        ed.ask(X, Y, t('Length, cm'), cm(len(W.a, W.b)), {
+        ed.ask(X, Y, lenAsk('Length, cm', 'Length'), lenInput(len(W.a, W.b)), {
           type: 'len',
           ok: m => {
             const w = selWall();
@@ -2571,13 +2578,7 @@ export function roomsMode(ed: Editor): RoomsMode {
       // “⋯”: what is rarely needed — the length, a railing instead of the wall, the thickness (when set to vary per wall)
       const rare: PopoverItem[] = [];
       if (whole)
-        rare.push([
-          'pencil',
-          t('Length: {0}', t('{0} cm', cm(len(W.a, W.b)))),
-          askLength,
-          '',
-          t('Enter length'),
-        ]);
+        rare.push(['pencil', t('Length: {0}', fmtLen(len(W.a, W.b))), askLength, '', t('Enter length')]);
       if (!W.interior && !W.rail)
         rare.push([
           'wall',
