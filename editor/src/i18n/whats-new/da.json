@@ -1,4 +1,8 @@
 {
+ "0.12.0": [
+  "Åbn „Lag“ i „Forhåndsvisning“ for at sammenligne temperatur, luftfugtighed og CO₂ i rummene. Vælg Oliven eller Terrakotta til køkkenfronter. I 3D kan du se ramper fra planfilen. Ekstra blokke under fritliggende bygninger og ved delvise kældre er væk.",
+  "Genstart Home Assistant efter opdateringen. Når du åbner en gyldig plan, forsvinder den tidligere filfejl. Planen beholder dine etage-id’er, og billederne følger hus og etage. Tryk på gemmestatus for at se, om planen og hvert etagebillede er gemt."
+ ],
  "0.11.0": [
   "Vælg en bygning i Omgivelser for at ændre tag, facadefarve eller væghøjde på øverste etage. Tilknyt modeller på planen under Enheder. Tryk på en markør på dashboardet for at se status, f.eks. på husets batteri.",
   "Parkér den nye pickup eller den opdaterede sedan eller SUV i garagen eller indkørslen. Eksisterende biler beholder farve og størrelse. Tilknyt batterisensor og ladekontakt for at se ladeniveauet og styre opladningen på dashboardet. En tracker kan skjule bilen, når den er ude."

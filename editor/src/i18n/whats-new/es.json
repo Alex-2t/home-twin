@@ -1,4 +1,8 @@
 {
+ "0.12.0": [
+  "En «Vista previa», abre «Capas» para comparar la temperatura, la humedad y el CO₂ por habitación. Elige Oliva o Terracota para los frentes de cocina. La vista 3D muestra las rampas del archivo del plano. Se eliminaron los bloques de más bajo edificios aislados y junto a sótanos parciales.",
+  "Reinicia Home Assistant tras actualizar. Al abrir un plano válido desaparece el error del archivo anterior. Se conservan los ID de planta personalizados y cada foto sigue vinculada a su casa y planta. Toca el estado de guardado para comprobar el plano y cada foto por separado."
+ ],
  "0.11.0": [
   "En «Entorno», selecciona un edificio para cambiar el tejado, el color de la fachada o la altura de las paredes de la última planta. Vincula modelos del plano en «Dispositivos». Toca un marcador en el panel para ver el estado de un equipo, como la batería doméstica.",
   "Aparca el turismo o SUV renovados o la nueva camioneta en el garaje o la entrada. Los coches del plano conservan color y tamaño. Conecta el sensor de batería y el interruptor para ver y controlar la carga desde el panel. Un localizador puede ocultar el coche cuando está fuera."

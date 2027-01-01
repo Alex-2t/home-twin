@@ -1,4 +1,8 @@
 {
+ "0.12.0": [
+  "Öffne in der „Vorschau“ die „Ebenen“ und vergleiche Temperatur, Luftfeuchtigkeit und CO₂ je Raum. Für Küchenfronten gibt es Oliv und Terrakotta. In 3D siehst du Rampen aus der Plandatei. Überflüssige Blöcke unter freistehenden Gebäuden und neben Teilkellern entfallen.",
+  "Starte Home Assistant nach dem Update neu. Sobald du einen gültigen Plan öffnest, verschwindet der vorige Dateifehler. Eigene Etagen-IDs bleiben erhalten, Fotos bleiben Haus und Etage zugeordnet. Tippe auf den Speicherstatus, um Plan und Etagenfotos einzeln zu prüfen."
+ ],
  "0.11.0": [
   "Wähle unter „Umgebung“ ein Gebäude, um Dach, Fassadenfarbe und Wandhöhe im obersten Stockwerk einzustellen. Verknüpfe Modelle im Plan unter „Geräte“. Tippe im Dashboard auf eine Markierung, um etwa den Status des Heimspeichers zu sehen.",
   "Stelle die überarbeitete Limousine, den neuen Pickup oder das überarbeitete SUV in die Garage oder auf die Einfahrt. Vorhandene Autos behalten Farbe und Größe. Mit Akkusensor und Ladeschalter siehst und steuerst du das Laden im Dashboard. Ein Tracker kann das Auto unterwegs ausblenden."

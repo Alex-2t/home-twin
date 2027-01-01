@@ -16,12 +16,22 @@ the key to the answer is kept there. You can also open an
 
 ## The plan is not saved
 
-The top right says **Saved** while your plan is safe. When it says **Not saved**, point at it to see why:
+In Home Assistant, click or tap the status at the top right to
+[check the plan and each floor photo](versions.md#check-the-plan-and-floor-photos).
 
-- **No connection to Home Assistant. Your changes are kept in this browser and will be sent when it is back.** Keep
-  working in the same browser; the changes go to Home Assistant once it answers again.
-- **Could not save the plan in this browser. Download the plan file.** On twin.sync.md the browser refused to store the
-  plan. Open the menu behind the house button and click **Save to file**.
+- **Offline** means the editor lost its connection. The details show **No connection**. Keep the editor open in the
+  same browser while you reconnect. Check for **Saved** before closing it.
+- **Saved on this device** means a local copy of the plan is waiting to sync. If Home Assistant already confirmed
+  the plan, the house menu can still say **Plan saved** while you are offline.
+- **Photo issue** takes priority over **Offline**. Check **Floor photos** to find the affected floor and see what went
+  wrong. The plan itself may already be saved.
+- **Not saved** takes priority over both warnings. Check for a conflict with another window, a newer version of
+  Home Twin or a plan that Home Assistant refused to save.
+
+On twin.sync.md, point at **Not saved** to see why. If the browser cannot store the plan, the tooltip reads
+**Could not save the plan in this browser. Download the plan file.** You may also see this message in the save
+details in Home Assistant. In either case, open the house menu and choose **Save to file**. Keep a separate copy
+of each photo. The plan file does not include them.
 
 **The plan was changed in another window.** The plan in Home Assistant was saved from another browser, tab or person
 while you worked. **Load from HA** opens that plan and drops what you changed here; **Keep mine** saves yours over it.

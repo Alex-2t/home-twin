@@ -1,4 +1,8 @@
 {
+ "0.12.0": [
+  "Open ‘Lagen’ in ‘Voorbeeld’ om temperatuur, luchtvochtigheid en CO₂ per kamer te vergelijken. Kies Olijf of Terracotta voor keukenfronten. In 3D zie je hellingbanen uit het plattegrondbestand. Overbodige blokken onder vrijstaande gebouwen en naast gedeeltelijke kelders zijn weg.",
+  "Herstart Home Assistant na de update. Zodra je een geldige plattegrond opent, verdwijnt de vorige bestandsfout. Eigen verdiepings-ID’s blijven behouden. Foto’s blijven bij hun huis en verdieping. Tik op de opslagstatus om de plattegrond en elke foto apart te controleren."
+ ],
  "0.11.0": [
   "Kies in ‘Omgeving’ een gebouw om het dak, de gevelkleur of de muurhoogte op de bovenste verdieping te wijzigen. Koppel modellen op de plattegrond via ‘Apparaten’. Tik op een markering op het dashboard om bijvoorbeeld de status van de thuisbatterij te zien.",
   "Parkeer de vernieuwde personenauto of SUV of de nieuwe pick-up in de garage of op de oprit. Bestaande auto’s behouden hun kleur en afmetingen. Koppel de batterijsensor en laadschakelaar om het laden te volgen en te regelen op het dashboard. Een tracker kan de auto onderweg verbergen."
