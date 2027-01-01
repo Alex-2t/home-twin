@@ -1,5 +1,5 @@
 import {roomCeiling} from '../../core/buildings.ts';
-import {fmtLen} from '../units.ts';
+import {fmtLen, lenInput, lenUnitWord} from '../units.ts';
 // The “Lights” mode: lamps from Home Assistant land on the plan. Which lamp it is — chandelier, pendant, spots, line, strip, wall light,
 // floor lamp — the user says with one click (the one guessed by name is highlighted); the default place comes from fixtures.ts,
 // then — drag on the plan. The “Lights” wizard step: room by room is highlighted and asked about its lamp without a place.
@@ -1642,9 +1642,9 @@ export function lightsMode(ed: Editor): LightsMode {
     else if (f === 'wall') {
       // wall light — how many and at what height from the floor (in cm); placeForm sets it, a light from another's file may
       // have none: the usual one then
-      const heightInCm = (): string => String(Math.round((L.h ?? HEIGHTS.wall) * 100));
+      const heightInCm = (): string => lenInput(L.h ?? HEIGHTS.wall);
       const hi = el(
-        `<label class="num" title="${t('Height above floor')}">${t('Height')}<input inputmode="decimal" value="${heightInCm()}"><small>${t('cm')}</small></label>`,
+        `<label class="num" title="${t('Height above floor')}">${t('Height')}<input inputmode="decimal" value="${heightInCm()}"><small>${lenUnitWord()}</small></label>`,
       );
       const inp = hi.querySelector('input')!; // in the markup above
       inp.onfocus = () => inp.select(); // a click selects the number, typing replaces it right away

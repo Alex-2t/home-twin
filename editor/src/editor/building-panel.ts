@@ -12,6 +12,16 @@ import {levelName} from './storeys-ui.ts';
 
 const FACADE_COLOURS = ['#ece8e0', '#ddc6ab', '#bc8267', '#9fa58b', '#8599aa', '#515c66', '#363b40'];
 
+// The thickness presets the Setup menu offers (metres, as the plan keeps them).
+export const OUTER_THICKS = [0.25, 0.3, 0.38, 0.4, 0.51, 0.64];
+export const INNER_THICKS = [0.1, 0.12, 0.15];
+
+/** The wall-thickness list, in the units the editor shows (the option values stay metres). */
+export function fillThicknessList(select: HTMLSelectElement, list: number[]): void {
+  select.innerHTML = '';
+  for (const metres of list) select.append(new Option(fmtLen(metres, 'cm'), String(metres)));
+}
+
 export function fillCeilingList(select: HTMLSelectElement, now: number): void {
   const choices = [2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3, 3.2, 3.5, 4];
   const heights = [...new Set([...choices, now])].sort((a, b) => a - b);

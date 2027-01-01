@@ -1,5 +1,5 @@
 import {BuildingScope, buildingBounds} from './building-scope.ts';
-import {fillCeilingList} from './building-panel.ts';
+import {fillCeilingList, fillThicknessList, OUTER_THICKS, INNER_THICKS} from './building-panel.ts';
 import {siteRoof, roomHeights} from '../core/buildings.ts';
 import {yardLevel, gatePosition, yardItems} from '../core/yard.ts';
 import type {Item3d} from '../core/furniture3d.ts';
@@ -3884,6 +3884,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   ed.syncSettings = () => {
     const d = wallDefaults(ed.plan);
     // the thickness lists, the ceiling height and the per-wall checkbox
+    fillThicknessList($('wall-outer') as HTMLSelectElement, OUTER_THICKS);
+    fillThicknessList($('wall-inner') as HTMLSelectElement, INNER_THICKS);
     near($('wall-outer') as HTMLSelectElement, d.outer);
     near($('wall-inner') as HTMLSelectElement, d.inner);
     fillCeilingList($('wall-height') as HTMLSelectElement, ceilingOf(ed.plan));

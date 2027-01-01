@@ -1,7 +1,16 @@
 // The “Plan” mode: rooms. Selecting and dragging corners, walls and rooms; rectangle; “Split” — cutting a room with a line.
 // Wall: a click opens its menu (a window, a door, removing the wall; its length under “⋯”); a separate wall's thickness — only if enabled in the settings.
 import {t} from '../../i18n/i18n.ts';
-import {fmtLen, lenAsk, lenInput} from '../units.ts';
+import {
+  cmToShown,
+  fmtLen,
+  lenAsk,
+  lenInput,
+  lenInputType,
+  lenStep,
+  lenUnitWord,
+  parseLenTyped,
+} from '../units.ts';
 import {axisCursor} from '../drag-gesture.ts';
 import {
   area,
@@ -2627,7 +2636,7 @@ export function roomsMode(ed: Editor): RoomsMode {
       if (each() && !W.open) {
         if (thickMore) {
           const ml = el(
-            `<div class="line more"><label>${t('Thickness')}<input type="number" step="1" min="${W.interior ? 10 : 8}" max="${W.interior ? 54 : 100}" value="${cm(W.t)}"></label><small>${t('cm')}</small></div>`,
+            `<div class="line more"><label>${t('Thickness')}<input type="${lenInputType()}" step="${lenStep(1)}" min="${cmToShown(W.interior ? 10 : 8)}" max="${cmToShown(W.interior ? 54 : 100)}" value="${lenInput(W.t)}"></label><small>${lenUnitWord()}</small></div>`,
           );
           const x = ml.querySelector('input')!; // in the markup above
           x.onkeydown = e => {
@@ -2637,7 +2646,7 @@ export function roomsMode(ed: Editor): RoomsMode {
           x.onchange = () => {
             const w = selWall();
             if (w) {
-              setWallThickness(plan(), w, (+x.value || 0) / 100);
+              setWallThickness(plan(), w, parseLenTyped(x.value) ?? 0);
               ed.commit();
             }
           };

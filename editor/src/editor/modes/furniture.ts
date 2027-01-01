@@ -1,5 +1,5 @@
 import {localWalls} from '../../core/buildings.ts';
-import {fmtLen} from '../units.ts';
+import {fmtLen, lenInput, lenInputType, lenStep, lenUnitWord, parseLenTyped} from '../units.ts';
 // The “Furniture” mode: the catalog in the panel, dragging onto the plan, snapping back-to-wall, rotation, sizes.
 import {modelLinks} from '../../core/model-links.ts';
 import {modelSettings} from '../model-settings.ts';
@@ -1945,13 +1945,15 @@ export function furnitureMode(ed: Editor): FurnitureMode {
           ['d', t('D'), 1],
           ['h', t('H'), 2],
         ] as const) {
-          const lab = el(`<label>${l}<input type="number" step="5" value="${cm(f[k])}"></label>`);
+          const lab = el(
+            `<label>${l}<input type="${lenInputType()}" step="${lenStep(5)}" value="${lenInput(f[k])}"></label>`,
+          );
           const x = lab.querySelector('input')!; // in the markup above
           x.onkeydown = e => e.stopPropagation();
           x.onchange = () => {
             // the height: up to the model's limit, and a floor-to-ceiling one up to the plan's own ceiling (heightLimit)
             const most = i === 2 ? heightLimit(c, localWalls(plan(), roomOf(f)?.id)) : c.max[i];
-            const val = +Math.max(c.min[i], Math.min(most, (+x.value || 0) / 100)).toFixed(3);
+            const val = +Math.max(c.min[i], Math.min(most, parseLenTyped(x.value) ?? 0)).toFixed(3);
             // for a built-in cabinet the width is the length along the walls: the end goes further along the outline (and around the corner)
             if (isRun(f) && k === 'w') {
               const g: RunGeo | null = runGeo(plan(), f);
@@ -1968,14 +1970,14 @@ export function furnitureMode(ed: Editor): FurnitureMode {
         }
         if ('lift' in c) {
           const lab = el(
-            `<label title="${t('Bottom edge above floor')}">${t('Above floor')}<input type="number" step="5" value="${cm(zOf(f))}"></label>`,
+            `<label title="${t('Bottom edge above floor')}">${t('Above floor')}<input type="${lenInputType()}" step="${lenStep(5)}" value="${lenInput(zOf(f))}"></label>`,
           );
           const x = lab.querySelector('input')!; // in the markup above
           x.onkeydown = e => e.stopPropagation();
           x.onchange = () => {
             const z = +Math.max(
               0,
-              Math.min(ceilingOf(localWalls(plan(), roomOf(f)?.id)) - f.h, (+x.value || 0) / 100),
+              Math.min(ceilingOf(localWalls(plan(), roomOf(f)?.id)) - f.h, parseLenTyped(x.value) ?? 0),
             ).toFixed(3);
             // 'lift' in c (above)
             if (Math.abs(z - c.lift!) < 0.001) delete f.z;
@@ -1984,10 +1986,10 @@ export function furnitureMode(ed: Editor): FurnitureMode {
           };
           ml.appendChild(lab);
         }
-        ml.appendChild(el(`<small>${t('cm')}</small>`));
+        ml.appendChild(el(`<small>${lenUnitWord()}</small>`));
         lines.push(ml);
       }
-    } else line.append(el(`<small>${t('{0}×{1} cm', cm(f.w), cm(f.d))}</small>`));
+    } else line.append(el(`<small>${fmtLen(f.w)} × ${fmtLen(f.d)}</small>`));
     // a piece Home Assistant knows of: what a press on its device does
     const entity = entityOfItem(plan(), f);
     if (entity) line.append(pressGear(ed, {room: roomAt(plan(), [f.x, f.y])?.id ?? null, device: entity}));
