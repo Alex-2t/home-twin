@@ -1,5 +1,5 @@
 import {roomCeiling} from '../../core/buildings.ts';
-import {fmtLen, lenInput, lenUnitWord} from '../units.ts';
+import {fmtLen, lenInput, lenUnitWord, nudgeWords} from '../units.ts';
 // The “Lights” mode: lamps from Home Assistant land on the plan. Which lamp it is — chandelier, pendant, spots, line, strip, wall light,
 // floor lamp — the user says with one click (the one guessed by name is highlighted); the default place comes from fixtures.ts,
 // then — drag on the plan. The “Lights” wizard step: room by room is highlighted and asked about its lamp without a place.
@@ -1511,7 +1511,7 @@ export function lightsMode(ed: Editor): LightsMode {
     // the card is about this one light, its room under its name; another light is picked in the list on the left (the owner:
     // the card's own list of the room's lights was a second place to pick and to delete in)
     const line = el(
-      `<div class="line lamp-head"><span class="lamp-title"><b${formFor(L) === 'strip' ? '' : ` title="${t('Arrows move it: 1 cm, with Shift 10 cm')}"`}>${esc(L.name)}</b>${cell && wizOn() ? `<small>${esc(roomName(cell, L))}</small>` : ''}</span></div>`,
+      `<div class="line lamp-head"><span class="lamp-title"><b${formFor(L) === 'strip' ? '' : ` title="${t('Arrows move it: {0}, with Shift {1}', ...nudgeWords())}"`}>${esc(L.name)}</b>${cell && wizOn() ? `<small>${esc(roomName(cell, L))}</small>` : ''}</span></div>`,
     );
     line.append(...flashBtn(L));
     if (hl) {

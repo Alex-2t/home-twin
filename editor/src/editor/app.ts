@@ -1,5 +1,5 @@
 import {BuildingScope, buildingBounds} from './building-scope.ts';
-import {fillCeilingList, fillThicknessList, OUTER_THICKS, INNER_THICKS} from './building-panel.ts';
+import {fillCeilingList, fillThicknessList, outerThicks, innerThicks} from './building-panel.ts';
 import {siteRoof, roomHeights} from '../core/buildings.ts';
 import {yardLevel, gatePosition, yardItems} from '../core/yard.ts';
 import type {Item3d} from '../core/furniture3d.ts';
@@ -143,7 +143,7 @@ import {
 import type {ClipBox, CoachFit} from './wizard-clip-panel.ts';
 import {stepReadyToFinish, areaOnPlan, lampWaits} from './wizard-state.ts';
 import {LANGS, getLang} from '../i18n/i18n.ts';
-import {units as unitsSystem, setUnits} from './units.ts';
+import {nudgeWords, units as unitsSystem, setUnits} from './units.ts';
 import {readMode, saveMode, nextMode, isNight, tipWanted, onModeChange} from '../core/daynight.ts';
 import {controlPicture} from '../core/picture.ts';
 import type {PictureStart} from '../core/picture.ts';
@@ -3884,8 +3884,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   ed.syncSettings = () => {
     const d = wallDefaults(ed.plan);
     // the thickness lists, the ceiling height and the per-wall checkbox
-    fillThicknessList($('wall-outer') as HTMLSelectElement, OUTER_THICKS);
-    fillThicknessList($('wall-inner') as HTMLSelectElement, INNER_THICKS);
+    fillThicknessList($('wall-outer') as HTMLSelectElement, outerThicks());
+    fillThicknessList($('wall-inner') as HTMLSelectElement, innerThicks());
     near($('wall-outer') as HTMLSelectElement, d.outer);
     near($('wall-inner') as HTMLSelectElement, d.inner);
     fillCeilingList($('wall-height') as HTMLSelectElement, ceilingOf(ed.plan));
@@ -3896,6 +3896,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ($('wall-each') as HTMLInputElement).checked = !!ui.wallEach;
     // the grid: metric snaps at 5 cm, imperial at 1 inch — the label says what it actually does
     $('grid-label').textContent = t('Snap to {0} grid', unitsSystem() === 'ft' ? '1 in' : '5 cm');
+    // the shortcut list says what the arrows do now
+    $('key-nudge').textContent = t('move the selected thing {0} (Shift: {1})', ...nudgeWords());
   };
   // Per-wall thickness is off: two shared thicknesses are enough 99% of the time. When on, it shows the thickness in the wall menu and a handle.
   // This is a user setting (not a plan one): thicknesses from the plan (for example, from an AI draft) are always visible in 3D.

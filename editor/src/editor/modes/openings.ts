@@ -1,5 +1,5 @@
 import {localWalls, roomCeiling} from '../../core/buildings.ts';
-import {fmtLen, lenAsk, lenInput, lenUnitWord, parseLenTyped} from '../units.ts';
+import {fmtLen, lenAsk, lenInput, lenUnitWord, nudgeWords, parseLenTyped} from '../units.ts';
 // Windows and doors in the “Plan” mode. Placed by clicking a wall: its menu has “Door” and “Window” — the opening lands at the click point;
 // a garage's outside wall also has “Garage door” (D-148).
 // The selected opening moves along its wall and stretches by its edges (5 cm step, Shift — no step), never leaves the wall
@@ -427,7 +427,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
     const leaf = door && o.leaf !== false;
     const doorName = garage ? t('Garage door') : o.glass ? t('Glass door') : leaf ? t('Door') : t('Opening');
     const line = el(
-      `<div class="line"><b title="${t('Arrows move it: 1 cm, with Shift 10 cm')}">${door ? doorName : t('Window')}</b></div>`,
+      `<div class="line"><b title="${t('Arrows move it: {0}, with Shift {1}', ...nudgeWords())}">${door ? doorName : t('Window')}</b></div>`,
     );
     const lines = [line];
     const w = el(`<button class="soft" title="${t('Enter width')}">${fmtLen(g.L)}</button>`);

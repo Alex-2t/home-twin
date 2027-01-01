@@ -4,6 +4,7 @@
 // too: a lamp's body stays inside its room, a wall light on its wall, a reading on its room's outline, a window or a door on
 // its wall between its neighbours. The arrows never move the camera. A burst of presses on one thing is one undo step.
 import {segDist} from '../core/geometry.ts';
+import {nudgeLength} from './units.ts';
 import type {Outline, Point, Vector} from '../core/types.ts';
 
 /** One press, metres. */
@@ -57,7 +58,7 @@ export const PLAN_AXES: ScreenAxes = {right: [1, 0], up: [0, 1]};
 export function nudgeStep(press: ArrowPress, axes: ScreenAxes = PLAN_AXES): Vector | null {
   const arrow = arrowOf(press.key);
   if (!arrow || press.metaKey || press.ctrlKey || press.altKey) return null;
-  const length = press.shiftKey ? NUDGE_SHIFT_METRES : NUDGE_METRES;
+  const length = nudgeLength(press.shiftKey);
   // the screen's down is minus up
   const x = axes.right[0] * arrow[0] - axes.up[0] * arrow[1];
   const y = axes.right[1] * arrow[0] - axes.up[1] * arrow[1];

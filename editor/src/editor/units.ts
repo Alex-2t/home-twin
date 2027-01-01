@@ -113,3 +113,10 @@ export const cmToShown = (centimetres: number): number =>
   system === 'ft' ? centimetres / 100 / FOOT : centimetres;
 
 setGridStep(gridStep());
+
+/** The arrow-key step: metric 1 cm, imperial 1 inch; Shift 10 cm / 1 ft. */
+export const nudgeLength = (shift: boolean): number =>
+  system === 'ft' ? (shift ? FOOT : INCH) : shift ? 0.1 : 0.01;
+
+/** The words for the arrow hints: what the keys actually do now. */
+export const nudgeWords = (): [string, string] => (system === 'ft' ? ['1 in', '1 ft'] : ['1 cm', '10 cm']);

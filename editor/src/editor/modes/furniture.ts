@@ -1,5 +1,14 @@
 import {localWalls} from '../../core/buildings.ts';
-import {fmtLen, lenInput, lenInputType, lenStep, lenUnitWord, parseLenTyped, units} from '../units.ts';
+import {
+  fmtLen,
+  lenInput,
+  lenInputType,
+  lenStep,
+  lenUnitWord,
+  nudgeWords,
+  parseLenTyped,
+  units,
+} from '../units.ts';
 // The “Furniture” mode: the catalog in the panel, dragging onto the plan, snapping back-to-wall, rotation, sizes.
 import {modelLinks} from '../../core/model-links.ts';
 import {modelSettings} from '../model-settings.ts';
@@ -1721,7 +1730,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     const c = modelOf(f);
     const cm = (x: number): number => Math.round(x * 100);
     // the arrows' key is in the name's tooltip (D-022); a built-in run follows its walls and is not nudged
-    const nudgeTip = isRun(f) ? '' : ` title="${t('Arrows move it: 1 cm, with Shift 10 cm')}"`;
+    const nudgeTip = isRun(f) ? '' : ` title="${t('Arrows move it: {0}, with Shift {1}', ...nudgeWords())}"`;
     const line = el(`<div class="line"><b${nudgeTip}>${esc(c.name)}</b></div>`);
     // a custom item and one from parts (the AI build) have their own name instead of the catalog one
     if (named(c)) {
