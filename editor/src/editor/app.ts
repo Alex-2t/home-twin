@@ -3894,6 +3894,10 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ? t('For this floor: ceiling lights, curtains and tall cabinets follow it')
       : t('For the whole home: ceiling lights, curtains and tall cabinets follow it');
     ($('wall-each') as HTMLInputElement).checked = !!ui.wallEach;
+    // the Units segment mirrors the real units: the wizard's own switch can change them without a reload
+    document
+      .querySelectorAll<HTMLElement>('#units-seg [data-u]')
+      .forEach(b => b.classList.toggle('on', b.dataset.u === unitsSystem()));
     // the grid: metric snaps at 5 cm, imperial at 1 inch — the label says what it actually does
     $('grid-label').textContent = t('Snap to {0} grid', unitsSystem() === 'ft' ? '1 in' : '5 cm');
     // the shortcut list says what the arrows do now
