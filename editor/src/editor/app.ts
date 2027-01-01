@@ -3894,6 +3894,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       ? t('For this floor: ceiling lights, curtains and tall cabinets follow it')
       : t('For the whole home: ceiling lights, curtains and tall cabinets follow it');
     ($('wall-each') as HTMLInputElement).checked = !!ui.wallEach;
+    // the grid: metric snaps at 5 cm, imperial at 1 inch — the label says what it actually does
+    $('grid-label').textContent = t('Snap to {0} grid', unitsSystem() === 'ft' ? '1 in' : '5 cm');
   };
   // Per-wall thickness is off: two shared thicknesses are enough 99% of the time. When on, it shows the thickness in the wall menu and a handle.
   // This is a user setting (not a plan one): thicknesses from the plan (for example, from an AI draft) are always visible in 3D.

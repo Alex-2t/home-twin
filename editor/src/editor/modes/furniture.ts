@@ -27,7 +27,7 @@ import {
 import {takesHandle} from '../../core/furn-handles.ts';
 import {drawThumbnails} from '../../core/furniture3d.ts';
 import {isHex, cssHex, shadeHex, snapColor} from '../../core/color.ts';
-import {GRID, axes, corners, localXY, snapToWall, inFoot, stackOf} from '../../core/layout.ts';
+import {snapToGrid, axes, corners, localXY, snapToWall, inFoot, stackOf} from '../../core/layout.ts';
 import {WALL, ceilingOf, pointIn} from '../../core/geometry.ts';
 import {fitNewItem, heightLimit} from '../../core/ceiling.ts';
 import {
@@ -525,7 +525,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       const c = modelOf(f);
       const o = drag.orig;
       const [ax, fz] = axes(o);
-      const q = (x: number): number => (free ? x : Math.round(x / GRID) * GRID);
+      const q = (x: number): number => (free ? x : snapToGrid(x));
       // the width grows from the opposite end (for a mirrored L-shaped one the handle is on the left, it grows to the left)
       if (drag.handle === 'w') {
         const k = handlesOf(o).w[2];
@@ -753,7 +753,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       const h = dr.dh!; // the depth handle was pressed: the run has its handles
       const c = modelOf(f);
       const x = p[0] * h.n[0] + p[1] * h.n[1] - h.ref;
-      f.d = +Math.max(c.min[1], Math.min(c.max[1], free ? x : Math.round(x / GRID) * GRID)).toFixed(3);
+      f.d = +Math.max(c.min[1], Math.min(c.max[1], free ? x : snapToGrid(x))).toFixed(3);
       syncRun(plan(), f);
       return;
     }

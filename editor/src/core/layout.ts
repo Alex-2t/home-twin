@@ -44,10 +44,16 @@ import type {
   ZoneParts,
 } from './types.ts';
 
-export const GRID = 0.05;
+export const GRID_METRIC = 0.05;
 // An item's catalog entry (catalog.ts byId).
 const entryOf = (f: FurnitureItem): CatalogEntry | undefined => byId(f.model);
-const grid = (v: number): number => Math.round(v / GRID) * GRID;
+// The step things snap to while drawing: metric 5 cm, imperial 1 inch — units.ts sets it from the setting.
+let gridStep = GRID_METRIC;
+export function setGridStep(next: number): void {
+  gridStep = next;
+}
+export const snapToGrid = (v: number): number => Math.round(v / gridStep) * gridStep;
+const grid = snapToGrid;
 
 // ---------- furniture ----------
 // An item's axes on the plan: ax runs along its width, fz is where its front faces (0° is south).

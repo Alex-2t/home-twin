@@ -6,7 +6,7 @@ import {fmtLen, lenInput, lenUnitWord} from '../units.ts';
 import {mountedInGarden} from '../../core/garden-lights.ts';
 import {t, num} from '../../i18n/i18n.ts';
 import {area, dist2, segDist, pointIn, WALL} from '../../core/geometry.ts';
-import {GRID, setRoomArea, snapLightPoint, stripOnWall} from '../../core/layout.ts';
+import {snapToGrid, setRoomArea, snapLightPoint, stripOnWall} from '../../core/layout.ts';
 import {roomAt, roomById, zoneParts} from '../../core/plan.ts';
 import {
   FORMS,
@@ -752,7 +752,7 @@ export function lightsMode(ed: Editor): LightsMode {
       if (drag.end != null) {
         const o = seg[1 - drag.end];
         const r = roomAt(plan(), o) || roomById(plan(), L.room);
-        let q: Point = free ? p : [Math.round(p[0] / GRID) * GRID, Math.round(p[1] / GRID) * GRID];
+        let q: Point = free ? p : [snapToGrid(p[0]), snapToGrid(p[1])];
         if (!free) {
           const tol = v().tol();
           if (Math.abs(q[0] - o[0]) < tol) q = [o[0], q[1]];
@@ -764,8 +764,8 @@ export function lightsMode(ed: Editor): LightsMode {
         let dx = p[0] - drag.start[0];
         let dy = p[1] - drag.start[1];
         if (!free) {
-          dx = Math.round(dx / GRID) * GRID;
-          dy = Math.round(dy / GRID) * GRID;
+          dx = snapToGrid(dx);
+          dy = snapToGrid(dy);
         }
         const [a, b] = drag.orig[drag.i].map((q): Point => [
           +(q[0] + dx).toFixed(3),

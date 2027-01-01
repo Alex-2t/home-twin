@@ -1,6 +1,7 @@
 // Measure units: metric (metres and centimetres), or feet and inches.
 // The plan keeps metres everywhere; this module only formats what is shown and reads what is typed.
 import {t, num} from '../i18n/i18n.ts';
+import {GRID_METRIC, setGridStep} from '../core/layout.ts';
 
 const KEY = 'home-twin-editor:units';
 
@@ -24,10 +25,16 @@ export function setUnits(next: UnitSystem): void {
   } catch {
     // nowhere to remember it: the change stands for this page
   }
+  setGridStep(gridStep());
 }
 
 export const FOOT = 0.3048;
 export const SQUARE_FOOT = FOOT * FOOT;
+
+export const INCH = FOOT / 12;
+
+/** The step drawings snap to: metric 5 cm, imperial 1 inch (walls come out on whole inches). */
+export const gridStep = (): number => (system === 'ft' ? INCH : GRID_METRIC);
 
 /** Feet and inches, rounded to the nearest inch: 3.66 m → 12 ft 6 in; under a foot, inches alone. */
 function feetInches(metres: number): string {
@@ -104,3 +111,5 @@ export const lenStep = (metricStep: number): string => (system === 'ft' ? 'any' 
 /** A field's bound, given in centimetres, in the unit the field shows. */
 export const cmToShown = (centimetres: number): number =>
   system === 'ft' ? centimetres / 100 / FOOT : centimetres;
+
+setGridStep(gridStep());

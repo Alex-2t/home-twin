@@ -57,7 +57,7 @@ import {
 import {patternBlock} from '../finish-pattern.ts';
 import {askedCell, cellArea, cellSkip, inReadingOrder, SMALL_ROOM_M2, walkedCells} from '../link-cells.ts';
 import type {RoomCell} from '../link-cells.ts';
-import {GRID, inFoot} from '../../core/layout.ts';
+import {snapToGrid, inFoot} from '../../core/layout.ts';
 import {isStairs} from '../../core/catalog.ts';
 import {
   addRoom,
@@ -1042,11 +1042,11 @@ export function roomsMode(ed: Editor): RoomsMode {
     if (gx) {
       x = gx[0];
       ed.guides.push({x});
-    } else if (ed.grid) x = Math.round(x / GRID) * GRID;
+    } else if (ed.grid) x = snapToGrid(x);
     if (gy) {
       y = gy[1];
       ed.guides.push({y});
-    } else if (ed.grid) y = Math.round(y / GRID) * GRID;
+    } else if (ed.grid) y = snapToGrid(y);
     return [+x.toFixed(4), +y.toFixed(4)];
   }
 
@@ -1159,7 +1159,7 @@ export function roomsMode(ed: Editor): RoomsMode {
         else if (Math.abs(n[1]) > 0.999) ed.guides.push({y: c[1]});
       } else if (ed.grid && (Math.abs(n[0]) > 0.999 || Math.abs(n[1]) > 0.999)) {
         const k = Math.abs(n[0]) > 0.999 ? 0 : 1;
-        c[k] = Math.round(c[k] / GRID) * GRID;
+        c[k] = snapToGrid(c[k]);
       }
     }
     const beside = besideOpenings(plan(), r, c, dir);
@@ -1597,14 +1597,14 @@ export function roomsMode(ed: Editor): RoomsMode {
     // the circle on a side: the border is where the pointer is (distance from the side), 5 cm step; closer than 30 cm — no division
     if (drag.kind === 'zonehandle') {
       let t = (p[0] - drag.a[0]) * drag.nIn[0] + (p[1] - drag.a[1]) * drag.nIn[1];
-      if (!free) t = Math.round(t / GRID) * GRID;
+      if (!free) t = snapToGrid(t);
       zoneFromEdge(drag.room, drag.i, t);
       ed.draw();
       return;
     }
     if (drag.kind === 'zoneline') {
       let t = (p[0] - drag.start[0]) * drag.n[0] + (p[1] - drag.start[1]) * drag.n[1];
-      if (!free) t = Math.round(t / GRID) * GRID;
+      if (!free) t = snapToGrid(t);
       moveZone(drag.room, drag.z0, t);
       ed.draw();
       return;
@@ -1660,10 +1660,10 @@ export function roomsMode(ed: Editor): RoomsMode {
           // none on this floor: the floor next to this one's walls (D-145), caught from further away
           const dock = best ? null : dockToFloorNext([pos], axis as 0 | 1);
           const line = best ? best[axis] : dock?.line;
-          const target = line ?? (ed.grid ? Math.round(pos / GRID) * GRID : pos);
+          const target = line ?? (ed.grid ? snapToGrid(pos) : pos);
           d = (target - a0[axis]) / n[axis];
           if (line !== undefined) ed.guides.push(axis ? {y: line} : {x: line});
-        } else if (ed.grid) d = Math.round(d / GRID) * GRID;
+        } else if (ed.grid) d = snapToGrid(d);
       }
       moveEdges(drag.edges, drag.orig, n, d);
       holdOpenings(plan(), drag.orig, drag.places, drag.edges);
@@ -1672,8 +1672,8 @@ export function roomsMode(ed: Editor): RoomsMode {
       let dy = p[1] - drag.start[1];
       ed.guides = [];
       if (!free && ed.grid) {
-        dx = Math.round(dx / GRID) * GRID;
-        dy = Math.round(dy / GRID) * GRID;
+        dx = snapToGrid(dx);
+        dy = snapToGrid(dy);
       }
       // a room moved on a floor over another (D-145): its corners dock onto that floor's walls, each axis by itself
       if (!free) {
