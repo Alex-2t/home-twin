@@ -45,10 +45,12 @@ function feetInches(metres: number): string {
   return f ? `${f} ft ${rem} in` : `${rem} in`;
 }
 
-/** A length for display: centimetres (default), metres with optional decimals, or feet & inches. */
+/** A length for display: centimetres (default), metres as-is (up to 2 decimals, trailing zeros trimmed; or a fixed count), or feet & inches. */
 export function fmtLen(metres: number, style: 'cm' | 'm' = 'cm', decimals = 0): string {
   if (system === 'ft') return feetInches(metres);
-  return style === 'cm' ? t('{0} cm', Math.round(metres * 100)) : t('{0} m', num(metres, decimals));
+  return style === 'cm'
+    ? t('{0} cm', Math.round(metres * 100))
+    : t('{0} m', decimals > 0 ? num(metres, decimals) : num(metres));
 }
 
 /** The value an input field holds for a length: centimetres, or feet with two decimals. */
