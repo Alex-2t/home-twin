@@ -2983,5 +2983,7 @@
   "Zinc": "src/core/roof-coverings.ts:107",
   "zoom": "src/shell.html",
   "Zoom in": "src/editor/yard-editor.ts:280 src/shell.html",
-  "Zoom out": "src/editor/yard-editor.ts:278 src/shell.html"
+  "Zoom out": "src/editor/yard-editor.ts:278 src/shell.html",
+  "{0} ft² per documents": "src/editor/draw.ts:887",
+  "The fence can be at most {0} ft long.": "src/editor/yard-editor.ts:312"
 }

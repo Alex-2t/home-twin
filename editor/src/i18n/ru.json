@@ -3078,5 +3078,7 @@
   "ft": "ft",
   "{0} ft²": "{0} ft²",
   "Aligned to the adjacent room: shifted {0}": "Выровнено по соседней комнате: сдвинуто на {0}",
-  "{0}, feet (for example 12.5 or 12 ft 6 in)": "{0}, футы (например 12,5 или 12 ft 6 in)"
+  "{0}, feet (for example 12.5 or 12 ft 6 in)": "{0}, футы (например 12,5 или 12 ft 6 in)",
+  "{0} ft² per documents": "{0} фут² по документам",
+  "The fence can be at most {0} ft long.": "Максимальная длина забора — {0} фут."
 }

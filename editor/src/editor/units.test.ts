@@ -9,6 +9,7 @@ import {
   FOOT,
   INCH,
   SQUARE_FOOT,
+  feetOf,
   gridStep,
   fmtLen,
   lenInput,
@@ -110,4 +111,25 @@ test('switching back leaves metric untouched', async () => {
   assert.equal(parseLenTyped('75'), 0.75);
   assert.equal(fmtLen(0.65), '65 cm');
   assert.equal(SQUARE_FOOT, FOOT * FOOT);
+});
+
+test('a typed inch and a preset built the same way are the same number', async () => {
+  setUnits('ft');
+  // a select matches option values by string — parsing and presets must print alike
+  assert.equal(parseLenTyped('6.5 in'), feetOf(0, 6.5));
+  assert.equal(String(parseLenTyped('6.5in')), String(feetOf(0, 6.5)));
+  assert.equal(parseLenTyped('8 ft'), feetOf(8));
+  assert.equal(parseLenTyped('12 ft 6 in'), feetOf(12, 6));
+});
+
+test('a prefilled field returns the wall exactly, not a hair off it', async () => {
+  setUnits('ft');
+  for (const metres of [feetOf(10, 2), feetOf(4), feetOf(0, 7)]) {
+    // pressing Enter on the prefilled field re-reads the very length that is drawn
+    assert.equal(parseLenTyped(lenInput(metres)), metres);
+  }
+  // something off the inch grid keeps two-decimal feet; metric keeps whole centimetres
+  assert.equal(lenInput(0.31), '1.02');
+  setUnits('m');
+  assert.equal(lenInput(0.3), '30');
 });

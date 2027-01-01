@@ -3078,5 +3078,7 @@
   "ft": "ft",
   "{0} ft²": "{0} ft²",
   "Aligned to the adjacent room: shifted {0}": "Uitgelijnd op de aangrenzende kamer: verschoven {0}",
-  "{0}, feet (for example 12.5 or 12 ft 6 in)": "{0}, voet (bijvoorbeeld 12,5 of 12 ft 6 in)"
+  "{0}, feet (for example 12.5 or 12 ft 6 in)": "{0}, voet (bijvoorbeeld 12,5 of 12 ft 6 in)",
+  "{0} ft² per documents": "{0} ft² volgens papieren",
+  "The fence can be at most {0} ft long.": "De omheining mag maximaal {0} ft lang zijn."
 }

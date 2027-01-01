@@ -33,6 +33,10 @@ export const SQUARE_FOOT = FOOT * FOOT;
 
 export const INCH = FOOT / 12;
 
+/** Metres for an imperial length. One function on purpose: a typed “6.5 in” and a preset
+ * built the same way must land on the exact same number, or a select can't see its own option. */
+export const feetOf = (feet: number, inches = 0): number => feet * FOOT + inches * INCH;
+
 /** The step drawings snap to: metric 5 cm, imperial 1 inch (walls come out on whole inches). */
 export const gridStep = (): number => (system === 'ft' ? INCH : GRID_METRIC);
 
@@ -53,9 +57,19 @@ export function fmtLen(metres: number, style: 'cm' | 'm' = 'cm', decimals = 0): 
     : t('{0} m', decimals > 0 ? num(metres, decimals) : num(metres));
 }
 
-/** The value an input field holds for a length: centimetres, or feet with two decimals. */
+/** The value an input field holds for a length: centimetres, or feet & inches for anything on the inch
+ * grid (so pressing Enter on a prefilled field returns the wall exactly), or feet with two decimals. */
 export function lenInput(metres: number): string {
-  return system === 'ft' ? String(Math.round((metres / FOOT) * 100) / 100) : String(Math.round(metres * 100));
+  if (system === 'ft') {
+    const k = Math.round(metres / INCH);
+    if (k > 0 && Math.abs(metres - k * INCH) < 0.0005) {
+      const f = Math.floor(k / 12);
+      const rem = k % 12;
+      return rem ? (f ? `${f} ft ${rem} in` : `${rem} in`) : `${f} ft`;
+    }
+    return String(Math.round((metres / FOOT) * 100) / 100);
+  }
+  return String(Math.round(metres * 100));
 }
 
 /** What a typed length means in metres: centimetres, or feet — "12", 12.5, "12ft 6in", "6in" all read as intended; old marks (' and ") still work. */
@@ -66,7 +80,7 @@ export function parseLenTyped(text: string): number | null {
     const n = '\\d+(?:[.,]\\d+)?';
     const p = (s: string): number => parseFloat(s.replace(',', '.'));
     const toM = (feet: number, inches: number): number | null => {
-      const metres = (feet + inches / 12) * FOOT;
+      const metres = feetOf(feet, inches);
       return metres > 0 ? metres : null;
     };
     const both = raw.match(new RegExp(`^(${n})\\s*(?:['′]|ft)\\s*(${n})?\\s*(?:["″]|in)?$`, 'i'));

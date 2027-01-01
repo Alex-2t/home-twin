@@ -1,5 +1,5 @@
 import {num, t} from '../i18n/i18n.ts';
-import {fmtLen, units, FOOT} from './units.ts';
+import {fmtLen, units, FOOT, SQUARE_FOOT} from './units.ts';
 import {el, esc, find} from './ui.ts';
 import {icon} from './icons.ts';
 import {historyKey, typingIn} from './keyboard.ts';
@@ -79,6 +79,12 @@ import type {Limits} from '../core/yard.ts';
 import type {Yard, YardPlant, Point, Plan, Vector} from '../core/types.ts';
 import type {Editor} from './editor-types.ts';
 
+/** Areas read in the units the editor shows: square metres exactly as before, square feet when imperial. */
+const areaShown = (squareMetres: number): string =>
+  units() === 'ft'
+    ? t('{0} ft²', num(Math.abs(squareMetres) / SQUARE_FOOT, 1))
+    : num(Math.abs(squareMetres)) + t(' m²');
+
 const colours: Record<string, string> = {
   grass: '#73965e',
   paving: '#b2b2a8',
@@ -143,7 +149,7 @@ export function yardButton(ed: Editor): HTMLElement {
   const label = yard ? t('Edit plot') : t('Create plot');
   const launch = button(label, () => editYard(ed));
   launch.id = 'yard-launch';
-  if (yard) launch.append(el('<span>' + num(Math.abs(area(yard.boundary))) + esc(t(' m²')) + '</span>'));
+  if (yard) launch.append(el('<span>' + esc(areaShown(area(yard.boundary))) + '</span>'));
   return launch;
 }
 
@@ -309,7 +315,9 @@ function editYard(ed: Editor): void {
       case 'boundary':
         return t('Check the plot corners. Sides must not cross.');
       case 'perimeter':
-        return t('The fence can be at most {0} m long.', MOST_FENCE_METRES);
+        return units() === 'ft'
+          ? t('The fence can be at most {0} ft long.', Math.round(MOST_FENCE_METRES / FOOT))
+          : t('The fence can be at most {0} m long.', MOST_FENCE_METRES);
       case 'gate':
         return t(
           'Gate {0} needs more space on side {1}.',
@@ -760,7 +768,7 @@ function editYard(ed: Editor): void {
   }
   function bedsPanel(): void {
     const bed = yard.beds[selected];
-    if (bed) section(t('Ground cover') + ' · ' + num(Math.abs(area(bed.polygon))) + t(' m²'));
+    if (bed) section(t('Ground cover') + ' · ' + areaShown(area(bed.polygon)));
     if (drawing) hint(t('Draw a patch by tapping its corners, then press Done.'));
     if (drawing) {
       const polygon = drawing;
@@ -1024,7 +1032,7 @@ function editYard(ed: Editor): void {
       polygon?.forEach((p, i) => (svg += dot(p, 'vertex', i, true)));
     }
     board.innerHTML = svg;
-    heading.textContent = num(Math.abs(area(ring))) + t(' m²');
+    heading.textContent = areaShown(area(ring));
     if (drag && ['corner', 'side'].includes(drag.handle.kind) && !editingOutline) {
       const box = bounds(ring);
       const inputs = controls.querySelectorAll<HTMLInputElement>('.yard-size input');

@@ -8,6 +8,7 @@ import {
   nudgeWords,
   parseLenTyped,
   units,
+  lenAsk,
 } from '../units.ts';
 // The “Furniture” mode: the catalog in the panel, dragging onto the plan, snapping back-to-wall, rotation, sizes.
 import {modelLinks} from '../../core/model-links.ts';
@@ -425,7 +426,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     );
   };
   function typeGap(f: FurnitureItem, g: ShownGap): void {
-    ed.ask(g.X, g.Y, t('Distance to wall, cm'), Math.round(g.g * 100), {
+    ed.ask(g.X, g.Y, lenAsk('Distance to wall, cm', 'Distance to wall'), lenInput(g.g), {
       type: 'len',
       ok: x => {
         const k = g.g - Math.min(x, g.g + g.room); // farther from the wall than the opposite one allows — not possible

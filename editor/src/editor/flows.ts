@@ -1,6 +1,6 @@
 // Start screen, the “upload plan → align → trace” wizard, the “⋯” menu.
 import {makeFloors, pickedFloorNames, storeySwitcher, suggestedFloors} from './storeys-ui.ts';
-import {units, setUnits, parseAreaTyped, areaInput, SQUARE_FOOT} from './units.ts';
+import {units, setUnits, parseAreaTyped, areaInput, lenAsk, SQUARE_FOOT} from './units.ts';
 import type {FloorPick} from './storeys-ui.ts';
 import {
   allRooms,
@@ -1697,7 +1697,7 @@ export function createFlows(
         if (pts.length === 2) {
           tilt = ed.underlay.straighten(pts[0], pts[1]);
           ed.draw();
-          ed.ask(e.offsetX, e.offsetY, t('Length, cm'), '', {
+          ed.ask(e.offsetX, e.offsetY, lenAsk('Length, cm', 'Length'), '', {
             type: 'len',
             // the photo is placed (ready above): a is there
             ok: m => {

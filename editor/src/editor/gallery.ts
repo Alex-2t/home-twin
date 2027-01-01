@@ -5,6 +5,7 @@
 // A click opens the home as an example is opened: the user's own copy, the gallery's original never changes (flows.ts).
 import {t, num} from '../i18n/i18n.ts';
 import {area} from '../core/geometry.ts';
+import {SQUARE_FOOT, units} from './units.ts';
 import {roomKind} from '../core/overview.ts';
 import {icon} from './icons.ts';
 import {el, esc} from './ui.ts';
@@ -146,7 +147,9 @@ export const homesOf = (homes: GalleryHome[], filter: GalleryFilter): GalleryHom
 
 /** "62 m² · 3 rooms", and the note after it ("· ground floor"). */
 export function factsLine(home: Pick<GalleryHome, 'area' | 'rooms' | 'note'>): string {
-  const parts = [num(home.area, 0) + t(' m²')];
+  const parts = [
+    units() === 'ft' ? t('{0} ft²', num(home.area / SQUARE_FOOT, 0)) : num(home.area, 0) + t(' m²'),
+  ];
   if (home.rooms > 0) parts.push(t('{0, plural, one {# room} other {# rooms}}', home.rooms));
   if (home.note) parts.push(home.note);
   return parts.join(' · ');

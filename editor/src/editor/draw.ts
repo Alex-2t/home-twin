@@ -2,6 +2,7 @@
 // Colors come from the theme (CSS variables) so the plan matches the light and dark look. Handles of the selection are drawn by the mode.
 import {isStairs, stairwell} from '../core/plan-scene.ts';
 import {fmtArea} from './ui.ts';
+import {SQUARE_FOOT, units} from './units.ts';
 import {
   hasStoreys,
   shownStorey,
@@ -884,7 +885,11 @@ export function drawPlan(ed: Editor): void {
         // a home of several floors: the outline is one floor's (D-145)
         hasStoreys(plan) ? t('Whole floor') : t('Whole home'),
         false,
-        plan.docArea ? t('{0} m² per documents', num(plan.docArea)) : undefined,
+        plan.docArea
+          ? units() === 'ft'
+            ? t('{0} ft² per documents', num(plan.docArea / SQUARE_FOOT, 1))
+            : t('{0} m² per documents', num(plan.docArea))
+          : undefined,
       );
       continue;
     }

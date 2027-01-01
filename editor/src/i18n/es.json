@@ -3078,5 +3078,7 @@
   "ft": "ft",
   "{0} ft²": "{0} ft²",
   "Aligned to the adjacent room: shifted {0}": "Alineado con la habitación contigua: desplazado {0}",
-  "{0}, feet (for example 12.5 or 12 ft 6 in)": "{0}, pies (por ejemplo 12,5 o 12 ft 6 in)"
+  "{0}, feet (for example 12.5 or 12 ft 6 in)": "{0}, pies (por ejemplo 12,5 o 12 ft 6 in)",
+  "{0} ft² per documents": "{0} ft² según documentos",
+  "The fence can be at most {0} ft long.": "La valla puede medir hasta {0} ft."
 }

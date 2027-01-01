@@ -1,6 +1,6 @@
 // One selection for the plan, the 3D and the controls in Environment.
 import {buildingHeight, type Building} from '../core/buildings.ts';
-import {fmtLen, units} from './units.ts';
+import {feetOf, fmtLen, units} from './units.ts';
 import {floorAboveBuilding, setBuilding, setBuildingHeight, setBuildingRoof} from '../core/building-edits.ts';
 import {MOST_STOREYS, storeyAsPlan, storeysOf} from '../core/storeys.ts';
 import {num, t} from '../i18n/i18n.ts';
@@ -16,8 +16,8 @@ const FACADE_COLOURS = ['#ece8e0', '#ddc6ab', '#bc8267', '#9fa58b', '#8599aa', '
 // imperial standard US construction — finished 2×6 and brick veneer outside, 2×4 and 2×6 partitions inside.
 export const OUTER_THICKS = [0.25, 0.3, 0.38, 0.4, 0.51, 0.64];
 export const INNER_THICKS = [0.1, 0.12, 0.15];
-export const OUTER_THICKS_FT = [0.1651, 0.2032, 0.2667]; // 6½ in · 8 in · 10½ in brick veneer
-export const INNER_THICKS_FT = [0.1143, 0.1651]; // 4½ in (2×4 + drywall) · 6½ in (2×6)
+export const OUTER_THICKS_FT = [feetOf(0, 6.5), feetOf(8), feetOf(0, 10.5)]; // 6½ in · 8 in · 10½ in brick veneer
+export const INNER_THICKS_FT = [feetOf(0, 4.5), feetOf(0, 6.5)]; // 4½ in (2×4 + drywall) · 6½ in (2×6)
 
 /** The list for the units the editor shows. */
 export const outerThicks = (): number[] => (units() === 'ft' ? OUTER_THICKS_FT : OUTER_THICKS);
@@ -32,7 +32,9 @@ export function fillThicknessList(select: HTMLSelectElement, list: number[]): vo
 export function fillCeilingList(select: HTMLSelectElement, now: number): void {
   // metric common slab heights; imperial standard US room heights: 8, 9, 10 ft and a 12 ft vault
   const choices =
-    units() === 'ft' ? [2.4384, 2.7432, 3.048, 3.6576] : [2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3, 3.2, 3.5, 4];
+    units() === 'ft'
+      ? [feetOf(8), feetOf(9), feetOf(10), feetOf(12)]
+      : [2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3, 3.2, 3.5, 4];
   const heights = [...new Set([...choices, now])].sort((a, b) => a - b);
   select.replaceChildren(...heights.map(height => new Option(fmtLen(height, 'm'), String(height))));
   select.value = String(now);
