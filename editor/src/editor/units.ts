@@ -29,13 +29,13 @@ export function setUnits(next: UnitSystem): void {
 export const FOOT = 0.3048;
 export const SQUARE_FOOT = FOOT * FOOT;
 
-/** Feet and inches, rounded to the nearest inch: 3.66 m → 12′ 0″; under a foot, inches alone. */
+/** Feet and inches, rounded to the nearest inch: 3.66 m → 12 ft 6 in; under a foot, inches alone. */
 function feetInches(metres: number): string {
   const inches = Math.round((Math.max(0, metres) / FOOT) * 12);
   const f = Math.floor(inches / 12);
   const rem = inches % 12;
-  if (!rem) return `${f}′`;
-  return f ? `${f}′ ${rem}″` : `${rem}″`;
+  if (!rem) return `${f} ft`;
+  return f ? `${f} ft ${rem} in` : `${rem} in`;
 }
 
 /** A length for display: centimetres (default), metres with optional decimals, or feet & inches. */
@@ -46,22 +46,28 @@ export function fmtLen(metres: number, style: 'cm' | 'm' = 'cm', decimals = 0): 
 
 /** The value an input field holds for a length: centimetres, or feet with two decimals. */
 export function lenInput(metres: number): string {
-  return system === 'ft'
-    ? String(Math.round((metres / FOOT) * 100) / 100)
-    : String(Math.round(metres * 100));
+  return system === 'ft' ? String(Math.round((metres / FOOT) * 100) / 100) : String(Math.round(metres * 100));
 }
 
-/** What a typed length means in metres: centimetres, or feet — "12", 12.5, 12'6, 12′6″ all read as intended. */
+/** What a typed length means in metres: centimetres, or feet — "12", 12.5, "12ft 6in", "6in" all read as intended; old marks (' and ") still work. */
 export function parseLenTyped(text: string): number | null {
   const raw = text.trim();
   if (!raw) return null;
   if (system === 'ft') {
-    const m = raw.match(/^(\d+(?:[.,]\d+)?)\s*(?:['′]\s*(\d+(?:[.,]\d+)?)?\s*["″]?)?$/);
-    if (!m) return null;
-    const feet = parseFloat(m[1].replace(',', '.'));
-    const inches = m[2] ? parseFloat(m[2].replace(',', '.')) : 0;
-    const metres = (feet + inches / 12) * FOOT;
-    return metres > 0 ? metres : null;
+    const n = '\\d+(?:[.,]\\d+)?';
+    const p = (s: string): number => parseFloat(s.replace(',', '.'));
+    const toM = (feet: number, inches: number): number | null => {
+      const metres = (feet + inches / 12) * FOOT;
+      return metres > 0 ? metres : null;
+    };
+    const both = raw.match(new RegExp(`^(${n})\\s*(?:['′]|ft)\\s*(${n})?\\s*(?:["″]|in)?$`, 'i'));
+    if (both) return toM(p(both[1]), both[2] ? p(both[2]) : 0);
+    const inch = raw.match(new RegExp(`^(${n})\\s*(?:["″]|in)$`, 'i'));
+    if (inch) return toM(0, p(inch[1]));
+    const foot = raw.match(new RegExp(`^(${n})\\s*(?:['′]|ft)$`, 'i'));
+    if (foot) return toM(p(foot[1]), 0);
+    if (new RegExp(`^${n}$`).test(raw)) return toM(p(raw), 0);
+    return null;
   }
   const v = parseFloat(raw.replace(',', '.'));
   return v > 0 ? v / 100 : null;
@@ -69,7 +75,7 @@ export function parseLenTyped(text: string): number | null {
 
 /** The label of a length field: metric keeps its existing strings, imperial names feet with an example. */
 export function lenAsk(metricKey: string, word: string): string {
-  return system === 'ft' ? t('{0}, feet (for example 12.5 or 12′6″)', word) : t(metricKey);
+  return system === 'ft' ? t('{0}, feet (for example 12.5 or 12 ft 6 in)', word) : t(metricKey);
 }
 
 /** The unit word beside a hand-typed field: 'cm', or 'ft'. */

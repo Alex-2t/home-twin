@@ -3073,5 +3073,5 @@
   "ft": "ft",
   "{0} ft²": "{0} ft²",
   "Aligned to the adjacent room: shifted {0}": "Am angrenzenden Raum ausgerichtet: verschoben {0}",
-  "{0}, feet (for example 12.5 or 12′6″)": "{0}, Fuß (zum Beispiel 12,5 oder 12′6″)"
+  "{0}, feet (for example 12.5 or 12 ft 6 in)": "{0}, Fuß (zum Beispiel 12,5 oder 12 ft 6 in)"
 }

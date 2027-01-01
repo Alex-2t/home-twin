@@ -3073,5 +3073,5 @@
   "ft": "ft",
   "{0} ft²": "{0} ft²",
   "Aligned to the adjacent room: shifted {0}": "已与相邻房间对齐：平移了 {0}",
-  "{0}, feet (for example 12.5 or 12′6″)": "{0}，英尺（例如 12.5 或 12′6″）"
+  "{0}, feet (for example 12.5 or 12 ft 6 in)": "{0}，英尺（例如 12.5 或 12 ft 6 in）"
 }
