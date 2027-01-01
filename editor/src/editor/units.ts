@@ -90,9 +90,6 @@ export function lenAsk(metricKey: string, word: string): string {
 /** The unit word beside a hand-typed field: 'cm', or 'ft'. */
 export const lenUnitWord = (): string => (system === 'ft' ? 'ft' : t('cm'));
 
-/** The unit word beside a typed area: 'm²', or 'ft²'. */
-export const areaUnitWord = (): string => (system === 'ft' ? 'ft²' : t(' m²').trim());
-
 /** The value an area field holds: square metres, or square feet. */
 export const areaInput = (squareMetres: number): string =>
   num(system === 'ft' ? squareMetres / SQUARE_FOOT : squareMetres);
