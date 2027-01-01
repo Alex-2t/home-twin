@@ -1,5 +1,5 @@
 import {localWalls} from '../../core/buildings.ts';
-import {fmtLen, lenInput, lenInputType, lenStep, lenUnitWord, parseLenTyped} from '../units.ts';
+import {fmtLen, lenInput, lenInputType, lenStep, lenUnitWord, parseLenTyped, units} from '../units.ts';
 // The “Furniture” mode: the catalog in the panel, dragging onto the plan, snapping back-to-wall, rotation, sizes.
 import {modelLinks} from '../../core/model-links.ts';
 import {modelSettings} from '../model-settings.ts';
@@ -684,7 +684,14 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       const cs = corners(f).map(q => v().S(q));
       const X = cs.reduce((a, q) => a + q[0], 0) / 4;
       const Y = Math.max(...cs.map(q => q[1]));
-      dimLabel(v(), X, Y + 16, `${Math.round(f.w * 100)} × ${Math.round(f.d * 100)}`);
+      dimLabel(
+        v(),
+        X,
+        Y + 16,
+        units() === 'ft'
+          ? `${fmtLen(f.w)} × ${fmtLen(f.d)}`
+          : `${Math.round(f.w * 100)} × ${Math.round(f.d * 100)}`,
+      );
     }
     if (run(pf))
       drawRun(ed, pf!, false, false, true); // run() is true only for an item
@@ -821,7 +828,14 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     const b = runBox(f)!; // its shape is there (checked above)
     const [X, Y] = v().S([(b[0] + b[2]) / 2, b[3]]);
     const [, Y2] = v().S([0, b[1]]);
-    dimLabel(v(), X, Math.max(Y, Y2) + 16, `${Math.round(f.w * 100)} × ${Math.round(f.d * 100)}`);
+    dimLabel(
+      v(),
+      X,
+      Math.max(Y, Y2) + 16,
+      units() === 'ft'
+        ? `${fmtLen(f.w)} × ${fmtLen(f.d)}`
+        : `${Math.round(f.w * 100)} × ${Math.round(f.d * 100)}`,
+    );
   }
   // ---------- catalog ----------
   // (under the plan's own ceiling, curtains reach it and nothing goes over it: fitNewItem)

@@ -10,6 +10,7 @@ import {
   lenStep,
   lenUnitWord,
   parseLenTyped,
+  units,
 } from '../units.ts';
 import {axisCursor} from '../drag-gesture.ts';
 import {
@@ -2185,11 +2186,17 @@ export function roomsMode(ed: Editor): RoomsMode {
           v(),
           X + 44,
           Y - 14,
-          t(
-            '{0} × {1} cm',
-            Math.round(Math.abs(draft.b[0] - draft.a[0]) * 100),
-            Math.round(Math.abs(draft.b[1] - draft.a[1]) * 100),
-          ),
+          units() === 'ft'
+            ? t(
+                '{0} × {1}',
+                fmtLen(Math.abs(draft.b[0] - draft.a[0])),
+                fmtLen(Math.abs(draft.b[1] - draft.a[1])),
+              )
+            : t(
+                '{0} × {1} cm',
+                Math.round(Math.abs(draft.b[0] - draft.a[0]) * 100),
+                Math.round(Math.abs(draft.b[1] - draft.a[1]) * 100),
+              ),
         );
       }
     }
