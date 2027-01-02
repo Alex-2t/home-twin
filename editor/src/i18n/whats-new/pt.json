@@ -1,4 +1,8 @@
 {
+ "0.12.0": [
+  "Em “Pré-visualização”, abra “Camadas” para comparar temperatura, umidade e CO₂ por cômodo. Escolha Oliva ou Terracota para as frentes dos armários da cozinha. A vista 3D mostra as rampas do arquivo da planta. Sumiram os blocos extras sob prédios isolados e ao lado de porões parciais.",
+  "Reinicie o Home Assistant após a atualização. Ao abrir uma planta válida, o erro do arquivo anterior desaparece. A importação mantém os IDs personalizados dos pisos. Cada foto continua ligada à casa e ao piso. Toque no status de salvamento para conferir a planta e cada foto separadamente."
+ ],
  "0.11.0": [
   "Em “Ambiente”, selecione um prédio para ajustar o telhado, a cor da fachada e a altura das paredes do último andar. Vincule modelos da planta em “Dispositivos”. Toque em um marcador no painel para ver, por exemplo, o estado da bateria da casa.",
   "Estacione o carro de passeio ou o SUV renovados ou a nova picape na garagem ou na entrada. Os carros da planta mantêm a cor e as dimensões. Vincule o sensor da bateria e o interruptor para acompanhar e controlar a recarga no painel. Um rastreador pode ocultar o carro quando ele sair."
