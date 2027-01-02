@@ -346,7 +346,11 @@ When no slope has a place left, the panel says **No room for more on this roof**
 - **Blue** and **All black** choose how the panels look.
 - **Rotate 90°** lays the panels on their long side. On a flat roof it turns the rows to another side of the house.
 - **Remove** takes the group away, and so does the Delete key.
-- The arrow keys move the group tapped, as they do furniture.
+
+For a precise move, tap a group of panels or water collectors in **Environment**, then press an arrow key.
+With **Settings** → **Units** set to **ft**, each press moves the group 1 inch. Hold Shift for 1 foot.
+For example, with room to move, pressing → twelve times puts the group in the same place as pressing Shift+→ once.
+With **m**, the steps are 1 cm and 10 cm. The roof still limits where the group can fit.
 
 The panels lie whole on their slope, 20 cm from its edges (40 cm from a flat roof's parapet), and never over each other. A
 group with no room where you let it go moves to the nearest place that has it. On a small or a triangular slope the panels

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {buildFromPolygon, init} from '@matthewjacobson/str8';
 import {HOMES} from '../../demo/homes.ts';
 import {migrate} from './plan.ts';
+import {readPlan} from './plan-file.ts';
 import {pointIn} from './geometry.ts';
 import {toSegment} from './roof-lines.ts';
 import {roofShapes} from './roof.ts';
@@ -259,6 +260,34 @@ test('a second block over the first one moves beside it', () => {
     [3, 3],
   );
   assert.deepEqual(faultsOf(shapes, {form: 'shed', solar: {blocks: [block, block]}}), []);
+});
+
+test('blocks saved side by side, to the centimetre, open where they were', () => {
+  // the second and the third just touch the one before: a search more exact than the saved places takes them for overlapping
+  const blocks: SolarBlock[] = [
+    {kind: 'plate', rows: 1, perRow: 3, at: [7.9, 4.3]},
+    {kind: 'plate', rows: 2, perRow: 1, at: [5.6, 3.56]},
+    {rows: 2, perRow: 2, at: [7.9, 2.06]},
+    {rows: 2, perRow: 2, at: [3.28, 4.27]},
+  ];
+  const polygon: Point[] = [
+    [0, 0],
+    [10, 0],
+    [10, 6],
+    [0, 6],
+  ];
+  const plan = readPlan(
+    JSON.stringify({rooms: [{id: 'room', polygon}], roof: {form: 'flat', solar: {blocks}}}),
+  );
+  const laid = laidSolar(roofShapes(plan, plan.roof!, skeletonOf), plan.roof!.solar);
+  assert.deepEqual(
+    laid.map(({panels}) => panels.length),
+    [3, 2, 4, 4],
+  );
+  for (const {index, place} of laid) {
+    const {at} = blocks[index];
+    assert.ok(Math.hypot(place[0] - at[0], place[1] - at[1]) < 0.01, `${index}: ${place}`);
+  }
 });
 
 test('a turned block lies on its long side; on a flat roof its rows face another side of the house', () => {
