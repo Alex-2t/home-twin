@@ -1415,6 +1415,14 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   // On the right of the first row — a handle: the panel can be moved aside if it covers something needed. The offset holds while the same thing is selected
   // (and moves with it); something else selected — the panel is back in its place. A double click on the handle resets it.
   let ctxOff: {key: string; l: number; t: number} | null = null;
+  // A pin beside the handle: the panel holds the place it was left at while other things are clicked — it does not jump
+  // to each new selection. The pin belongs to this visit only: a reload starts unfixed, and it can be pinned again.
+  let ctxPinned = false;
+  let ctxPinBtn: HTMLButtonElement | null = null;
+  const ctxPinTitle = (on: boolean): string =>
+    on
+      ? t('Unpin: the panel follows the selection again')
+      : t('Pin the panel: clicking something else leaves it here');
   // The steady panel's side and width the plan was last fitted for: a plan at its automatic fit is fitted again beside the panel
   // once, when it appears or changes side or width, so only a view the user set can be covered.
   let steadyFitKey = '';
@@ -1453,6 +1461,11 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   };
   let ctxDetailsKey: string | null = null;
   const ctxFocusGoing = followFocusGoing($('ctx'));
+  // a pinned panel can end up beside the floor stack and be covered by it (.fl is z 15, the panel is z 12): a click on the
+  // panel brings it above those, so its handle and pin are reachable again — menus and dialogs (z 40+) stay over it
+  $('ctx').addEventListener('pointerdown', () => {
+    $('ctx').style.zIndex = '16';
+  });
   ed.showCtx = nodes => {
     const c = $('ctx');
     const k = ctxKey() + '|' + path.cur();
@@ -1487,6 +1500,13 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
       );
       first.append(g);
       gripDrag(g);
+      // a pin beside it: clicking something else leaves the panel where it is. The keyboard reaches it (Tab).
+      const pin = el<HTMLButtonElement>(
+        `<button class="ib ctx-pin" aria-pressed="${ctxPinned}" title="${t(ctxPinTitle(ctxPinned))}">${icon('pin', 15)}</button>`,
+      );
+      pin.onclick = () => setCtxPinned(!ctxPinned);
+      ctxPinBtn = pin;
+      first.append(pin);
     }
     c.querySelectorAll('details').forEach((d, i) => {
       d.open = !!opened[i];
@@ -1525,10 +1545,25 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
             g.onpointermove = g.onpointerup = g.onpointercancel = g.onlostpointercapture = null;
           };
     };
-    g.ondblclick = () => {
-      ctxOff = null;
-      placeCtx();
-    };
+    g.ondblclick = () => setCtxPinned(false);
+  }
+  // the pin: pressed, it takes hold of the place the panel stands at now — dragged aside or placed by the selection;
+  // released, the offset is forgotten and the panel goes back to what is selected (as the handle's double click does)
+  function setCtxPinned(on: boolean): void {
+    ctxPinned = on;
+    const c = $('ctx');
+    if (on) {
+      if (!ctxOff) {
+        const r = c.getBoundingClientRect();
+        const cr = ed.v.cv.getBoundingClientRect();
+        ctxOff = {key: ctxKey(), l: r.left - cr.left, t: r.top - cr.top};
+      }
+    } else ctxOff = null;
+    if (ctxPinBtn) {
+      ctxPinBtn.setAttribute('aria-pressed', String(on));
+      ctxPinBtn.title = ctxPinTitle(on);
+    }
+    placeCtx();
   }
   /** placeCtx with keep: the panel stays at this place on screen, held there for its object (ctxHold) from now on. */
   function placeCtx(keep: CtxPlace | null = null): void {
@@ -1667,7 +1702,8 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
         ),
       ];
     };
-    if (ctxOff && ctxOff.key !== ctxKey()) ctxOff = null;
+    // a pinned panel keeps its place through other selections; an unpinned one is put back where the new thing is
+    if (!ctxPinned && ctxOff && ctxOff.key !== ctxKey()) ctxOff = null;
     if (ctxHold && (ctxHold.key !== selKey() || ctxHold.sc !== ed.v.sc)) ctxHold = null;
     // Kept steady (ctxSteady: the “Lights” step, going from room to room): the panel has a place of its own, the top corner across
     // from the step card, and stays there from room to room (the owner: beside each room in turn, it jumped at every one). The plan
