@@ -571,7 +571,7 @@ export function newSolarBlock(
   return best;
 }
 
-/** A block's place as the plan keeps it: to the centimetre. */
+/** A new or dragged block's place, to the centimetre. */
 export function roundedPlace([x, y]: Point): Point {
   return [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
 }

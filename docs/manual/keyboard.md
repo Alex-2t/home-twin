@@ -26,8 +26,9 @@ English one.
 | \\                                 | Collapse or expand the left panel                                               |
 | ?                                  | The list of shortcuts                                                           |
 
-The arrow keys move a door or window along its wall, a piece of furniture, a lamp, and a reading on a wall, each by
-exactly that much, with no snapping. They do not move rooms, walls, corners, devices, built-in wardrobes or kitchen
+The arrow keys move a door or window along its wall, a piece of furniture, a lamp, a reading on a wall or a
+[group of solar panels or water collectors](roof.md#put-solar-panels-on-the-roof) by the step above, without snapping
+to the grid. They do not move rooms, walls, corners, devices, built-in wardrobes or kitchen
 cabinets. Presses less than a second apart are one step to undo. With the 3D as the main view, they move the selected
 thing the way the screen points: → to the right as you see it, ↑ away from you. They never move the view.
 

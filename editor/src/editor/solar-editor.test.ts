@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readPlan} from '../core/plan-file.ts';
+import {roofShapes} from '../core/roof.ts';
+import {laidSolar} from '../core/solar-panels.ts';
+import type {Point} from '../core/types.ts';
+import {setUnits, unitChoice} from '../core/units.ts';
+import type {Editor} from './editor-types.ts';
+import {nudgeStep} from './nudge.ts';
+import {createSolarEditor} from './solar-editor.ts';
+
+for (const kind of [undefined, 'plate'] as const) {
+  test(`arrows keep inch steps on a flat roof for a ${kind ?? 'panel'} while dragging still rounds to centimetres`, t => {
+    const plan = readPlan(
+      JSON.stringify({
+        rooms: [
+          {
+            id: 'room',
+            polygon: [
+              [0, 0],
+              [10, 0],
+              [10, 6],
+              [0, 6],
+            ],
+          },
+        ],
+        roof: {form: 'flat', solar: {blocks: [{kind, at: [5, 3], rows: 1, perRow: 1}]}},
+      }),
+    );
+    const roof = roofShapes(plan, plan.roof!, () => null);
+    const shapes = (): typeof roof => roof;
+    // The editor registers window listeners for 3D drags. Here we select and move on the plan.
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'addEventListener');
+    const before = unitChoice();
+    t.after(() => {
+      setUnits(before);
+      if (original) Object.defineProperty(globalThis, 'addEventListener', original);
+      else Reflect.deleteProperty(globalThis, 'addEventListener');
+    });
+    const noop = (): void => {};
+    Object.defineProperty(globalThis, 'addEventListener', {value: noop, configurable: true});
+    const ed = {
+      plan,
+      update: noop,
+      mode: {refresh: noop},
+      draw: noop,
+      commit: noop,
+      commitNudge: noop,
+    } as unknown as Editor;
+    const solar = createSolarEditor({ed, shapes, addTo: shapes, isIn3d: () => false});
+    const press = (key: string, shiftKey = false): void => {
+      const step = nudgeStep({key, shiftKey, altKey: false, ctrlKey: false, metaKey: false});
+      assert.ok(step && solar.nudge(step));
+    };
+    const check = (expected: Point): void => {
+      const group = plan.roof!.solar!;
+      assert.deepEqual(group.blocks[0].at, expected);
+      assert.deepEqual(laidSolar(roof, group)[0].place, expected);
+    };
+    setUnits('ft');
+    assert.ok(solar.down({} as PointerEvent, [5, 3]));
+    solar.dropped();
+    ed.drag = null;
+    press('ArrowRight');
+    check([5.0254, 3]);
+    for (let i = 1; i < 12; i++) press('ArrowRight');
+    check([5.3048, 3]);
+    press('ArrowLeft', true);
+    check([5, 3]);
+    press('ArrowDown');
+    setUnits('m');
+    press('ArrowRight');
+    press('ArrowUp', true);
+    check([5.01, 3.0746]);
+    const reopened = readPlan(JSON.stringify(plan));
+    assert.deepEqual(reopened.roof!.solar!.blocks[0].at, [5.01, 3.0746]);
+
+    assert.ok(solar.down({} as PointerEvent, [5.01, 3.0746]));
+    solar.move([5.1234, 3.4567]);
+    solar.up();
+    check([5.12, 3.46]);
+  });
+}

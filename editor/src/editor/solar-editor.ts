@@ -22,6 +22,7 @@ import {closePop, el, esc, find, panelPop, settingTip} from './ui.ts';
 import {icon} from './icons.ts';
 import {solarCount, solarLook, SOLAR_KINDS} from './solar-pictures.ts';
 import {drawSolarUnit} from './solar-plan.ts';
+import {moved} from './nudge.ts';
 import type {PickHit} from '../core/scene.ts';
 import type {Editor} from './editor-types.ts';
 
@@ -410,11 +411,10 @@ export function createSolarEditor({ed, shapes, addTo, isIn3d}: SolarEditorHost):
   // ---------- on the plan ----------
 
   /** The block taken to a place of the plan, not yet a step of the history. */
-  function takeTo(index: number, at: Point): void {
+  function takeTo(index: number, place: Point): void {
     const roof = plan().roof;
     const now = blocks();
     if (!roof?.solar || !now[index]) return;
-    const place = roundedPlace(at);
     if (place[0] === now[index].at[0] && place[1] === now[index].at[1]) return;
     plan().roof = {
       ...roof,
@@ -422,6 +422,11 @@ export function createSolarEditor({ed, shapes, addTo, isIn3d}: SolarEditorHost):
     };
     ed.update();
     ed.draw();
+  }
+
+  /** A drag rounds to centimetres. Arrow steps need the full precision of an inch. */
+  function dragTo(block: BlockDrag, point: Point): void {
+    takeTo(block.index, roundedPlace([point[0] + block.offset[0], point[1] + block.offset[1]]));
   }
 
   /** The drag is over: the block stays where it lies, which is where the roof let it. */
@@ -449,7 +454,7 @@ export function createSolarEditor({ed, shapes, addTo, isIn3d}: SolarEditorHost):
     // off the roof (the sky, a wall): the block waits where it is
     if (!hit || !shapes().length || hit.height < lowestRoof()) return;
     drag.moved = true;
-    takeTo(drag.index, [hit.p[0] + drag.offset[0], hit.p[1] + drag.offset[1]]);
+    dragTo(drag, hit.p);
   }
   /** The height of the roof's lowest eave, a little under it. */
   function lowestRoof(): number {
@@ -521,7 +526,7 @@ export function createSolarEditor({ed, shapes, addTo, isIn3d}: SolarEditorHost):
       if (!drag || !ed.drag) return;
       drag.moved = true;
       ed.drag.moved = true;
-      takeTo(drag.index, [point[0] + drag.offset[0], point[1] + drag.offset[1]]);
+      dragTo(drag, point);
     },
     up() {
       if (!drag) return;
@@ -540,7 +545,7 @@ export function createSolarEditor({ed, shapes, addTo, isIn3d}: SolarEditorHost):
       if (chosen == null || drag) return false;
       const block = laidBlock(chosen);
       if (!block) return false;
-      takeTo(chosen, [block.place[0] + step[0], block.place[1] + step[1]]);
+      takeTo(chosen, moved(block.place, step));
       ed.commitNudge(`solar:${chosen}`);
       return true;
     },
