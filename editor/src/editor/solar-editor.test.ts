@@ -6,7 +6,7 @@ import {laidSolar} from '../core/solar-panels.ts';
 import type {Point} from '../core/types.ts';
 import {setUnits, unitChoice} from '../core/units.ts';
 import type {Editor} from './editor-types.ts';
-import {nudgeStep} from './nudge.ts';
+import {moved, nudgeStep} from './nudge.ts';
 import {createSolarEditor} from './solar-editor.ts';
 
 for (const kind of [undefined, 'plate'] as const) {
@@ -81,3 +81,35 @@ for (const kind of [undefined, 'plate'] as const) {
     check([5.12, 3.46]);
   });
 }
+
+test('arrows pressed on at the edge of a flat roof do not take a block along it', () => {
+  const polygon: Point[] = [
+    [0, 0],
+    [10, 0],
+    [10, 6],
+    [0, 6],
+  ];
+  for (const kind of [undefined, 'plate'] as const) {
+    const pushes: Array<[axis: 0 | 1, step: Point]> = [
+      [0, [0.3048, 0]],
+      [0, [-0.3048, 0]],
+      [1, [0, 0.3048]],
+      [1, [0, -0.3048]],
+    ];
+    for (const [axis, step] of pushes) {
+      const at: Point = [5.0254, 3.0254];
+      const plan = readPlan(
+        JSON.stringify({
+          rooms: [{id: 'room', polygon}],
+          roof: {form: 'flat', solar: {blocks: [{kind, at, rows: 1, perRow: 1}]}},
+        }),
+      );
+      const roof = roofShapes(plan, plan.roof!, () => null);
+      const block = plan.roof!.solar!.blocks[0];
+      for (let i = 0; i < 60; i++) block.at = moved(laidSolar(roof, plan.roof!.solar)[0].place, step);
+      const {place} = laidSolar(roof, plan.roof!.solar)[0];
+      assert.ok(Math.abs(place[axis] - at[axis]) > 1, 'it went as far as the edge');
+      assert.ok(Math.abs(place[1 - axis] - at[1 - axis]) < 1e-4, `${kind ?? 'panel'} ${step}: ${place}`);
+    }
+  }
+});

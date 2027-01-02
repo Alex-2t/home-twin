@@ -338,6 +338,12 @@ function bestPlace(bed: Bed, block: SolarBlock, cells: Cell[], wished: Point, ta
   }
   // the places tried lie on a grid: back towards the one wished as far as as many panels have room, one way then the other
   for (const axis of [0, 1] as const) {
+    const level: Point = axis === 0 ? [wished[0], best[1]] : [best[0], wished[1]];
+    if (countFree(bed, cells, level, taken) === most) {
+      // halving only comes close: a block an arrow keeps pushing at an edge would creep along it
+      best = level;
+      continue;
+    }
     let far = best[axis];
     let near = wished[axis];
     for (let i = 0; i < HALVINGS; i++) {
