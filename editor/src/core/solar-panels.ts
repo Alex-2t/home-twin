@@ -27,8 +27,11 @@ export const MOST_PER_ROW = 16;
 const TRY_STEP = 0.25;
 /** Panels right at a bed's end keep this much off it, metres: a rounded number does not put them over it. */
 const ALMOST = 1e-6;
-/** The place found is brought back towards the block's own by halves this many times: to about a centimetre. */
-const HALVINGS = 5;
+/**
+ * The place found is brought back towards the block's own by halves this many times: to a few thousandths of a millimetre.
+ * Arrows keep a tenth of a millimetre, so a coarser place would shift with every press against an edge or another block.
+ */
+const HALVINGS = 16;
 
 /** A direction or an offset in space: along the plan's x and y, and up. */
 export type RoofVector = [x: number, y: number, h: number];

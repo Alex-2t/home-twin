@@ -113,3 +113,52 @@ test('arrows pressed on at the edge of a flat roof do not take a block along it'
     }
   }
 });
+
+for (const form of ['flat', 'shed'] as const) {
+  test(`arrows pressed on against another block leave a block still on a ${form} roof`, () => {
+    for (const [key, x] of [
+      ['ArrowLeft', 2.5],
+      ['ArrowRight', 7.5],
+    ] as const) {
+      for (const step of [0.01, 0.1, 0.0254, 0.3048]) {
+        const plan = readPlan(
+          JSON.stringify({
+            rooms: [
+              {
+                id: 'room',
+                polygon: [
+                  [0, 0],
+                  [10, 0],
+                  [10, 6],
+                  [0, 6],
+                ],
+              },
+            ],
+            roof: {
+              form,
+              solar: {
+                blocks: [
+                  {at: [x, 3], rows: 1, perRow: 1},
+                  {at: [5, 3], rows: 1, perRow: 2},
+                ],
+              },
+            },
+          }),
+        );
+        const roof = roofShapes(plan, plan.roof!, () => null);
+        const {solar} = plan.roof!;
+        const block = solar!.blocks[1];
+        const way = key === 'ArrowLeft' ? -1 : 1;
+        const places = Array.from({length: 120}, () => {
+          block.at = moved(laidSolar(roof, solar)[1].place, [way * step, 0]);
+          return block.at;
+        });
+        const last = places.slice(-12);
+        assert.ok(
+          last.every(at => at[0] === last[0][0] && at[1] === last[0][1]),
+          `${key} ${step}: ${last.map(at => at.join()).join(' ')}`,
+        );
+      }
+    }
+  });
+}
