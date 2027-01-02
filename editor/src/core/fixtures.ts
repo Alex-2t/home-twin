@@ -10,6 +10,7 @@ import {zoneParts} from './plan.ts';
 import {axes, footRects} from './layout.ts';
 import {zOf, lArms, byId} from './catalog.ts';
 import {isRun, runGeo, runLines} from './runs.ts';
+import {fmtLen} from './units.ts';
 import type {
   FurnitureItem,
   LightForm,
@@ -132,7 +133,14 @@ export const STRIP: Record<string, {h: number; name: string; tip: string}> = {
     name: t('Ceiling'),
     tip: t('Under the ceiling: cove, floating ceiling, niche — light down the walls'),
   },
-  floor: {h: 0.1, name: t('Floor'), tip: t('10 cm: baseboard, under the bed, stairs — light onto the floor')},
+  floor: {
+    h: 0.1,
+    name: t('Floor'),
+    // read when it is shown: in the editor's current units
+    get tip() {
+      return t('{0}: baseboard, under the bed, stairs — light onto the floor', fmtLen(this.h));
+    },
+  },
 };
 const STRIP_UNDER_CEILING = WALL.height - STRIP.top.h;
 /** A strip variant's height under a ceiling this high; none for a variant that is not one of STRIP's. */

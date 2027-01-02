@@ -3,6 +3,7 @@
 // works after a reload too, and for a plan restored from the backup slot. Writes are debounced, new steps only.
 // In storage: hist:<project> — {ns: step numbers in order, pos, seq}; hist:<project>:<n> — {plan, extra, at};
 // hist:index — projects, most recent first: history is kept for the last six, the rest lose their steps and versions.
+import {comparablePlan, dropLegacyUnits} from '../core/plan-format.ts';
 import type {Plan} from '../core/types.ts';
 import type {UnderlaySnapshot} from './underlay.ts';
 import type {KeyValueStore, StoreOp} from './idb.ts';
@@ -106,6 +107,7 @@ export function createHistory<SavedPlan extends HistoryPlan = Plan>(
     pos = i;
     // The step holds a plan this history was given.
     const p = JSON.parse(stack[pos].plan) as SavedPlan;
+    dropLegacyUnits(p);
     restore?.(stack[pos].extra);
     h.save(p);
     touch();
@@ -239,7 +241,8 @@ export function createHistory<SavedPlan extends HistoryPlan = Plan>(
       }
       const p = Math.min(Math.max(0, meta.pos ?? list.length - 1), list.length - 1);
       const cur = stack[0];
-      if (list[p].plan === cur.plan) {
+      // A legacy units field alone must not look like an edit and cut off Redo.
+      if (comparablePlan(list[p].plan) === cur.plan) {
         stack = list;
         pos = p;
       } else {

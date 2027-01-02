@@ -2,6 +2,7 @@
 // where it cannot go on (at the fence, at the house) and slides along it, so a drag never ends in "put back where it was".
 import {pointIn} from './geometry.ts';
 import type {Point, Vector, Yard, YardBed} from './types.ts';
+import {FOOT, units} from './units.ts';
 import {sideLength, insideOutline} from './yard.ts';
 import type {PlotBox} from './yard-size.ts';
 
@@ -13,11 +14,17 @@ const NOTHING_METRES = 1e-6;
 const NEW_PATCH_METRES = [3, 2, 1];
 
 const tidy = (metres: number): number => Math.round(metres * 1e6) / 1e6;
-export const toDecimetres = ([x, y]: Point): Point => [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
 
-/** The way from start as the pointer went, so that what stood at start ends on a whole decimetre. */
+/** A point of the plot on the steps its things are dragged by: 10 cm, or half a foot. */
+export function onPlotGrid([x, y]: Point): Point {
+  const stepsPerMetre = units() === 'ft' ? 2 / FOOT : 10;
+  const toStep = (metres: number): number => Math.round(metres * stepsPerMetre) / stepsPerMetre;
+  return [toStep(x), toStep(y)];
+}
+
+/** The way from start as the pointer went, so that what stood at start ends on a whole step. */
 export function snappedWay(start: Point, [dx, dy]: Vector): Vector {
-  const [x, y] = toDecimetres([start[0] + dx, start[1] + dy]);
+  const [x, y] = onPlotGrid([start[0] + dx, start[1] + dy]);
   return [tidy(x - start[0]), tidy(y - start[1])];
 }
 

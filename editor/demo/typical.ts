@@ -524,7 +524,6 @@ export default async function (): Promise<DemoHomeSource> {
   HA.lights.push(NO_AREA_LAMP);
   const DEMO: DemoPlan = {
     version: 1,
-    units: 'm',
     rooms: ROOMS.map(r => ({
       id: r.id,
       name: r.short,

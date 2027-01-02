@@ -12,12 +12,16 @@ import {
   photoReadQueue,
   pendingPhotoClears,
   retirePhotoClears,
+  readUnitChoice,
+  saveUnitChoice,
 } from './editor/ha-live.ts';
 import {browserPhotosFor, storeyPhotos} from './editor/underlay.ts';
 import {t, setFormats} from './i18n/i18n.ts';
 import {haRouter, parsePanelAi} from './editor/route.ts';
 import {buildOf, reloadPanel, showEditorUpdateNotice, watchBuild} from './frontend-build.ts';
 import {aiBuildInPanel} from './editor/ai-from-ha.ts';
+import {haUnits, setHostUnits, setUnits} from './core/units.ts';
+import {installUnitSettings} from './editor/unit-settings.ts';
 import {sameHome} from './core/storeys.ts';
 import type {Hass} from './core/types.ts';
 import type {Editor} from './editor/editor-types.ts';
@@ -38,6 +42,7 @@ export interface PanelApp {
 export async function start(panel: PanelHost): Promise<PanelApp> {
   // the panel starts the editor once HA has given it hass (ha-panel.ts), and HA never takes it back
   const hass = (): Hass => panel.hass!;
+  const unitChoice = readUnitChoice(hass());
   const ha = liveHA(hass());
   let ed: Editor | null = null;
   let asked = false;
@@ -143,6 +148,8 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
   });
   // the page in the panel's path (/home-twin/lights …, D-066): HA sets route on the panel, ha-panel.ts passes it on
   const router = haRouter(panel);
+  setUnits(await unitChoice);
+  setHostUnits(haUnits(hass()));
   ed = await boot({
     ha,
     plans,
@@ -152,6 +159,7 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
     onApp: installIsland,
     onNewerPlan: showUpdated,
   }).catch(bootFailed);
+  const followUnits = installUnitSettings(ed, choice => saveUnitChoice(hass(), choice));
   ed.remoteStatus = installSaveDetails(ed, plans, photos, () => hass().connected !== false, legacy);
   status();
   if (asked) ask();
@@ -191,6 +199,7 @@ export async function start(panel: PanelHost): Promise<PanelApp> {
     update(h: Hass): void {
       ha.update(h);
       setFormats(h.locale);
+      followUnits(haUnits(h));
       if (h.connected !== online) {
         online = h.connected;
         if (online) void plans.flush().then(() => resumePhotos(true));

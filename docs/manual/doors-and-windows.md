@@ -35,11 +35,13 @@ In the setup step **Windows & doors**:
 
 ## Move and resize
 
-- **Move:** drag a door or window along its wall. It moves in 5 cm steps; hold Shift while dragging for no steps.
+- **Move:** drag a door or window along its wall. It moves in 5 cm steps (1 inch on a plan in feet); hold Shift while
+  dragging for no steps.
 - **Resize:** select it, then drag one of the white dots at its ends.
-- **Type the width:** select it, click its width in the panel (for example **80 cm**), type the width in centimetres and
-  press Enter. The opening keeps its middle where it is.
-- **Nudge:** with it selected, an arrow key moves it 1 cm along its wall, Shift+arrow 10 cm.
+- **Type the width:** select it, click its width in the panel (for example **80 cm**), type the width in centimetres
+  (on a plan in feet, as `2 ft 8 in` or `32 in`) and press Enter. The opening keeps its middle where it is.
+- **Nudge:** with it selected, an arrow key moves it 1 cm along its wall, Shift+arrow 10 cm (1 inch and 1 foot on a plan in
+  feet).
 
 A door or window never leaves its wall and never overlaps another one. It stays between the wall's corners and stops
 where another wall joins this one. The selected opening shows its width next to it. While you drag, the plan also shows
@@ -114,8 +116,8 @@ Select a window. Its panel has two kinds and two numbers:
 - **Standard:** a sill at 85 cm and a top at 240 cm; under a ceiling lower than 250 cm, the top is 10 cm under the
   ceiling. A new window starts this way.
 - **Floor-to-ceiling:** from the floor up to 10 cm under the ceiling.
-- **Sill:** the sill's height above the floor, in cm. The top stays where it is.
-- **Height:** the window's own height, in cm. The sill stays where it is.
+- **Sill:** the sill's height above the floor, in cm or in feet and inches. The top stays where it is.
+- **Height:** the window's own height, in cm or in feet and inches. The sill stays where it is.
 
 A window is at least 30 cm tall, and its top never goes above the ceiling. A window whose sill is 10 cm or lower counts
 as **Floor-to-ceiling**.

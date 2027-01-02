@@ -3,6 +3,7 @@
 // it has (surfaces.ts patternSpec), and Reset to its own look. The AI build sets the same fields from the video.
 import {t} from '../i18n/i18n.ts';
 import {hasPattern} from '../core/pieces.ts';
+import {finishInches, INCH, units} from '../core/units.ts';
 import {el, esc} from './ui.ts';
 import type {PatternSize, PatternSpec} from '../core/surfaces.ts';
 import type {FinishPattern, TileLayout} from '../core/types.ts';
@@ -17,8 +18,8 @@ export type PatternChange =
   | {lay: TileLayout};
 
 const clamp = (value: number, range: PatternSize): number => Math.max(range.min, Math.min(range.max, value));
-// Sizes are kept to the millimetre, as a person measures them.
-const toMillimetre = (metres: number): number => Math.round(metres * 1000) / 1000;
+// A thousandth of an inch (the joint field's step) is 0.0000254 metres.
+const patternLength = (metres: number): number => +metres.toFixed(7);
 
 /**
  * The pattern after one change: the size kept inside the finish's range, the tile written whole (both sides, the finish's own
@@ -29,14 +30,13 @@ export function editPattern(pattern: FinishPattern, spec: PatternSpec, change: P
   const next: FinishPattern = {...pattern};
   if ('width' in change && spec.width) {
     const height = pattern.tile?.[1] ?? spec.height?.own ?? spec.width.own;
-    next.tile = [toMillimetre(clamp(change.width, spec.width)), height];
+    next.tile = [patternLength(clamp(change.width, spec.width)), height];
   }
   if ('height' in change && spec.height) {
     const width = pattern.tile?.[0] ?? spec.width?.own ?? spec.height.own;
-    next.tile = [width, toMillimetre(clamp(change.height, spec.height))];
+    next.tile = [width, patternLength(clamp(change.height, spec.height))];
   }
-  if ('joint' in change && spec.joint)
-    next.joint = Math.round(clamp(change.joint, spec.joint) * 10000) / 10000;
+  if ('joint' in change && spec.joint) next.joint = patternLength(clamp(change.joint, spec.joint));
   if ('grout' in change && spec.grout) next.grout = change.grout;
   if ('tint2' in change && spec.tint2) next.tint2 = change.tint2;
   if ('lay' in change && spec.lay) next.lay = change.lay;
@@ -46,24 +46,20 @@ export function editPattern(pattern: FinishPattern, spec: PatternSpec, change: P
 /** The pattern without the values that are the finish's own (a tile both of whose sides are, the own layout, the own colours). */
 function withoutOwn(pattern: FinishPattern, spec: PatternSpec): FinishPattern {
   const kept: FinishPattern = {...pattern};
-  const near = (first: number, second: number): boolean => Math.abs(first - second) < 0.0005;
+  const near = (first: number, second: number): boolean => patternLength(first) === patternLength(second);
   if (kept.tile && spec.width) {
     const ownHeight = spec.height?.own;
     const heightOwn = !spec.height || ownHeight == null || near(kept.tile[1], ownHeight);
     if (near(kept.tile[0], spec.width.own) && heightOwn) delete kept.tile;
   }
-  if (kept.joint != null && spec.joint && Math.abs(kept.joint - spec.joint.own) < 0.00005) delete kept.joint;
+  if (kept.joint != null && spec.joint && near(kept.joint, spec.joint.own)) delete kept.joint;
   if (kept.grout && kept.grout.toLowerCase() === spec.grout?.toLowerCase()) delete kept.grout;
   if (kept.tint2 && kept.tint2.toLowerCase() === spec.tint2?.toLowerCase()) delete kept.tint2;
   if (kept.lay && kept.lay === spec.lay) delete kept.lay;
   return kept;
 }
 
-// What the inputs show: centimetres to half a centimetre, millimetres to half a millimetre.
-const centimetres = (metres: number): number => Math.round(metres * 200) / 2;
-const millimetres = (metres: number): number => Math.round(metres * 2000) / 2;
-
-/** A number input in centimetres (or millimetres) for one size; Enter or leaving it sets it. */
+/** A pattern size in centimetres, millimetres for joints, or decimal inches for both. */
 function sizeInput(
   metres: number,
   range: PatternSize,
@@ -71,18 +67,25 @@ function sizeInput(
   title: string,
   set: (metres: number) => void,
 ): HTMLInputElement {
-  const perMetre = unit === 'cm' ? 100 : 1000;
-  const shown = unit === 'cm' ? centimetres(metres) : millimetres(metres);
+  const inches = units() === 'ft';
+  const joint = unit === 'mm';
+  const perMetre = inches ? 1 / INCH : joint ? 1000 : 100;
+  const step = inches ? (joint ? 0.001 : 0.01) : 0.5;
+  const display = (value: number): number =>
+    inches ? finishInches(value, joint) : Math.round(value * perMetre * 2) / 2;
+  const shown = display(metres);
   const input = el<HTMLInputElement>(
-    `<input type="number" step="0.5" min="${range.min * perMetre}" max="${range.max * perMetre}" value="${shown}" title="${esc(title)}">`,
+    `<input type="number" step="${step}" min="${display(range.min)}" max="${display(range.max)}" value="${shown}" title="${esc(title)}">`,
   );
+  if (inches) input.classList.add('inches');
   input.onkeydown = event => {
     event.stopPropagation();
     if (event.key === 'Enter') input.blur();
   };
   input.onchange = () => {
-    const value = parseFloat(input.value.replace(',', '.'));
-    if (Number.isFinite(value)) set(value / perMetre);
+    const value = input.valueAsNumber;
+    if (!Number.isFinite(value)) input.value = String(shown);
+    else if (value !== shown) set(value / perMetre);
   };
   return input;
 }
@@ -138,7 +141,7 @@ export function patternBlock(
       const title = spec.height.named ? spec.height.label : type === 'floor' ? t('Length') : t('Height');
       line.append(sizeInput(height, spec.height, 'cm', title, value => change({height: value})));
     }
-    line.append(el(`<small>${t('cm')}</small>`));
+    line.append(el(`<small>${units() === 'ft' ? 'in' : t('cm')}</small>`));
     box.append(line);
   }
   const extras = el(`<div class="fpl"></div>`);
@@ -149,7 +152,7 @@ export function patternBlock(
         change({joint: value}),
       ),
     );
-    extras.append(el(`<small>${t('mm')}</small>`));
+    extras.append(el(`<small>${units() === 'ft' ? 'in' : t('mm')}</small>`));
   }
   if (spec.grout)
     extras.append(colourInput(pattern.grout ?? spec.grout, t('Joint color'), hex => change({grout: hex})));

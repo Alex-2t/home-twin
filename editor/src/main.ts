@@ -14,6 +14,8 @@ import {keepPlanOnAccount} from './editor/account-plan.ts';
 import {offerProblemReports} from './editor/report-problem.ts';
 import {offerCustomModels} from './editor/custom-models.ts';
 import {pressPackage} from './editor/press-package.ts';
+import {browserUnits, setHostUnits} from './core/units.ts';
+import {installUnitSettings} from './editor/unit-settings.ts';
 import {startVisits} from './editor/visits.ts';
 import {localizeDemo} from './i18n/demo-names.ts';
 import {getLang} from './i18n/i18n.ts';
@@ -49,6 +51,7 @@ try {
 // to load is left out of the examples (build.ts): then the first one there, and with none at all, the build's own demo home.
 const usual = DEMO_NAME === 'typical' ? 'family' : 'demo';
 const cur = list.find(x => x.id === picked) || list.find(x => x.id === usual) || list[0] || own;
+setHostUnits(browserUnits(navigator.language));
 const ha = mockHA(cur.HA);
 // demo: lamp state “in HA” is the plan's lamps
 // The gallery (D-113): the homes the server this page comes from publishes beside it (gallery/index.json); where there is
@@ -66,6 +69,7 @@ const ed = await boot({
     installIsland(ed);
   },
 }).catch(bootFailed);
+installUnitSettings(ed);
 // A page that shows this home twice (a desktop window and a phone, ?link=<id>) gets one home in both (D-118).
 linkWindows(ha, ed);
 // A package opens more views for a press beyond the free limit (press-package.ts).

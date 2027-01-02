@@ -144,7 +144,8 @@ The tabs at the top of the catalog are rooms: **All**, **Bedroom**, **Living roo
   **Other**.
 - A click on a heading (**Popular**, **Categories**, **Not in the catalog**, a group's in a room's tab) folds it, and
   the catalog remembers that in this browser.
-- Each card shows the piece, its name and the size it comes in (width × depth, cm).
+- Each card shows the piece, its name and the size it comes in (width × depth, in cm, or in feet and inches on a plan
+  in feet).
 
 Many pieces come in several looks, each a card of its own. Sofas, corner and U-shaped sofas and armchairs come in
 Modern, Scandinavian and Low styles, and also Chesterfield, Cloud, Curved, Channel-tufted and more; beds with six kinds
@@ -170,7 +171,8 @@ same package as the AI build. Hover the card to see how it works and what the ne
 1. Click **Add custom model from photos**. It comes first in **All**, in a room's tab and in an open group. The plot's
    [Garden](roof.md#draw-the-plot) has it too.
 2. Add 1 to 6 photos of one thing, from a few sides. Drop them on the window or click to choose them.
-3. In **What is it?** write its name. **Size, cm (optional)** makes it the right size: without it the size is judged from
+3. In **What is it?** write its name. **Size, cm (optional)** (**Size, feet and inches (optional)** on a plan in
+   feet) makes it the right size: without it the size is judged from
    the photos. **Anything to add? (optional)** is for the rest: how the back looks, or how its digits should look.
 4. If the thing is in Home Assistant, pick its sensor or switch under **Sensor or switch (optional)**: the model will
    [show it live](#show-live-readings-on-your-model).
@@ -286,8 +288,8 @@ Where you drop it:
 - **Move in 3D:** make the 3D view the large one (Tab) or put it beside the plan, and drag the piece there. A click
   selects it. To turn the view, drag the floor, a wall or an empty spot. A finger turns the view everywhere: hold it on
   the piece for a moment, then drag. In the small 3D window pieces do not move.
-- **Nudge:** with it selected, an arrow key moves it 1 cm, Shift+arrow 10 cm.
-- **Exact distance:** the selected piece shows dashed lines from its sides to the walls, in cm. Click a number, type the
+- **Nudge:** with it selected, an arrow key moves it 1 cm, Shift+arrow 10 cm (1 inch and 1 foot on a plan in feet).
+- **Exact distance:** the selected piece shows dashed lines from its sides to the walls, in cm or in feet and inches. Click a number, type the
   distance (**Distance to wall, cm**) and press Enter. The piece never goes past the opposite wall.
 - **Turn:** press R (90°) or Shift+R (15°), or click **Rotate 90°** in the panel. After you turn a piece by hand,
   dragging it keeps its turn and slides it along the walls, until the editor is opened again.
@@ -298,7 +300,8 @@ Where you drop it:
 
 - **Drag:** select it. Drag the white dot at its end for the width, the one in the middle of its front for the depth (a
   corner sofa has them at the ends of its arms). The opposite side stays put. Steps of 5 cm; hold Shift for none.
-- **Type:** click **⋯** (**Exact size**) and type **W**, **D** and **H** in centimetres.
+- **Type:** click **⋯** (**Exact size**) and type **W**, **D** and **H** in centimetres, or in feet and inches on a
+  plan in feet ([Metres or feet](start.md#metres-or-feet)).
 
 The selected piece shows its width × depth under it. Each piece has its own limits, and a size past one stops there: a
 sofa is 130–400 cm wide and 80–150 cm deep, a bed 80–220 cm wide and 190–230 cm long, a rug 50–500 cm each way, a

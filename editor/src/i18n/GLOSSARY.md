@@ -10,7 +10,7 @@ A key may end in a `|context` suffix, e.g. `Open|verb` or `Rectangular|feminine`
 - **Placeholders** `{0}`, `{1}` — the same ones, in the right place in the sentence. Plurals use ICU: `{0, plural, one {# lamp} other {# lamps}}`, with forms following the language's rules (en/de/nl/es/it/pt/da: `one`, `other`; fr: `one`, `many`, `other`; pl and ru: `one`, `few`, `many`, `other`; zh: `other` only). `#` is the number.
 - **Form of address — as in Home Assistant itself in that language:** de — du, fr — vous, nl — je, es — tú, it — tu, pt (Brazil) — você, da — du, pl — impersonal or “ty”, as in HA, ru — polite plural imperatives, zh — neutral.
 - **Quotes — the language's own:** de „…“, fr « … », pl „…”, ru «…», zh “…”, da “…” (as Home Assistant’s Danish, with typographic quotes), the rest "…" or «…», as is customary.
-- **Units — metric, with the language's abbreviations:** cm, m, m². The code inserts the decimal separator.
+- **Units.** Use the language's abbreviations for cm, m and m². Keep ft, in and ft² in US measurements. The code inserts the decimal separator.
 - **Wall labels** (`TEMP.`, `HUM.`, `CO₂, PPM`, `POWER`…) — upper case and short.
 - **Furniture:** names as in IKEA catalogues in that language; search tags (`tags`, words separated by spaces) — not literal, but the words people search with there (synonyms separated by spaces). Soft hyphens `­` in keys need not be repeated; long German words may get their own.
 - **Do not translate:** Home Assistant, Home Twin, HACS, key names (Shift, Tab, Delete, ⌘Z), CO₂, PM2.5, ppm, `°`, `%`.

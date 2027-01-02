@@ -3,10 +3,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {STEP_CLIPS, pointerAt} from './wizard-clips.ts';
 import {MAND} from './wizard-path.ts';
+import {setUnits} from '../core/units.ts';
 import {
   PAPER_OPENINGS,
   PAPER_ROOMS,
   planPhotoMarkup,
+  planPhotoUrl,
   planToView,
   toPaper,
   viewToPaper,
@@ -70,6 +72,21 @@ test('a point seen in the clip goes back to the same place on the paper', () => 
   const paper = toPaper([3.45, 4.4]);
   const back = viewToPaper(planToView([3.45, 4.4]));
   assert.ok(Math.abs(back[0] - paper[0]) < 1e-9 && Math.abs(back[1] - paper[1]) < 1e-9);
+});
+
+test('the paper plan uses the current lengths and areas even after its image was cached', () => {
+  const metric = planPhotoUrl();
+  assert.match(decodeURIComponent(metric), / m²/);
+  setUnits('ft');
+  try {
+    const feet = decodeURIComponent(planPhotoUrl());
+    assert.match(feet, / ft²/);
+    assert.match(feet, />11 ft 4 in</);
+    assert.doesNotMatch(feet, / m²/);
+  } finally {
+    setUnits('auto');
+  }
+  assert.equal(planPhotoUrl(), metric);
 });
 
 test('the photo names every room and stays a small picture', () => {

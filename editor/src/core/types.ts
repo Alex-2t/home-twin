@@ -768,7 +768,6 @@ export interface Plan {
    * PLAN_VERSION, or higher for a plan from a newer editor (shown, never saved).
    */
   version: number;
-  units: 'm';
   /** The project's own id ('plan_…'); migrate gives a plan one, an empty plan has none yet. */
   id?: string;
   name?: string;
@@ -1703,7 +1702,7 @@ export interface Hass {
   /** Registered panels and dashboards by url path; only whether one exists is read. */
   panels?: Record<string, unknown>;
   config?: {
-    unit_system?: {temperature?: string};
+    unit_system?: {length?: string; temperature?: string};
     location_name?: string;
     latitude?: number;
     longitude?: number;

@@ -22,7 +22,7 @@ import pc from 'polygon-clipping';
 import {carryOpen, closeOuterOpen, openSpans, openStretchesOf, wallRuns} from './open-plan.ts';
 import {mendPlan} from './plan-mend.ts';
 import {withoutShortSides} from './short-sides.ts';
-import {PLAN_VERSION, upgradeFormat} from './plan-format.ts';
+import {PLAN_VERSION, dropLegacyUnits, upgradeFormat} from './plan-format.ts';
 import {scalePressViews, turnPressViews} from './press-view.ts';
 import {
   splitPieces,
@@ -64,7 +64,6 @@ const OUTSIDE_PROBE = 0.5;
 
 export const emptyPlan = (): Plan => ({
   version: PLAN_VERSION,
-  units: 'm',
   rooms: [],
   openings: [],
   furniture: [],
@@ -107,6 +106,7 @@ function tellMended(notes: ReturnType<typeof mendPlan>): void {
 export function migrate(p: PlanInput): Plan {
   const input: Record<string, unknown> = {...p};
   const version = upgradeFormat(input);
+  dropLegacyUnits(input);
   // the steps have brought the input to this format: it has the shape PlanInput describes
   const plan = {...emptyPlan(), ...(input as PlanInput)};
   plan.rooms = listOr(plan.rooms);
@@ -949,7 +949,7 @@ export function setWallThickness(
     moveEdges(info.B, orig, info.n, d / 2);
   } else {
     t = Math.max(0.08, Math.min(1, t));
-    for (const [r, j] of info.A) setWt(r, j, +t.toFixed(3));
+    for (const [r, j] of info.A) setWt(r, j, +t.toFixed(4));
   }
 }
 // A railing instead of the exterior wall (an open balcony, a terrace) or the wall back: h — the railing's height, 0 — a wall.
@@ -1789,7 +1789,7 @@ export function setOpeningWidth(
   if (!g) return;
   w = Math.max(MIN_OPENING, Math.min(w, g[1] - g[0]));
   const c = Math.max(g[0] + w / 2, Math.min(g[1] - w / 2, (o.at.s0 + o.at.s1) / 2));
-  o.at = {...o.at, s0: +(c - w / 2).toFixed(3), s1: +(c + w / 2).toFixed(3)};
+  o.at = {...o.at, s0: +(c - w / 2).toFixed(4), s1: +(c + w / 2).toFixed(4)};
 }
 export const turnDoor = (o: Opening): void => {
   o.swing = ((o.swing || 0) + 1) % SWING.length;

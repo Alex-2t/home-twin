@@ -69,16 +69,16 @@ is a **Ceiling light**. Whether a **Lamp** is a **Floor lamp** or a **Table lamp
 Select the lamp: click or tap it on the plan, or click its row. Its panel has **Light color**, the bin, the types and
 the options of its type.
 
-- **Move:** drag it. It snaps to the middle of the room, into line with its other points, or to a 5 cm grid; Shift while
-  dragging: no snapping. A wall lamp slides along the nearest wall, 15 cm or more from its ends. The plan shows how far
+- **Move:** drag it. It snaps to the middle of the room, into line with its other points, or to a 5 cm grid (1 inch on a
+  plan in feet); Shift while dragging: no snapping. A wall lamp slides along the nearest wall, 15 cm or more from its ends. The plan shows how far
   the lamp is from the walls. Drag a lamp into another room to move it there.
-- **Nudge:** an arrow key moves it 1 cm, Shift+arrow 10 cm (not a strip). After a click on one of its points, only that
+- **Nudge:** an arrow key moves it 1 cm, Shift+arrow 10 cm, or 1 inch and 1 foot on a plan in feet (not a strip). After a click on one of its points, only that
   point moves.
 - **Type:** click another type. The lamp moves to where that type usually is.
 - **Count:** − and + set how many fittings this one light has and lay them out again: a **Ceiling light** 1 to 6, a
   **Pendant** 1 to 8 (in a row 70 cm apart, or along the table), **Spots** 1 to 40, a **Wall lamp** 1 to 6.
 - **Spots:** **Grid**, **Row** or **Perimeter** (50 cm from the walls). After you drag one spot, none of them is lit.
-- **Wall lamp:** **Height** above the floor in cm, from 10 cm to 10 cm under the ceiling. The others take the table's.
+- **Wall lamp:** **Height** above the floor, in cm or in feet and inches, from 10 cm to 10 cm under the ceiling. The others take the table's.
 
 ## Strips and linear lights
 

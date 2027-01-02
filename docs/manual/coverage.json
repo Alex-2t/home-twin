@@ -207,7 +207,6 @@
     "Plan.storey": "floors-and-stairs.md",
     "Plan.storeys": "floors-and-stairs.md",
     "Plan.switches": "switches.md",
-    "Plan.units": "internal",
     "Plan.version": "internal: the plan format, docs/plan-format.md",
     "Plan.view": "3d-view.md",
     "Plan.wall": "walls-and-rooms.md",

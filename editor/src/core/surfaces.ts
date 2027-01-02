@@ -3,6 +3,7 @@
 // Shading along walls and in corners is computed once from the plan (a top-down map, `bakeAO`), and the wall and floor shader reads it from a texture:
 // almost free for weak tablets, unlike screen-space shading on every frame.
 import {t} from '../i18n/i18n.ts';
+import {fmtLen, tileSize} from './units.ts';
 import * as THREE from 'three';
 import {edgePieces, edgeRuns, hasPattern, patternKey, wellFormedPattern} from './pieces.ts';
 import {onSurfaceLoad, realMaterials, surfaceDetail, surfaceSize} from './materials.ts';
@@ -1533,7 +1534,9 @@ export const WALL_KINDS: Record<string, WallKind> = {
   },
   wallpaperLinen: {label: t('Linen wallpaper'), pattern: 'linen', base: [214, 206, 192], group: WWP},
   tileWhite: {
-    label: t('White tile 60×30'),
+    get label(): string {
+      return t('White tile {0}', tileSize(this.w, this.h));
+    },
     pattern: 'grid',
     base: [238, 238, 234],
     w: 0.6,
@@ -1542,7 +1545,9 @@ export const WALL_KINDS: Record<string, WallKind> = {
     group: WT,
   },
   tileSquare: {
-    label: t('White tile 20×20'),
+    get label(): string {
+      return t('White tile {0}', tileSize(this.w, this.h));
+    },
     pattern: 'grid',
     base: [240, 240, 236],
     w: 0.2,
@@ -1569,7 +1574,9 @@ export const WALL_KINDS: Record<string, WallKind> = {
     group: WT,
   },
   tileGrey: {
-    label: t('Gray tile 60×30'),
+    get label(): string {
+      return t('Gray tile {0}', tileSize(this.w, this.h));
+    },
     pattern: 'grid',
     base: [170, 170, 168],
     w: 0.6,
@@ -1578,7 +1585,9 @@ export const WALL_KINDS: Record<string, WallKind> = {
     group: WT,
   },
   tileStone: {
-    label: t('Porcelain 120×60'),
+    get label(): string {
+      return t('Porcelain {0}', tileSize(this.w, this.h));
+    },
     pattern: 'grid',
     base: [196, 188, 176],
     w: 1.2,
@@ -1587,7 +1596,9 @@ export const WALL_KINDS: Record<string, WallKind> = {
     group: WT,
   },
   tilePanel: {
-    label: t('Tile up to 1.2 m'),
+    get label(): string {
+      return t('Tile up to {0}', fmtLen(this.panel!, 'm'));
+    },
     pattern: 'bond',
     base: [242, 242, 238],
     w: 0.15,

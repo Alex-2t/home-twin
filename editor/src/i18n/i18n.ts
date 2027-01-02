@@ -189,6 +189,13 @@ export const num = (v: unknown, d?: number, {grouping = 'min2', ...o}: NumOption
         ...o,
       }).format(v)
     : String(v);
+// The sign that splits thousands in the user's numbers, where num groups them: 12,345 or 12.345. Five digits: some languages
+// do not split four.
+const SPLIT_NUMBER = 12345;
+export const groupSign = (): string =>
+  new Intl.NumberFormat(numLocale(), {useGrouping: true})
+    .formatToParts(SPLIT_NUMBER)
+    .find(part => part.type === 'group')?.value ?? '';
 // date and time in the UI language; with an hour — on the 12- or 24-hour clock from HA
 export const dateTime = (at: Date | number, o: Intl.DateTimeFormatOptions): string =>
   new Intl.DateTimeFormat(LOCALE[lang], o.hour ? {...o, hourCycle: amPm() ? 'h12' : 'h23'} : o).format(at);

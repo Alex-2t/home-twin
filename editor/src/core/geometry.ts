@@ -1,6 +1,7 @@
 // Pure 2D plan geometry: no three.js, runs both in the browser and in node (tests, fuzz).
 // Plan: rooms are outlines of [x,y] in meters (x is east, y is north); openings are attached to a room edge.
 import {t} from '../i18n/i18n.ts';
+import {fmtArea, fmtLen} from './units.ts';
 import pc from 'polygon-clipping';
 import type {
   ClipPolygon,
@@ -300,6 +301,8 @@ export const mpArea = (mp: MultiPolygon): number =>
 // ---------- plan validation ----------
 /** A room's side is no shorter than this, metres. */
 export const LEAST_SIDE = 0.05;
+/** A room smaller than this, square metres, is a slip of the hand. */
+const LEAST_ROOM_M2 = 0.25;
 /** Whether the segments a–b and c–d cross (touching is not crossing). */
 export function segX(a: Point, b: Point, c: Point, d: Point): boolean {
   const o = (p: Point, q: Point, r: Point): number =>
@@ -330,7 +333,7 @@ export function validate(rooms: Room[]): PlanProblem[] {
       const a = p[i];
       const b = p[(i + 1) % n];
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (l < LEAST_SIDE) errs.push({room: r.id, text: t('has a side under 5 cm')});
+      if (l < LEAST_SIDE) errs.push({room: r.id, text: t('has a side under {0}', fmtLen(LEAST_SIDE))});
     }
     let self = false;
     for (let i = 0; i < n && !self; i++)
@@ -342,7 +345,8 @@ export function validate(rooms: Room[]): PlanProblem[] {
         }
       }
     if (self) errs.push({room: r.id, text: t('outline crosses itself')});
-    else if (Math.abs(area(p)) < 0.25) errs.push({room: r.id, text: t('is under 0.25 m²')});
+    else if (Math.abs(area(p)) < LEAST_ROOM_M2)
+      errs.push({room: r.id, text: t('is under {0}', fmtArea(LEAST_ROOM_M2, 2))});
   }
   if (errs.length) return errs;
   for (let i = 0; i < rooms.length; i++)

@@ -64,8 +64,8 @@ plan's lines. The round **Rotate photo** handle above it turns it back or furthe
 angle? Turn it by the circle above the photo.**
 
 Not sure of the floor area? **Don't know — use a wall** takes the scale from a wall instead: click its two inner
-corners, type its length in **Length, cm** and press Enter, or click **Skip**. **Set scale from a wall** on the step
-card does it later ([Walls and rooms](walls-and-rooms.md#trace-over-a-plan-photo)).
+corners, type the length in centimetres or feet as shown and press Enter, or click **Skip**.
+**Set scale from a wall** on the step card does it later ([Walls and rooms](walls-and-rooms.md#trace-over-a-plan-photo)).
 
 ## Draw from scratch
 
@@ -86,7 +86,8 @@ Both ways open one dialog:
   with **Add a floor**; see [Floors and stairs](floors-and-stairs.md).
 - Tick **Basement** for a floor below ground. It is ticked already when Home Assistant has a floor below ground, and
   then shows that floor's name.
-- **Floor area**: the area from your documents, in m², from 5 to 5000 (a comma or a point for decimals). With several
+- For **Floor area**, enter the area from your documents in the unit beside the field. Enter 5 to 5000 m² or 54 to
+  53,819 ft². You can use a comma or a point for decimals. See [Metres or feet](#metres-or-feet). With several
   floors it is the ground floor's only, and the title names it, for example **Floor area: Downstairs**. The other floors
   come later, one at a time.
 - **Balcony is included in the area**: shown for a single floor without a basement. Tick it when the area in your
@@ -203,13 +204,50 @@ previous plan is kept in Home Assistant, and the dashboard shows it while a new 
 - An example or a gallery home counts as your own plan once you change its rooms (not only its furniture or lights).
   Starting another home then keeps it as the previous plan, in place of the one kept before.
 
-## Settings: theme, language, statistics
+## Metres or feet
+
+Open **Settings** (**⋯** at the top right) and find **Units** below **Language**. The first button shows what
+**Auto** uses now, for example `Auto (m)`. Choose **m** for metres, centimetres and m² or **ft** for feet,
+inches and ft². Choose **Auto** again to follow the default.
+
+- In Home Assistant, **Auto** follows the home's unit system. Metric gives you **m** and US customary gives you
+  **ft**. Home Twin saves your choice in your Home Assistant account. Open the editor on another device with the
+  same account to use it there. Other people can choose their own units for the same plan.
+- On twin.sync.md, **Auto** uses feet and inches for a browser set to English (United States) (`en-US`) and
+  metres and centimetres for all other browser locales. A manual choice lasts until the page reloads.
+
+New and existing users start with **Auto**. Switching units leaves every dimension intact. Opening a plan file,
+undoing an edit or restoring a version keeps your current choice. Temperature and other sensor readings still
+follow Home Assistant.
+
+Here is the same home before and after choosing **ft**. The ceiling is exactly 8 feet high (2.4384 metres).
+In metres the menu rounds it to 2.44 m. Switching back to feet still shows 8 ft.
+
+<img src="../images/units-auto.webp" width="250" alt="Settings with Auto following a metric home. The ceiling reads 2.44 m.">
+<img src="../images/units-ft.webp" width="250" alt="Settings for the same home with feet selected. The ceiling reads 8 ft.">
+
+On a plan in feet:
+
+- Lengths show as `12 ft 6 in`, areas in ft². The plan shows whole inches. Wall thicknesses, ceiling heights and the fields
+  show quarters of an inch, for example `6½ in`.
+- Type a length as `12.5`, `12 ft 6 in`, `12'6"` or `6 1/2 in`. A number alone is feet in these fields.
+  In the finish picker, enter tile sizes and joints in decimal inches, for example `0.125` for a ⅛-inch joint.
+- The grid, and dragging a door along its wall, go by 1 inch instead of 5 cm. An arrow key moves the selection 1 inch,
+  Shift+arrow 1 foot. Things of the plot are dragged by half a foot.
+- **Exterior walls**, **Interior walls** and **Ceiling height** offer usual US sizes: 6½, 8 and 10½ in outside, 4½ and 6½ in
+  between rooms, ceilings of 8, 9, 10 and 12 ft. The size the plan has now is always in the list too.
+
+A field shows a rounded size, but a field you leave as it was changes nothing. What cannot be read as a length is not taken:
+the size stays, and a note shows an example. The rest of this manual gives sizes in metres and centimetres.
+
+## Settings: theme, language, units, statistics
 
 **Settings** is the **⋯** button at the top right.
 
 - **Theme**: follow the system, or always light or dark.
 - **Language**: the language of the interface, one of eleven. Until you choose one, it is the language of your Home
   Assistant profile, or the browser's on twin.sync.md. The dashboard card always follows Home Assistant.
+- **Units** sets how you enter lengths and areas and see them on the plan. See [Metres or feet](#metres-or-feet).
 - **Share usage statistics**, in Home Assistant only: anonymous counts of the steps you take, the catalog furniture you
   place, how many rooms, lights and devices your plan has, how long the editor is open and a click on **Star on
   GitHub**, with your language and country and a random number kept in this browser; never your account, even when you are
@@ -236,11 +274,14 @@ Home Assistant, or move it with **Save to file** and **Open from file…**.
 **I skipped a step. How do I get back to it?** Choose **Run setup** in the menu behind the house button, or click the
 step's dot on the setup card. Every step also works from the top bar.
 
+**Why does the same plan show different units on the site and in Home Assistant?** In **Auto**, the site follows your
+browser locale and the panel follows your home's unit system. You can override either in **Settings** under **Units**.
+
 **Should I tick the balcony box?** Tick it when the area in your documents counts the balcony or loggia. It only changes
 which rooms count when the sizes are fitted to the area.
 
-In the plan file, `name` holds the home's name, `docArea` the area and `docBalcony` the balcony choice. The editor
-preserves `dwelling` for older versions. Each step in `onboarding.steps` is `in_progress`, `confirmed` or `deferred`. See the
-[plan format](../plan-format.md).
+In the plan file, `name` holds the home's name, `docArea` the area in m² and `docBalcony` the balcony choice.
+Lengths are always in metres. The editor preserves `dwelling` for older versions. Each step in `onboarding.steps`
+is `in_progress`, `confirmed` or `deferred`. See the [plan format](../plan-format.md).
 
 _Checked against Home Twin 0.7.0 and later changes (20 December 2026)._

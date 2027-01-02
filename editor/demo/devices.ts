@@ -174,7 +174,6 @@ export default async function devices(): Promise<DemoHomeSource> {
     },
     DEMO: {
       version: 1,
-      units: 'm',
       rooms: [
         {
           id: area,

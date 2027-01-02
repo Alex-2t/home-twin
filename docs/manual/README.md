@@ -10,7 +10,7 @@ This manual tells what each part of the editor does and how to use it. Each page
 ## Start
 
 - [Start a home](start.md): a photo of your plan, drawing from scratch or an example; how many floors; the guided
-  setup; the theme, the language and the usage statistics.
+  setup; metres or feet, the theme, the language and the usage statistics.
 - [The AI build](ai-build.md): the free reading of a plan photo, the paid build from a video walk, fixing it with pins.
 
 ## Draw the plan

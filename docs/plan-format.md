@@ -84,6 +84,11 @@ catalog). New old shapes go into `FORMAT_STEPS` instead.
 
 Additions within version 1, no step needed (an older plan reads as it did):
 
+- **Display units (2027-01-02).** Lengths remain in metres and areas in square metres. The editor defaults to the units
+  of Home Assistant or the browser. It keeps the user's choice outside the plan. Older files may have `units: "m"` and a development
+  build also wrote `"ft"`. Both used metric coordinates. Reading either drops the hint without rescaling. The field
+  was optional on import in earlier releases, so plans work in both directions without a format step.
+
 - **Fence sides (2026-12-28).** Optional `yard.sideHeights` (metres) and `yard.sideStonePosts` (booleans)
   each follow the boundary, one value per side in the same order as `fences`. When absent, `height` and
   `stonePosts` apply all round, as in earlier plans. Each property can vary independently.

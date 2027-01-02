@@ -16,8 +16,8 @@ English one.
 | V                                  | The select tool (the arrow)                                                     |
 | Esc                                | Stop what is going on: a drag, placing something, a drawing tool; then deselect |
 | Delete or Backspace                | Remove what is selected (what that means in each step is below)                 |
-| ← ↑ → ↓                            | Move what is selected 1 cm                                                      |
-| Shift+← ↑ → ↓                      | Move it 10 cm                                                                   |
+| ← ↑ → ↓                            | Move what is selected 1 cm (1 inch on a plan in feet)                           |
+| Shift+← ↑ → ↓                      | Move it 10 cm (1 foot on a plan in feet)                                        |
 | H                                  | The hand on or off: dragging moves the plan                                     |
 | Space, held                        | The hand while held, with the pointer over the plan                             |
 | Home or Shift+1                    | The whole plan; with the 3D as the main view, the 3D's home view                |
@@ -182,6 +182,7 @@ mouse wheel zooms.
 **Why do the keys do nothing?** The focus is in a field, a menu or a dialog, or you are in **Preview**. Click the plan
 and try again.
 
-**How do I move something by exactly 1 cm?** Select it and press an arrow key. Shift and an arrow moves it 10 cm.
+**How do I move something by exactly 1 cm?** Select it and press an arrow key. Shift and an arrow moves it 10 cm. On a
+plan in feet the steps are 1 inch and 1 foot ([Metres or feet](start.md#metres-or-feet)).
 
 _Checked against Home Twin 0.7.0 and later changes (20 December 2026)._

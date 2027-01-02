@@ -13,7 +13,7 @@
 // Roof", Home Designer's per-wall gables and Dutch gables, SketchUp's Instant Roof).
 
 import {buildingName} from '../building-picker.ts';
-import {fmtLen} from '../units.ts';
+import {FOOT, fmtLen, units} from '../../core/units.ts';
 import {buildingWalls, roofInheritance} from '../building-panel.ts';
 import {setBuildingRoof} from '../../core/building-edits.ts';
 import {buildingAt, siteRoof, type Building} from '../../core/buildings.ts';
@@ -187,6 +187,7 @@ function rgbOf(hex: string): [number, number, number] {
   return [value >> 16, (value >> 8) & 255, value & 255];
 }
 const OVERHANGS = [0, 0.3, 0.5, 0.8];
+const OVERHANGS_FT = [0, 1, 1.5, 2].map(feet => +(feet * FOOT).toFixed(4));
 
 function apart(a: Point, b: Point): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -1148,7 +1149,7 @@ export function outsideMode(ed: Editor): OutsideMode {
         ),
       );
       const eaves = el(`<div class="seg roof-seg"></div>`);
-      for (const overhang of OVERHANGS) {
+      for (const overhang of units() === 'ft' ? OVERHANGS_FT : OVERHANGS) {
         const label = overhang ? fmtLen(overhang) : t('None');
         const button = el(
           `<button class="${Math.abs(settings.overhang - overhang) < 0.01 ? 'on' : ''}">${esc(label)}</button>`,

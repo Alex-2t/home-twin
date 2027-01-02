@@ -1,6 +1,5 @@
 // Start screen, the “upload plan → align → trace” wizard, the “⋯” menu.
 import {makeFloors, pickedFloorNames, storeySwitcher, suggestedFloors} from './storeys-ui.ts';
-import {units, setUnits, parseAreaTyped, areaInput, lenAsk, SQUARE_FOOT} from './units.ts';
 import type {FloorPick} from './storeys-ui.ts';
 import {
   allRooms,
@@ -20,6 +19,7 @@ import {
 } from '../core/storeys.ts';
 import type {Box} from '../core/storeys.ts';
 import {placeAfter, placeOf} from '../core/floor-build.ts';
+import {fmtArea, fmtGivenArea, lengthLabel, shownArea, units} from '../core/units.ts';
 import {t, num, getLang} from '../i18n/i18n.ts';
 import {localizePublishedPlan} from '../i18n/demo-names.ts';
 import {emptyPlan, migrate, movePlan, rotatePlan, scalePlan} from '../core/plan.ts';
@@ -127,6 +127,10 @@ interface UnderlayOp {
 
 // the “Outline” and “Rooms” steps: the home is one outline, not split into rooms yet
 const OUTLINE_STEPS: Array<PathStep | null> = ['rect', 'split'];
+
+// The areas a home may be given, m².
+const LEAST_AREA_M2 = 5;
+const MOST_AREA_M2 = 5000;
 
 const UPLOAD_WIDTH_M = 12; // until the scale is set, the plan image is assumed to be 12 m wide — a typical apartment
 // Mix interiors and gardens in both rows, including the first pair on a phone.
@@ -1352,37 +1356,26 @@ export function createFlows(
         )
         .join('')}</div>${basementRow}</div>`
       : '';
+    const feet = units() === 'ft';
+    const areaUnit = feet ? 'ft²' : t(' m²').trim();
+    const areaLabel = (): string => `${title()} (${areaUnit})`;
+    const errorText = feet
+      ? t('Enter an area from 54 ft² to 53,819 ft², for example 650.')
+      : t('Enter an area from 5 to 5000 m², for example 62.5.');
     const box = el(`<div class="keys area-ask"><form class="keys-box glass area-box">
       ${floorsRow}<b class="area-title area-main">${esc(title())}</b><p class="area-lead">${esc(lead())}</p>
-      <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="62" aria-label="${esc(title())}" aria-describedby="area-error"><span class="seg area-units" role="group" aria-label="${esc(t('Units'))}"><button type="button" class="${units() === 'm' ? 'on' : ''}" data-u="m" aria-pressed="${units() === 'm'}">m²</button><button type="button" class="${units() === 'ft' ? 'on' : ''}" data-u="ft" aria-pressed="${units() === 'ft'}">ft²</button></span></label>
-      <p id="area-error" class="field-error" role="alert" hidden>${esc(t('Enter an area from 5 to 5000 m², for example 62.5.'))}</p>
+      <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="${feet ? '650' : '62'}" aria-label="${esc(areaLabel())}" aria-describedby="area-error"><span>${esc(areaUnit)}</span></label>
+      <p id="area-error" class="field-error" role="alert" hidden>${esc(errorText)}</p>
       <label class="area-balc"><input type="checkbox">${esc(t('Balcony is included in the area'))}</label>
       <div class="area-btns"><button type="button" class="soft" data-a="wall">${esc(photo ? t("Don't know — use a wall") : t("Don't know — draw by eye"))}</button><button class="primary">${esc(t('Next'))}</button></div></form></div>`);
     document.body.append(box);
     const inp = find<HTMLInputElement>(box, '.area-in input');
-    // the units of this very step: before a first plan there is no settings menu visited yet, and
-    // the area should be typed in the units the person counts in; the choice is the editor's from here on
-    const applyUnits = (): void => {
-      inp.placeholder = units() === 'ft' ? '650' : '62';
-      find(box, '#area-error').textContent =
-        units() === 'ft'
-          ? t('Enter an area from 54 ft² to 53,820 ft², for example 650.')
-          : t('Enter an area from 5 to 5000 m², for example 62.5.');
-      for (const b of box.querySelectorAll<HTMLButtonElement>('.area-units [data-u]')) {
-        const on = b.dataset.u === units();
-        b.classList.toggle('on', on);
-        b.setAttribute('aria-pressed', String(on));
-      }
+    const areaError = find(box, '#area-error');
+    const clearError = (): void => {
+      inp.removeAttribute('aria-invalid');
+      areaError.hidden = true;
     };
-    for (const b of box.querySelectorAll<HTMLButtonElement>('.area-units [data-u]')) {
-      b.onclick = () => {
-        const had = parseAreaTyped(inp.value);
-        setUnits(b.dataset.u as 'm' | 'ft');
-        if (had !== null) inp.value = areaInput(had);
-        applyUnits();
-        inp.focus();
-      };
-    }
+    const shown = shownArea(ed.plan.docArea);
     const bal = find<HTMLInputElement>(box, '.area-balc:not(.area-basement) input');
     // another count of floors: the area asked is the ground floor's from two floors on, and says so at once; the tiles drawn
     // again with the basement in every tile.
@@ -1395,7 +1388,7 @@ export function createFlows(
       balconyShown();
       find(box, '.area-main').textContent = title();
       find(box, '.area-lead').textContent = lead();
-      inp.setAttribute('aria-label', title());
+      inp.setAttribute('aria-label', areaLabel());
     };
     for (const button of box.querySelectorAll<HTMLButtonElement>('.storey-count [data-n]')) {
       button.onclick = () => {
@@ -1412,7 +1405,7 @@ export function createFlows(
       };
     }
     const form = find<HTMLFormElement>(box, 'form');
-    if (ed.plan.docArea) inp.value = areaInput(ed.plan.docArea);
+    inp.value = shown.text;
     // ticked unless the plan or the last choice says otherwise: most documented areas the users bring include the balcony
     let lastBalcony: string | null = null;
     try {
@@ -1465,18 +1458,13 @@ export function createFlows(
         } else wall();
       }
     });
-    inp.oninput = () => {
-      inp.removeAttribute('aria-invalid');
-      find(box, '#area-error').hidden = true;
-    };
+    inp.oninput = clearError;
     form.onsubmit = e => {
       e.preventDefault();
-      const raw = inp.value.trim().replace(',', '.');
-      const typed = /^\d+(?:[.,]\d+)?$/.test(raw) ? Number(raw.replace(',', '.')) : NaN;
-      const v = Number.isNaN(typed) ? NaN : units() === 'ft' ? typed * SQUARE_FOOT : typed;
-      if (!(v >= 5 && v <= 5000)) {
+      const v = shown.read(inp.value);
+      if (v === null || v < LEAST_AREA_M2 || v > MOST_AREA_M2) {
         inp.setAttribute('aria-invalid', 'true');
-        find(box, '#area-error').hidden = false;
+        areaError.hidden = false;
         inp.focus();
         return;
       }
@@ -1532,9 +1520,9 @@ export function createFlows(
     const S = countedRooms(p).reduce((sum, r) => sum + net(r), 0);
     if (S < 1 || Math.abs(S / A - 1) <= AREA_CHECK_SHARE) return null;
     return t(
-      'Rooms add up to {0} m², your documents say {1} m²: a part not drawn yet, or the wall measured on its outer faces?',
-      Math.round(S),
-      A,
+      'Rooms add up to {0}, your documents say {1}: a part not drawn yet, or the wall measured on its outer faces?',
+      fmtArea(S, 0),
+      fmtGivenArea(A),
     );
   };
   // by: 'rect' — from the first rectangle (~80% of it is living space), 'rooms' — from the rooms; returns the factor or 0
@@ -1567,7 +1555,7 @@ export function createFlows(
     ed.v.zoomAt(X, Y, 1 / k); // everything stays in place on screen — only the sizes change
     if (commit) ed.commit();
     if (tell && Math.abs(k - 1) > 0.02)
-      ed.banner(t('Sizes fitted to {0} m² from your documents.', A), [
+      ed.banner(t('Sizes fitted to {0} from your documents.', fmtGivenArea(A)), [
         [
           t('Set scale from a wall'),
           () => {
@@ -1697,7 +1685,7 @@ export function createFlows(
         if (pts.length === 2) {
           tilt = ed.underlay.straighten(pts[0], pts[1]);
           ed.draw();
-          ed.ask(e.offsetX, e.offsetY, lenAsk('Length, cm', 'Length'), '', {
+          ed.ask(e.offsetX, e.offsetY, lengthLabel(t('Length, cm'), t('Length')), undefined, {
             type: 'len',
             // the photo is placed (ready above): a is there
             ok: m => {

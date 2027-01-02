@@ -154,7 +154,9 @@
         <button data-mode="sensors" title="Home Assistant sensor readings on walls">
           <i data-ic="thermo"></i>Sensors
         </button>
-        <button data-mode="outside" title="Environment"><i data-ic="trees"></i>Environment</button>
+        <button data-mode="outside" title="Environment">
+          <i data-ic="trees"></i>Environment
+        </button>
         <span class="sep"></span
         ><button id="look-btn" title="How your home will look on the Home Assistant dashboard">
           <i data-ic="eye"></i>Preview
@@ -191,9 +193,10 @@
             ><select id="lang" title="Interface language"></select>
           </div>
           <div class="menu-row">
-            <span>Units</span>
-            <div id="units-seg" class="seg">
-              <button data-u="m" title="Metres and centimetres">m</button>
+            <span id="units-label">Units</span>
+            <div id="units-seg" class="seg" role="group" aria-labelledby="units-label">
+              <button data-u="auto"></button>
+              <button data-u="m" title="Metres and centimetres"></button>
               <button data-u="ft" title="Feet and inches">ft</button>
             </div>
           </div>
@@ -379,8 +382,7 @@
         </p>
         <div class="choices hand glass">
           <span class="hand-ic"><i data-ic="pen" data-s="18"></i></span
-          ><span class="hand-text"
-            ><b>Draw it yourself</b><small>Free, no sign-in. Every wall is yours.</small></span
+          ><span class="hand-text"><b>Draw it yourself</b><small>Free, no sign-in. Every wall is yours.</small></span
           ><span class="hand-acts"
             ><button class="soft" data-a="upload"><i data-ic="image" data-s="15"></i>Over a plan photo</button
             ><button class="soft" data-a="scratch">

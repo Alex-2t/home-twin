@@ -81,6 +81,20 @@ test('the outline typed from the keyboard is offered so the documented area fits
   assert.deepEqual(typedOutlineSize(docArea, {first: false}), {width: 3, depth: 3});
 });
 
+test('a plan in feet is offered an outline in whole half feet', () => {
+  const step = 0.3048 / 2;
+  for (const options of [{}, {first: false}, {width: 6}]) {
+    for (const docArea of [undefined, 62]) {
+      const {width, depth} = typedOutlineSize(docArea, {...options, step});
+      // a width typed by hand stays as typed
+      for (const side of 'width' in options ? [depth] : [width, depth]) {
+        const steps = side / step;
+        assert.ok(Math.abs(steps - Math.round(steps)) < 1e-9, `${side} m is ${steps} half feet`);
+      }
+    }
+  }
+});
+
 // A dialog's markup in a file: the dialog class the editor's dialogs share, a dialog role, the AI build's sheet.
 const DIALOG_MARKUP = /class="keys[ "]|role="dialog"|class="aib-veil"/;
 

@@ -370,6 +370,7 @@ test('the same home whichever floor is shown, and through JSON with its keys in 
   const two = withStoreyShown(ground, upper);
   assert.notEqual(shownStorey(ground).id, shownStorey(two).id);
   assert.ok(sameHome(two, ground), 'only another floor is shown');
+  assert.ok(sameHome(two, {...ground, units: 'm'}), 'an older editor saved the same home');
   const reversed = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(ground))).reverse());
   assert.ok(sameHome(two, reversed), 'only the keys go in another order');
   const moved = structuredClone(ground);

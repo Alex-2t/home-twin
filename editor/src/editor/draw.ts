@@ -1,8 +1,7 @@
 // The plan drawing: dotted background, plan photo (underlay), rooms, walls in section with openings, windows, doors, furniture, lights.
 // Colors come from the theme (CSS variables) so the plan matches the light and dark look. Handles of the selection are drawn by the mode.
 import {isStairs, stairwell} from '../core/plan-scene.ts';
-import {fmtArea} from './ui.ts';
-import {SQUARE_FOOT, units} from './units.ts';
+import {dotStep, fmtArea, fmtGivenArea} from '../core/units.ts';
 import {
   hasStoreys,
   shownStorey,
@@ -433,8 +432,7 @@ export function drawPlan(ed: Editor): void {
   ctx.clearRect(0, 0, v.w, v.h);
   ctx.fillStyle = pal.cv;
   ctx.fillRect(0, 0, v.w, v.h);
-  // dotted background: 1 m step, at a large zoom — 50 cm
-  const step = v.sc * 0.5 >= 16 ? 0.5 : v.sc >= 14 ? 1 : v.sc * 5 >= 14 ? 5 : 0;
+  const step = dotStep(v.sc);
   if (step) {
     const [x0, y1] = v.W([0, 0]);
     const [x1, y0] = v.W([v.w, v.h]);
@@ -885,11 +883,7 @@ export function drawPlan(ed: Editor): void {
         // a home of several floors: the outline is one floor's (D-145)
         hasStoreys(plan) ? t('Whole floor') : t('Whole home'),
         false,
-        plan.docArea
-          ? units() === 'ft'
-            ? t('{0} ft² per documents', num(plan.docArea / SQUARE_FOOT, 1))
-            : t('{0} m² per documents', num(plan.docArea))
-          : undefined,
+        plan.docArea ? t('{0} per documents', fmtGivenArea(plan.docArea)) : undefined,
       );
       continue;
     }

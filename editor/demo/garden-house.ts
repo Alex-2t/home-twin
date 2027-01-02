@@ -122,7 +122,6 @@ export function gardenHouse({plan, living, dining, bedroom, bathroom}: GardenHou
     },
     DEMO: {
       version: 1,
-      units: 'm',
       dwelling: 'house',
       ...plan,
       rooms,

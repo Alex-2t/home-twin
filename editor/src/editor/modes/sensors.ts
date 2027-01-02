@@ -9,7 +9,7 @@
 // color, size, “Auto position”, remove.
 // Wizard step: the “Sensors on walls” item in “Finishing touches” (begin, D-039) — the suggested ones are placed automatically.
 import {t} from '../../i18n/i18n.ts';
-import {nudgeWords} from '../units.ts';
+import {nudgeWords} from '../../core/units.ts';
 import {segDist, pointIn} from '../../core/geometry.ts';
 import {wallRuns} from '../../core/open-plan.ts';
 import {

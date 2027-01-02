@@ -1,8 +1,7 @@
 import {localWalls, roomCeiling} from '../../core/buildings.ts';
-import {fmtLen, lenAsk, lenInput, lenUnitWord, nudgeWords, parseLenTyped} from '../units.ts';
 // Windows and doors in the “Plan” mode. Placed by clicking a wall: its menu has “Door” and “Window” — the opening lands at the click point;
 // a garage's outside wall also has “Garage door” (D-148).
-// The selected opening moves along its wall and stretches by its edges (5 cm step, Shift — no step), never leaves the wall
+// The selected opening moves along its wall and stretches by its edges (the grid's step, Shift — no step), never leaves the wall
 // and does not overlap its neighbours. Menu: type, width (click to type it), “Rotate” the leaf, “⋯” → “No door”, “Glass”,
 // “Garage door”, trash. A door's look (door-look-panel.ts) is on the lines under it.
 import {t} from '../../i18n/i18n.ts';
@@ -24,10 +23,13 @@ import {openingCoords, WALL} from '../../core/geometry.ts';
 import {GARAGE_DOOR, isGarageDoor, turnGarageDoor} from '../../core/garage-door.ts';
 import {makeGarageDoor} from '../../core/devices.ts';
 import {roomKind} from '../../core/overview.ts';
+import {snapToGrid} from '../../core/layout.ts';
+import {fmtLen, lengthLabel, lengthUnit, nudgeWords} from '../../core/units.ts';
 import {dimLabel, outward, pal} from '../draw.ts';
 import {doorLookPanel} from '../door-look-panel.ts';
 import {tryButton} from '../try-opening.ts';
 import {el} from '../ui.ts';
+import {bindLength} from '../length-field.ts';
 import {stepAlong} from '../nudge.ts';
 import {icon} from '../icons.ts';
 import type {Opening, OpeningKind, Plan, Point, Room, Vector, WallStretch} from '../../core/types.ts';
@@ -54,7 +56,7 @@ export interface OpeningsTool {
   select(o: Opening): void;
   /** A press on an opening: it is selected (unless `select` is false) and its drag starts. */
   down(h: OpeningHit, p: Point, select?: boolean): void;
-  /** Drags the opening (free: no 5 cm step); false: no drag of an opening is on. */
+  /** Drags the opening (free: no step of the grid); false: no drag of an opening is on. */
   move(p: Point, free: boolean): boolean;
   /** Ends the drag; false: there was none. */
   up(): boolean;
@@ -103,12 +105,10 @@ interface OpeningDrag {
   moved: boolean;
 }
 
-const STEP = 0.05;
 export function openingsTool(ed: Editor): OpeningsTool {
   const v = (): PlanView2d => ed.v;
   const plan = (): Plan => ed.plan;
   const sel = (): Selection => ed.sel;
-  const cm = (x: number): number => Math.round(x * 100);
   let drag: OpeningDrag | null = null;
   let hover: string | null = null;
   let more = false;
@@ -221,7 +221,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
     const ds = along(drag.o, p) - drag.s;
     if (!drag.moved && Math.abs(ds) * v().sc < 3) return true;
     drag.moved = true;
-    const snap = (x: number): number => (free ? x : Math.round(x / STEP) * STEP);
+    const snap = (x: number): number => (free ? x : snapToGrid(x));
     const [g0, g1] = drag.g;
     const o = drag.o;
     let s0 = drag.s0;
@@ -232,7 +232,7 @@ export function openingsTool(ed: Editor): OpeningsTool {
       s1 = s0 + w;
     } else if (drag.end === 0) s0 = Math.max(g0, Math.min(s1 - MIN_OPENING, snap(drag.s0 + ds)));
     else s1 = Math.min(g1, Math.max(s0 + MIN_OPENING, snap(drag.s1 + ds)));
-    o.at = {...o.at, s0: +s0.toFixed(3), s1: +s1.toFixed(3)};
+    o.at = {...o.at, s0: +s0.toFixed(4), s1: +s1.toFixed(4)};
     ed.update();
     return true;
   };
@@ -263,9 +263,9 @@ export function openingsTool(ed: Editor): OpeningsTool {
     if (!ds) return true;
     const [g0, g1] = openingGap(plan(), o) || [o.at.s0, o.at.s1];
     const width = o.at.s1 - o.at.s0;
-    const s0 = +Math.max(g0, Math.min(g1 - width, o.at.s0 + ds)).toFixed(3);
+    const s0 = +Math.max(g0, Math.min(g1 - width, o.at.s0 + ds)).toFixed(4);
     if (s0 === o.at.s0) return true;
-    o.at = {...o.at, s0, s1: +(s0 + width).toFixed(3)};
+    o.at = {...o.at, s0, s1: +(s0 + width).toFixed(4)};
     ed.commitNudge('opening:' + o.id);
     return true;
   };
@@ -433,9 +433,10 @@ export function openingsTool(ed: Editor): OpeningsTool {
     const w = el(`<button class="soft" title="${t('Enter width')}">${fmtLen(g.L)}</button>`);
     w.onclick = () => {
       const [X, Y] = v().S(at(g, g.L / 2, (g.d0 + g.d1) / 2));
-      ed.ask(X, Y, lenAsk('Width, cm', 'Width'), lenInput(g.L), {
+      ed.ask(X, Y, lengthLabel(t('Width, cm'), t('Width')), g.L, {
         type: 'len',
         ok: m => {
+          if (m === g.L) return; // confirmed as it was
           setOpeningWidth(plan(), o, m);
           ed.commit();
         },
@@ -537,42 +538,30 @@ export function openingsTool(ed: Editor): OpeningsTool {
       };
       ln.append(b);
     }
-    const num = (label: string, tip: string, val: number, set: (metres: number) => void): HTMLElement => {
+    const num = (label: string, tip: string, metres: number, set: (metres: number) => void): HTMLElement => {
       const lab = el(
-        `<label class="num" title="${tip}">${label}<input inputmode="decimal" value="${lenInput(val)}"><small>${lenUnitWord()}</small></label>`,
+        `<label class="num" title="${tip}">${label}<input inputmode="decimal"><small>${lengthUnit()}</small></label>`,
       );
-      const inp = lab.querySelector('input')!; // in the markup above
-      inp.onfocus = () => inp.select();
-      inp.onkeydown = e => {
-        e.stopPropagation();
-        if (e.key === 'Enter') inp.blur();
-        if (e.key === 'Escape') {
-          inp.value = String(lenInput(val));
-          inp.blur();
-        }
-      };
-      inp.onchange = () => {
-        const raw = inp.value.trim();
-        const v = /^0+(?:[.,]0+)?$/.test(raw) ? 0 : parseLenTyped(raw);
-        if (v === null) {
-          inp.value = String(lenInput(val));
-          return;
-        }
-        set(v);
-        ed.commit();
-      };
+      bindLength(lab.querySelector('input')!, {
+        metres,
+        zero: true, // a sill may be on the floor
+        set(typed) {
+          set(typed);
+          ed.commit();
+        },
+      });
       return lab;
     };
     // the sill moves, the window top (lintel) stays; the top is not above the wall, the window is not lower than 30 cm
     const ceiling = roomCeiling(plan(), o.at.room);
     ln.append(
       num(t('Sill'), t('Sill height from the floor'), b0, v => {
-        o.bottom = +Math.max(0, Math.min(ceiling - 0.3, v)).toFixed(2);
-        o.top = +Math.min(ceiling, Math.max(t0, o.bottom + 0.3)).toFixed(2);
+        o.bottom = +Math.max(0, Math.min(ceiling - 0.3, v)).toFixed(4);
+        o.top = +Math.min(ceiling, Math.max(t0, o.bottom + 0.3)).toFixed(4);
       }),
       num(t('Height'), t('Window height'), t0 - b0, v => {
         o.bottom = b0;
-        o.top = +Math.min(ceiling, b0 + Math.max(0.3, v)).toFixed(2);
+        o.top = +Math.min(ceiling, b0 + Math.max(0.3, v)).toFixed(4);
       }),
     );
     return ln;

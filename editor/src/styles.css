@@ -2498,6 +2498,9 @@ html[data-theme='dark'] .ul-thumb {
   padding: 0 6px;
   font-variant-numeric: tabular-nums;
 }
+.fpop .fpl input.inches {
+  width: 72px;
+}
 .fpop .fcol {
   display: inline-flex;
   margin-left: 2px;
@@ -3168,6 +3171,13 @@ html[data-theme='dark'] .ul-thumb {
 .ask input {
   width: 100px;
 }
+@media (max-width: 640px) {
+  .ask {
+    flex-wrap: wrap;
+    width: max-content;
+    max-width: calc(100% - 16px);
+  }
+}
 .ask-hint {
   color: var(--mut);
   font-size: 11.5px;
@@ -3542,16 +3552,6 @@ html[data-theme='dark'] .ul-thumb {
   margin: 0;
   color: var(--mut);
   line-height: 1.45;
-}
-// the units of the area field: two buttons on the field's own line, the lit one is the unit
-.area-in .seg.area-units {
-  display: flex;
-  gap: 4px;
-}
-.area-in .seg.area-units button {
-  height: 28px;
-  padding: 0 9px;
-  font-size: 13px;
 }
 .area-in {
   display: flex;
@@ -6282,6 +6282,9 @@ body:not([data-look='on']) #board-btn {
   color: var(--tx);
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+.ctx .line.opts label.num input.feet {
+  width: 92px;
 }
 .ctx .line.opts label.num small {
   padding: 0;
@@ -11686,13 +11689,20 @@ body[data-bare] .building-toggle {
   padding-right: 11px;
   color: var(--mut);
 }
+/* a length in feet and inches, 107 ft 11¾ in */
+#yard-editor .yard-value.feet {
+  width: 136px;
+  padding-right: 0;
+}
 #yard-editor .yard-value:focus-within {
   border-color: var(--acc);
   box-shadow: 0 0 0 2px var(--acc2);
 }
-#yard-editor .yard-value input {
+/* the field's box is drawn round the number and its unit together: the number itself has none (the rule for text fields below) */
+#yard-editor .yard-value input[type='text'] {
   width: 100%;
   min-width: 0;
+  max-width: none;
   background: transparent;
   height: 36px;
   border: none;
@@ -11714,7 +11724,7 @@ body[data-bare] .building-toggle {
   width: 100%;
   font-size: 15px;
 }
-#yard-editor .yard-size input {
+#yard-editor .yard-size .yard-value input[type='text'] {
   font-weight: 550;
   height: 40px;
 }

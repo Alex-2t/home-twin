@@ -85,7 +85,7 @@ export function readPlan(text: string): Plan {
       ceilingInRange(building.height);
     }
   }
-  optional(p, 'units', x => x === 'm');
+  optional(p, 'units', x => x === 'm' || x === 'ft'); // legacy display hint, discarded by migrate
   optional(p, 'id', str);
   optional(p, 'name', x => typeof x === 'string');
   for (const k of ['rooms', 'openings', 'furniture', 'lights', 'sensors', 'sensorSkip', 'devices'])
