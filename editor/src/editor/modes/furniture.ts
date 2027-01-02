@@ -26,7 +26,17 @@ import {
 import {takesHandle} from '../../core/furn-handles.ts';
 import {drawThumbnails} from '../../core/furniture3d.ts';
 import {isHex, cssHex, shadeHex, snapColor} from '../../core/color.ts';
-import {GRID, axes, corners, localXY, snapToWall, inFoot, stackOf} from '../../core/layout.ts';
+import {snapToGrid, axes, corners, localXY, snapToWall, inFoot, stackOf} from '../../core/layout.ts';
+import {
+  fmtLen,
+  fmtSides,
+  fmtSidesShort,
+  lengthLabel,
+  lengthUnit,
+  nudgeWords,
+  units,
+} from '../../core/units.ts';
+import {bindLength} from '../length-field.ts';
 import {WALL, ceilingOf, pointIn} from '../../core/geometry.ts';
 import {fitNewItem, heightLimit} from '../../core/ceiling.ts';
 import {
@@ -395,7 +405,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       v().dot(g.q, 2.5, pal.acc);
       const [X, Y] = v().S([(g.o[0] + g.q[0]) / 2, (g.o[1] + g.q[1]) / 2]);
       // dimLabel gives the label's box [x, y, w, h]
-      const r: LabelBox = dimLabel(v(), X, Y, t('{0} cm', Math.round(g.g * 100)));
+      const r: LabelBox = dimLabel(v(), X, Y, fmtLen(g.g));
       if (!live) {
         if (i === hoverGap) {
           ctx.strokeStyle = pal.dark ? '#fff' : '#0b0c10';
@@ -415,9 +425,10 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     );
   };
   function typeGap(f: FurnitureItem, g: ShownGap): void {
-    ed.ask(g.X, g.Y, t('Distance to wall, cm'), Math.round(g.g * 100), {
+    ed.ask(g.X, g.Y, lengthLabel(t('Distance to wall, cm'), t('Distance to wall')), g.g, {
       type: 'len',
       ok: x => {
+        if (x === g.g) return; // left as it was
         const k = g.g - Math.min(x, g.g + g.room); // farther from the wall than the opposite one allows — not possible
         f.x = +(f.x + g.d[0] * k).toFixed(4);
         f.y = +(f.y + g.d[1] * k).toFixed(4);
@@ -524,7 +535,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       const c = modelOf(f);
       const o = drag.orig;
       const [ax, fz] = axes(o);
-      const q = (x: number): number => (free ? x : Math.round(x / GRID) * GRID);
+      const q = (x: number): number => (free ? x : snapToGrid(x));
       // the width grows from the opposite end (for a mirrored L-shaped one the handle is on the left, it grows to the left)
       if (drag.handle === 'w') {
         const k = handlesOf(o).w[2];
@@ -533,13 +544,13 @@ export function furnitureMode(ed: Editor): FurnitureMode {
           c.min[0],
           Math.min(c.max[0], q(k * ((p[0] - L[0]) * ax[0] + (p[1] - L[1]) * ax[1]))),
         );
-        f.w = +w.toFixed(3);
+        f.w = +w.toFixed(4);
         f.x = L[0] + (k * ax[0] * w) / 2;
         f.y = L[1] + (k * ax[1] * w) / 2;
       } else {
         const B = [o.x - (fz[0] * o.d) / 2, o.y - (fz[1] * o.d) / 2];
         const d = Math.max(c.min[1], Math.min(c.max[1], q((p[0] - B[0]) * fz[0] + (p[1] - B[1]) * fz[1])));
-        f.d = +d.toFixed(3);
+        f.d = +d.toFixed(4);
         f.x = B[0] + (fz[0] * d) / 2;
         f.y = B[1] + (fz[1] * d) / 2;
       }
@@ -683,7 +694,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       const cs = corners(f).map(q => v().S(q));
       const X = cs.reduce((a, q) => a + q[0], 0) / 4;
       const Y = Math.max(...cs.map(q => q[1]));
-      dimLabel(v(), X, Y + 16, `${Math.round(f.w * 100)} × ${Math.round(f.d * 100)}`);
+      dimLabel(v(), X, Y + 16, fmtSides(f.w, f.d));
     }
     if (run(pf))
       drawRun(ed, pf!, false, false, true); // run() is true only for an item
@@ -745,7 +756,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       const h = dr.dh!; // the depth handle was pressed: the run has its handles
       const c = modelOf(f);
       const x = p[0] * h.n[0] + p[1] * h.n[1] - h.ref;
-      f.d = +Math.max(c.min[1], Math.min(c.max[1], free ? x : Math.round(x / GRID) * GRID)).toFixed(3);
+      f.d = +Math.max(c.min[1], Math.min(c.max[1], free ? x : snapToGrid(x))).toFixed(4);
       syncRun(plan(), f);
       return;
     }
@@ -820,7 +831,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     const b = runBox(f)!; // its shape is there (checked above)
     const [X, Y] = v().S([(b[0] + b[2]) / 2, b[3]]);
     const [, Y2] = v().S([0, b[1]]);
-    dimLabel(v(), X, Math.max(Y, Y2) + 16, `${Math.round(f.w * 100)} × ${Math.round(f.d * 100)}`);
+    dimLabel(v(), X, Math.max(Y, Y2) + 16, fmtSides(f.w, f.d));
   }
   // ---------- catalog ----------
   // (under the plan's own ceiling, curtains reach it and nothing goes over it: fitNewItem)
@@ -1102,7 +1113,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     top.appendChild(crumb);
     const holder = el(`<div></div>`);
     side.appendChild(holder);
-    const size = (card: CatalogCard): string => `${Math.round(card.w * 100)}×${Math.round(card.d * 100)}`;
+    const size = (card: CatalogCard): string => fmtSidesShort(card.w, card.d);
     // Back from a group with the keyboard: the focus returns to the group's tile, the one the arrows go on from.
     const focusTile = (key: string): void => {
       const tile = holder.querySelector<HTMLElement>(`.tile[data-group="${CSS.escape(key)}"]`);
@@ -1406,7 +1417,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
       for (const f of plan().furniture) {
         const c = byId(f.model);
         const row = el(
-          `<div class="row ${f.id === sel().furn ? 'sel' : ''} ${ed.conflicts.has(f.id) || !c ? 'warn' : ''}"><span class="name">${esc(nameOf(f))}</span><small>${Math.round(f.w * 100)}×${Math.round(f.d * 100)}</small><button class="x ib" title="${t('Delete')}">${icon('x', 14)}</button></div>`,
+          `<div class="row ${f.id === sel().furn ? 'sel' : ''} ${ed.conflicts.has(f.id) || !c ? 'warn' : ''}"><span class="name">${esc(nameOf(f))}</span><small>${fmtSidesShort(f.w, f.d)}</small><button class="x ib" title="${t('Delete')}">${icon('x', 14)}</button></div>`,
         );
         row.onclick = () => ed.select('furn', f.id);
         // the button is in the row's markup
@@ -1706,7 +1717,7 @@ export function furnitureMode(ed: Editor): FurnitureMode {
     const c = modelOf(f);
     const cm = (x: number): number => Math.round(x * 100);
     // the arrows' key is in the name's tooltip (D-022); a built-in run follows its walls and is not nudged
-    const nudgeTip = isRun(f) ? '' : ` title="${t('Arrows move it: 1 cm, with Shift 10 cm')}"`;
+    const nudgeTip = isRun(f) ? '' : ` title="${t('Arrows move it: {0}, with Shift {1}', ...nudgeWords())}"`;
     const line = el(`<div class="line"><b${nudgeTip}>${esc(c.name)}</b></div>`);
     // a custom item and one from parts (the AI build) have their own name instead of the catalog one
     if (named(c)) {
@@ -1944,13 +1955,11 @@ export function furnitureMode(ed: Editor): FurnitureMode {
           ['d', t('D'), 1],
           ['h', t('H'), 2],
         ] as const) {
-          const lab = el(`<label>${l}<input type="number" step="5" value="${cm(f[k])}"></label>`);
-          const x = lab.querySelector('input')!; // in the markup above
-          x.onkeydown = e => e.stopPropagation();
-          x.onchange = () => {
+          const lab = el(`<label>${l}<input type="number" step="5"></label>`);
+          const setSide = (typed: number): void => {
             // the height: up to the model's limit, and a floor-to-ceiling one up to the plan's own ceiling (heightLimit)
             const most = i === 2 ? heightLimit(c, localWalls(plan(), roomOf(f)?.id)) : c.max[i];
-            const val = +Math.max(c.min[i], Math.min(most, (+x.value || 0) / 100)).toFixed(3);
+            const val = +Math.max(c.min[i], Math.min(most, typed)).toFixed(4);
             // for a built-in cabinet the width is the length along the walls: the end goes further along the outline (and around the corner)
             if (isRun(f) && k === 'w') {
               const g: RunGeo | null = runGeo(plan(), f);
@@ -1963,30 +1972,31 @@ export function furnitureMode(ed: Editor): FurnitureMode {
             }
             ed.commit();
           };
+          bindLength(lab.querySelector('input')!, {metres: f[k], set: setSide});
           ml.appendChild(lab);
         }
         if ('lift' in c) {
           const lab = el(
-            `<label title="${t('Bottom edge above floor')}">${t('Above floor')}<input type="number" step="5" value="${cm(zOf(f))}"></label>`,
+            `<label title="${t('Bottom edge above floor')}">${t('Above floor')}<input type="number" step="5"></label>`,
           );
-          const x = lab.querySelector('input')!; // in the markup above
-          x.onkeydown = e => e.stopPropagation();
-          x.onchange = () => {
-            const z = +Math.max(
-              0,
-              Math.min(ceilingOf(localWalls(plan(), roomOf(f)?.id)) - f.h, (+x.value || 0) / 100),
-            ).toFixed(3);
+          const setBottom = (typed: number): void => {
+            const most = ceilingOf(localWalls(plan(), roomOf(f)?.id)) - f.h;
+            const z = +Math.max(0, Math.min(most, typed)).toFixed(4);
             // 'lift' in c (above)
             if (Math.abs(z - c.lift!) < 0.001) delete f.z;
             else f.z = z;
             ed.commit();
           };
+          bindLength(lab.querySelector('input')!, {metres: zOf(f), zero: true, set: setBottom});
           ml.appendChild(lab);
         }
-        ml.appendChild(el(`<small>${t('cm')}</small>`));
+        ml.appendChild(el(`<small>${lengthUnit()}</small>`));
         lines.push(ml);
       }
-    } else line.append(el(`<small>${t('{0}×{1} cm', cm(f.w), cm(f.d))}</small>`));
+    } else
+      line.append(
+        el(`<small>${units() === 'ft' ? fmtSides(f.w, f.d) : t('{0}×{1} cm', cm(f.w), cm(f.d))}</small>`),
+      );
     // a piece Home Assistant knows of: what a press on its device does
     const entity = entityOfItem(plan(), f);
     if (entity) line.append(pressGear(ed, {room: roomAt(plan(), [f.x, f.y])?.id ?? null, device: entity}));

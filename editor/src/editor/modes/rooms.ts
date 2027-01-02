@@ -46,7 +46,20 @@ import {
 import {patternBlock} from '../finish-pattern.ts';
 import {askedCell, cellArea, cellSkip, inReadingOrder, SMALL_ROOM_M2, walkedCells} from '../link-cells.ts';
 import type {RoomCell} from '../link-cells.ts';
-import {GRID, inFoot} from '../../core/layout.ts';
+import {snapToGrid, inFoot} from '../../core/layout.ts';
+import {
+  FOOT,
+  INCH,
+  fmtArea,
+  fmtLen,
+  fmtLenFine,
+  fmtSides,
+  lengthLabel,
+  lengthUnit,
+  units,
+} from '../../core/units.ts';
+import {bindLength} from '../length-field.ts';
+import {innerThicks, outerThicks} from '../building-panel.ts';
 import {isStairs} from '../../core/catalog.ts';
 import {
   addRoom,
@@ -86,7 +99,7 @@ import {
 import {keepOpenPairs, openPairs, putWall, removeWall, wallRuns} from '../../core/open-plan.ts';
 import {setRoomArea, splitDivision} from '../../core/layout.ts';
 import {replaceAfterRelink} from '../../core/devices.ts';
-import {$, el, esc, find, fmtArea, popover, panelPop, closePop, popClosedAt} from '../ui.ts';
+import {$, el, esc, find, popover, panelPop, closePop, popClosedAt} from '../ui.ts';
 import type {PopoverItem} from '../ui.ts';
 import {icon} from '../icons.ts';
 import {pressGear} from '../press-gear.ts';
@@ -395,7 +408,10 @@ export function roomsMode(ed: Editor): RoomsMode {
   // the rooms open to each other before the drag now on: a side dragged longer opens no other wall (keepOpenPairs)
   let openBefore = new Set<string>();
   // Typical thicknesses (for handle snapping, when per-wall thickness is enabled).
-  const PRESETS = {in: [0.1, 0.12, 0.2, 0.3], out: [0.25, 0.3, 0.38, 0.51, 0.64]};
+  const typicalThicknesses = (interior: boolean): number[] => {
+    if (units() === 'ft') return interior ? innerThicks() : outerThicks();
+    return interior ? [0.1, 0.12, 0.2, 0.3] : [0.25, 0.3, 0.38, 0.51, 0.64];
+  };
   const each = (): boolean => ed.prefs?.wallEach;
   const len = (a: Point, b: Point): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const cm = (x: number): number => Math.round(x * 100);
@@ -1031,11 +1047,11 @@ export function roomsMode(ed: Editor): RoomsMode {
     if (gx) {
       x = gx[0];
       ed.guides.push({x});
-    } else if (ed.grid) x = Math.round(x / GRID) * GRID;
+    } else if (ed.grid) x = snapToGrid(x);
     if (gy) {
       y = gy[1];
       ed.guides.push({y});
-    } else if (ed.grid) y = Math.round(y / GRID) * GRID;
+    } else if (ed.grid) y = snapToGrid(y);
     return [+x.toFixed(4), +y.toFixed(4)];
   }
 
@@ -1148,7 +1164,7 @@ export function roomsMode(ed: Editor): RoomsMode {
         else if (Math.abs(n[1]) > 0.999) ed.guides.push({y: c[1]});
       } else if (ed.grid && (Math.abs(n[0]) > 0.999 || Math.abs(n[1]) > 0.999)) {
         const k = Math.abs(n[0]) > 0.999 ? 0 : 1;
-        c[k] = Math.round(c[k] / GRID) * GRID;
+        c[k] = snapToGrid(c[k]);
       }
     }
     const beside = besideOpenings(plan(), r, c, dir);
@@ -1319,7 +1335,7 @@ export function roomsMode(ed: Editor): RoomsMode {
         if (r) {
           const a = r.polygon[d.i];
           const b = r.polygon[(d.i + 1) % r.polygon.length];
-          ed.ask(d.X, d.Y, t('Length, cm'), Math.round(len(a, b) * 100), {
+          ed.ask(d.X, d.Y, lengthLabel(t('Length, cm'), t('Length')), len(a, b), {
             type: 'len',
             ok: m => {
               resizeSide(r, d.i, m);
@@ -1586,26 +1602,27 @@ export function roomsMode(ed: Editor): RoomsMode {
     // the circle on a side: the border is where the pointer is (distance from the side), 5 cm step; closer than 30 cm — no division
     if (drag.kind === 'zonehandle') {
       let t = (p[0] - drag.a[0]) * drag.nIn[0] + (p[1] - drag.a[1]) * drag.nIn[1];
-      if (!free) t = Math.round(t / GRID) * GRID;
+      if (!free) t = snapToGrid(t);
       zoneFromEdge(drag.room, drag.i, t);
       ed.draw();
       return;
     }
     if (drag.kind === 'zoneline') {
       let t = (p[0] - drag.start[0]) * drag.n[0] + (p[1] - drag.start[1]) * drag.n[1];
-      if (!free) t = Math.round(t / GRID) * GRID;
+      if (!free) t = snapToGrid(t);
       moveZone(drag.room, drag.z0, t);
       ed.draw();
       return;
     }
     if (drag.kind === 'thick') {
-      // the thickness is dragged by the handle; snaps to typical ones, otherwise by 1 cm
+      // the thickness is dragged by the handle; snaps to typical ones, otherwise by 1 cm (a quarter of an inch)
       const W = drag.W;
       const pr = (p[0] - drag.m0[0]) * W.n[0] + (p[1] - drag.m0[1]) * W.n[1];
       let t = drag.t0 + (pr - drag.p0) * (W.interior ? 2 : 1);
       if (!free) {
-        const near = PRESETS[W.interior ? 'in' : 'out'].find(x => Math.abs(x - t) < 0.015);
-        t = near ?? Math.round(t * 100) / 100;
+        const step = units() === 'ft' ? INCH / 4 : 0.01;
+        const near = typicalThicknesses(W.interior).find(x => Math.abs(x - t) < 0.015);
+        t = near ?? Math.round(t / step) * step;
       }
       setWallThickness(plan(), W, t, drag.orig);
       ed.update();
@@ -1649,10 +1666,10 @@ export function roomsMode(ed: Editor): RoomsMode {
           // none on this floor: the floor next to this one's walls (D-145), caught from further away
           const dock = best ? null : dockToFloorNext([pos], axis as 0 | 1);
           const line = best ? best[axis] : dock?.line;
-          const target = line ?? (ed.grid ? Math.round(pos / GRID) * GRID : pos);
+          const target = line ?? (ed.grid ? snapToGrid(pos) : pos);
           d = (target - a0[axis]) / n[axis];
           if (line !== undefined) ed.guides.push(axis ? {y: line} : {x: line});
-        } else if (ed.grid) d = Math.round(d / GRID) * GRID;
+        } else if (ed.grid) d = snapToGrid(d);
       }
       moveEdges(drag.edges, drag.orig, n, d);
       holdOpenings(plan(), drag.orig, drag.places, drag.edges);
@@ -1661,8 +1678,8 @@ export function roomsMode(ed: Editor): RoomsMode {
       let dy = p[1] - drag.start[1];
       ed.guides = [];
       if (!free && ed.grid) {
-        dx = Math.round(dx / GRID) * GRID;
-        dy = Math.round(dy / GRID) * GRID;
+        dx = snapToGrid(dx);
+        dy = snapToGrid(dy);
       }
       // a room moved on a floor over another (D-145): its corners dock onto that floor's walls, each axis by itself
       if (!free) {
@@ -1742,13 +1759,19 @@ export function roomsMode(ed: Editor): RoomsMode {
       const pp = h.room.polygon;
       const a = pp[h.i];
       const b = pp[(h.i + 1) % pp.length];
-      ed.ask(e.offsetX, e.offsetY, t('Length, cm'), Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * 100), {
-        type: 'len',
-        ok: m => {
-          resizeSide(h.room, h.i, m);
-          ed.commit();
+      ed.ask(
+        e.offsetX,
+        e.offsetY,
+        lengthLabel(t('Length, cm'), t('Length')),
+        Math.hypot(b[0] - a[0], b[1] - a[1]),
+        {
+          type: 'len',
+          ok: m => {
+            resizeSide(h.room, h.i, m);
+            ed.commit();
+          },
         },
-      });
+      );
     } else if (h.kind === 'room')
       ed.ask(e.offsetX, e.offsetY, t('Name'), h.room.name, {
         ok: val => {
@@ -1853,8 +1876,8 @@ export function roomsMode(ed: Editor): RoomsMode {
     // aligned to a neighbour — say by how much, and let the step be restored if it was intended
     const al = adj.filter(x => x.kind === 'align');
     if (al.length) {
-      const cmx = Math.round(Math.max(...al.map(x => Math.abs(x.d))) * 100);
-      ed.banner(t('Aligned to the adjacent room: shifted {0} cm.', cmx), [
+      const shift = Math.max(...al.map(x => Math.abs(x.d)));
+      ed.banner(t('Aligned to the adjacent room: shifted {0}.', fmtLen(shift)), [
         [
           t('Undo'),
           () => {
@@ -1906,20 +1929,21 @@ export function roomsMode(ed: Editor): RoomsMode {
       [a[0], b[1]],
     ]);
   }
-  // The outline from the keyboard (D-096): instead of two clicks, the width and then the depth are typed (centimetres, as a
+  // The outline from the keyboard (D-096): instead of two clicks, the width and then the depth are typed (in the editor's units, as a
   // wall's length). The sizes offered fit the documented area; the rectangle stands at the middle of the plan photo, or of
   // the plan in view, and is then sized by the area like a drawn one (newRoom → fitArea). With rooms already there it is a room.
   m.typeOutline = () => {
     const first = !plan().rooms.length;
     const X = v().w / 2;
     const Y = v().h / 2;
-    const offered = typedOutlineSize(plan().docArea, {first});
-    const centimetres = (metres: number): number => Math.round(metres * 100);
-    ed.ask(X, Y, t('Width, cm'), centimetres(offered.width), {
+    // round sizes of the editor's units are offered: whole 10 cm, or half a foot
+    const step = units() === 'ft' ? FOOT / 2 : undefined;
+    const offered = typedOutlineSize(plan().docArea, {first, step});
+    ed.ask(X, Y, lengthLabel(t('Width, cm'), t('Width')), offered.width, {
       type: 'len',
       ok: width => {
-        const depthOffered = typedOutlineSize(plan().docArea, {first, width}).depth;
-        ed.ask(X, Y, t('Depth, cm'), centimetres(depthOffered), {
+        const depthOffered = typedOutlineSize(plan().docArea, {first, width, step}).depth;
+        ed.ask(X, Y, lengthLabel(t('Depth, cm'), t('Depth')), depthOffered, {
           type: 'len',
           ok: depth => {
             const photo = ed.underlay.ready && ed.underlay.visible;
@@ -1967,6 +1991,9 @@ export function roomsMode(ed: Editor): RoomsMode {
   }
   /** A side's length typed in: rooms open to each other stay so, and no other wall opens. */
   function resizeSide(room: Room, i: number, metres: number): void {
+    const start = room.polygon[i];
+    const end = room.polygon[(i + 1) % room.polygon.length];
+    if (Math.abs(metres - len(start, end)) < 1e-6) return; // confirmed as it was
     const pairs = openPairs(plan());
     setEdgeLength(plan(), room, i, metres);
     keepOpenPairs(plan(), pairs);
@@ -2050,7 +2077,7 @@ export function roomsMode(ed: Editor): RoomsMode {
           ? wallOf(hoverWall)
           : null;
     const wlabel = (w: SelectedWall): string =>
-      w.open ? t('No wall') : each() ? t('{0} cm', cm(w.t)) : t('{0} cm', cm(len(w.a, w.b)));
+      w.open ? t('No wall') : each() ? fmtLenFine(w.t) : fmtLen(len(w.a, w.b));
     if (H && !drag && (tool === 'select' || tool === 'split')) {
       ctx.fillStyle = pal.acc2;
       ctx.strokeStyle = 'transparent';
@@ -2144,7 +2171,7 @@ export function roomsMode(ed: Editor): RoomsMode {
         ctx.fillStyle = pal.acc;
         ctx.font = `600 11px ${FONT}`;
         ctx.textAlign = 'center';
-        ctx.fillText(String(Math.round(l * 100)), 0, 4);
+        ctx.fillText(units() === 'ft' ? fmtLen(l) : String(cm(l)), 0, 4);
         ctx.restore();
         dimHits.push({X: MX, Y: MY, room: r.id, i});
       });
@@ -2165,15 +2192,13 @@ export function roomsMode(ed: Editor): RoomsMode {
       ctx.stroke();
       if (draft.kind === 'rect') {
         const [X, Y] = v().S(draft.b);
+        const width = Math.abs(draft.b[0] - draft.a[0]);
+        const depth = Math.abs(draft.b[1] - draft.a[1]);
         dimLabel(
           v(),
           X + 44,
           Y - 14,
-          t(
-            '{0} × {1} cm',
-            Math.round(Math.abs(draft.b[0] - draft.a[0]) * 100),
-            Math.round(Math.abs(draft.b[1] - draft.a[1]) * 100),
-          ),
+          units() === 'ft' ? fmtSides(width, depth) : t('{0} × {1} cm', cm(width), cm(depth)),
         );
       }
     }
@@ -2473,12 +2498,12 @@ export function roomsMode(ed: Editor): RoomsMode {
       const whole = Math.abs(len(W.a, W.b) - len(W.ea, W.eb)) < 0.01;
       const L = whole
         ? el(
-            `<button class="soft ctx-ic" title="${t('Enter length')}">${icon('pencil', 13)}<span>${t('{0} cm', cm(len(W.a, W.b)))}</span></button>`,
+            `<button class="soft ctx-ic" title="${t('Enter length')}">${icon('pencil', 13)}<span>${fmtLen(len(W.a, W.b))}</span></button>`,
           )
-        : el(`<small title="${t('Segment length')}">${t('{0} cm', cm(len(W.a, W.b)))}</small>`);
+        : el(`<small title="${t('Segment length')}">${fmtLen(len(W.a, W.b))}</small>`);
       const askLength = (): void => {
         const [X, Y] = v().S([(W.a[0] + W.b[0]) / 2, (W.a[1] + W.b[1]) / 2]);
-        ed.ask(X, Y, t('Length, cm'), cm(len(W.a, W.b)), {
+        ed.ask(X, Y, lengthLabel(t('Length, cm'), t('Length')), len(W.a, W.b), {
           type: 'len',
           ok: m => {
             const w = selWall();
@@ -2571,13 +2596,7 @@ export function roomsMode(ed: Editor): RoomsMode {
       // “⋯”: what is rarely needed — the length, a railing instead of the wall, the thickness (when set to vary per wall)
       const rare: PopoverItem[] = [];
       if (whole)
-        rare.push([
-          'pencil',
-          t('Length: {0}', t('{0} cm', cm(len(W.a, W.b)))),
-          askLength,
-          '',
-          t('Enter length'),
-        ]);
+        rare.push(['pencil', t('Length: {0}', fmtLen(len(W.a, W.b))), askLength, '', t('Enter length')]);
       if (!W.interior && !W.rail)
         rare.push([
           'wall',
@@ -2626,20 +2645,17 @@ export function roomsMode(ed: Editor): RoomsMode {
       if (each() && !W.open) {
         if (thickMore) {
           const ml = el(
-            `<div class="line more"><label>${t('Thickness')}<input type="number" step="1" min="${W.interior ? 10 : 8}" max="${W.interior ? 54 : 100}" value="${cm(W.t)}"></label><small>${t('cm')}</small></div>`,
+            `<div class="line more"><label>${t('Thickness')}<input type="number" step="1" min="${W.interior ? 10 : 8}" max="${W.interior ? 54 : 100}"></label><small>${lengthUnit()}</small></div>`,
           );
-          const x = ml.querySelector('input')!; // in the markup above
-          x.onkeydown = e => {
-            e.stopPropagation();
-            if (e.key === 'Enter') x.blur();
-          };
-          x.onchange = () => {
-            const w = selWall();
-            if (w) {
-              setWallThickness(plan(), w, (+x.value || 0) / 100);
+          bindLength(ml.querySelector('input')!, {
+            metres: W.t,
+            set(thickness) {
+              const w = selWall();
+              if (!w) return;
+              setWallThickness(plan(), w, thickness);
               ed.commit();
-            }
-          };
+            },
+          });
           lines.push(ml);
         }
       }

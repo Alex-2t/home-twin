@@ -3,6 +3,7 @@ import {t, num} from '../i18n/i18n.ts';
 import {icon} from './icons.ts';
 import {keyboardInUse, menuKeys, focusMenuStart} from './keyboard.ts';
 import type {AskNumberOptions, AskOptions, AskTextOptions, BannerItem, Editor} from './editor-types.ts';
+import {lengthHint, shownLength, units} from '../core/units.ts';
 // Our own markup always has the ids the code asks for, so the element is typed as present; a missing one fails at its
 // first use, as it always did. Code that checks for a missing element (`$('x')?.…`) still works.
 export const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
@@ -132,12 +133,11 @@ export function find<ElementType extends Element = HTMLElement>(
   return root.querySelector(selector) as ElementType;
 }
 
+/** The field on the plan stays this far from the plan's sides, CSS pixels. */
+const ASK_EDGE = 8;
 // An input field right on the plan at point (x, y) relative to the canvas.
-// Length is entered in centimetres (a decimal comma is fine); ok for a field of type 'len' receives metres.
-export function parseLen(raw: unknown): number | null {
-  const v = parseFloat(String(raw).trim().replace(',', '.'));
-  return v > 0 ? v / 100 : null;
-}
+// A length (type 'len') is given and handed back in metres, and shown and typed in the editor's units (core/units.ts). Enter on
+// it as it was gives the very length it was given, not the rounded one shown; what is no length is told, and stays to be mended.
 export function ask(
   x: number,
   y: number,
@@ -166,13 +166,27 @@ export function ask(
   const inp = find<HTMLInputElement>(box, 'input');
   const hint = find(box, '.ask-hint');
   find(box, 'span').textContent = label;
-  const isLen = type === 'len';
-  inp.type = isLen ? 'text' : type;
-  inp.inputMode = isLen ? 'decimal' : '';
+  const length = type === 'len' ? shownLength(typeof value === 'number' ? value : undefined) : null;
+  // Keep the example in the same units as the label and parser if HA changes during entry.
+  const example = length ? lengthHint() : null;
+  inp.type = length ? 'text' : type;
+  // feet and inches are typed with letters or marks: a phone's number pad has neither
+  const lengthKeys = units() === 'ft' ? 'text' : 'decimal';
+  inp.inputMode = length ? lengthKeys : '';
   // a number shows its digits; no value (a room from an older file has no name) leaves the field empty
-  inp.value = value === undefined ? '' : String(value);
+  const text = value === undefined ? '' : String(value);
+  inp.value = length?.text ?? text;
   hint.hidden = true;
-  Object.assign(box.style, {left: x + 'px', top: y + 'px', display: 'flex'});
+  Object.assign(box.style, {top: y + 'px', display: 'flex'});
+  // the field is centred on x, and moved as far as it takes to be whole on the plan: a label in feet is a long one
+  const keepWhole = (): void => {
+    const half = box.offsetWidth / 2 + ASK_EDGE;
+    const most = (box.offsetParent?.clientWidth ?? innerWidth) - half;
+    box.style.left = Math.max(half, Math.min(most, x)) + 'px';
+  };
+  // measured in the middle, where nothing squeezes it
+  box.style.left = '50%';
+  keepWhole();
   inp.focus({preventScroll: true});
   inp.select();
   const done = (v: string | number | null): void => {
@@ -186,8 +200,16 @@ export function ask(
       // what ok() does may put the focus on a button: this Enter must not press it too
       e.preventDefault();
       const raw = inp.value.trim();
-      if (isLen) {
-        done(parseLen(raw));
+      if (length) {
+        const metres = length.read(raw);
+        if (metres === null && raw) {
+          hint.textContent = example;
+          hint.hidden = false;
+          keepWhole();
+          inp.select();
+          return;
+        }
+        done(metres);
         return;
       }
       if (type === 'number') {
@@ -280,6 +302,39 @@ function tipShow(target: HTMLElement, content: string | Node): void {
 export function tipHide(): void {
   clearTimeout(tipT);
   tipEl?.classList.remove('on');
+}
+/**
+ * A click into a field takes all of its text, so that typing replaces it. In a field visited before, the browser puts the caret
+ * under the pointer once that click is over, so the text is taken again after it; the next click puts the caret where it is.
+ */
+export function selectOnFocus(input: HTMLInputElement): void {
+  let firstClick = false;
+  input.addEventListener('focus', () => {
+    firstClick = true;
+    input.select();
+  });
+  input.addEventListener('keydown', () => (firstClick = false));
+  input.addEventListener('click', () => {
+    if (!firstClick) return;
+    firstClick = false;
+    setTimeout(() => {
+      // a part of the text marked by that very press stays marked
+      const isCaret = input.selectionStart === input.selectionEnd;
+      if (isCaret && document.activeElement === input) input.select();
+    });
+  });
+}
+/** How long a word said by a field stays when nothing else is pressed, milliseconds. */
+const SAID_MS = 5000;
+/** A word about what was just typed, over its field: until the next press or focus, or a few seconds. */
+export function say(field: HTMLElement, text: string): void {
+  // after the field has lost the focus, which hides a tooltip
+  setTimeout(() => {
+    if (!field.isConnected) return;
+    tipShow(field, text);
+    clearTimeout(tipT);
+    tipT = setTimeout(tipHide, SAID_MS);
+  });
 }
 // The texts given to tip(), for showing them on keyboard focus too.
 const tipTexts = new WeakMap<HTMLElement, () => string>();
@@ -618,4 +673,3 @@ export function section(
   parent.appendChild(d);
   return find(d, '.sec-body');
 }
-export const fmtArea = (a: number): string => num(Math.abs(a), 1) + t(' m²');

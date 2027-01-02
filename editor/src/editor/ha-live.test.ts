@@ -16,6 +16,8 @@ import {
   hassPlans,
   hassPhotos,
   hassPrevious,
+  readUnitChoice,
+  saveUnitChoice,
 } from './ha-live.ts';
 import type {LocalPhotos, PhotoTodo, PlanUnsent, UnsentMark} from './ha-live.ts';
 import type {Hass, HassAttributes, HassEntityState, HassMessage, UnderlayPlace} from '../core/types.ts';
@@ -102,6 +104,40 @@ function fakeHass(over: FakeHassOptions = {}): FakeHass {
   } as Hass;
   return {h, calls, ws};
 }
+
+test('unit choices belong to the HA user, including a return to Auto', async () => {
+  const user = (): Hass => {
+    let value: unknown = null;
+    return fakeHass({
+      ws: message => {
+        assert.equal(message.key, 'home_twin.units');
+        if (message.type === 'frontend/get_user_data') return {value};
+        assert.equal(message.type, 'frontend/set_user_data');
+        value = message.value;
+      },
+    }).h;
+  };
+  const first = user();
+  const second = user();
+  assert.equal(await readUnitChoice(first), 'auto');
+  await saveUnitChoice(first, 'ft');
+  await saveUnitChoice(second, 'm');
+  assert.equal(await readUnitChoice(first), 'ft');
+  assert.equal(await readUnitChoice(second), 'm');
+  await saveUnitChoice(first, 'auto');
+  assert.equal(await readUnitChoice(first), 'auto');
+  assert.equal(await readUnitChoice(second), 'm');
+});
+
+test('an unavailable or unknown unit preference uses Auto without a write, save errors reach the editor', async () => {
+  for (const answer of [new Error('offline'), undefined, null, {}, {value: 'km'}, {value: ['ft']}]) {
+    const {h, ws} = fakeHass({ws: () => answer});
+    assert.equal(await readUnitChoice(h), 'auto');
+    assert.deepEqual(ws, [{type: 'frontend/get_user_data', key: 'home_twin.units'}]);
+  }
+  const {h} = fakeHass({ws: () => new Error('offline')});
+  await assert.rejects(saveUnitChoice(h, 'm'), /offline/);
+});
 
 test('the map follows the home unit for Celsius, Fahrenheit and mixed sensors across updates', () => {
   const temperature = (value: string, unit: string): HassEntityState =>
@@ -399,6 +435,22 @@ const memMark = <Value>(v: Value | null = null): UnsentMark<Value> & {v: Value |
   clear() {
     this.v = null;
   },
+});
+
+test('opening a plan with legacy units in HA makes no write until the first edit', async () => {
+  const home = {...emptyPlan(), id: 'kept', docArea: 64};
+  const old = {...home, units: 'm'};
+  const {h, ws} = fakeHass({ws: () => ({plan: old, rev: 3})});
+  const plans = hassPlans(() => h, {mark: memMark()});
+  await plans.load();
+  plans.save(home);
+  await plans.flush();
+  assert.deepEqual(ws, [{type: 'home_twin/plan/get'}]);
+  assert.equal(old.units, 'm');
+  const changed = {...home, docArea: 71};
+  plans.save(changed);
+  await plans.flush();
+  assert.deepEqual(ws.at(-1), {type: 'home_twin/plan/save', plan: changed, rev: 3});
 });
 
 test('plan in HA: no connection — retried, the state is “offline”; the plan HA already has is not written again', async t => {

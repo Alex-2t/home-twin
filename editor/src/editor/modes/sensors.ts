@@ -9,6 +9,7 @@
 // color, size, “Auto position”, remove.
 // Wizard step: the “Sensors on walls” item in “Finishing touches” (begin, D-039) — the suggested ones are placed automatically.
 import {t} from '../../i18n/i18n.ts';
+import {nudgeWords} from '../../core/units.ts';
 import {segDist, pointIn} from '../../core/geometry.ts';
 import {wallRuns} from '../../core/open-plan.ts';
 import {
@@ -818,7 +819,7 @@ export function sensorsMode(ed: Editor): SensorsMode {
     }
     const mt = metricOf(s);
     const line = el(
-      `<div class="line"><b title="${t('Arrows move it: 1 cm, with Shift 10 cm')}">${esc(s.name)}</b><small>${esc(val(s))}</small></div>`,
+      `<div class="line"><b title="${t('Arrows move it: {0}, with Shift {1}', ...nudgeWords())}">${esc(s.name)}</b><small>${esc(val(s))}</small></div>`,
     );
     const k = S.k || 1;
     const i = SIZES.indexOf(k);

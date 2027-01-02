@@ -4,6 +4,7 @@ import type {Group} from 'three';
 import {aimAt, facadeItems, placement, fitsFacade} from '../core/facade.ts';
 import {FACADES, facadeSignal, motionSignal, headAngles} from '../core/facade-spec.ts';
 import {ceilingOf, STOREY_SLAB} from '../core/geometry.ts';
+import {fmtLen} from '../core/units.ts';
 import {storeysOf, storeyAsPlan, shownStorey, withStoreyShown} from '../core/storeys.ts';
 import {makeObject} from '../core/furniture3d.ts';
 import {t} from '../i18n/i18n.ts';
@@ -281,7 +282,7 @@ export function facadePanel(ed: Editor): Panel {
       value: number,
       min: number,
       max: number,
-      unit: string,
+      reading: string | ((shown: number) => string), // the unit after the number, or the whole reading
       factor = 1,
     ): void {
       const line = el(`<label><span>${esc(label)}</span><output></output></label>`);
@@ -290,9 +291,13 @@ export function facadePanel(ed: Editor): Panel {
       );
       const output = line.querySelector('output')!;
       const before = {...light};
-      output.textContent = input.value + unit;
+      const showReading = (): void => {
+        output.textContent =
+          typeof reading === 'string' ? input.value + reading : reading(input.valueAsNumber);
+      };
+      showReading();
       input.oninput = () => {
-        output.textContent = input.value + unit;
+        showReading();
         Object.assign(light, {[field]: input.valueAsNumber / factor});
         if (field === 'kelvin') delete light.tint;
         ed.update();
@@ -339,7 +344,7 @@ export function facadePanel(ed: Editor): Panel {
       line.append(select);
       body.append(line);
     }
-    const cm = ' ' + t('cm');
+    const length = (centimetres: number): string => fmtLen(centimetres / 100);
     const high = roomCeiling(withStoreyShown(ed.plan, light.floor), light.room);
     slider(
       'height',
@@ -347,10 +352,10 @@ export function facadePanel(ed: Editor): Panel {
       light.height,
       Math.ceil(spec.h * 50) + 1,
       Math.floor((high - spec.h / 2) * 100) - 1,
-      cm,
+      length,
       100,
     );
-    if (light.kind === 'eaves') slider('span', t('Length'), item.w, 25, 1200, cm, 100);
+    if (light.kind === 'eaves') slider('span', t('Length'), item.w, 25, 1200, length, 100);
     for (let index = 0; index < spec.heads; index++) {
       const second = index === 1;
       const angles = headAngles(light, second);
@@ -360,7 +365,7 @@ export function facadePanel(ed: Editor): Panel {
       slider(second ? 'tilt2' : 'tilt', t('Vertical angle'), angles.tilt, -88, 88, '°');
     }
     if (spec.spread) slider('spread', t('Beam angle'), light.spread ?? spec.spread, 10, 140, '°');
-    slider('range', t('Light range'), light.range ?? spec.range, 100, 2000, cm, 100);
+    slider('range', t('Light range'), light.range ?? spec.range, 100, 2000, length, 100);
     slider('intensity', t('Light intensity'), light.intensity ?? 100, 5, 200, '%');
     color('body', t('Body color'), light.body ?? '#30363b');
     link('entity', t('Light or relay'), facadeSignal);

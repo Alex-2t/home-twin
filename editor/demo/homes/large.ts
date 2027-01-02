@@ -726,7 +726,6 @@ export default async function (): Promise<DemoHomeSource> {
   HA.weather = WEATHER;
   const DEMO: DemoPlan = {
     version: 1,
-    units: 'm',
     view: VIEW,
     rooms: ROOMS.map(r => ({
       id: r.id,

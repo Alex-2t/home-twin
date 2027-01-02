@@ -142,7 +142,8 @@ Restoring is a change like any other:
   Even if both floors use the same drawing, moving it now changes only Ground.
   Choose **Undo** to return to Basement with the position it had just before the restore.
   **Redo** returns to Ground.
-- The Preview scenes and the dashboard's layout stay as they are now.
+- The Preview scenes and the dashboard's layout stay as they are now. The restored plan uses the
+  [units of the current editor](start.md#metres-or-feet).
 
 ## Restore previous plan
 

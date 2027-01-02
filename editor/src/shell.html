@@ -192,8 +192,16 @@
             <span>Language</span
             ><select id="lang" title="Interface language"></select>
           </div>
+          <div class="menu-row">
+            <span id="units-label">Units</span>
+            <div id="units-seg" class="seg" role="group" aria-labelledby="units-label">
+              <button data-u="auto"></button>
+              <button data-u="m" title="Metres and centimetres"></button>
+              <button data-u="ft" title="Feet and inches">ft</button>
+            </div>
+          </div>
           <label class="menu-row check"
-            ><span>Snap to 5 cm grid</span><input id="grid" type="checkbox" checked
+            ><span id="grid-label">Snap to 5 cm grid</span><input id="grid" type="checkbox" checked
           /></label>
           <label
             id="stats-row"
@@ -205,22 +213,11 @@
           <hr />
           <div class="menu-row">
             <span>Exterior walls</span
-            ><select id="wall-outer" title="For all exterior walls">
-              <option value=".25">25 cm</option>
-              <option value=".3">30 cm</option>
-              <option value=".38">38 cm</option>
-              <option value=".4">40 cm</option>
-              <option value=".51">51 cm</option>
-              <option value=".64">64 cm</option>
-            </select>
+            ><select id="wall-outer" title="For all exterior walls"></select>
           </div>
           <div class="menu-row">
             <span>Interior walls</span
-            ><select id="wall-inner" title="Between adjacent rooms">
-              <option value=".1">10 cm</option>
-              <option value=".12">12 cm</option>
-              <option value=".15">15 cm</option>
-            </select>
+            ><select id="wall-inner" title="Between adjacent rooms"></select>
           </div>
           <div class="menu-row">
             <span>Ceiling height</span
@@ -317,7 +314,7 @@
           <dt translate="no">R · Enter</dt>
           <dd>Plan: room by its typed size</dd>
           <dt translate="no">← ↑ → ↓</dt>
-          <dd>move the selected thing 1 cm (Shift: 10 cm)</dd>
+          <dd id="key-nudge">move the selected thing 1 cm (Shift: 10 cm)</dd>
           <dt translate="no">↑ ↓</dt>
           <dd>move in a list or menu</dd>
           <dt translate="no">Home · Shift+1</dt>

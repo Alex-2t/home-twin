@@ -19,7 +19,8 @@ to split it with no wall. It shows one drawing tool at a time; the small arrow b
 2. Press on one outer corner of your home.
 3. Drag to the opposite corner and let go. Or click one corner, then click the opposite one.
 
-- The size shows beside the pointer while you draw, for example `1040 × 720 cm`.
+- The size shows beside the pointer while you draw, for example `1040 × 720 cm`, or `34 ft 1 in × 23 ft 7 in` on a plan in
+  feet ([Metres or feet](start.md#metres-or-feet)).
 - Over a plan photo, mark the outer corners of the outer walls: the walls are placed inside the rectangle.
 - If you gave the floor area when you started, the rectangle is sized from it. A scale set from a wall (below) takes
   over from the area.
@@ -143,9 +144,9 @@ The **Wall** tool drags walls and corners too. Hovering over a wall shows its le
 
 ## Set exact lengths
 
-1. Select the room. Each side's length shows along it, in cm.
+1. Select the room. Each side's length shows along it, in cm or in feet and inches.
 2. Click the number of a side.
-3. Type the length in **Length, cm** and press Enter.
+3. Type the length in **Length, cm** and press Enter. On a plan in feet the field asks for feet: type `12.5` or `12 ft 6 in`.
 
 You can also double-click a wall, or click it and choose **Length: 420 cm** (its length now) under **⋯**. One end of the
 side moves; the wall that meets it there moves along, so right angles stay right.
@@ -168,6 +169,8 @@ Open Settings (**⋯** at the top right):
 - **Exterior walls**: 25, 30 (the default), 38, 40, 51 or 64 cm, for every outer wall without a thickness of its own.
 - **Interior walls**: 10 (the default), 12 or 15 cm, for the walls of rooms you split or draw from then on.
 - **Ceiling height**: from 2.3 to 4 m (2.6 m by default). This sets the default for the current floor.
+  On a plan in feet the three lists offer usual US sizes ([Metres or feet](start.md#metres-or-feet)). A size of your plan that
+  is not one of the usual ones is in the list too.
   If a building has its own **Top floor wall height**, that top floor and its fittings keep their height.
   Change it in [**Environment** under **Walls and floors**](roof.md#detached-buildings).
 - **Per-wall thickness**: a wall's own thickness. Then a selected wall shows its thickness and a round handle: drag the
@@ -192,13 +195,16 @@ row and click the pencil. A room linked to a Home Assistant area takes the area'
 
 The selected room's panel has a **Floor** row and a **Walls** row. Until you pick one, the finish is guessed from the
 room's name (tiles in a bathroom). The palette button (**All options and custom color**) opens all finishes, a **Custom
-color** and, for tiles, boards and the like, their sizes and joints. Click a wall to give one side its own finish:
+color** and, for tiles, boards and the like, their sizes and joints. In metric, enter sizes in centimetres and
+joints in millimetres. In feet, enter both in decimal inches. For example, enter `0.125` for a one-eighth-inch joint.
+Click a wall to give one side its own finish:
 **Finish on the “Kitchen” side**; **Same as the other walls** takes it back.
 
 ## Snapping and undo
 
 - Corners and walls snap to the lines of other rooms' corners (a dashed guide shows) within 8 pixels, otherwise to a 5
-  cm grid. Hold Shift while dragging to place freely. **Snap to 5 cm grid** in Settings turns the grid off.
+  cm grid. Hold Shift while dragging to place freely. **Snap to 5 cm grid** in Settings turns the grid off. On a
+  plan in feet the grid is 1 inch: **Snap to 1 in grid**.
 - Undo: ⌘Z / Ctrl+Z, or the arrow at the top right. Redo: ⇧⌘Z / Ctrl+Shift+Z (or Ctrl+Y). Up to 200 steps are kept, also
   after a reload.
 - Before a room is deleted or two are merged, the plan is kept in [Version history](versions.md).

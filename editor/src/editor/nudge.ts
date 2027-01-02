@@ -1,15 +1,13 @@
 // The arrows nudge what is selected (D-096 follow-up): a piece of furniture, a lamp (or its selected point or line), a reading
-// on a wall, a window or a door. One press moves it 1 cm, with Shift 10 cm, by exactly that much: the pull to walls and the
-// 5 cm grid help a pointer find a spot and are not applied, as with a typed distance. What holds while dragging holds here
-// too: a lamp's body stays inside its room, a wall light on its wall, a reading on its room's outline, a window or a door on
-// its wall between its neighbours. The arrows never move the camera. A burst of presses on one thing is one undo step.
+// on a wall, a window or a door. One press moves it 1 cm, with Shift 10 cm (on a plan in feet 1 inch and 1 foot), by exactly
+// that much: the pull to walls and the grid help a pointer find a spot and are not applied, as with a typed distance. What
+// holds while dragging holds here too: a lamp's body stays inside its room, a wall light on its wall, a reading on its room's
+// outline, a window or a door on its wall between its neighbours. The arrows never move the camera. A burst of presses on one
+// thing is one undo step.
 import {segDist} from '../core/geometry.ts';
+import {nudgeLength} from '../core/units.ts';
 import type {Outline, Point, Vector} from '../core/types.ts';
 
-/** One press, metres. */
-export const NUDGE_METRES = 0.01;
-/** One press with Shift, metres. */
-export const NUDGE_SHIFT_METRES = 0.1;
 /** Presses closer together than this are one burst: one undo step, milliseconds. */
 export const NUDGE_BURST_MS = 1000;
 
@@ -51,13 +49,13 @@ export const PLAN_AXES: ScreenAxes = {right: [1, 0], up: [0, 1]};
 
 /**
  * The plan's step for an arrow press: along the plan axis nearest to the arrow's direction on the screen, 1 cm (Shift:
- * 10 cm). In 3D the view is often turned: “up” is the plan axis that goes most away from the camera, so a thing moves
+ * 10 cm), or 1 inch (1 foot). In 3D the view is often turned: “up” is the plan axis that goes most away from the camera, so a thing moves
  * along the walls, not askew. null: not an arrow, or with ⌘, Ctrl or Alt (those belong to the system).
  */
 export function nudgeStep(press: ArrowPress, axes: ScreenAxes = PLAN_AXES): Vector | null {
   const arrow = arrowOf(press.key);
   if (!arrow || press.metaKey || press.ctrlKey || press.altKey) return null;
-  const length = press.shiftKey ? NUDGE_SHIFT_METRES : NUDGE_METRES;
+  const length = nudgeLength(press.shiftKey);
   // the screen's down is minus up
   const x = axes.right[0] * arrow[0] - axes.up[0] * arrow[1];
   const y = axes.right[1] * arrow[0] - axes.up[1] * arrow[1];
@@ -65,7 +63,7 @@ export function nudgeStep(press: ArrowPress, axes: ScreenAxes = PLAN_AXES): Vect
   return [0, Math.sign(y) * length];
 }
 
-/** A point moved by a step, to the millimetre (the plan's precision). */
+/** A point moved by a step, to a tenth of a millimetre (the plan's precision: an inch is 25.4 mm). */
 export function moved(point: Point, step: Vector): Point {
   return [+(point[0] + step[0]).toFixed(4), +(point[1] + step[1]).toFixed(4)];
 }

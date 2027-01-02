@@ -21,6 +21,7 @@ import {giveSeenBack} from './seen-lamps.ts';
 import {partBoxes} from './part-bounds.ts';
 import {hasClosedSteps, stairSlices, stairSteps} from './stairs.ts';
 import {dwellingOf, shownStorey} from './storeys.ts';
+import {gridStep} from './units.ts';
 import type {StairStep} from './stairs.ts';
 import type {
   CatalogEntry,
@@ -44,10 +45,14 @@ import type {
   ZoneParts,
 } from './types.ts';
 
-export const GRID = 0.05;
 // An item's catalog entry (catalog.ts byId).
 const entryOf = (f: FurnitureItem): CatalogEntry | undefined => byId(f.model);
-const grid = (v: number): number => Math.round(v / GRID) * GRID;
+/** To the grid things snap to while they are drawn or dragged: 5 cm, or an inch on a plan in feet (units.ts). */
+export function snapToGrid(metres: number): number {
+  const step = gridStep();
+  return Math.round(metres / step) * step;
+}
+const grid = snapToGrid;
 
 // ---------- furniture ----------
 // An item's axes on the plan: ax runs along its width, fz is where its front faces (0° is south).

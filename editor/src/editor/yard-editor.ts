@@ -1,8 +1,20 @@
 import {num, t} from '../i18n/i18n.ts';
-import {el, esc, find} from './ui.ts';
+import {
+  FOOT,
+  fmtLen,
+  fmtPlotArea,
+  lengthHint,
+  lengthLimits,
+  lengthUnit,
+  shownLength,
+  units,
+} from '../core/units.ts';
+import type {ShownValue} from '../core/units.ts';
+import {el, esc, find, say, selectOnFocus} from './ui.ts';
 import {icon} from './icons.ts';
 import {historyKey, typingIn} from './keyboard.ts';
 import {yardSession} from './yard-session.ts';
+import {UNITS_CHANGED} from './unit-settings.ts';
 import {yardPreview, yardTool} from './yard-preview.ts';
 import {vehicleName, vehicleSelectors} from './vehicle-links.ts';
 import {gardenDrawing, gateDrawing, yardChoices, yardPicture} from './yard-choices.ts';
@@ -25,8 +37,8 @@ import {
   newPatch,
   patchAt,
   slid,
+  onPlotGrid,
   snappedWay,
-  toDecimetres,
 } from '../core/yard-move.ts';
 import {clamp} from '../core/facade-spec.ts';
 import {area, pointIn, segDist} from '../core/geometry.ts';
@@ -142,7 +154,7 @@ export function yardButton(ed: Editor): HTMLElement {
   const label = yard ? t('Edit plot') : t('Create plot');
   const launch = button(label, () => editYard(ed));
   launch.id = 'yard-launch';
-  if (yard) launch.append(el('<span>' + num(Math.abs(area(yard.boundary))) + esc(t(' m²')) + '</span>'));
+  if (yard) launch.append(el('<span>' + esc(fmtPlotArea(area(yard.boundary))) + '</span>'));
   return launch;
 }
 
@@ -193,10 +205,21 @@ interface Drag {
   /** What a click does on a thing of another tab. */
   click?(): void;
 }
+/** How a number of the panel is shown and read. */
+interface MeasureField {
+  /** The word after the field. */
+  unit: string;
+  show(value: number | null): ShownValue;
+  /** What to say when the text means no number. */
+  hint?(): string;
+}
 interface NumberOptions {
+  /** The unit of a plain number; none: a length, metres. */
   unit?: string;
   /** How many of the unit shown are one of the plan's. */
   factor?: number;
+  /** The length may be none at all. */
+  zero?: boolean;
   limits?: Limits;
   after?(): void;
 }
@@ -242,7 +265,6 @@ function editYard(ed: Editor): void {
   const corners = rooms.flatMap(room => room.polygon);
   const house = corners.length ? bounds(corners) : undefined;
   const houseRooms = rooms.map(room => room.polygon);
-  const metre = t('{0} m', '').trim();
   const tooSmall = t('The plot must fit the house.');
   let edge = 0;
   let corner = -1;
@@ -308,7 +330,7 @@ function editYard(ed: Editor): void {
       case 'boundary':
         return t('Check the plot corners. Sides must not cross.');
       case 'perimeter':
-        return t('The fence can be at most {0} m long.', MOST_FENCE_METRES);
+        return t('The fence can be at most {0} long.', fmtLen(MOST_FENCE_METRES, 'm'));
       case 'gate':
         return t(
           'Gate {0} needs more space on side {1}.',
@@ -426,58 +448,87 @@ function editYard(ed: Editor): void {
     controls.append(node);
     return node;
   }
+  /**
+   * A row with a number to type. show(): the value as the field has it, and what its text means (core/units.ts); what it cannot
+   * mean puts the field back, and hint() says what can be typed.
+   */
   function measure(
     title: string,
-    unit: string,
     value: number | null,
-    update: (n: number) => void,
+    update: (next: number) => void,
+    {unit, show, hint}: MeasureField,
   ): HTMLLabelElement {
     const row = el<HTMLLabelElement>(
       `<label class="yard-measure"><span>${esc(title)}</span><span class="yard-value"><input type="text" inputmode="decimal" autocomplete="off" aria-label="${esc(title)}"><span>${esc(unit)}</span></span></label>`,
     );
     const input = find<HTMLInputElement>(row, 'input');
-    let lastValue = value === null ? '' : num(value, undefined, {grouping: false});
+    if (hint && units() === 'ft') {
+      // feet and inches are typed with letters or marks, and take more room
+      input.inputMode = 'text';
+      find(row, '.yard-value').classList.add('feet');
+    }
+    let shown = show(value);
     if (value === null) input.placeholder = '—';
-    input.value = lastValue;
-    input.onfocus = () => input.select();
+    input.value = shown.text;
+    selectOnFocus(input);
     input.onkeydown = event => {
       if (event.key === 'Enter') input.blur();
     };
     input.onchange = () => {
-      const text = input.value.trim().replace(',', '.');
-      const next = Number(text);
-      if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(text) || !Number.isFinite(next)) {
-        input.value = lastValue;
+      if (input.value.trim() === shown.text) return;
+      const next = shown.read(input.value);
+      if (next === null) {
+        input.value = shown.text;
+        if (hint) say(input, hint());
         return;
       }
-      lastValue = num(round(next), undefined, {grouping: false});
-      input.value = lastValue;
-      update(round(next));
+      shown = show(next);
+      input.value = shown.text;
+      update(next);
     };
     return row;
   }
-  const limitsText = (title: string, [least, most]: Limits): string =>
-    t('{0}: from {1} to {2}.', title, num(least), num(most));
-  /** A number of the panel; after(): what else of the panel depends on it. */
+  /** A length of the plot, metres: shown and typed in the editor's units. */
+  const lengthField = (zero = false): MeasureField => ({
+    unit: lengthUnit('m'),
+    show: metres => shownLength(metres, {metric: 'm', zero}),
+    hint: lengthHint,
+  });
+  /** A plain number: percents, degrees. `factor` is what the value is multiplied by to be shown. */
+  function plainField(unit: string, factor: number): MeasureField {
+    const show = (value: number | null): ShownValue => ({
+      text: value === null ? '' : num(value * factor, undefined, {grouping: false}),
+      read(typed) {
+        const text = typed.trim().replace(',', '.');
+        return /^-?(?:\d+\.?\d*|\.\d+)$/.test(text) ? round(Number(text)) / factor : null;
+      },
+    });
+    return {unit, show};
+  }
+  const limitsText = (title: string, limits: Limits): string =>
+    t('{0}: from {1} to {2}.', title, ...lengthLimits(limits, 'm'));
+  /** A number of the panel: a length, or with `unit` a plain one; after(): what else of the panel depends on it. */
   function number(
     title: string,
     value: number | null,
-    update: (n: number) => void,
-    {unit = metre, factor = 1, limits, after}: NumberOptions,
+    update: (next: number) => void,
+    {unit, factor = 1, zero, limits, after}: NumberOptions,
   ): void {
-    controls.append(
-      measure(title, unit, value === null ? null : value * factor, n => {
-        const before = structuredClone(yard);
-        if (limits && !(n / factor >= limits[0] && n / factor <= limits[1])) {
-          const [least, most] = limits;
-          refuse(before, limitsText(title, [least * factor, most * factor]));
-          return;
-        }
-        update(n / factor);
-        const done = finish(before, false);
-        if (done) after?.();
-      }),
-    );
+    const change = (next: number): void => {
+      const before = structuredClone(yard);
+      if (limits && !(next >= limits[0] && next <= limits[1])) {
+        const [least, most] = limits;
+        const words = unit
+          ? t('{0}: from {1} to {2}.', title, num(least * factor), num(most * factor))
+          : limitsText(title, limits);
+        refuse(before, words);
+        return;
+      }
+      update(next);
+      const done = finish(before, false);
+      if (done) after?.();
+    };
+    controls.append(measure(title, value, change, unit ? plainField(unit, factor) : lengthField(zero)));
   }
   function check(title: string, checked: boolean, update: (v: boolean) => void): HTMLInputElement {
     const input = el<HTMLInputElement>('<input type="checkbox" role="switch">');
@@ -604,12 +655,16 @@ function editYard(ed: Editor): void {
       const most = Math.max(0, MOST_FENCE_METRES / 2 - other);
       const own = house ? (axis === 'width' ? house.right - house.left : house.top - house.bottom) : 1;
       yard = next;
-      finish(before, false, value > most ? limitsText(title, [Math.ceil(own), most]) : undefined);
+      finish(
+        before,
+        false,
+        value > most ? limitsText(title, [units() === 'ft' ? own : Math.ceil(own), most]) : undefined,
+      );
     }
     const box = bounds(yard.boundary);
     pair.append(
-      measure(t('Width'), metre, box.right - box.left, n => resize('width', n)),
-      measure(t('Length'), metre, box.top - box.bottom, n => resize('length', n)),
+      measure(t('Width'), box.right - box.left, n => resize('width', n), lengthField()),
+      measure(t('Length'), box.top - box.bottom, n => resize('length', n), lengthField()),
     );
     controls.append(pair);
     action(t('Edit outline'), 'pencil', () => {
@@ -638,7 +693,7 @@ function editYard(ed: Editor): void {
     section(t('Fence'));
     const sides: Record<string, string> = {all: t('All sides')};
     yard.boundary.forEach(
-      (_, i) => (sides['side' + i] = t('Side {0}', i + 1) + ' · ' + t('{0} m', num(sideLength(yard, i)))),
+      (_, i) => (sides['side' + i] = t('Side {0}', i + 1) + ' · ' + fmtLen(sideLength(yard, i), 'm')),
     );
     select(t('Apply to'), sides, allSides ? 'all' : 'side' + edge, key => {
       allSides = key === 'all';
@@ -739,7 +794,7 @@ function editYard(ed: Editor): void {
       turned.closest('label')!.title = canTurn ? '' : t('The gate has room on one side only.');
     };
     number(t('Width'), gate.width, v => (gate.width = v), {limits: GATE_WIDTH_METRES, after: showTravel});
-    number(t('Position'), gate.at, v => (gate.at = v), {after: showTravel});
+    number(t('Position'), gate.at, v => (gate.at = v), {zero: true, after: showTravel});
     const turned = check(t('Reverse direction'), false, v => (gate.reverse = v));
     showTravel();
     if (!gate.entity)
@@ -754,7 +809,7 @@ function editYard(ed: Editor): void {
   }
   function bedsPanel(): void {
     const bed = yard.beds[selected];
-    if (bed) section(t('Ground cover') + ' · ' + num(Math.abs(area(bed.polygon))) + t(' m²'));
+    if (bed) section(t('Ground cover') + ' · ' + fmtPlotArea(area(bed.polygon)));
     if (drawing) hint(t('Draw a patch by tapping its corners, then press Done.'));
     if (drawing) {
       const polygon = drawing;
@@ -953,7 +1008,8 @@ function editYard(ed: Editor): void {
     const active = '#f5ba51';
     const dot = (p: Point, kind: Pick, i: number, current: boolean): string =>
       `<circle data-${kind}="${i}" cx="${p[0]}" cy="${-p[1]}" r="${unit * 8}" stroke="#29344a" stroke-width="${unit * 2}" fill="${current ? active : '#fafafa'}"/>`;
-    let svg = `<defs><pattern id="yard-grid" patternUnits="userSpaceOnUse" width="1" height="1"><path d="M0 1V0H1" stroke="#fff" opacity=".23" stroke-width="${unit * 1.4}" fill="none"/></pattern></defs><polygon points="${points(ring)}" fill="${paint(yard.surface)}"/>`;
+    const square = units() === 'ft' ? 5 * FOOT : 1;
+    let svg = `<defs><pattern id="yard-grid" patternUnits="userSpaceOnUse" width="${square}" height="${square}"><path d="M0 ${square}V0H${square}" stroke="#fff" opacity=".23" stroke-width="${unit * 1.4}" fill="none"/></pattern></defs><polygon points="${points(ring)}" fill="${paint(yard.surface)}"/>`;
     yard.beds.forEach((bed, i) => {
       const chosen = (mode === 'bed' && i === selected) || inHand('bed', i);
       svg += `<polygon data-bed="${i}" points="${points(bed.polygon)}" fill="${paint(bed.surface)}" stroke="${chosen ? active : '#fff7'}" stroke-width="${unit * 2}"/>`;
@@ -990,14 +1046,14 @@ function editYard(ed: Editor): void {
       svg += `<path d="${path}" stroke="${stroke}" stroke-width="${unit * 5}" ${yard.fences[i] === 'none' ? 'stroke-dasharray="' + unit * 6 + '"' : ''}/><path data-edge="${i}" ${upright} d="${path}" stroke="transparent" stroke-width="${unit * 22}"/>`;
       const duplicate = simpleBox && (mid[1] === simpleBox.bottom || mid[0] === simpleBox.right);
       if (mode !== 'gate' && length > 50 * unit && !duplicate)
-        svg += `<text data-edge="${i}" ${upright} transform="translate(${mid[0]} ${-mid[1]}) rotate(${angle})" y="${unit * (outside > 0 ? 21 : -11)}" ${metresText}>${esc(t('{0} m', num(length)))}</text>`;
+        svg += `<text data-edge="${i}" ${upright} transform="translate(${mid[0]} ${-mid[1]}) rotate(${angle})" y="${unit * (outside > 0 ? 21 : -11)}" ${metresText}>${esc(fmtLen(length, 'm'))}</text>`;
     });
     if (houseHeld && house) {
       for (const {from, to, metres} of gapsAround(house, ring)) {
         const x = (from[0] + to[0]) / 2;
         const y = (from[1] + to[1]) / 2;
         svg += `<path d="M${from[0]},${-from[1]}L${to[0]},${-to[1]}" stroke="${active}" stroke-width="${unit * 2}" stroke-dasharray="${unit * 5}" pointer-events="none"/>`;
-        svg += `<text x="${x}" y="${-y + unit * 4}" ${metresText}>${esc(t('{0} m', num(metres)))}</text>`;
+        svg += `<text x="${x}" y="${-y + unit * 4}" ${metresText}>${esc(fmtLen(metres, 'm'))}</text>`;
       }
     }
     yard.gates.forEach((gate, i) => {
@@ -1018,13 +1074,13 @@ function editYard(ed: Editor): void {
       polygon?.forEach((p, i) => (svg += dot(p, 'vertex', i, true)));
     }
     board.innerHTML = svg;
-    heading.textContent = num(Math.abs(area(ring))) + t(' m²');
+    heading.textContent = fmtPlotArea(area(ring));
     if (drag && ['corner', 'side'].includes(drag.handle.kind) && !editingOutline) {
       const box = bounds(ring);
       const inputs = controls.querySelectorAll<HTMLInputElement>('.yard-size input');
       if (inputs.length === 2) {
-        inputs[0].value = num(box.right - box.left);
-        inputs[1].value = num(box.top - box.bottom);
+        inputs[0].value = shownLength(box.right - box.left, {metric: 'm'}).text;
+        inputs[1].value = shownLength(box.top - box.bottom, {metric: 'm'}).text;
       }
     }
   }
@@ -1065,9 +1121,9 @@ function editYard(ed: Editor): void {
     const point = new DOMPoint(clientX, clientY).matrixTransform(board.getScreenCTM()!.inverse());
     return [point.x, -point.y];
   }
-  const cursor = (event: ScreenPoint): Point => toDecimetres(onPlan(event));
+  const cursor = (event: ScreenPoint): Point => onPlotGrid(onPlan(event));
   const in3d = ({clientX, clientY}: ScreenPoint): Point => ed.view.pointAt(clientX, clientY, yardLevel(plan));
-  const groundIn3d = (pointer: ScreenPoint): Point => toDecimetres(in3d(pointer));
+  const groundIn3d = (pointer: ScreenPoint): Point => onPlotGrid(in3d(pointer));
   /** The place on the ground under the pointer, on the plan or in the 3D; null: over neither. */
   function groundUnder(pointer: ListPointer): Point | null {
     const under = document.elementFromPoint(pointer.clientX, pointer.clientY);
@@ -1378,7 +1434,7 @@ function editYard(ed: Editor): void {
     warning.textContent = next ? '' : t('No room for this gate on this side.');
     if (mode !== 'gate') return;
     const field = controls.querySelectorAll<HTMLInputElement>('.yard-measure input')[1];
-    if (field) field.value = num(gate.at, undefined, {grouping: false});
+    if (field) field.value = shownLength(gate.at, {metric: 'm'}).text;
   }
   board.onpointerup = event => {
     pinch.up(event.pointerId);
@@ -1588,7 +1644,7 @@ function editYard(ed: Editor): void {
       // a gate is looked for at the height it was taken by, so it stays under the pointer
       move({height}, pointer) {
         const p = ed.view.pointAt(pointer.clientX, pointer.clientY, height);
-        dragTo(pointer, toDecimetres(p));
+        dragTo(pointer, onPlotGrid(p));
       },
       drop: endDrag,
       cancel: undoDrag,
@@ -1633,6 +1689,13 @@ function editYard(ed: Editor): void {
   const stopModels = ed.customModels?.onChange(() => {
     if (mode === 'plant' && selected < 0 && !drag && !carried) render();
   });
+  // A field keeps the units it was opened in until its change handler has read the user's text.
+  const refreshUnits = (): void => {
+    if (typingIn(controls)) {
+      document.activeElement?.addEventListener('blur', render, {once: true, signal: closed.signal});
+    } else render();
+  };
+  addEventListener(UNITS_CHANGED, refreshUnits, {signal: closed.signal});
   const resize = new ResizeObserver(draw);
   dialog.onclose = () => {
     stopModels?.();

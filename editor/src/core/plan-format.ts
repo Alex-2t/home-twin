@@ -61,6 +61,24 @@ export function upgradeFormat(plan: PlanJson): number {
   return PLAN_VERSION;
 }
 
+/** Old plans and undo steps could name their display units. Their dimensions were always metric. */
+export function dropLegacyUnits(plan: unknown): void {
+  if (isObject(plan) && !isNewerPlan(plan)) delete plan.units;
+}
+
+/** Compare a saved snapshot with the current plan without treating a removed display hint as an edit. */
+export function comparablePlan(text: string): string {
+  if (!text.includes('"units":')) return text;
+  try {
+    const plan: unknown = JSON.parse(text);
+    dropLegacyUnits(plan);
+    return JSON.stringify(plan);
+  } catch {
+    // A damaged history snapshot cannot match.
+    return text;
+  }
+}
+
 /** A plan file of a newer format than this editor reads (readPlan): the user is told to update Home Twin. */
 export class NewerPlanError extends Error {
   readonly version: number;

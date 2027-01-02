@@ -930,7 +930,6 @@ export default async function (): Promise<DemoHomeSource> {
   };
   const DEMO: DemoPlan = {
     version: 1,
-    units: 'm',
     // a house of its own: the "Outside" step and its roof
     dwelling: 'house',
     rooms: ROOMS.map(r => ({id: r.id, name: r.short, polygon: r.polygon, ...FINISH[r.id]})),

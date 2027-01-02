@@ -396,7 +396,6 @@ export default async function (): Promise<DemoHomeSource> {
   HA.weather = WEATHER;
   const DEMO: DemoPlan = {
     version: 1,
-    units: 'm',
     rooms: ROOMS.map(r => ({id: r.id, name: r.short, polygon: r.polygon})),
     openings: OPENINGS,
     furniture: FURNITURE,

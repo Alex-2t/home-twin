@@ -14,7 +14,8 @@ select a building first to see **Walls and floors** and **Roof**.
 ## Draw the plot
 
 Open **Environment** and choose **Create plot**. A rectangle starts around the house. Each grid square is
-one metre across. The side lengths are in metres and the total area is in square metres. The plot is shared
+one metre across. The side lengths are in metres and the total area is in square metres. On a plan in feet they are in
+feet and square feet, and a grid square is 5 ft across ([Metres or feet](start.md#metres-or-feet)). The plot is shared
 by every floor and dashboard. Use **Edit plot** to come back to it.
 
 In **Standard view**, the grid meets the edge of the plot at ground level. In **Outside**, you can see
@@ -38,9 +39,10 @@ The moon button toggles **Night preview** without changing the dashboard setting
    In 3D, rest on the house for a moment first: a press that moves at once turns the view. The fence, the gates, the
    ground patches and the garden objects stay where they are. Pieces placed from
    [Furniture](furniture.md#furnish-the-garden) go with the house.
-   Set **Width** across the plan and **Length** from bottom to top in metres. Use the same value for a square. The whole
+   Set **Width** across the plan and **Length** from bottom to top, in metres or feet. Use the same value for a square. The whole
    fence line can be up to 1200 m long. You can also drag a side or a corner of a rectangle. The opposite one stays in
-   place and all four angles stay square. Typed dimensions keep the centre in place. The house stays put. The ground
+   place and all four angles stay square. The size fields show the changing dimensions in your [chosen units](start.md#metres-or-feet)
+   as you drag. Typed dimensions keep the centre in place. The house stays put. The ground
    patches, garden objects and gate positions adjust to fit. Gate widths and garden object sizes stay the same. Pick the
    **Main surface** from the samples, or drag a sample onto the plot.
 2. For an irregular plot, choose **Edit outline**. Drag individual corners and sides, select a side and use
@@ -67,7 +69,7 @@ The moon button toggles **Night preview** without changing the dashboard setting
    Or drag a type onto any side of the plot, on the plan or in 3D: that adds one more gate there.
    Drag the gate, in 3D too, or its number to any side of the plot. The nearest side lights up and the gate snaps
    to the closest free space. If the side is too short or full, the gate returns to its original position.
-   You can also tap the fence to move the gate or set **Position** to the distance in metres from the start
+   You can also tap the fence to move the gate or set **Position** to the distance, in metres or feet, from the start
    of its side to its centre. Set **Width** from 0.6 to 10 m.
    Leave at least 36 cm between openings and at corners.
    Use **Reverse direction** to change which way it moves. A sliding gate opens where its leaf has room: by a corner
@@ -213,7 +215,8 @@ goes back with **Hip roof**.
 Sloped roofs only (not **Flat roof**).
 
 1. Under **Slope**, tap **15°**, **25°**, **35°** or **45°**, or drag the slider for any value from 5° to 60°.
-2. Under **Eaves**, tap **None**, **30 cm**, **50 cm** or **80 cm**. This is how far the roof reaches past the walls.
+2. Under **Eaves**, tap **None**, **30 cm**, **50 cm** or **80 cm** (1 ft, 1 ft 6 in or 2 ft on a
+   plan in feet). This is how far the roof reaches past the walls.
 
 ## Turn the ridge the other way
 

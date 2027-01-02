@@ -7,6 +7,8 @@
 // sign-in and the checkout open in a tab of their own, on our site as in Home Assistant. Closed, it keeps what was typed until
 // the model is asked for; a drawing goes on without it.
 import {t} from '../i18n/i18n.ts';
+import {fmtLen, fmtSides, lengthLimits, parseLength, units} from '../core/units.ts';
+import type {Units} from '../core/units.ts';
 import {isBeingMade} from '../core/custom-models.ts';
 import {canShow, isLive, livePower} from '../core/live-places.ts';
 import {liveReading, valueText} from '../core/live-signal.ts';
@@ -64,8 +66,8 @@ const MOST_NAME_CHARS = 60;
 const MOST_WORDS_CHARS = 1000;
 /** A photo's longer side as it goes, px: the drawing reads no finer. */
 const PHOTO_PIXELS = 1600;
-const LEAST_SIZE_CM = 2;
-const MOST_SIZE_CM = 600;
+const LEAST_SIZE = 0.02;
+const MOST_SIZE = 6;
 /** How often, and how long, the package bought in the checkout's tab is looked for. */
 const PACKAGE_ASK_MS = 5000;
 const PACKAGE_WAIT_MS = 30 * 60 * 1000;
@@ -78,6 +80,8 @@ interface ChosenPhoto {
 interface Draft {
   photos: ChosenPhoto[];
   name: string;
+  /** Keep the units of a partly filled form if HA changes while it is open. */
+  sizeUnits?: Units;
   size: Record<'w' | 'd' | 'h', string>;
   note: string;
   /** The sensor or switch it is to show; '': none. */
@@ -86,7 +90,7 @@ interface Draft {
 const emptyDraft = (): Draft => ({photos: [], name: '', size: {w: '', d: '', h: ''}, note: '', entity: ''});
 let draft: Draft = emptyDraft();
 /** What was said of each model sent from this page, by its id: other photos of it are chosen with the rest still there. */
-const told = new Map<string, Pick<Draft, 'size' | 'note' | 'entity'>>();
+const told = new Map<string, Pick<Draft, 'size' | 'sizeUnits' | 'note' | 'entity'>>();
 
 /** What stands before the drawing: the account is not known yet, a sign-in, a package; null: nothing. */
 type Gate = 'wait' | 'sign-in' | 'package' | null;
@@ -98,13 +102,21 @@ let opened: {close(): void} | null = null;
 
 const isPicture = (file: File): boolean => file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name);
 
-/** A side typed in centimetres as metres; null: not a size a thing can have, undefined: not given. */
+/** A side as typed in the editor's units, metres; null: not a size a thing can have, undefined: not given. */
 function metresOf(text: string): number | null | undefined {
-  const typed = text.trim().replace(',', '.');
+  const typed = text.trim();
   if (!typed) return undefined;
-  const centimetres = Number(typed);
-  if (!(centimetres >= LEAST_SIZE_CM && centimetres <= MOST_SIZE_CM)) return null;
-  return centimetres / 100;
+  const metres = parseLength(typed, {}, draft.sizeUnits);
+  if (metres === null || metres < LEAST_SIZE || metres > MOST_SIZE) return null;
+  return metres;
+}
+
+/** What a side may be, in words. */
+function sizeLimits(): string {
+  const [least, most] = lengthLimits([LEAST_SIZE, MOST_SIZE], 'cm', draft.sizeUnits);
+  return draft.sizeUnits === 'ft'
+    ? t('A size is from {0} to {1}', least, most)
+    : t('A size is from {0} to {1} cm', least, most);
 }
 
 /** What the model will show of the entity picked, in a line. */
@@ -370,6 +382,7 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
   }
 
   function drawForm(): void {
+    if (!Object.values(draft.size).some(Boolean)) draft.sizeUnits = units();
     if (place.name && !draft.name) draft.name = place.name;
     body.replaceChildren(
       el(
@@ -381,7 +394,7 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
         `<label class="cm-field"><span>${esc(t('What is it?'))}</span><input type="text" data-field="name" maxlength="${MOST_NAME_CHARS}" autocomplete="off" placeholder="${esc(t('Hanging garden chair'))}"></label>`,
       ),
       el(
-        `<fieldset class="cm-size"><legend>${esc(t('Size, cm (optional)'))}</legend>${sizeField('w', t('Width'))}${sizeField('d', t('Depth'))}${sizeField('h', t('Height'))}</fieldset>`,
+        `<fieldset class="cm-size"><legend>${esc(draft.sizeUnits === 'ft' ? t('Size, feet and inches (optional)') : t('Size, cm (optional)'))}</legend>${sizeField('w', t('Width'))}${sizeField('d', t('Depth'))}${sizeField('h', t('Height'))}</fieldset>`,
       ),
       el(
         `<label class="cm-field"><span>${esc(t('Anything to add? (optional)'))}</span><textarea rows="2" data-field="note" maxlength="${MOST_WORDS_CHARS}"></textarea></label>`,
@@ -440,7 +453,7 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
   }
 
   const sizeField = (side: 'w' | 'd' | 'h', label: string): string =>
-    `<label><span>${esc(label)}</span><input type="text" inputmode="decimal" autocomplete="off" data-side="${side}"></label>`;
+    `<label><span>${esc(label)}</span><input type="text" inputmode="${draft.sizeUnits === 'ft' ? 'text' : 'decimal'}" autocomplete="off" data-side="${side}"></label>`;
 
   function drawPhotos(): void {
     const row = body.querySelector<HTMLElement>('.cm-photos');
@@ -511,7 +524,7 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
     else if (!name) {
       errorText = t('Say what it is');
       wrong = find<HTMLElement>(body, '[data-field=name]');
-    } else if (wrong) errorText = t('A size is from {0} to {1} cm', LEAST_SIZE_CM, MOST_SIZE_CM);
+    } else if (wrong) errorText = sizeLimits();
     else errorText = '';
     drawFoot();
     if (errorText) return wrong?.focus();
@@ -533,7 +546,12 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
     });
     if (!sent || !made) return;
     for (const photo of draft.photos) URL.revokeObjectURL(photo.url);
-    told.set((made as CustomModel).id, {size: draft.size, note: draft.note, entity: draft.entity});
+    told.set((made as CustomModel).id, {
+      size: draft.size,
+      sizeUnits: draft.sizeUnits,
+      note: draft.note,
+      entity: draft.entity,
+    });
     draft = emptyDraft();
     const old = replaces;
     replaces = null;
@@ -623,8 +641,10 @@ export function openCustomModel(models: CustomModels, place: ModelPlace, id: str
     if (model.parts) {
       const {w, d, h} = model.parts;
       const cm = (metres: number): number => Math.round(metres * 100);
+      const sides =
+        units() === 'ft' ? `${fmtSides(w, d)} × ${fmtLen(h)}` : t('{0} cm', `${cm(w)} × ${cm(d)} × ${cm(h)}`);
       const nameField = el(
-        `<label class="cm-field"><span>${esc(t('Name'))}<small>${esc(t('{0} cm', `${cm(w)} × ${cm(d)} × ${cm(h)}`))}</small></span><input type="text" maxlength="${MOST_NAME_CHARS}" autocomplete="off"></label>`,
+        `<label class="cm-field"><span>${esc(t('Name'))}<small>${esc(sides)}</small></span><input type="text" maxlength="${MOST_NAME_CHARS}" autocomplete="off"></label>`,
       );
       const input = find<HTMLInputElement>(nameField, 'input');
       input.value = model.name;

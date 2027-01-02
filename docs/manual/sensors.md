@@ -74,7 +74,8 @@ On the plan, a reading is a short line on the wall where it is in 3D, with a bad
   readings stay where they were, at their size.
 - **Stack:** drag it onto another reading's badge on the plan. It hangs below that one, in a column, and moves with it. Drag it on,
   away from that badge, to free it.
-- **Nudge:** select it; each arrow key moves it 1 cm along its room's walls and round the corners, Shift+arrow 10 cm. A
+- **Nudge:** select it; each arrow key moves it 1 cm along its room's walls and round the corners, Shift+arrow 10 cm (1 inch and 1
+  foot on a plan in feet). A
   reading in a column moves its whole column.
 - **Back to automatic:** select a reading you moved and click ↶ (**Auto position, next to the room's other sensors**).
   It goes back beside the other readings of the room linked to its area.

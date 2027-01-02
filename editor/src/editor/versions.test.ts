@@ -167,3 +167,11 @@ test('version equality includes the image, floor and transform but ignores copie
   }
   assert.equal(versions.list().length, changes.length);
 });
+
+test('removing an old display hint alone creates no new version', async () => {
+  const versions = createVersions();
+  await versions.open('one');
+  const home = {id: 'one', rooms: [1]};
+  await versions.add(plan({...home, units: 'm'}));
+  assert.equal(await versions.add(plan(home)), null);
+});

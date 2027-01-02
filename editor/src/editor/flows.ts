@@ -19,6 +19,7 @@ import {
 } from '../core/storeys.ts';
 import type {Box} from '../core/storeys.ts';
 import {placeAfter, placeOf} from '../core/floor-build.ts';
+import {fmtArea, fmtGivenArea, lengthLabel, shownArea, units} from '../core/units.ts';
 import {t, num, getLang} from '../i18n/i18n.ts';
 import {localizePublishedPlan} from '../i18n/demo-names.ts';
 import {emptyPlan, migrate, movePlan, rotatePlan, scalePlan} from '../core/plan.ts';
@@ -41,7 +42,8 @@ import {routeHash, tellAddressChanged} from './route.ts';
 import {noteVisit, watchBuilder} from './visits.ts';
 import {AREA_CHECK_SHARE, OUTLINE_LIVING_SHARE, builderNote} from './wizard-state.ts';
 import {holdFocus, menuKeys, focusMenuStart} from './keyboard.ts';
-import {cardPicture, factsLine, fetchGallery, galleryView, homeFacts} from './gallery.ts';
+import {bindFacts, cardPicture, factsLine, fetchGallery, galleryView, homeFacts} from './gallery.ts';
+import {UNITS_CHANGED} from './unit-settings.ts';
 import {drawPlan, changedWhen} from './versions-panel.ts';
 import {EXAMPLE, GALLERY_KIND} from './example-info.ts';
 import {SHOWCASE} from './showcase.ts';
@@ -126,6 +128,10 @@ interface UnderlayOp {
 
 // the “Outline” and “Rooms” steps: the home is one outline, not split into rooms yet
 const OUTLINE_STEPS: Array<PathStep | null> = ['rect', 'split'];
+
+// The areas a home may be given, m².
+const LEAST_AREA_M2 = 5;
+const MOST_AREA_M2 = 5000;
 
 const UPLOAD_WIDTH_M = 12; // until the scale is set, the plan image is assumed to be 12 m wide — a typical apartment
 // Mix interiors and gardens in both rows, including the first pair on a phone.
@@ -276,8 +282,17 @@ export function createFlows(
       const drawn = hasStoreys(plan) ? storeyAsPlan(plan, cardFloor(plan)) : plan;
       drawPlan(find<HTMLCanvasElement>(picture, 'canvas'), drawn);
     } else picture.innerHTML = icon('house', 24);
+    fillContinueFacts(card);
+  }
+  // Home Assistant can change its unit system while the start screen is in front of the editor.
+  addEventListener(UNITS_CHANGED, () => {
+    const start = $('start');
+    if (!start.hidden && startCanContinue) fillContinueFacts(find(start, '[data-a=continue]'));
+  });
+  function fillContinueFacts(card: HTMLElement): void {
+    const plan = ed.plan;
     const facts: string[] = [];
-    if (hasRooms) facts.push(factsLine(homeFacts(allRooms(plan))));
+    if (anyRooms(plan)) facts.push(factsLine(homeFacts(allRooms(plan))));
     else facts.push(t('No rooms yet'));
     if (hasStoreys(plan))
       facts.push(t('{0, plural, one {# floor} other {# floors}}', storeysOf(plan).length));
@@ -930,7 +945,7 @@ export function createFlows(
       );
       find(b, 'b').textContent = home.name;
       // the row is narrow: the area and the note, the rooms are on the gallery's cards
-      find(b, '.ex-facts').textContent = factsLine({...home, rooms: 0});
+      bindFacts(find(b, '.ex-facts'), {...home, rooms: 0});
       b.title = home.name; // the name is on one line, cut short where it is long
       b.onclick = () => pickExample(x);
       return b;
@@ -1351,14 +1366,26 @@ export function createFlows(
         )
         .join('')}</div>${basementRow}</div>`
       : '';
+    const feet = units() === 'ft';
+    const areaUnit = feet ? 'ft²' : t(' m²').trim();
+    const areaLabel = (): string => `${title()} (${areaUnit})`;
+    const errorText = feet
+      ? t('Enter an area from 54 ft² to 53,819 ft², for example 650.')
+      : t('Enter an area from 5 to 5000 m², for example 62.5.');
     const box = el(`<div class="keys area-ask"><form class="keys-box glass area-box">
       ${floorsRow}<b class="area-title area-main">${esc(title())}</b><p class="area-lead">${esc(lead())}</p>
-      <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="62" aria-label="${esc(title())}" aria-describedby="area-error"><span>${esc(t(' m²').trim())}</span></label>
-      <p id="area-error" class="field-error" role="alert" hidden>${esc(t('Enter an area from 5 to 5000 m², for example 62.5.'))}</p>
+      <label class="area-in"><input inputmode="decimal" autocomplete="off" placeholder="${feet ? '650' : '62'}" aria-label="${esc(areaLabel())}" aria-describedby="area-error"><span>${esc(areaUnit)}</span></label>
+      <p id="area-error" class="field-error" role="alert" hidden>${esc(errorText)}</p>
       <label class="area-balc"><input type="checkbox">${esc(t('Balcony is included in the area'))}</label>
       <div class="area-btns"><button type="button" class="soft" data-a="wall">${esc(photo ? t("Don't know — use a wall") : t("Don't know — draw by eye"))}</button><button class="primary">${esc(t('Next'))}</button></div></form></div>`);
     document.body.append(box);
     const inp = find<HTMLInputElement>(box, '.area-in input');
+    const areaError = find(box, '#area-error');
+    const clearError = (): void => {
+      inp.removeAttribute('aria-invalid');
+      areaError.hidden = true;
+    };
+    const shown = shownArea(ed.plan.docArea);
     const bal = find<HTMLInputElement>(box, '.area-balc:not(.area-basement) input');
     // another count of floors: the area asked is the ground floor's from two floors on, and says so at once; the tiles drawn
     // again with the basement in every tile.
@@ -1371,7 +1398,7 @@ export function createFlows(
       balconyShown();
       find(box, '.area-main').textContent = title();
       find(box, '.area-lead').textContent = lead();
-      inp.setAttribute('aria-label', title());
+      inp.setAttribute('aria-label', areaLabel());
     };
     for (const button of box.querySelectorAll<HTMLButtonElement>('.storey-count [data-n]')) {
       button.onclick = () => {
@@ -1388,7 +1415,7 @@ export function createFlows(
       };
     }
     const form = find<HTMLFormElement>(box, 'form');
-    if (ed.plan.docArea) inp.value = num(ed.plan.docArea);
+    inp.value = shown.text;
     // ticked unless the plan or the last choice says otherwise: most documented areas the users bring include the balcony
     let lastBalcony: string | null = null;
     try {
@@ -1441,17 +1468,13 @@ export function createFlows(
         } else wall();
       }
     });
-    inp.oninput = () => {
-      inp.removeAttribute('aria-invalid');
-      find(box, '#area-error').hidden = true;
-    };
+    inp.oninput = clearError;
     form.onsubmit = e => {
       e.preventDefault();
-      const raw = inp.value.trim().replace(',', '.');
-      const v = /^\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : NaN;
-      if (!(v >= 5 && v <= 5000)) {
+      const v = shown.read(inp.value);
+      if (v === null || v < LEAST_AREA_M2 || v > MOST_AREA_M2) {
         inp.setAttribute('aria-invalid', 'true');
-        find(box, '#area-error').hidden = false;
+        areaError.hidden = false;
         inp.focus();
         return;
       }
@@ -1507,9 +1530,9 @@ export function createFlows(
     const S = countedRooms(p).reduce((sum, r) => sum + net(r), 0);
     if (S < 1 || Math.abs(S / A - 1) <= AREA_CHECK_SHARE) return null;
     return t(
-      'Rooms add up to {0} m², your documents say {1} m²: a part not drawn yet, or the wall measured on its outer faces?',
-      Math.round(S),
-      A,
+      'Rooms add up to {0}, your documents say {1}: a part not drawn yet, or the wall measured on its outer faces?',
+      fmtArea(S, 0),
+      fmtGivenArea(A),
     );
   };
   // by: 'rect' — from the first rectangle (~80% of it is living space), 'rooms' — from the rooms; returns the factor or 0
@@ -1542,7 +1565,7 @@ export function createFlows(
     ed.v.zoomAt(X, Y, 1 / k); // everything stays in place on screen — only the sizes change
     if (commit) ed.commit();
     if (tell && Math.abs(k - 1) > 0.02)
-      ed.banner(t('Sizes fitted to {0} m² from your documents.', A), [
+      ed.banner(t('Sizes fitted to {0} from your documents.', fmtGivenArea(A)), [
         [
           t('Set scale from a wall'),
           () => {
@@ -1672,7 +1695,7 @@ export function createFlows(
         if (pts.length === 2) {
           tilt = ed.underlay.straighten(pts[0], pts[1]);
           ed.draw();
-          ed.ask(e.offsetX, e.offsetY, t('Length, cm'), '', {
+          ed.ask(e.offsetX, e.offsetY, lengthLabel(t('Length, cm'), t('Length')), undefined, {
             type: 'len',
             // the photo is placed (ready above): a is there
             ok: m => {

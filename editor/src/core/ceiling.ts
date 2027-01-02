@@ -32,14 +32,15 @@ const OTHER_LIGHT_GAP_METRES = 0.1;
 
 const round2 = (metres: number): number => +metres.toFixed(2);
 const round3 = (metres: number): number => +metres.toFixed(3);
+const round4 = (metres: number): number => +metres.toFixed(4);
 
 /** Does the plan set a ceiling of its own (a number)? Without one everything is as it always was. */
 export const hasOwnCeiling = (plan: Partial<Pick<Plan, 'wall'>>): boolean =>
   typeof plan.wall?.height === 'number' && Number.isFinite(plan.wall.height);
 
-/** A height brought into the range a plan may set, to the centimetre. */
+/** A height brought into the range a plan may set, to a tenth of a millimetre: 8 ft are 2.4384 m, not 2.44. */
 export const clampCeiling = (metres: number): number =>
-  round2(Math.min(CEILING_RANGE[1], Math.max(CEILING_RANGE[0], metres)));
+  round4(Math.min(CEILING_RANGE[1], Math.max(CEILING_RANGE[0], metres)));
 
 /**
  * The tallest an item of this model may be in this plan. Without a ceiling of its own: the model's limit, as before (a built-in

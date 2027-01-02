@@ -1,5 +1,7 @@
 // One selection for the plan, the 3D and the controls in Environment.
 import {buildingHeight, type Building} from '../core/buildings.ts';
+import {FOOT, INCH, fmtLenFine, units} from '../core/units.ts';
+import type {MetricUnit} from '../core/units.ts';
 import {floorAboveBuilding, setBuilding, setBuildingHeight, setBuildingRoof} from '../core/building-edits.ts';
 import {MOST_STOREYS, storeyAsPlan, storeysOf} from '../core/storeys.ts';
 import {num, t} from '../i18n/i18n.ts';
@@ -11,12 +13,49 @@ import {levelName} from './storeys-ui.ts';
 
 const FACADE_COLOURS = ['#ece8e0', '#ddc6ab', '#bc8267', '#9fa58b', '#8599aa', '#515c66', '#363b40'];
 
-export function fillCeilingList(select: HTMLSelectElement, now: number): void {
-  const choices = [2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3, 3.2, 3.5, 4];
-  const heights = [...new Set([...choices, now])].sort((a, b) => a - b);
-  select.replaceChildren(...heights.map(height => new Option(t('{0} m', num(height)), String(height))));
+// The wall thicknesses and ceiling heights offered, metres: for a plan in metres the common wall builds and ceilings; for one in
+// feet the usual ones of US houses — 2×6 and 2×8 walls and brick veneer outside, 2×4 and 2×6 partitions inside.
+const OUTER_THICKS = [0.25, 0.3, 0.38, 0.4, 0.51, 0.64];
+const INNER_THICKS = [0.1, 0.12, 0.15];
+const CEILINGS = [2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3, 3.2, 3.5, 4];
+const inInches = (inches: number): number => +(inches * INCH).toFixed(4);
+const inFeet = (feet: number): number => +(feet * FOOT).toFixed(4);
+const OUTER_THICKS_FT = [6.5, 8, 10.5].map(inInches);
+const INNER_THICKS_FT = [4.5, 6.5].map(inInches);
+const CEILINGS_FT = [8, 9, 10, 12].map(inFeet);
+
+/** The thicknesses offered in the units the plan is shown in. */
+export const outerThicks = (): number[] => (units() === 'ft' ? OUTER_THICKS_FT : OUTER_THICKS);
+export const innerThicks = (): number[] => (units() === 'ft' ? INNER_THICKS_FT : INNER_THICKS);
+
+/**
+ * Lengths to choose from, with the plan's own among them and chosen: one set in the other units, or by the AI build, is shown as
+ * it is, not as the nearest choice. A choice that reads the same as the plan's own gives way to it. The values are metres.
+ */
+export function lengthChoices(choices: number[], now: number, metric: MetricUnit): Array<[string, number]> {
+  const own = fmtLenFine(now, metric);
+  const others = choices.filter(metres => fmtLenFine(metres, metric) !== own);
+  const sorted = [...others, now].sort((a, b) => a - b);
+  return sorted.map(metres => [fmtLenFine(metres, metric), metres]);
+}
+
+function fillLengthList(
+  select: HTMLSelectElement,
+  choices: number[],
+  {now, metric}: {now: number; metric: MetricUnit},
+): void {
+  const options = lengthChoices(choices, now, metric).map(
+    ([label, metres]) => new Option(label, String(metres)),
+  );
+  select.replaceChildren(...options);
   select.value = String(now);
 }
+
+export const fillThicknessList = (select: HTMLSelectElement, choices: number[], now: number): void =>
+  fillLengthList(select, choices, {now, metric: 'cm'});
+
+export const fillCeilingList = (select: HTMLSelectElement, now: number): void =>
+  fillLengthList(select, units() === 'ft' ? CEILINGS_FT : CEILINGS, {now, metric: 'm'});
 
 export function buildingWalls(
   ed: Editor,
@@ -30,7 +69,7 @@ export function buildingWalls(
   const box = el(`<div class="roof-panel building-walls"></div>`);
   section.replaceChildren(
     el(
-      `<summary>${icon('down', 15)}<b>${esc(t('Walls and floors'))}</b><span><i style="background:${colour}"></i>${esc(t('{0} m', num(height)))}</span></summary>`,
+      `<summary>${icon('down', 15)}<b>${esc(t('Walls and floors'))}</b><span><i style="background:${colour}"></i>${esc(fmtLenFine(height, 'm'))}</span></summary>`,
     ),
     box,
   );

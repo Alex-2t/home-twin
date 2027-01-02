@@ -3,7 +3,29 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {editPattern} from './finish-pattern.ts';
-import {patternSpec} from '../core/surfaces.ts';
+import {patternSpec, WALL_KINDS} from '../core/surfaces.ts';
+import {finishInches, INCH, setUnits} from '../core/units.ts';
+
+test('tile names and sizes follow the units, with decimal inches for narrow joints', () => {
+  const tile = WALL_KINDS.tileWhite;
+  assert.equal(tile.label, 'White tile 60×30');
+  setUnits('ft');
+  try {
+    assert.equal(tile.label, 'White tile 23.62×11.81 in');
+    assert.equal(WALL_KINDS.tilePanel.label, 'Tile up to 3 ft 11 in');
+    const spec = patternSpec('wall', 'tileWhite');
+    const pattern = editPattern({}, spec, {width: 12 * INCH});
+    assert.deepEqual(pattern.tile, [0.3048, 0.3]);
+    assert.equal(finishInches(pattern.tile![0]), 12);
+    assert.equal(finishInches(0.002, true), 0.079);
+    const joint = editPattern(pattern, spec, {joint: 0.125 * INCH}).joint;
+    assert.equal(joint, 0.003175);
+    assert.equal(finishInches(joint, true), 0.125);
+  } finally {
+    setUnits('auto');
+  }
+  assert.equal(tile.label, 'White tile 60×30');
+});
 
 test('pattern by hand: a size is kept in range and written with the other side', () => {
   const planks = patternSpec('floor', 'wood');

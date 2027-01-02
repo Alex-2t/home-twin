@@ -53,7 +53,6 @@ test('where the wall between two rooms open to each other was, the map shows the
   const living: Room = {id: 'living', name: 'Living room', polygon: box(3.1, 7)};
   const plan = migrate({
     version: 1,
-    units: 'm',
     rooms: [kitchen, living],
     openings: [],
     furniture: [],

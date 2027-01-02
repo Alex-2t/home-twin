@@ -449,3 +449,10 @@ test('a basement the sheet starts with goes below the ground; floors the home ha
   assert.equal(storeysOf(home).length, 3);
   assert.equal(floorOfBuild(home, 'b-f3'), storeysOf(twoFloors).find(floor => floor.level === 1)!.id);
 });
+
+test('the AI build gets metric dimensions without a display preference', () => {
+  const saved = {...built(0, 0), units: 'ft'};
+  const floor = toBuild(migrate(saved), placeOf({build: 'b', round: 0}));
+  assert.equal('units' in floor, false);
+  assert.deepEqual(floor.rooms, saved.rooms);
+});

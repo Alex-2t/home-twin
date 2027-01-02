@@ -838,7 +838,6 @@ export default async function (): Promise<DemoHomeSource> {
   HA.weather = WEATHER;
   const DEMO: DemoPlan = {
     version: 1,
-    units: 'm',
     // a house of its own: the "Outside" step and its roof
     dwelling: 'house',
     rooms: ROOMS.map(r => ({

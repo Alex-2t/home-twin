@@ -4,6 +4,7 @@
 // another floor swaps its lists with the plan's (withStoreyShown). A plan with no `storeys` is a home of one floor, as every
 // plan before (no new format version: an older editor shows the floor on top and keeps the others as they are).
 
+import {dropLegacyUnits} from './plan-format.ts';
 import {WALL, area, joinGrown, offset} from './geometry.ts';
 import type {Dwelling, HaFloor, Outline, Plan, Storey, StoreyFacts, StoreyPart} from './types.ts';
 
@@ -170,6 +171,7 @@ export function sameHome(a: unknown, b: unknown): boolean {
     const plan = value as Plan | null;
     if (!Array.isArray(plan?.rooms)) return orderedJson(value);
     const shared: Partial<Plan> = withoutParts(plan);
+    dropLegacyUnits(shared);
     delete shared.storey;
     delete shared.storeys;
     const floors = [

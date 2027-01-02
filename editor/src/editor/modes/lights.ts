@@ -5,7 +5,8 @@ import {roomCeiling} from '../../core/buildings.ts';
 import {mountedInGarden} from '../../core/garden-lights.ts';
 import {t, num} from '../../i18n/i18n.ts';
 import {area, dist2, segDist, pointIn, WALL} from '../../core/geometry.ts';
-import {GRID, setRoomArea, snapLightPoint, stripOnWall} from '../../core/layout.ts';
+import {snapToGrid, setRoomArea, snapLightPoint, stripOnWall} from '../../core/layout.ts';
+import {fmtArea, fmtLen, lengthUnit, nudgeWords} from '../../core/units.ts';
 import {roomAt, roomById, zoneParts} from '../../core/plan.ts';
 import {
   FORMS,
@@ -58,7 +59,8 @@ import {moved, slideAlongWall} from '../nudge.ts';
 import {pressGear} from '../press-gear.ts';
 import {lightsWithNoRoom, pickedCell as cellOfPicked, roomUnder} from '../lamp-room.ts';
 import type {PickedRoom} from '../lamp-room.ts';
-import {$, el, esc, fmtArea, parseLen, scrollRow, section, tip, tipHide} from '../ui.ts';
+import {$, el, esc, scrollRow, section, tip, tipHide} from '../ui.ts';
+import {bindLength} from '../length-field.ts';
 import {icon} from '../icons.ts';
 import {cssHex, hexNum, isHex, snapColor} from '../../core/color.ts';
 import {FONT, alpha, dimLabel, pal, shiftSegs, shiftPoint} from '../draw.ts';
@@ -751,24 +753,24 @@ export function lightsMode(ed: Editor): LightsMode {
       if (drag.end != null) {
         const o = seg[1 - drag.end];
         const r = roomAt(plan(), o) || roomById(plan(), L.room);
-        let q: Point = free ? p : [Math.round(p[0] / GRID) * GRID, Math.round(p[1] / GRID) * GRID];
+        let q: Point = free ? p : [snapToGrid(p[0]), snapToGrid(p[1])];
         if (!free) {
           const tol = v().tol();
           if (Math.abs(q[0] - o[0]) < tol) q = [o[0], q[1]];
           else if (Math.abs(q[1] - o[1]) < tol) q = [q[0], o[1]];
         }
         if (r) q = clampRay(r.polygon, o, q);
-        if (Math.hypot(q[0] - o[0], q[1] - o[1]) > 0.2) seg[drag.end] = [+q[0].toFixed(3), +q[1].toFixed(3)];
+        if (Math.hypot(q[0] - o[0], q[1] - o[1]) > 0.2) seg[drag.end] = [+q[0].toFixed(4), +q[1].toFixed(4)];
       } else {
         let dx = p[0] - drag.start[0];
         let dy = p[1] - drag.start[1];
         if (!free) {
-          dx = Math.round(dx / GRID) * GRID;
-          dy = Math.round(dy / GRID) * GRID;
+          dx = snapToGrid(dx);
+          dy = snapToGrid(dy);
         }
         const [a, b] = drag.orig[drag.i].map((q): Point => [
-          +(q[0] + dx).toFixed(3),
-          +(q[1] + dy).toFixed(3),
+          +(q[0] + dx).toFixed(4),
+          +(q[1] + dy).toFixed(4),
         ]);
         const r = roomAt(plan(), a);
         if (r && pointIn(b, r.polygon) && clampRay(r.polygon, a, b, 0) === b) {
@@ -1049,7 +1051,7 @@ export function lightsMode(ed: Editor): LightsMode {
       ctx.setLineDash([]);
       v().dot(q, 2.5, pal.acc);
       const [X, Y] = v().S([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
-      dimLabel(v(), X, Y, t('{0} cm', Math.round(len * 100)));
+      dimLabel(v(), X, Y, fmtLen(len));
     }
   }
   m.draw = () => {
@@ -1127,7 +1129,7 @@ export function lightsMode(ed: Editor): LightsMode {
           const r = dn.runs[(drag!.strip as StripEnd).i];
           const q = shiftPoint(plan(), H, stripAt(K, r[(drag!.strip as StripEnd).end]));
           const [X, Y] = v().S(q);
-          dimLabel(v(), X, Y - 18, t('{0} m', num(r[1] - r[0], 2)));
+          dimLabel(v(), X, Y - 18, fmtLen(r[1] - r[0], 'm', 2));
         }
       }
     }
@@ -1510,7 +1512,7 @@ export function lightsMode(ed: Editor): LightsMode {
     // the card is about this one light, its room under its name; another light is picked in the list on the left (the owner:
     // the card's own list of the room's lights was a second place to pick and to delete in)
     const line = el(
-      `<div class="line lamp-head"><span class="lamp-title"><b${formFor(L) === 'strip' ? '' : ` title="${t('Arrows move it: 1 cm, with Shift 10 cm')}"`}>${esc(L.name)}</b>${cell && wizOn() ? `<small>${esc(roomName(cell, L))}</small>` : ''}</span></div>`,
+      `<div class="line lamp-head"><span class="lamp-title"><b${formFor(L) === 'strip' ? '' : ` title="${t('Arrows move it: {0}, with Shift {1}', ...nudgeWords())}"`}>${esc(L.name)}</b>${cell && wizOn() ? `<small>${esc(roomName(cell, L))}</small>` : ''}</span></div>`,
     );
     line.append(...flashBtn(L));
     if (hl) {
@@ -1639,33 +1641,20 @@ export function lightsMode(ed: Editor): LightsMode {
         ),
       ); // on furniture — if it is in the room
     else if (f === 'wall') {
-      // wall light — how many and at what height from the floor (in cm); placeForm sets it, a light from another's file may
+      // wall light — how many and at what height from the floor; placeForm sets it, a light from another's file may
       // have none: the usual one then
-      const heightInCm = (): string => String(Math.round((L.h ?? HEIGHTS.wall) * 100));
       const hi = el(
-        `<label class="num" title="${t('Height above floor')}">${t('Height')}<input inputmode="decimal" value="${heightInCm()}"><small>${t('cm')}</small></label>`,
+        `<label class="num" title="${t('Height above floor')}">${t('Height')}<input inputmode="decimal"><small>${lengthUnit()}</small></label>`,
       );
-      const inp = hi.querySelector('input')!; // in the markup above
-      inp.onfocus = () => inp.select(); // a click selects the number, typing replaces it right away
-      inp.onkeydown = e => {
-        e.stopPropagation();
-        if (e.key === 'Enter') inp.blur();
-        if (e.key === 'Escape') {
-          inp.value = heightInCm();
-          inp.blur();
-        }
-      };
-      inp.onchange = () => {
-        const h = parseLen(inp.value);
-        if (h == null) {
-          inp.value = heightInCm();
-          return;
-        }
-        L.h = +Math.max(0.1, Math.min(roomCeiling(plan(), L.room) - 0.1, h)).toFixed(2);
-        delete L.auto;
-        ed.commit();
-        blink(L.id);
-      };
+      bindLength(hi.querySelector('input')!, {
+        metres: L.h ?? HEIGHTS.wall,
+        set(height) {
+          L.h = +Math.max(0.1, Math.min(roomCeiling(plan(), L.room) - 0.1, height)).toFixed(4);
+          delete L.auto;
+          ed.commit();
+          blink(L.id);
+        },
+      });
       opts.append(el(`<small>${t('Count')}</small>`), count(L.points.length, 6), hi);
     }
     // a lamp has no floor or table choice (the owner: remove “Floor lamp / Table lamp”), only its look above

@@ -32,6 +32,7 @@ import {dashboardPath} from './core/dashboards.ts';
 import {roofIn3d, roofKey, roofShapes, solarIn3d, solarKey} from './core/roof.ts';
 import type {RoofShape} from './core/roof-shape.ts';
 import {loadSkeleton, onSkeletonsCome, skeletonFor, skeletonsPending} from './core/roof-skeleton.ts';
+import {haUnits, setHostUnits, setUnits} from './core/units.ts';
 import {migrate} from './core/plan.ts';
 import {syncRuns} from './core/runs.ts';
 import {syncFurnStrips} from './core/fixtures.ts';
@@ -60,7 +61,7 @@ import {registerSoftPieces} from './core/soft.ts';
 import {SOFT_PIECES} from './gen/soft.gen.js';
 import {controlPicture, startPicture} from './core/picture.ts';
 import type {AutoStep} from './core/picture.ts';
-import {liveHA} from './editor/ha-live.ts';
+import {liveHA, readUnitChoice} from './editor/ha-live.ts';
 import {autoStepText} from './editor/picture-panel.ts';
 import {haBacklights, haPlanLights, mergePlanLights} from './editor/ha.ts';
 import {createLook} from './editor/look.ts';
@@ -176,6 +177,7 @@ const COMPACT = `:host(.compact) .main{padding:0!important}:host(.compact) .work
 const PICTURE_NOTE_MS = 12000;
 
 export async function createCard(card: CardHost, hass0: Hass, config0: CardConfig): Promise<CardApp> {
+  setHostUnits(haUnits(hass0));
   let hass = hass0;
   let config = config0;
   let loading = cardShell(card, hass.language);
@@ -195,7 +197,8 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
   // the 3D picture's settings of this browser (core/picture.ts): the same as the editor's here
   const pictureStart = startPicture();
   models ??= loadKenney(MODELS);
-  await models;
+  const [choice] = await Promise.all([readUnitChoice(hass), models]);
+  setUnits(choice);
   const view = createView(viewEl, {smoothing: pictureStart.details.smoothing});
   // Auto stepped down: a short note over the card with Undo, gone by itself after a while
   const pictureNote = root.querySelector<HTMLElement>('.pic-note')!; // in the markup above
@@ -861,6 +864,7 @@ export async function createCard(card: CardHost, hass0: Hass, config0: CardConfi
     update(h) {
       const was = hass;
       hass = h;
+      if (h.config !== was.config) setHostUnits(haUnits(h));
       ha.update(h);
       setCompact(!!card.compact);
       if (dark() !== themeDark) {

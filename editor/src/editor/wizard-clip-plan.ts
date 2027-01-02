@@ -4,6 +4,7 @@
 // grain. The plan is printed in English whatever the editor's language (the owner, 2026-11-14). It is one static picture
 // (an SVG turned into an image once), so the clips'
 // frames redraw only the editor's overlay above it, never the grain.
+import {fmtLen, SQUARE_FOOT, units} from '../core/units.ts';
 import {esc} from './ui.ts';
 import type {Point} from '../core/types.ts';
 
@@ -332,7 +333,9 @@ function roomLabel(room: PaperRoom, name: string): string {
   const text = name.toUpperCase();
   const widthUnits = roomWidth(room) * SCALE * 0.84;
   const size = Math.min(5.6, widthUnits / Math.max(1, text.length * 0.64));
-  const area = `${polygonArea(room.polygon).toFixed(1)} m²`;
+  const squareMetres = polygonArea(room.polygon);
+  const area =
+    units() === 'ft' ? `${Math.round(squareMetres / SQUARE_FOOT)} ft²` : `${squareMetres.toFixed(1)} m²`;
   return (
     `<text x="${fixed(x)}" y="${fixed(y)}" font-size="${size.toFixed(2)}" class="name">${esc(text)}</text>` +
     `<text x="${fixed(x)}" y="${fixed(y + 6.2)}" font-size="4.4" class="area">${esc(area)}</text>`
@@ -355,7 +358,8 @@ function dimensionLine(side: 'bottom' | 'left', stops: number[]): string {
   }
   for (let i = 0; i + 1 < stops.length; i++) {
     const middle = (stops[i] + stops[i + 1]) / 2;
-    const length = (stops[i + 1] - stops[i]).toFixed(2);
+    const metres = stops[i + 1] - stops[i];
+    const length = units() === 'ft' ? fmtLen(metres) : metres.toFixed(2);
     const [x, y] = toPaper(at(middle));
     const placed =
       side === 'bottom'
@@ -419,11 +423,15 @@ export function planPhotoMarkup(): string {
   );
 }
 
-// The picture, made once.
-let photoUrl: string | null = null;
+// The printed plan stays in English. Its dimensions follow the editor.
+const photos = new Map<string, string>();
 
 /** The photo as an image address. */
 export function planPhotoUrl(): string {
-  photoUrl ??= 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(planPhotoMarkup());
-  return photoUrl;
+  const system = units();
+  const saved = photos.get(system);
+  if (saved) return saved;
+  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(planPhotoMarkup());
+  photos.set(system, url);
+  return url;
 }

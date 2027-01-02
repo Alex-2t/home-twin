@@ -19,11 +19,32 @@ import type {
   HassMessage,
 } from '../core/types.ts';
 import {dashboardPath, isDashboardId} from '../core/dashboards.ts';
+import {comparablePlan} from '../core/plan-format.ts';
+import type {UnitChoice} from '../core/units.ts';
 import {isSwitchBacklight} from '../core/switch-light.ts';
 import type {PhotoStore, PhotoState, PhotoDetail, UnderlaySave} from './underlay.ts';
 import {isPlace} from './underlay.ts';
 import type {PreviousHome, PreviousStore, RemoteSaveState} from './editor-types.ts';
 import {rememberOwnCall, holdOwnLamp} from './own-changes.ts';
+
+// HA scopes frontend data to the signed-in user. Keep this separate from both the shared plan and HA's own settings.
+const UNIT_KEY = 'home_twin.units';
+
+export async function readUnitChoice(hass: Pick<Hass, 'callWS'>): Promise<UnitChoice> {
+  try {
+    const answer = await hass.callWS({type: 'frontend/get_user_data', key: UNIT_KEY});
+    if (answer && typeof answer === 'object' && 'value' in answer) {
+      if (answer.value === 'm' || answer.value === 'ft') return answer.value;
+    }
+  } catch {
+    // A missing preference must not prevent opening the plan.
+  }
+  return 'auto';
+}
+
+export async function saveUnitChoice(hass: Pick<Hass, 'callWS'>, choice: UnitChoice): Promise<void> {
+  await hass.callWS({type: 'frontend/set_user_data', key: UNIT_KEY, value: choice});
+}
 
 const HOUR = 3600e3;
 // A device with one of these is a thing of its own: its switches are its options (an air conditioner's "Sleep", a camera's
@@ -862,7 +883,7 @@ export function hassPlans(
     const isOurs = sameAs(json(ours), answer.plan);
     if (!isOurs && !sameAs(last, answer.plan)) return 'changed';
     rev = answer.rev;
-    last = json(answer.plan);
+    last = comparablePlan(json(answer.plan));
     return isOurs ? 'ours' : 'unchanged';
   }
   function send(force = false): Promise<void> {
@@ -940,7 +961,7 @@ export function hassPlans(
       base = json(local);
       const answer = await ws({type: 'home_twin/plan/get'});
       rev = answer.rev;
-      last = json(answer.plan);
+      last = comparablePlan(json(answer.plan));
       const unsent = mark.get();
       if (!unsent || !local || sameAs(base, answer.plan)) {
         mark.clear();

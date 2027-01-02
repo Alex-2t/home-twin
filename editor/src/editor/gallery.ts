@@ -3,11 +3,13 @@
 // the server it is served by publishes at gallery/index.json (the AI build's tools/gallery-export.ts). Where that list
 // cannot be had (offline, local work, Home Assistant) the examples alone are shown, without a word of error.
 // A click opens the home as an example is opened: the user's own copy, the gallery's original never changes (flows.ts).
-import {t, num} from '../i18n/i18n.ts';
+import {t} from '../i18n/i18n.ts';
 import {area} from '../core/geometry.ts';
 import {roomKind} from '../core/overview.ts';
+import {fmtArea} from '../core/units.ts';
 import {icon} from './icons.ts';
 import {el, esc} from './ui.ts';
+import {UNITS_CHANGED} from './unit-settings.ts';
 import type {Outline} from '../core/types.ts';
 
 /** What a home is, for the gallery's filter chips. */
@@ -146,10 +148,23 @@ export const homesOf = (homes: GalleryHome[], filter: GalleryFilter): GalleryHom
 
 /** "62 m² · 3 rooms", and the note after it ("· ground floor"). */
 export function factsLine(home: Pick<GalleryHome, 'area' | 'rooms' | 'note'>): string {
-  const parts = [num(home.area, 0) + t(' m²')];
+  const parts = [fmtArea(home.area, 0)];
   if (home.rooms > 0) parts.push(t('{0, plural, one {# room} other {# rooms}}', home.rooms));
   if (home.note) parts.push(home.note);
   return parts.join(' · ');
+}
+
+/** Featured homes and gallery cards are built once for the life of the page, even when hidden. */
+export function bindFacts(
+  label: Pick<HTMLElement, 'textContent'>,
+  home: Pick<GalleryHome, 'area' | 'rooms' | 'note'>,
+  page: EventTarget = window,
+): void {
+  const show = (): void => {
+    label.textContent = factsLine(home);
+  };
+  show();
+  page.addEventListener(UNITS_CHANGED, show);
 }
 
 /** The picture at the top of a card: the render, or the outline of the rooms where there is none. */
@@ -185,7 +200,7 @@ export function galleryView(
         '<span class="gcard-text"><b></b><span></span></span></button>',
     );
     button.querySelector('.gcard-text b')!.textContent = home.name;
-    button.querySelector('.gcard-text span')!.textContent = factsLine(home);
+    bindFacts(button.querySelector('.gcard-text span')!, home);
     const badge = button.querySelector('.gcard-ai span');
     if (badge) badge.textContent = t('Built by AI');
     button.title = home.name;

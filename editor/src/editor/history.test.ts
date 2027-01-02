@@ -382,6 +382,25 @@ test('undo steps and “Redo” are the same after a reload', async () => {
   assert.equal(h2.undo(), null);
 });
 
+test('a saved history with display units keeps undo and redo without putting units back', async () => {
+  const store = mem();
+  const older = createHistory<StepPlan & {units: string}>(null, {store});
+  older.reset({...plan(0), units: 'm'});
+  await older.ready;
+  older.commit({...plan(1), units: 'ft'});
+  older.commit({...plan(2), units: 'ft'});
+  older.undo();
+  await older.flush();
+  const current = createHistory<StepPlan>(null, {store});
+  current.reset(plan(1));
+  await current.ready;
+  assert.deepEqual(current.size(), {steps: 3, pos: 1});
+  assert.deepEqual(current.redo(), plan(2));
+  assert.deepEqual(current.undo(), plan(1));
+  assert.deepEqual(current.undo(), plan(0));
+  assert.deepEqual(current.load(), plan(0));
+});
+
 test('plan changed without steps (file, failed write) — it becomes a new step after the saved ones, undo leads to them', async () => {
   const store = mem();
   const h = createHistory<StepPlan>(null, {store});

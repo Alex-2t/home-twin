@@ -149,7 +149,7 @@ export const AREA_CHECK_SHARE = 0.08;
 // Without a documented area the outline from the keyboard is 10 × 7 m, the frame “Draw from scratch” shows; a further room 3 × 3 m.
 const OUTLINE_WITHOUT_AREA_M = {width: 10, depth: 7};
 const ROOM_TYPED_M = {width: 3, depth: 3};
-// The typed outline's sides are offered in whole 10 cm.
+// The typed outline's sides are offered in whole 10 cm (a plan in feet gives its own step).
 const OUTLINE_STEP_M = 0.1;
 // Its width to depth, as the frame of “Draw from scratch”.
 const OUTLINE_ASPECT = 10 / 7;
@@ -157,15 +157,19 @@ const OUTLINE_ASPECT = 10 / 7;
 /**
  * The sizes offered when the outline is typed from the keyboard (metres): a rectangle the documented area fits, as one
  * drawn by eye is sized to (fitArea); with a width already typed, the depth that goes with it. A further room is 3 × 3 m.
+ * With `step` every side offered is in whole steps of it, metres.
  */
 export function typedOutlineSize(
   docArea: number | undefined,
-  {first = true, width}: {first?: boolean; width?: number} = {},
+  {first = true, width, step}: {first?: boolean; width?: number; step?: number} = {},
 ): {width: number; depth: number} {
-  const round = (metres: number): number =>
-    Math.max(OUTLINE_STEP_M, Math.round(metres / OUTLINE_STEP_M) * OUTLINE_STEP_M);
-  if (!first) return {width: width ?? ROOM_TYPED_M.width, depth: ROOM_TYPED_M.depth};
-  if (!docArea) return {width: width ?? OUTLINE_WITHOUT_AREA_M.width, depth: OUTLINE_WITHOUT_AREA_M.depth};
+  const wholeSteps = (metres: number, size: number): number =>
+    Math.max(size, Math.round(metres / size) * size);
+  const round = (metres: number): number => wholeSteps(metres, step ?? OUTLINE_STEP_M);
+  // without a documented area the sizes are round metres already: only a step asked for rounds them
+  const usual = first ? OUTLINE_WITHOUT_AREA_M : ROOM_TYPED_M;
+  const roundUsual = (metres: number): number => (step ? round(metres) : metres);
+  if (!first || !docArea) return {width: width ?? roundUsual(usual.width), depth: roundUsual(usual.depth)};
   const outlineArea = docArea / OUTLINE_LIVING_SHARE;
   const chosenWidth = width ?? round(Math.sqrt(outlineArea * OUTLINE_ASPECT));
   return {width: chosenWidth, depth: round(outlineArea / chosenWidth)};

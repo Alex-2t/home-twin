@@ -77,6 +77,18 @@ test('old files with coordinate openings and an empty plan are supported', () =>
   assert.ok(p.id);
   assert.deepEqual(readPlan(JSON.stringify(emptyPlan())).rooms, []);
 });
+test('older unit hints disappear on import without rescaling or changing the source', () => {
+  const home = {...plan(), docArea: 62.37};
+  assert.equal('units' in emptyPlan(), false);
+  assert.equal('units' in home, false);
+  assert.deepEqual(readPlan(JSON.stringify(home)), home);
+  for (const units of ['m', 'ft']) {
+    const saved = {...structuredClone(home), units};
+    assert.deepEqual(readPlan(JSON.stringify(saved)), home);
+    assert.deepEqual(migrate(saved), home);
+    assert.equal(saved.units, units);
+  }
+});
 test('foreign JSON, invalid data and future versions are rejected before opening', () => {
   for (const text of ['{', 'null', 'true', '42', '"hello"', '[]', '{}', '{"hello":"world"}'])
     assert.throws(() => readPlan(text), text);

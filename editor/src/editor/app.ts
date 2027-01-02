@@ -1,5 +1,5 @@
 import {BuildingScope, buildingBounds} from './building-scope.ts';
-import {fillCeilingList} from './building-panel.ts';
+import {fillCeilingList, fillThicknessList, outerThicks, innerThicks} from './building-panel.ts';
 import {siteRoof, roomHeights} from '../core/buildings.ts';
 import {yardLevel, gatePosition, yardItems} from '../core/yard.ts';
 import type {Item3d} from '../core/furniture3d.ts';
@@ -143,6 +143,7 @@ import {
 import type {ClipBox, CoachFit} from './wizard-clip-panel.ts';
 import {stepReadyToFinish, areaOnPlan, lampWaits} from './wizard-state.ts';
 import {LANGS, getLang} from '../i18n/i18n.ts';
+import {nudgeWords, units} from '../core/units.ts';
 import {readMode, saveMode, nextMode, isNight, tipWanted, onModeChange} from '../core/daynight.ts';
 import {controlPicture} from '../core/picture.ts';
 import type {PictureStart} from '../core/picture.ts';
@@ -3461,6 +3462,7 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
   };
   ed.showKeys = () => {
     if (!keysBox.hidden) return;
+    ed.syncSettings();
     keysBox.hidden = false;
     keysHeld = holdFocus(keysBox, {onEscape: hideKeys});
   };
@@ -3867,22 +3869,21 @@ export function createApp({haLights, ha, photos, picture}: AppOptions): Editor {
     ed.syncSave();
   });
   // Default wall thicknesses are a plan property (the house is like that), so they change through the history.
-  const near = (sel: HTMLSelectElement, v: number): void => {
-    let best = sel.options[0];
-    for (const o of sel.options) if (Math.abs(+o.value - v) < Math.abs(+best.value - v)) best = o;
-    sel.value = best.value;
-  };
   ed.syncSettings = () => {
     const d = wallDefaults(ed.plan);
     // the thickness lists, the ceiling height and the per-wall checkbox
-    near($('wall-outer') as HTMLSelectElement, d.outer);
-    near($('wall-inner') as HTMLSelectElement, d.inner);
+    fillThicknessList($('wall-outer') as HTMLSelectElement, outerThicks(), d.outer);
+    fillThicknessList($('wall-inner') as HTMLSelectElement, innerThicks(), d.inner);
     fillCeilingList($('wall-height') as HTMLSelectElement, ceilingOf(ed.plan));
     // a home of several floors: each floor has its own ceiling height (D-145)
     $('wall-height').title = hasStoreys(ed.plan)
       ? t('For this floor: ceiling lights, curtains and tall cabinets follow it')
       : t('For the whole home: ceiling lights, curtains and tall cabinets follow it');
     ($('wall-each') as HTMLInputElement).checked = !!ui.wallEach;
+    // the label says the grid's step (gridStep)
+    $('grid-label').textContent = units() === 'ft' ? t('Snap to 1 in grid') : t('Snap to 5 cm grid');
+    // the shortcut list says what the arrows do now
+    $('key-nudge').textContent = t('move the selected thing {0} (Shift: {1})', ...nudgeWords());
   };
   // Per-wall thickness is off: two shared thicknesses are enough 99% of the time. When on, it shows the thickness in the wall menu and a handle.
   // This is a user setting (not a plan one): thicknesses from the plan (for example, from an AI draft) are always visible in 3D.
