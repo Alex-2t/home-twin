@@ -211,8 +211,10 @@ Open **Settings** (**⋯** at the top right) and find **Units** below **Language
 inches and ft². Choose **Auto** again to follow the default.
 
 - In Home Assistant, **Auto** follows the home's unit system. Metric gives you **m** and US customary gives you
-  **ft**. Home Twin saves your choice in your Home Assistant account. Open the editor on another device with the
-  same account to use it there. Other people can choose their own units for the same plan.
+  **ft**. The area on **Continue** updates when the system changes. If you are typing a plot size, finish
+  entering it in the units shown beside the field. Home Twin saves your choice in your Home Assistant account.
+  Open the editor on another device with the same account to use it there. Other people can choose their own
+  units for the same plan.
 - On twin.sync.md, **Auto** uses feet and inches for a browser set to English (United States) (`en-US`) and
   metres and centimetres for all other browser locales. A manual choice lasts until the page reloads.
 

@@ -42,7 +42,8 @@ import {routeHash, tellAddressChanged} from './route.ts';
 import {noteVisit, watchBuilder} from './visits.ts';
 import {AREA_CHECK_SHARE, OUTLINE_LIVING_SHARE, builderNote} from './wizard-state.ts';
 import {holdFocus, menuKeys, focusMenuStart} from './keyboard.ts';
-import {cardPicture, factsLine, fetchGallery, galleryView, homeFacts} from './gallery.ts';
+import {bindFacts, cardPicture, factsLine, fetchGallery, galleryView, homeFacts} from './gallery.ts';
+import {UNITS_CHANGED} from './unit-settings.ts';
 import {drawPlan, changedWhen} from './versions-panel.ts';
 import {EXAMPLE, GALLERY_KIND} from './example-info.ts';
 import {SHOWCASE} from './showcase.ts';
@@ -281,8 +282,17 @@ export function createFlows(
       const drawn = hasStoreys(plan) ? storeyAsPlan(plan, cardFloor(plan)) : plan;
       drawPlan(find<HTMLCanvasElement>(picture, 'canvas'), drawn);
     } else picture.innerHTML = icon('house', 24);
+    fillContinueFacts(card);
+  }
+  // Home Assistant can change its unit system while the start screen is in front of the editor.
+  addEventListener(UNITS_CHANGED, () => {
+    const start = $('start');
+    if (!start.hidden && startCanContinue) fillContinueFacts(find(start, '[data-a=continue]'));
+  });
+  function fillContinueFacts(card: HTMLElement): void {
+    const plan = ed.plan;
     const facts: string[] = [];
-    if (hasRooms) facts.push(factsLine(homeFacts(allRooms(plan))));
+    if (anyRooms(plan)) facts.push(factsLine(homeFacts(allRooms(plan))));
     else facts.push(t('No rooms yet'));
     if (hasStoreys(plan))
       facts.push(t('{0, plural, one {# floor} other {# floors}}', storeysOf(plan).length));
@@ -935,7 +945,7 @@ export function createFlows(
       );
       find(b, 'b').textContent = home.name;
       // the row is narrow: the area and the note, the rooms are on the gallery's cards
-      find(b, '.ex-facts').textContent = factsLine({...home, rooms: 0});
+      bindFacts(find(b, '.ex-facts'), {...home, rooms: 0});
       b.title = home.name; // the name is on one line, cut short where it is long
       b.onclick = () => pickExample(x);
       return b;

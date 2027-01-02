@@ -2,7 +2,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {fetchGallery, factsLine, homeFacts, homesOf, parseGalleryIndex} from './gallery.ts';
+import {bindFacts, fetchGallery, factsLine, homeFacts, homesOf, parseGalleryIndex} from './gallery.ts';
+import {UNITS_CHANGED} from './unit-settings.ts';
+import {setUnits} from '../core/units.ts';
 import {HOMES} from '../../demo/homes.ts';
 import type {GalleryHome} from './gallery.ts';
 import type {Outline} from '../core/types.ts';
@@ -107,6 +109,25 @@ test("a card's facts: the area indoors without the balcony, the rooms lived in, 
   assert.equal(open.rooms, 2);
   assert.equal(factsLine({area: 38, rooms: 2}), '38 m² · 2 rooms');
   assert.equal(factsLine({area: 38.4, rooms: 0, note: 'ground floor'}), '38 m² · ground floor');
+});
+
+test('featured homes and gallery cards already built follow the current units', () => {
+  const page = new EventTarget();
+  const tile = {textContent: ''};
+  const card = {textContent: ''};
+  bindFacts(tile, {area: 38, rooms: 0, note: 'ground floor'}, page);
+  bindFacts(card, {area: 38, rooms: 2}, page);
+  assert.equal(tile.textContent, '38 m² · ground floor');
+  try {
+    setUnits('ft');
+    page.dispatchEvent(new Event(UNITS_CHANGED));
+    assert.equal(tile.textContent, '409 ft² · ground floor');
+    assert.equal(card.textContent, '409 ft² · 2 rooms');
+  } finally {
+    setUnits('auto');
+  }
+  page.dispatchEvent(new Event(UNITS_CHANGED));
+  assert.equal(card.textContent, '38 m² · 2 rooms');
 });
 
 test('the chips: every home, or one kind', () => {

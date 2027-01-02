@@ -9,6 +9,7 @@ import {roomKind} from '../core/overview.ts';
 import {fmtArea} from '../core/units.ts';
 import {icon} from './icons.ts';
 import {el, esc} from './ui.ts';
+import {UNITS_CHANGED} from './unit-settings.ts';
 import type {Outline} from '../core/types.ts';
 
 /** What a home is, for the gallery's filter chips. */
@@ -153,6 +154,19 @@ export function factsLine(home: Pick<GalleryHome, 'area' | 'rooms' | 'note'>): s
   return parts.join(' · ');
 }
 
+/** Featured homes and gallery cards are built once for the life of the page, even when hidden. */
+export function bindFacts(
+  label: Pick<HTMLElement, 'textContent'>,
+  home: Pick<GalleryHome, 'area' | 'rooms' | 'note'>,
+  page: EventTarget = window,
+): void {
+  const show = (): void => {
+    label.textContent = factsLine(home);
+  };
+  show();
+  page.addEventListener(UNITS_CHANGED, show);
+}
+
 /** The picture at the top of a card: the render, or the outline of the rooms where there is none. */
 export function cardPicture(home: Pick<GalleryHome, 'render' | 'outline'>): string {
   if (home.render)
@@ -186,7 +200,7 @@ export function galleryView(
         '<span class="gcard-text"><b></b><span></span></span></button>',
     );
     button.querySelector('.gcard-text b')!.textContent = home.name;
-    button.querySelector('.gcard-text span')!.textContent = factsLine(home);
+    bindFacts(button.querySelector('.gcard-text span')!, home);
     const badge = button.querySelector('.gcard-ai span');
     if (badge) badge.textContent = t('Built by AI');
     button.title = home.name;

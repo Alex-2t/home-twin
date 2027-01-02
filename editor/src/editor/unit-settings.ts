@@ -6,6 +6,9 @@ import {t} from '../i18n/i18n.ts';
 import type {Editor} from './editor-types.ts';
 import {$, say} from './ui.ts';
 
+/** Screens that stay mounted across mode refreshes also need to redraw their measurements. */
+export const UNITS_CHANGED = 'home-twin:units-changed';
+
 /** Bind Settings once and return the handler for changes to HA's unit system. On the site the choice lasts for this page. */
 export function installUnitSettings(
   ed: Editor,
@@ -37,6 +40,7 @@ export function installUnitSettings(
     ed.status();
     ed.mode.refresh?.();
     ed.draw();
+    dispatchEvent(new Event(UNITS_CHANGED));
   };
   let pending = Promise.resolve();
   let failed = false;

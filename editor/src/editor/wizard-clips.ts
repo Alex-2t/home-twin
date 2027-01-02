@@ -8,6 +8,7 @@ import {t} from '../i18n/i18n.ts';
 import {el, esc} from './ui.ts';
 import {icon} from './icons.ts';
 import {holdFocus} from './keyboard.ts';
+import {UNITS_CHANGED} from './unit-settings.ts';
 import {
   INNER_WALL,
   OUTER_WALL,
@@ -1164,6 +1165,10 @@ function forget(item: PlayingClip): void {
 function addPageListeners(): void {
   if (pageListenersAdded) return;
   pageListenersAdded = true;
+  addEventListener(UNITS_CHANGED, () => {
+    for (const photo of document.querySelectorAll<HTMLImageElement>('.clip-photo'))
+      photo.src = planPhotoUrl();
+  });
   document.addEventListener('visibilitychange', () => {
     for (const item of playing) wake(item);
   });

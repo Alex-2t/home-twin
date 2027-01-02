@@ -167,6 +167,8 @@ export function ask(
   const hint = find(box, '.ask-hint');
   find(box, 'span').textContent = label;
   const length = type === 'len' ? shownLength(typeof value === 'number' ? value : undefined) : null;
+  // Keep the example in the same units as the label and parser if HA changes during entry.
+  const example = length ? lengthHint() : null;
   inp.type = length ? 'text' : type;
   // feet and inches are typed with letters or marks: a phone's number pad has neither
   const lengthKeys = units() === 'ft' ? 'text' : 'decimal';
@@ -201,7 +203,7 @@ export function ask(
       if (length) {
         const metres = length.read(raw);
         if (metres === null && raw) {
-          hint.textContent = lengthHint();
+          hint.textContent = example;
           hint.hidden = false;
           keepWhole();
           inp.select();

@@ -41,7 +41,8 @@ The moon button toggles **Night preview** without changing the dashboard setting
    [Furniture](furniture.md#furnish-the-garden) go with the house.
    Set **Width** across the plan and **Length** from bottom to top, in metres or feet. Use the same value for a square. The whole
    fence line can be up to 1200 m long. You can also drag a side or a corner of a rectangle. The opposite one stays in
-   place and all four angles stay square. Typed dimensions keep the centre in place. The house stays put. The ground
+   place and all four angles stay square. The size fields show the changing dimensions in your [chosen units](start.md#metres-or-feet)
+   as you drag. Typed dimensions keep the centre in place. The house stays put. The ground
    patches, garden objects and gate positions adjust to fit. Gate widths and garden object sizes stay the same. Pick the
    **Main surface** from the samples, or drag a sample onto the plot.
 2. For an irregular plot, choose **Edit outline**. Drag individual corners and sides, select a side and use

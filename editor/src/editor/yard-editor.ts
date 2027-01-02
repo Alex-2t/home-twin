@@ -14,6 +14,7 @@ import {el, esc, find, say, selectOnFocus} from './ui.ts';
 import {icon} from './icons.ts';
 import {historyKey, typingIn} from './keyboard.ts';
 import {yardSession} from './yard-session.ts';
+import {UNITS_CHANGED} from './unit-settings.ts';
 import {yardPreview, yardTool} from './yard-preview.ts';
 import {vehicleName, vehicleSelectors} from './vehicle-links.ts';
 import {gardenDrawing, gateDrawing, yardChoices, yardPicture} from './yard-choices.ts';
@@ -1078,8 +1079,8 @@ function editYard(ed: Editor): void {
       const box = bounds(ring);
       const inputs = controls.querySelectorAll<HTMLInputElement>('.yard-size input');
       if (inputs.length === 2) {
-        inputs[0].value = num(box.right - box.left);
-        inputs[1].value = num(box.top - box.bottom);
+        inputs[0].value = shownLength(box.right - box.left, {metric: 'm'}).text;
+        inputs[1].value = shownLength(box.top - box.bottom, {metric: 'm'}).text;
       }
     }
   }
@@ -1433,7 +1434,7 @@ function editYard(ed: Editor): void {
     warning.textContent = next ? '' : t('No room for this gate on this side.');
     if (mode !== 'gate') return;
     const field = controls.querySelectorAll<HTMLInputElement>('.yard-measure input')[1];
-    if (field) field.value = num(gate.at, undefined, {grouping: false});
+    if (field) field.value = shownLength(gate.at, {metric: 'm'}).text;
   }
   board.onpointerup = event => {
     pinch.up(event.pointerId);
@@ -1688,6 +1689,13 @@ function editYard(ed: Editor): void {
   const stopModels = ed.customModels?.onChange(() => {
     if (mode === 'plant' && selected < 0 && !drag && !carried) render();
   });
+  // A field keeps the units it was opened in until its change handler has read the user's text.
+  const refreshUnits = (): void => {
+    if (typingIn(controls)) {
+      document.activeElement?.addEventListener('blur', render, {once: true, signal: closed.signal});
+    } else render();
+  };
+  addEventListener(UNITS_CHANGED, refreshUnits, {signal: closed.signal});
   const resize = new ResizeObserver(draw);
   dialog.onclose = () => {
     stopModels?.();

@@ -2,7 +2,7 @@
 // stepped by; and no number of the plan ever changes because of how it is shown.
 import {beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {LANGS, setLang} from '../i18n/i18n.ts';
+import {LANGS, getLang, setLang, t} from '../i18n/i18n.ts';
 import {snapToGrid} from './layout.ts';
 import {
   FOOT,
@@ -35,6 +35,7 @@ import {
   parseNumber,
   shownArea,
   shownLength,
+  tileSize,
   units,
 } from './units.ts';
 
@@ -191,10 +192,26 @@ test('an area typed in square feet is that area, not that number', () => {
   for (const text of ['', '0', 'abc', '-5']) assert.equal(parseArea(text), null, text);
 });
 
+test('imperial measurements, prompts and examples follow the unit choice in every language', () => {
+  setUnits('ft');
+  for (const [language] of LANGS) {
+    setLang(language);
+    assert.equal(getLang(), language);
+    assert.equal(fmtLenFine(8 * INCH), '8 in', language);
+    assert.equal(fmtLenFine(8 * FOOT), '8 ft', language);
+    assert.deepEqual(nudgeWords(), ['1 in', '1 ft'], language);
+    assert.ok(lengthLabel(t('Width, cm'), t('Width')).includes('12 ft 6 in'), language);
+    assert.ok(lengthHint().includes('12 ft 6 in'), language);
+    assert.ok(tileSize(0.6, 0.3).endsWith(' in'), language);
+    assert.ok(fmtPlotArea(400).includes('ft²'), language);
+    assert.ok(fmtArea(25).includes('ft²'), language);
+  }
+});
+
 test('a field left as it was gives the very number it was given, in every language', () => {
   const lengths = [0.1, 0.1651, 0.25, 1 / 3, 1.2345, 2.4384, 2.7, 7.77777];
   const areas = [5, 62, 62.5, 60.38666, 185.80608, 1234.5678, 5000];
-  for (const language of Object.keys(LANGS)) {
+  for (const [language] of LANGS) {
     setLang(language);
     for (const system of ['m', 'ft'] as const) {
       setUnits(system);
@@ -215,7 +232,7 @@ test('a field left as it was gives the very number it was given, in every langua
 
 test('what a field shows, typed by hand, is read within the rounding of what is shown', () => {
   const lengths = [0.1, 0.1651, 1 / 3, 2.4384, 7.77777, 12.34];
-  for (const language of Object.keys(LANGS)) {
+  for (const [language] of LANGS) {
     setLang(language);
     for (const system of ['m', 'ft'] as const) {
       setUnits(system);
