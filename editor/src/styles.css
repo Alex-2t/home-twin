@@ -2035,6 +2035,14 @@ html[data-theme='dark'] .ul-thumb {
   top: 5px;
   right: 5px;
 }
+.ctx.tight .line:has(> .ctx-pin) {
+  padding-right: 56px;
+}
+.ctx.tight .ib.ctx-pin {
+  position: absolute;
+  top: 5px;
+  right: 31px;
+}
 .ctx.glide {
   transition:
     left 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -5331,6 +5339,19 @@ a.gcard:focus-visible {
 }
 .ctx .ib.grip:active {
   cursor: grabbing;
+}
+/* the pin beside the handle: holds the panel's place across selections (app.ts) */
+.ctx .ib.ctx-pin {
+  width: 24px;
+  color: var(--sub);
+}
+.ctx .ib.ctx-pin:hover {
+  color: var(--tx);
+  background: var(--hov);
+}
+.ctx .ib.ctx-pin[aria-pressed='true'] {
+  color: var(--acc);
+  background: var(--acc2);
 }
 .pip-grip.pulse {
   width: 34px;
