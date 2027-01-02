@@ -71,6 +71,8 @@ const POPUP_GAP = 24;
 const POPUP_WIDTH = 240;
 /** A press on the 3D moved less than this, pixels, is a tap. */
 const TAP_PIXELS = 6;
+/** Places nearer to each other than this, metres, are one: a tenth of a millimetre, what the arrows keep. */
+const SAME_PLACE = 1e-4;
 
 /** Entities whose names tell of solar panels, or of hot water, go first in the choice of sensors. */
 const WATER_NAME =
@@ -92,6 +94,8 @@ export function createSolarEditor({ed, shapes, addTo, isIn3d}: SolarEditorHost):
   let laidFor = '';
   let laidOn: RoofShape[] = [];
   let laid: LaidBlock[] = [];
+  /** The last arrow's step that got a block no further, and the blocks as they lay: a key held there has nothing to look for. */
+  let stuck: {laid: LaidBlock[]; index: number; step: Vector} | null = null;
   /** The last try to add panels, or collectors, found no room for them. */
   let noRoom: SolarUse | null = null;
   const plan = (): Plan => ed.plan;
@@ -410,18 +414,53 @@ export function createSolarEditor({ed, shapes, addTo, isIn3d}: SolarEditorHost):
 
   // ---------- on the plan ----------
 
+  /** The block given another place in the plan, with nothing drawn yet. */
+  function putAt(index: number, place: Point): void {
+    const roof = plan().roof;
+    if (!roof?.solar) return;
+    const next = blocks().map((block, i) => (i === index ? {...block, at: place} : block));
+    plan().roof = {...roof, solar: {...roof.solar, blocks: next}};
+  }
+
   /** The block taken to a place of the plan, not yet a step of the history. */
   function takeTo(index: number, place: Point): void {
-    const roof = plan().roof;
-    const now = blocks();
-    if (!roof?.solar || !now[index]) return;
-    if (place[0] === now[index].at[0] && place[1] === now[index].at[1]) return;
-    plan().roof = {
-      ...roof,
-      solar: {...roof.solar, blocks: now.map((block, i) => (i === index ? {...block, at: place} : block))},
-    };
+    const now = blocks()[index];
+    if (!now || (place[0] === now.at[0] && place[1] === now.at[1])) return;
+    putAt(index, place);
     ed.update();
     ed.draw();
+  }
+
+  /**
+   * The block put an arrow's step on from where it lies. At an edge or another block the roof finds it a place only to about a
+   * centimetre: it keeps its line across the step where that has room, and stays as it was when it gets no further.
+   * False: it stays.
+   */
+  function stepOn(index: number, from: Point, step: Vector): boolean {
+    const before = plan().roof;
+    const lay = laidNow();
+    const isSame = stuck?.laid === lay && stuck.index === index;
+    if (isSame && stuck?.step[0] === step[0] && stuck.step[1] === step[1]) return false;
+    const wished = moved(from, step);
+    putAt(index, wished);
+    let there = laidBlock(index)?.place;
+    const along = step[0] ? 0 : 1;
+    const across = 1 - along;
+    if (there && Math.abs(there[across] - from[across]) > SAME_PLACE) {
+      // to what the arrows keep, and back from the obstacle: rounded towards it, the block would have no room
+      const back = there[along] - (Math.sign(step[along]) * SAME_PLACE) / 2;
+      const level = moved(along ? [from[0], back] : [back, from[1]], [0, 0]);
+      putAt(index, level);
+      const onLine = laidBlock(index)?.place;
+      if (onLine && Math.hypot(onLine[0] - level[0], onLine[1] - level[1]) < SAME_PLACE) there = onLine;
+      else putAt(index, wished);
+    }
+    if (there && (there[along] - from[along]) * Math.sign(step[along]) > SAME_PLACE) return true;
+    plan().roof = before;
+    laidFor = solarKey(plan());
+    laid = lay;
+    stuck = {laid: lay, index, step};
+    return false;
   }
 
   /** A drag rounds to centimetres. Arrow steps need the full precision of an inch. */
@@ -545,7 +584,9 @@ export function createSolarEditor({ed, shapes, addTo, isIn3d}: SolarEditorHost):
       if (chosen == null || drag) return false;
       const block = laidBlock(chosen);
       if (!block) return false;
-      takeTo(chosen, moved(block.place, step));
+      if (!stepOn(chosen, block.place, step)) return true;
+      ed.update();
+      ed.draw();
       ed.commitNudge(`solar:${chosen}`);
       return true;
     },

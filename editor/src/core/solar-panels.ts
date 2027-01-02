@@ -27,11 +27,8 @@ export const MOST_PER_ROW = 16;
 const TRY_STEP = 0.25;
 /** Panels right at a bed's end keep this much off it, metres: a rounded number does not put them over it. */
 const ALMOST = 1e-6;
-/**
- * The place found is brought back towards the block's own by halves this many times: to a few thousandths of a millimetre.
- * Arrows keep a tenth of a millimetre, so a coarser place would shift with every press against an edge or another block.
- */
-const HALVINGS = 16;
+/** The place found is brought back towards the block's own by halves this many times: to about a centimetre. */
+const HALVINGS = 5;
 
 /** A direction or an offset in space: along the plan's x and y, and up. */
 export type RoofVector = [x: number, y: number, h: number];
@@ -341,12 +338,6 @@ function bestPlace(bed: Bed, block: SolarBlock, cells: Cell[], wished: Point, ta
   }
   // the places tried lie on a grid: back towards the one wished as far as as many panels have room, one way then the other
   for (const axis of [0, 1] as const) {
-    const level: Point = axis === 0 ? [wished[0], best[1]] : [best[0], wished[1]];
-    if (countFree(bed, cells, level, taken) === most) {
-      // halving only comes close: a block an arrow keeps pushing at an edge would creep along it
-      best = level;
-      continue;
-    }
     let far = best[axis];
     let near = wished[axis];
     for (let i = 0; i < HALVINGS; i++) {
@@ -580,7 +571,7 @@ export function newSolarBlock(
   return best;
 }
 
-/** A new or dragged block's place, to the centimetre. */
+/** A block's place as the plan keeps it: to the centimetre. */
 export function roundedPlace([x, y]: Point): Point {
   return [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
 }
