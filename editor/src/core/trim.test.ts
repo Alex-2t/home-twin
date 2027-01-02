@@ -41,7 +41,7 @@ test('the skirting runs round the walls and stops at the door; the door and the 
 });
 
 test('no trim where the wall is taken away or is a railing', () => {
-  const open = {...room, wt: [0, null, null, null], rail: [0, 0, 1.1, 0]};
+  const open = {...room, wt: [0, null, null, null], rail: [null, null, 1.1, null]};
   const boxes = trimBoxes([open], []);
   // Of four walls, two: the bottom one is gone, the top one is a railing.
   assert.equal(boxes.length, 2);

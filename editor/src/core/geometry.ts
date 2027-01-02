@@ -662,7 +662,17 @@ function buildRaw(
   const footprint = wallFootprint(rooms, outer);
   let walls = pc.difference(footprint, ...insetRooms);
   const cuts = rooms
-    .flatMap(r => (r.wt || []).map((t, i) => (t === 0 ? openCut(rooms, r, i, outer) : null)))
+    .flatMap(r => [
+      ...(r.wt || []).map((t, i) => (t === 0 ? openCut(rooms, r, i, outer) : null)),
+      // A railing of height 0 on an outer edge leaves no wall and no parapet (an open terrace edge). On an edge shared
+      // with another room, 0 keeps the usual wall between rooms; mark it 0 in wt for no wall there instead.
+      ...(r.rail || []).map((h, i) => {
+        if (h !== 0) return null;
+        const {l} = edgeFrame(r, i);
+        if (l < 0.15 || facingGap(rooms, r, i, 0.05, l - 0.05) !== null) return null;
+        return openCut(rooms, r, i, outer);
+      }),
+    ])
     .filter(cut => cut !== null);
   if (cuts.length) walls = pc.difference(walls, ...cuts);
   // Railings: the wall at those edges becomes a parapet as high as the railing — its own solid, under no facade, never hidden.
